@@ -109,7 +109,7 @@ local controls
 controls = require("scripts/formation_controls")(host,
     function(name) controls.reset(); return layout(name) end,
     layout, function() controls.reset() end, {uname = "Local"}, "avatar.png",
-    function(_, message) notices[#notices + 1] = message end, function() end,
+    function(_, message) notices[#notices + 1] = message end,
     function() unavailable = true end)
 
 local function slot(index)
@@ -324,10 +324,34 @@ assert(#requests==count and notices[#notices]:find("Chưa xác minh",1,true))
 equipment.events.Button_exit()
 payload.formationBoard=slots(false,"1",first,nil,true)
 payload.formationBoard.dischargeLevel=30
+payload.ownedAssets.equipmentLevel=7
+local arm=payload.ownedAssets.equipment[1]
+arm.revision,arm.equipType="3",2
 payload.levelCheck={level=6,limit=30,expNeeded=7,expHeld=8}
 lobby.formation()
+opened.UI_heroFormation_hero3.events.Panel_touch()
+assert(not opened.UI_heroDetail_main:getUIByName("Button_levelUp").visible)
+assert(not opened.UI_heroDetail_main:getUIByName("Button_takeOff").visible)
+assert(lobby.close())
 slot(2)
+local position=opened.UI_heroFormation_hero3
+position.events.Image_slot1()
+assert(notices[#notices]:find("cấp 7",1,true))
+profile.level=7
+position.events.Image_slot1()
+opened.UI_heroFormation_armChooseItem.events.Button_equip()
+local wear=requests[#requests-2]
+assert(wear[1]=="beginChangeEquipment" and wear[2][1]==2 and wear[2][2]==first and wear[2][3]==arm.id)
+assert(wear[2][4]=="42" and wear[2][5]=="3" and wear[2][6]==1)
+arm.heroId,arm.position,arm.revision=first,2,"4"
+opened.UI_heroFormation_hero3.events.Image_slot1()
+opened.UI_armAndTreasure_main.events.Button_discharge()
+local detach=requests[#requests-2]
+assert(detach[1]=="beginChangeEquipment" and detach[2][5]=="4" and detach[2][6]==0)
+opened.UI_heroFormation_hero3.events.Panel_touch()
 local detail=opened.UI_heroDetail_main
+assert(detail:getUIByName("Button_levelUp").visible)
+assert(not detail:getUIByName("Button_jiangXing").visible and not detail:getUIByName("Button_xilian").visible)
 count=#requests
 detail.events.Button_takeOff()
 assert(#requests==count and notices[#notices]:find("cấp 30",1,true))
@@ -340,11 +364,12 @@ assert(requests[#requests][1]=="beginLevelCheck")
 detail.events.Button_change()
 assert(detail.root.removed and lobby.close())
 slot(2)
+opened.UI_heroFormation_hero3.events.Panel_touch()
 profile.level=30
 opened.UI_heroDetail_main.events.Button_takeOff()
-local remove=requests[#requests-1]
+local remove=requests[#requests-2]
 assert(remove[1]=="beginRemoveHero" and remove[2][1]==2 and remove[2][2]==first and remove[2][3]=="42")
-assert(requests[#requests][1]=="beginFormationRead")
+assert(requests[#requests-1][1]=="beginFormationRead" and requests[#requests][1]=="beginAssetsRead")
 assert(lobby.close())
 
 -- In-memory Dev projection. No device, player records or real output files.
@@ -370,10 +395,11 @@ assert(not written)
 data.ids=function(_,kind,condition)
     if kind=="item_normal" then assert(condition=="type = '12'") end
     local ids={}
-    for i=1,({item_soul=160,item_fragment=52,item_normal=50})[kind] do ids[i]=i end
+    for i=1,({item_soul=160,item_fragment=52,item_normal=50,item_arm=2})[kind] do ids[i]=i end
     return ids
 end
 data.row=function(_,kind,id)
+    if kind=="item_arm" then return {type="2",if_exp="0",if_not_equip=id==1 and "0" or nil} end
     return {composit_hero_id="500",prototype="501",exp_id="1",frag_count="3",composit_id="113001",
         composite_after="10010",composite_number="4",exp_item="10010|10012|10014|10015",
         hero_lv_factor="10000|0|30",exp_1="20",hero_provide_exp="7",private_field="omitted"}
@@ -383,4 +409,5 @@ project(nil,"fixture/")
 assert(renamed and written=="encoded" and encoded.version=="1.4.4199" and #encoded.fragments==262)
 assert(not encoded.token and not encoded.fragments[1].private_field and encoded.fragments[1].prototypeId==501)
 assert(encoded.levels.itemExp["10010"]==7 and encoded.levels.curves["1"][2]==20)
+assert(#encoded.equipment==1 and encoded.equipment[1].type==2)
 io.open,os.rename=originalOpen,originalRename

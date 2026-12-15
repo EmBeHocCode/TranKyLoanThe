@@ -91,6 +91,15 @@ local function project(folder)
             targetId=number(row.composite_after),required=number(row.composite_number)}
     end
     assert(#result.fragments == 262, "Incomplete normal fragment index")
+    local gear = {}
+    for _, id in ipairs(data.ids("item","item_arm")) do
+        local row = data.row("item","item_arm",id)
+        local kind, exp, blocked = tonumber(row.type), tonumber(row.if_exp), tonumber(row.if_not_equip)
+        if kind and kind >= 1 and kind <= 4 and (exp==0 or exp==1) and (blocked==0 or blocked==1) then
+            gear[#gear+1] = {templateId=id,type=kind,ifExp=exp,ifNotEquip=blocked}
+        end
+    end
+    if #gear > 0 then result.equipment = gear end
     local ok, rules = pcall(levels,data,heroes)
     if ok then result.levels = rules else result.levelsUnavailable = true end
     local payload = (cjson or require("cjson")).encode(result)

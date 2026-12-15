@@ -1,7 +1,7 @@
 local describeHero = require("scripts/hero_view")
 local controllers = require("scripts/controller")
 
-local function bind(host, open, layout, closePanel, profile, avatarPath, notify, showHeroes, unavailable, syncProfile)
+local function bind(host, open, layout, closePanel, profile, avatarPath, notify, unavailable, syncProfile)
     local controller = controllers()
     local choice = controller("HeroChoosePanel")
     local item = controller("HeroChooseItem")
@@ -42,6 +42,12 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             slot_locked = "Ô đội hình này còn khóa.",
             formation_duplicate_prototype = "Đội hình đã có cùng loại tướng.",
             unequip_required = "Cần tháo trang bị trước khi rút hoặc thay tướng.",
+            bag_full = "Không đủ chỗ trong túi để nhận lại trang bị.",
+            capacity_unverified = "Chưa xác minh được sức chứa túi trang bị.",
+            equipment_locked = "Chưa đạt cấp mở trang bị.",
+            equipment_slot_occupied = "Ô này đã có trang bị.",
+            equipment_not_allowed = "Chưa xác minh được loại trang bị này.",
+            stale_equipment = "Trang bị đã thay đổi. Đang tải lại dữ liệu.",
             discharge_level_limit = "Chưa đạt cấp rút tướng.",
         }
         message(messages[status] or "Máy chủ chưa xác nhận thay đổi đội hình.")
@@ -58,7 +64,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             local name, portrait, prototype, quality, qualification = describeHero(hero, profile, avatarPath)
             heroes[hero.id] = {id = hero.id, name = name, portrait = portrait, prototype = prototype,
                 level = hero.level, isMain = hero.isMain, quality = quality, evolve = hero.evolveStep,
-                qualification = qualification}
+                qualification = qualification,templateId=hero.templateId}
         end
         for index, slot in ipairs(snapshot.slots) do
             if slot.slot ~= index or type(slot.unlocked) ~= "boolean" or type(slot.requiredLevel) ~= "number" then return end
@@ -183,9 +189,19 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
     local function detail(parent, hero, snapshot, slot, heroes)
         dismiss()
         local tabs = require("scripts/ui/TabButtonList")
-        local environment = {priceTypeConst=controller("PriceTypeConst"),
-            guideManager={nextStep=function() end}}
-        local modules = controllers({["ui.TabButtonList"]={new=function()
+        local data = require("scripts/client_data")
+        local ok, record = pcall(data.row,"hero","hero",hero.templateId)
+        if not ok then record={} end
+        local function opened(_,node)
+            local found, gate = pcall(data.row,"function_node","function_node",node)
+            return found and tonumber(gate.require_lv)~=nil and not tonumber(gate.require_strongh_id)
+                and not tonumber(gate.vip) and profile.level>=tonumber(gate.require_lv)
+        end
+        local environment = {priceTypeConst=controller("PriceTypeConst"),openSwitchConst={NODE_29=29},
+            mainData={openSwitchData={isAlreadyOpen=opened}},guideManager={nextStep=function() end}}
+        -- No verified upgrade_level in the local profile yet. Keep wash locked.
+        local policy = {ins=function(self) return self end,checkOpenWash=function() return false end}
+        local modules = controllers({["game.modules.hero.HeroProxy"]=policy, ["ui.TabButtonList"]={new=function()
             return setmetatable({_playTouchBeginSound=function() host.playEffect(5) end},{__index=tabs})
         end}}, {g=setmetatable(environment,{__index=g})})
         local base = modules("HeroDetailPanel")
@@ -237,7 +253,10 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             end,readFailed)
         end
         local state = {panel=panel, type=slot and base.TYPE_FORMATION or base.TYPE_DEFAULT,
-            setTabBtnListVisible=function() end}
+            button_evaluate=field("Button_evaluate"),setTabBtnListVisible=base.setTabBtnListVisible,
+            heroInfo={isProtagonist=hero.isMain,quality=tonumber(record.init_quality) or 0,
+                record={hero_destiny_ids=record.hero_destiny_ids~="" and record.hero_destiny_ids or nil},
+                isCanProgress=function() return type(record.progress_id)=="string" and record.progress_id~="" end}}
         function state:_tabBtnsHandler(page)
             if levelPanel then levelPanel.root:setVisible(false) end
             if page == base.PAGE_LEVELUP then checkLevel()
@@ -269,6 +288,137 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         panel:addEvent(actions)
         panel:addTouchBeginSoundMap(base.createTabSound())
         base.initTabButtons(state,base.PAGE_INFO)
+    end
+
+    -- Keep the original formation view, selector, slot order and touch dispatch.
+    -- Only the ordinary arm types have a local inventory and a checked gate.
+    local function showPosition(parent, snapshot, slot, heroes, slots)
+        local hero = heroes[slot.heroId]
+        if not hero then return end
+        if parent.position then parent.position.root:removeFromParentAndCleanup(true) end
+        local view = layout("UI_heroFormation_hero3")
+        parent.position = view
+        parent.root:addChild(view.root,1)
+        for i=1,6 do slots:getUIByName("Image_select"..i):setVisible(i==slot.slot) end
+        view:getUIByName("Label_heroName"):setText(hero.name)
+        local function active() return board==parent and parent.position==view end
+        local function submit(item,equip)
+            local dialog = chooser
+            if not dialog or not active() then return end
+            host.request("beginChangeEquipment",{slot.slot,hero.id,item.id,snapshot.revision,item.revision,equip},
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)Z",function(status)
+                    if not active() or chooser~=dialog then return end
+                    if status~="ok" then changeFailed(status) end
+                    if status=="ok" or status=="stale_profile" or status=="stale_equipment" or status=="formation_changed" then
+                        dismiss(); load(slot.slot,false)
+                    end
+                end,readFailed)
+        end
+        local inventory
+        local function allowed(_,node)
+            if node~=3 or not inventory or type(inventory.equipmentLevel)~="number" then unavailable(); return false end
+            if profile.level < inventory.equipmentLevel then
+                message("Trang bị mở ở cấp "..inventory.equipmentLevel.."."); return false
+            end
+            return true
+        end
+        local env = {openSwitchConst={NODE_3=3},mainData={openSwitchData={isAlreadyOpen=allowed},
+            heroFormationData={position={[slot.slot]=hero.id}}}}
+        local modules = controllers(nil,{g=setmetatable(env,{__index=g})})
+        local group = modules("HeroArmSlotGroup")
+        local original = modules("FormationDetailView")
+        local function metadata(row)
+            local ok, record = pcall(require("scripts/client_data").row,"item","item_arm",row.templateId)
+            return ok and record or {}
+        end
+        local function showWorn(item)
+            local info = layout("UI_armAndTreasure_main")
+            local base = modules("ArmExtMainPanel")
+            local actions = base.createEventTable({closeHandler=dismiss,disChangeArmHandler=function() submit(item,0) end})
+            for key in pairs(actions) do
+                if key~="Button_back" and key~="Button_discharge" then actions[key]=unavailable end
+            end
+            for i=1,5 do actions["Button_label"..i]=unavailable end
+            info:addEvent(actions)
+            info:addTouchBeginSoundMap(base.createTabSound())
+            info:getUIByName("Label_name"):setText(metadata(item).name or ("#"..item.templateId))
+            info:getUIByName("Label_owner"):setText(hero.name)
+            info:getUIByName("Label_gradeNum"):setText(type(item.level)=="number" and tostring(item.level) or "")
+            info:getUIByName("Label_pinzhi"):setVisible(false)
+            info:getUIByName("Button_discharge"):setVisible(true)
+            info.root:setTouchEnabled(true)
+            chooser=info
+            parent.root:addChild(info.root,10)
+        end
+        local function selectArm(_,kind)
+            local candidates={}
+            for _, row in ipairs(inventory.equipment) do
+                if row.heroId==hero.id and row.position==kind then showWorn(row); return end
+                if type(row.heroId)~="string" and row.equipType==kind then candidates[#candidates+1]=row end
+            end
+            if #candidates==0 then message("Chưa có trang bị phù hợp đã xác minh trong túi."); return end
+            local select = layout("UI_heroFormation_armChoose")
+            local actions = modules("ArmSelectPanel").createEventTable({onCheckBox=unavailable})
+            actions.Panel_2=dismiss
+            select:addEvent(actions)
+            local list = select:getUIByName("ListView_10")
+            local base = modules("ArmSelectItem")
+            local line
+            for i, gear in ipairs(candidates) do
+                if i%2==1 then
+                    line=Layout:create()
+                    line:setSize(CCSizeMake(936,140))
+                    list:pushBackCustomItem(line)
+                end
+                local cell=layout("UI_heroFormation_armChooseItem")
+                cell.root:setAnchorPoint(ccp(0,0))
+                cell.root:setPosition(ccp(((i-1)%2)*468,0))
+                local record=metadata(gear)
+                cell:getUIByName("Label_name"):setText(record.name or ("#"..gear.templateId))
+                cell:getUIByName("Label_level"):setText(type(gear.level)=="number" and ("Lv."..gear.level) or "")
+                for _,key in ipairs({"Label_progress","Label_hero","Label_union"}) do cell:getUIByName(key):setVisible(false) end
+                local state = setmetatable({arm={type=kind,dbItem=record},formationPos=slot.slot,
+                    _nextGuideStep=function() end,onTouchIcon=unavailable,
+                    proxy={sendAddArmingRequest=function() submit(gear,1) end}}, {__index=base})
+                cell:addEvent(state:createEventTable())
+                cell:addTouchBeginSoundMap(state:createTabSound())
+                line:addChild(cell.root)
+            end
+            chooser=select
+            select.root:setTouchEnabled(true)
+            parent.root:addChild(select.root,10)
+        end
+        local actions = original.createEventTable({})
+        for key in pairs(actions) do actions[key]=unavailable end
+        actions.Panel_touch=function() if active() and not chooser then detail(parent,hero,snapshot,slot,heroes) end end
+        view:getUIByName("Panel_touch"):setTouchEnabled(true)
+        for i=1,9 do
+            local key="Image_slot"..i
+            view:getUIByName(key):setTouchEnabled(true)
+            view:getUIByName("Image_slot_red"..i):setVisible(false)
+            actions[key]=function()
+                if active() and not chooser then
+                    if i>4 then unavailable(); return end
+                    group.onTouchSlot({currentPosition=slot.slot,showArmView=selectArm},i)
+                end
+            end
+        end
+        view:addEvent(actions)
+        view:addTouchBeginSoundMap(original.createTabSound())
+        inventory=snapshot.inventory
+        if inventory then
+            for _, item in ipairs(inventory.equipment) do
+                if item.heroId==hero.id and group.arm2Slot[item.position] then
+                    local name=metadata(item).small_pic
+                    if type(name)=="string" and name:match("^[%w_]+/[%w_.-]+$") then
+                        local path="gameImage/icon/"..name..".png"
+                        if CCFileUtils:sharedFileUtils():fullPathForFilename(path)~=path then
+                            view:getUIByName("Image_slot"..group.arm2Slot[item.position]):loadTexture(path)
+                        end
+                    end
+                end
+            end
+        end
     end
 
     local function assignStarter(snapshot)
@@ -308,9 +458,8 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                 if chooser then return end
                 if not slot then unavailable()
                 elseif not slot.unlocked then message("Ô này mở ở cấp " .. slot.requiredLevel .. ".")
-                elseif index == 1 then
-                    if hero then showHeroes() else assignStarter(snapshot) end
-                elseif hero then detail(board,hero,snapshot,slot,heroes)
+                elseif hero then showPosition(panel,snapshot,slot,heroes,slots)
+                elseif index == 1 then assignStarter(snapshot)
                 else showChooser(snapshot, slot, heroes) end
             end
         end
@@ -326,6 +475,8 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             local slot = snapshot.slots[selected]
             if slot and slot.unlocked then showChooser(snapshot,slot,heroes)
             elseif slot then callbacks["Image_slot" .. selected]() end
+        elseif snapshot.slots[selected] and heroes[snapshot.slots[selected].heroId] then
+            showPosition(panel,snapshot,snapshot.slots[selected],heroes,slots)
         end
     end
 
@@ -341,14 +492,31 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             local function show()
                 if requested == generation then render(snapshot, heroes, selected or 1, enterSlot) end
             end
-            if not board and host.loading then host.loading.switch(show, readFailed) else show() end
+            local function mount()
+                if requested ~= generation then return end
+                if not board and host.loading then host.loading.switch(show, readFailed) else show() end
+            end
+            -- Finish both reads before starting the scene transition, which owns the loading overlay.
+            if type(snapshot.dischargeLevel) ~= "number" then mount(); return end
+            snapshot.inventory=nil
+            host.request("beginAssetsRead",{},"()Z",function(status)
+                if requested~=generation then return end
+                local inventory = status=="ok" and decode("ownedAssets")
+                if inventory and inventory.revision==snapshot.revision and type(inventory.equipment)=="table" then
+                    snapshot.inventory=inventory
+                else
+                    message("Túi và đội hình chưa đồng bộ. Hãy mở lại đội hình.")
+                end
+                mount()
+            end,mount)
         end, readFailed)
     end
 
     return {open = function(slot) load(slot, slot ~= nil) end, dismiss = dismiss, reset = reset,
         inspect = function(parent,hero)
             local name, _, _, _, qualification = describeHero(hero,profile,avatarPath)
-            detail(parent,{id=hero.id,name=name,level=hero.level,isMain=hero.isMain,qualification=qualification})
+            detail(parent,{id=hero.id,name=name,level=hero.level,isMain=hero.isMain,qualification=qualification,
+                templateId=hero.templateId})
         end}
 end
 

@@ -170,6 +170,15 @@ final class LocalServer {
         });
     }
 
+    synchronized boolean changeEquipment(int slot, String hero, String item, String revision, String itemRevision, int equip) {
+        String session = bearer;
+        if (session == null || (equip != 0 && equip != 1)) return false;
+        return begin(() -> mutate(session,"/api/local-dev/v1/equipment/change",new JSONObject().put("slot",slot)
+                .put("heroId",Long.parseLong(hero)).put("equipmentId",Long.parseLong(item))
+                .put("revision",Long.parseLong(revision)).put("equipmentRevision",Long.parseLong(itemRevision))
+                .put("equip",equip == 1)));
+    }
+
     synchronized boolean removeHero(int slot, String hero, String revision) {
         String session = bearer;
         if (session == null) return false;

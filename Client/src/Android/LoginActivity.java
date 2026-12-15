@@ -108,6 +108,9 @@ public final class LoginActivity extends Cocos2dxActivity {
     public static boolean beginCompose(int template, int count, String revision, String config) {
         return server.compose(template,count,revision,config);
     }
+    public static boolean beginChangeEquipment(int slot, String hero, String item, String revision, String itemRevision, int equip) {
+        return server.changeEquipment(slot,hero,item,revision,itemRevision,equip);
+    }
     public static boolean beginRemoveHero(int slot, String hero, String revision) {
         return server.removeHero(slot,hero,revision);
     }

@@ -156,7 +156,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
     end
 
     formation = require("scripts/formation_controls")(
-        host, open, layout, close, profile, avatarPath, notify, heroes, unavailable, sync)
+        host, open, layout, close, profile, avatarPath, notify, unavailable, sync)
 
     local equipment = assets.equipment
 

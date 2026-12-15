@@ -160,7 +160,11 @@ return function(host, controller, layout, open, close, notify, unavailable, curr
                 local state = setmetatable({btnEquipment=field("Button_arm"), btnFragment=field("Button_armFragment"),
                     close=close, refinery=unavailable, openGrid=unavailable, onButtonCompose=unavailable}, {__index=module})
                 function state:updateGridStatus()
-                    field("Label_limitNum1"):setText(tostring(#snapshot.equipment))
+                    local inBag = 0
+                    for _, entry in ipairs(snapshot.equipment) do
+                        if type(entry.heroId) ~= "string" then inBag = inBag + 1 end
+                    end
+                    field("Label_limitNum1"):setText(tostring(inBag))
                     field("Label_limitNum2"):setText(type(snapshot.equipmentCapacity)=="number"
                         and ("/" .. snapshot.equipmentCapacity) or "")
                 end

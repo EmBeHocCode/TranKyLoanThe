@@ -254,6 +254,8 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
     local items = require("scripts/item_bag")(host, open, layout, close, notify, unavailable, profileOptions.config, assets)
     local feature = {beibao = items, zhenrong = formation.open, wujiang = heroes, zhuangbeibeibao = equipment,
         fuben = transition(campaign), youjian = mail}
+    feature.huodong = require("scripts/growth_rewards")(host,open,layout,close,
+        function(panel) return panel==openPanel end,sync,notify,profile)
     local function entries(group)
         local row = data.row("function_button", "function_button", group)
         local result = {}
@@ -276,7 +278,8 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
             local ok, requirement = pcall(data.row, "function_node", "function_node", node)
             if ok and (tonumber(requirement.require_lv) or 0) > profile.level then
                 locked = "Mở ở cấp " .. requirement.require_lv .. "."
-            else
+            elseif not (ok and entry[3]=="huodong" and node==4 and tonumber(requirement.require_lv)
+                and not tonumber(requirement.require_strongh_id) and not tonumber(requirement.vip)) then
                 locked = "Hồ sơ offline chưa có dữ liệu mở tính năng này."
             end
         end
@@ -392,6 +395,21 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         Button_chat = unavailable,
     })
 
+    -- Use the original top-row algorithm. Conditional event buttons need
+    -- independent activity state and cannot be inferred from the level alone.
+    local top = {}
+    for _, entry in ipairs(entries(2)) do
+        if entry[3]~="shouchong" and entry[3]~="kuafuzhengba" and entry[3]~="xianshihuodong"
+            and entry[3]~="neizhiliulanqi" then
+            top[#top+1]=entry
+        end
+    end
+    controller("ActivityMenu").initTopBtnList({
+        proxy={getTopList=function() return top end},
+        addTopBtn=function(_,entry,position)
+            button(entry,menu.root,position.x,position.y+2*edgeOffset)
+        end,
+    })
     -- Both nodes are present in MainScene. ActivityMenu hides the expansion
     -- control for an empty activity list, and NewMoreBtn starts hidden.
     local activity = layout("UI_main_flex")

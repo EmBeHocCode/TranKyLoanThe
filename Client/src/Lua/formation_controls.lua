@@ -246,10 +246,14 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                     end
                 end
                 levelPanel.root:setVisible(true)
-                levelPanel:getUIByName("Label_level"):setText(result.level .. "/" .. result.limit)
-                local known = type(result.expNeeded)=="number" and type(result.expHeld)=="number"
-                levelPanel:getUIByName("Label_exp"):setText(known and
-                    ("EXP vật phẩm " .. result.expHeld .. " / cần " .. result.expNeeded) or "Đã đạt giới hạn cấp")
+                -- HeroLvUpUIAdapter.updateValue uses progress within this level, not EXP held in the bag.
+                levelPanel:getUIByName("Label_level"):setText(tostring(result.level))
+                local known = type(result.currentExp)=="number" and type(result.levelExp)=="number" and result.levelExp>0
+                local bar = levelPanel:getUIByName("ProgressBar_7")
+                bar:setVisible(known)
+                if known then bar:setPercent(result.currentExp/result.levelExp*100) end
+                levelPanel:getUIByName("Label_exp"):setText(known and (result.currentExp .. "/" .. result.levelExp)
+                    or (result.reason=="level_limit" and "Đã đạt giới hạn cấp" or "Chưa có dữ liệu EXP"))
             end,readFailed)
         end
         local state = {panel=panel, type=slot and base.TYPE_FORMATION or base.TYPE_DEFAULT,

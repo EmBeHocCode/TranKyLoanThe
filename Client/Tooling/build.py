@@ -65,6 +65,7 @@ ATLAS_FOLDERS = {
     "UI_createUser": ("createUser", ".pvr.ccz"),
     "UI_main": ("main", ".pvr.ccz"),
     "heroFormation": ("heroFormation", ".png"),
+    "UI_activity": ("activity", ".pvr.ccz"),
 }
 RUNTIME_RESOURCES = {
     "jsonUI/publicSource/big/big_bg_createUser.jpg",
@@ -83,6 +84,8 @@ RUNTIME_RESOURCES = {
     "jsonUI/publicSource/big/big_bg_main2.pvr.ccz",
     "jsonUI/uiSourcePkg/heroFormation.png",
     "gameImage/number/VIP.pvr.ccz",
+    "gameImage/number/bigvip.pvr.ccz",
+    "jsonUI/publicSource/big/public_big_dengjilibao.pvr.ccz",
     "gameImage/number/battle.pvr.ccz",
 }
 for stem in ("nanzhujue", "nvzhu"):
@@ -160,6 +163,14 @@ CONTROLLERS = (
     "game.consts.PriceTypeConst",
     "game.modules.headFrame.ChangeHeadFramePanel",
     "game.modules.main.menu.MainMenu",
+    "game.modules.main.activityMenu.ActivityMenu",
+    "game.modules.activity.ActivityPanel",
+    "game.modules.activity.btn.ActivityListBtnCell",
+    "game.modules.activity.cell.ActivityRewardCell",
+    "game.modules.activity.actGrowUp.ActivityGrowUpItem",
+    "game.modules.activity.actGrowUp.ActivityGrowUpCell",
+    "game.modules.activity.actGrowUp.ActivityGrowUpProxy",
+    "ui.PriceIcon",
     "game.modules.bag.BagConst.BagConsts",
     "game.modules.bag.BaseBagPanel",
     "game.modules.uiModule.spendGold.SpendGoldPanel",
@@ -238,6 +249,11 @@ def asset_files(layouts=LAYOUTS):
         "database/item_normal.db",
         "gameImage/heroBag/yishangzhen.png",
         "database/level_up_exp.db",
+        "database/level_limit.db",
+        "database/activity.db",
+        "database/priceicon.db",
+        "gameImage/number/bigvip.plist",
+        "jsonUI/publicSource/icon/public_icon_lingqu.png",
         "database/avatar_box.db",
         "database/function_button.db",
         "database/function_node.db",
@@ -251,17 +267,25 @@ def asset_files(layouts=LAYOUTS):
         "gameImage/number/battle.plist",
     ))
     resources.update(RUNTIME_RESOURCES)
+    resources.update(f"gameImage/priceIcon/{key}.png" for key in ("coppericon","goldicon","execution"))
+    resources.update(f"jsonUI/publicSource/main_button/{key}.png" for key in (
+        "activity_mission","activity_shop","activity_activity","activity_reward","function_xianshihuodong2",
+        "function_kuafuzhengba2","function_xiaozhushou","activity_firstCharge","function_wenjuan2"))
     resources.update(LOGIN_SOUNDS)
     avatar_folder = RES_RAW / "jsonUI/publicSource/avatar_box"
     resources.update(f"jsonUI/publicSource/avatar_box/{icon.name}" for icon in avatar_folder.glob("*.png"))
     resources.update(f"jsonUI/publicSource/main_button/function_{name}.png" for name in MENU_IMAGES + BAG_MENU_ICONS)
-    resources.update(f"gameImage/frame/frame_{number}.png" for number in range(1, 7))
+    resources.update(f"gameImage/frame/frame_{number}.png" for number in range(1, 10))
     resources.add("jsonUI/uiSource/main/word/word_tianming.png")
     resources.add("jsonUI/publicSource/icon/public_icon_fazhen2.png")
     resources.add("jsonUI/publicSource/word/public_word_kongbai.png")
     resources.add("jsonUI/publicSource/icon/public_icon_loadinglogo.png")
     resources.add("jsonUI/publicSource/bg/public_bg_qipaotanchu.png")
     for name in sorted(resources):
+        # The 4199 level gift header has only a runtime PVR payload. Its controller
+        # loads that exact path. Do not relabel the wrapped PVR as PNG.
+        if name == "jsonUI/publicSource/big/public_big_dengjilibao.png" and not (RES_OUTPUT / name).is_file():
+            continue
         exported = RES_OUTPUT / name
         original = RES_RAW / name
         if not original.is_file() and not exported.is_file() and (
@@ -284,7 +308,7 @@ def stage_assets(archive, probe_rules=False):
         archive.writestr(f"assets/{name}", main.read_bytes())
     archive.writestr("assets/scripts/login_sounds.lua", sound_script())
     staged_files = dict(asset_files(stage_controllers(archive)))
-    for icon in sorted(path for folder in ("item", "ArmSmall", "EquipSmall")
+    for icon in sorted(path for folder in ("item", "ArmSmall", "EquipSmall", "activity")
                        for path in (RES_OUTPUT / "gameImage/icon" / folder).glob("*.png")):
         if not re.fullmatch(r"[A-Za-z0-9_.-]+", icon.stem):
             continue

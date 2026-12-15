@@ -31,7 +31,8 @@ local function levels(data, heroes)
         end
         return parts
     end
-    local result = {factor=list(config.hero_lv_factor,3), itemExp={}, heroCurves={}, curves={}}
+    local limits = data.row("level_limit","level_limit",1)
+    local result = {factor=list(limits.hero_lv_factor,3), itemExp={}, heroCurves={}, curves={}}
     for _, id in ipairs(list(config.exp_item,4)) do
         local kind = id > 10000 and id <= 20000 and "item_normal"
             or id > 20000 and id <= 30000 and "item_direct"
@@ -86,6 +87,34 @@ local function bags(data)
     return result
 end
 
+local function growth(data)
+    local activity=data.row("activity","activity",2)
+    local cutoff=data.row("current_config","current_config",1).activity_decollate_time
+    assert(type(cutoff)=="string" and (cutoff=="" or (#cutoff==14 and cutoff:match("^%d+$"))))
+    local result={nodeId=number(activity.function_node_id),cutoff=cutoff,rows={}}
+    local function prizes(raw)
+        local rewards={}
+        for _, encoded in ipairs(data.fields(raw,",")) do
+            local tuple=data.fields(encoded,"|")
+            assert(#tuple==3)
+            local prize={type=number(tuple[1]),templateId=tuple[2]=="0" and 0 or number(tuple[2]),amount=number(tuple[3])}
+            if prize.type==5 then prize.prototypeId=number(data.row("hero","hero",prize.templateId).prototype) end
+            rewards[#rewards+1]=prize
+        end
+        assert(#rewards>0)
+        return rewards
+    end
+    for _, id in ipairs(data.ids("activity","activity_grow_up")) do
+        local row=data.row("activity","activity_grow_up",id)
+        local tier={id=id,level=number(row.lv),openLevel=row.open_lv=="0" and 0 or number(row.open_lv),
+            reward=prizes(row.reward)}
+        if cutoff~="" then tier.rewardAfter=prizes(row.reward_after) end
+        result.rows[#result.rows+1]=tier
+    end
+    assert(#result.rows==24)
+    return result
+end
+
 local function project(folder)
     local request = io.open(folder .. "gameplay_catalog.request", "rb")
     if not request then return end
@@ -102,6 +131,8 @@ local function project(folder)
     assert(result.version == "1.4.4199")
     local hasBags, bagRules = pcall(bags,data)
     if hasBags then result.bags=bagRules else result.bagsUnavailable=true end
+    local hasGrowth, tiers=pcall(growth,data)
+    if hasGrowth then result.growth=tiers else result.growthUnavailable=true end
     local heroes, targets = {}, {}
     local linked = pcall(function()
         local ids = data.ids("item","item_soul")
@@ -161,7 +192,7 @@ local function project(folder)
     if hasGear and #gear > 0 then result.equipment = gear else result.equipmentUnavailable=true end
     local ok, rules = pcall(function() assert(linked); return levels(data,heroes) end)
     if ok and next(heroes) then result.levels = rules else result.levelsUnavailable = true end
-    if not (result.fragments or result.bags or result.equipment or result.levels) then
+    if not (result.fragments or result.bags or result.equipment or result.levels or result.growth) then
         result.error="no_verified_numeric_groups"
     end
     local payload = (cjson or require("cjson")).encode(result)

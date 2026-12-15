@@ -42,6 +42,11 @@ public final class LoginActivity extends Cocos2dxActivity {
     public static String catalogDirectory() { return catalogDirectory; }
     public static boolean beginLevelCheck(String hero) { return server.levelCheck(hero); }
     public static String levelCheck() { return server.levelResult(); }
+    public static boolean beginGrowthRead() { return server.readGrowth(); }
+    public static String growthRewards() { return server.growthResult(); }
+    public static boolean beginGrowthClaim(int tier, String revision, String config) {
+        return server.claimGrowth(tier,revision,config);
+    }
 
     public static boolean beginAuthentication(String username, String password, boolean register) {
         return server.authenticate(username, password, register);

@@ -34,6 +34,7 @@ final class LocalServer {
     private String bag;
     private String assets;
     private String level;
+    private String growth;
 
     synchronized boolean authenticate(String username, String password, boolean register) {
         return begin(() -> {
@@ -127,6 +128,31 @@ final class LocalServer {
     synchronized String ownedAssets() { return assets; }
 
     synchronized String levelResult() { return level; }
+    synchronized String growthResult() { return growth; }
+    synchronized boolean readGrowth() {
+        String session=bearer;
+        if (session==null) return false;
+        return begin(() -> {
+            JSONObject value=request("GET","/api/local-dev/v1/growth",session,null);
+            value.put("revision",Long.toString(value.getLong("revision")));
+            Result result=new Result("ok",null,null);
+            result.growth=value.toString();
+            return result;
+        });
+    }
+
+    synchronized boolean claimGrowth(int tier, String revision, String config) {
+        String session=bearer;
+        if (session==null || tier<1) return false;
+        return begin(() -> {
+            long before=Long.parseLong(revision);
+            JSONObject receipt=request("POST","/api/local-dev/v1/growth/claim",session,
+                new JSONObject().put("level",tier).put("revision",before).put("configRevision",config));
+            if (receipt.getInt("level")!=tier || receipt.getLong("revision")!=before+1)
+                throw new RequestFailure("stale_profile");
+            return new Result("ok",null,readProfile(session));
+        });
+    }
     synchronized boolean levelCheck(String hero) {
         String session = bearer;
         if (session == null) return false;
@@ -294,6 +320,7 @@ final class LocalServer {
                 bag = null;
                 assets = null;
                 level = null;
+                growth = null;
             }
             if (result.bearer != null) bearer = result.bearer;
             if (result.profile != null) profile = result.profile;
@@ -302,6 +329,7 @@ final class LocalServer {
             if (result.bag != null) bag = result.bag;
             if (result.assets != null) assets = result.assets;
             if (result.level != null) level = result.level;
+            if (result.growth != null) growth = result.growth;
             return result.status;
         } catch (InterruptedException failure) {
             Thread.currentThread().interrupt();
@@ -322,6 +350,7 @@ final class LocalServer {
         bag = null;
         assets = null;
         level = null;
+        growth = null;
         if (pending != null) pending.cancel(true);
         pending = null;
         if (ending != null) {
@@ -441,6 +470,7 @@ final class LocalServer {
         final String bag;
         final String assets;
         String level;
+        String growth;
 
         Result(String status, String bearer, String profile) {
             this(status, bearer, profile, null);

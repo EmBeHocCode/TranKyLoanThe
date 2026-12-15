@@ -19,6 +19,7 @@ LAYOUTS = (
     "UI_heroDetail_main", "UI_heroDetail_levelUpBg",
     "UI_heroFormation_hero3", "UI_heroFormation_armChoose", "UI_heroFormation_armChooseItem",
     "UI_armAndTreasure_main", "UI_current_buy",
+    "UI_activity_commonMenu", "UI_activity_activityCell", "UI_activity_levelGift", "UI_activity_levelGiftCell",
 )
 
 
@@ -39,6 +40,17 @@ def verify(apk, assets):
         packaged_layouts = [n for n in entries if n.startswith("assets/res/jsonUI/") and n.endswith(".pb")]
         for path in packaged_layouts:
             assert archive.read(path) == (assets / path).read_bytes(), path
+        for relative in ("database/activity.db", "database/level_limit.db", "database/priceicon.db",
+                         "jsonUI/publicSource/big/public_big_dengjilibao.pvr.ccz",
+                         "jsonUI/uiSourcePkg/UI_activity.plist", "jsonUI/uiSourcePkg/UI_activity.pvr.ccz",
+                         "gameImage/number/bigvip.plist", "gameImage/number/bigvip.pvr.ccz"):
+            source = assets / "exported/res" / relative
+            if not source.exists():
+                source = assets / "assets/res" / relative
+            assert archive.read("assets/res/" + relative) == source.read_bytes(), relative
+        for relative in ("gameImage/priceIcon/coppericon.png", "gameImage/priceIcon/goldicon.png",
+                         "gameImage/priceIcon/execution.png", "jsonUI/publicSource/main_button/activity_activity.png"):
+            assert archive.read("assets/res/" + relative).startswith(b"\x89PNG\r\n\x1a\n"), relative
         for extension in ("xmlb", "plistb", "pvr.ccz"):
             path = f"res/ArmatureRes/bag/hechenganniuTX.{extension}"
             source = assets / "exported" / path
@@ -54,7 +66,8 @@ def verify(apk, assets):
             layout_names[name] = runtime.table_from({widget: True for widget in names(metadata["widgetTree"])})
         lua_files = ["formation_controls", "hero_view", "hero_portraits", "controller", "lobby_controls",
                      "item_bag", "profile_frames", "ui/TabButtonList", "client_data",
-                     "owned_assets", "feature_catalog_export", "version"]
+                     "owned_assets", "feature_catalog_export", "version", "growth_rewards", "hud_status",
+                     "game/dbReader/LevelUpExpReader"]
         lua_files.extend(path[len("assets/scripts/"):-4] for path in entries
                          if path.startswith("assets/scripts/controllers/") and path.endswith(".lua"))
         sources = {name: archive.read(f"assets/scripts/{name}.lua").decode("utf-8") for name in lua_files}

@@ -55,6 +55,12 @@ internal static class HostBootstrap
             profilePolicies.Initialize(rulesPath);
             var formationPolicies = new FormationPolicyCatalog(new SqliteDatabase(catalogPath));
             formationPolicies.Initialize(rulesPath);
+            var assets = new AssetCatalog(new SqliteDatabase(catalogPath));
+            assets.Initialize(builder.Configuration["Catalog:AssetDatabaseDirectory"],
+                builder.Configuration["Catalog:VerifiedFragmentRules"]);
+            builder.Services.AddSingleton(assets);
+            builder.Services.AddSingleton<SqliteAssetRepository>();
+            builder.Services.AddSingleton<AssetInventory>();
             CharacterMigration.Apply(playerDatabase);
             builder.Services.AddSingleton(catalog);
             builder.Services.AddSingleton(profilePolicies);
@@ -63,6 +69,7 @@ internal static class HostBootstrap
             builder.Services.AddSingleton<CharacterService>();
             builder.Services.AddSingleton<CharacterRename>();
             builder.Services.AddSingleton<HeroRoster>();
+            builder.Services.AddSingleton<HeroProgression>();
             builder.Services.AddSingleton<FormationService>();
             builder.Services.AddSingleton<SqliteWalletReader>();
             builder.Services.AddSingleton<SqliteInventoryReader>();

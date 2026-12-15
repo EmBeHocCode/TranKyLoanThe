@@ -28,11 +28,19 @@ internal static class LocalDevRoutes
             Results.Ok(store.ReadMainSlots(UserId(user))));
         api.MapGet("/formation/snapshot", (ClaimsPrincipal user, FormationService store) =>
             Results.Ok(store.ReadSnapshot(UserId(user))));
+        api.MapPost("/formation/remove", (RemoveFromFormation request, ClaimsPrincipal user, FormationService store) =>
+            Results.Ok(store.Remove(UserId(user),request)));
+        api.MapGet("/inventory/owned", (ClaimsPrincipal user, AssetInventory store) =>
+            Results.Ok(store.Read(UserId(user))));
+        api.MapPost("/inventory/compose", (ComposeFragments request, ClaimsPrincipal user, AssetInventory store) =>
+            Results.Ok(store.Compose(UserId(user),request)));
         api.MapPut("/formation/slots/{slot:int}", (int slot, PlaceFormationHero request, ClaimsPrincipal user, FormationService store) =>
             Results.Ok(store.PlaceHero(UserId(user), slot, request.HeroId, request.Revision, request.ExpectedHeroId)));
         api.MapPost("/formation/swap", (SwapFormationHeroes request, ClaimsPrincipal user, FormationService store) =>
             Results.Ok(store.Swap(UserId(user), request)));
         api.MapGet("/roster", (ClaimsPrincipal user, HeroRoster store) => Results.Ok(store.Read(UserId(user))));
+        api.MapGet("/roster/level-check", (long heroId, ClaimsPrincipal user, HeroProgression service) =>
+            Results.Ok(service.Check(UserId(user),heroId)));
         api.MapGet("/inventory", (ClaimsPrincipal user, SqliteInventoryReader store) => Results.Ok(store.Read(UserId(user))));
         api.MapGet("/inventory/bag", (ClaimsPrincipal user, ItemBag bag) => Results.Ok(bag.Read(UserId(user))));
         api.MapGet("/wallet", (ClaimsPrincipal user, SqliteWalletReader store) => Results.Ok(store.Read(UserId(user))));

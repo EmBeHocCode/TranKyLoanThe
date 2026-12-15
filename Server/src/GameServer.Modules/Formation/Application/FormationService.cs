@@ -5,8 +5,17 @@ using TranKyLoanThe.GameServer.Protocol;
 
 namespace TranKyLoanThe.GameServer.Modules.Formation;
 
-public sealed class FormationService(SqliteCharacterRepository repository, FormationPolicyCatalog? catalog = null)
+public sealed class FormationService(SqliteCharacterRepository repository, FormationPolicyCatalog? catalog = null,
+    SqliteAssetRepository? assets = null)
 {
+    public RemovalResult Remove(string accountId, RemoveFromFormation request)
+    {
+        if (request.Slot is < 2 or > 6 || request.HeroId < 1) throw new GameFault(400,"slot_unavailable");
+        var policy = catalog?.Discharge() ?? throw new GameFault(503,"discharge_policy_unavailable");
+        return (assets ?? throw new GameFault(503,"assets_unavailable"))
+            .Remove(accountId,request,policy.Revision,policy.MinimumLevel);
+    }
+
     public LocalProfile PlaceStarter(string accountId, int slot, long revision, long? heroId = null)
     {
         if (slot != 1) throw new GameFault(400, "slot_unavailable");
@@ -20,7 +29,8 @@ public sealed class FormationService(SqliteCharacterRepository repository, Forma
         var state = repository.ReadMainFormation(accountId);
         return new MainFormationView(state.Revision,schedule.Slots.Select(rule =>
             new MainFormationSlot(rule.Slot,rule.MinLevel,state.Level>=rule.MinLevel,
-                state.HeroesBySlot.TryGetValue(rule.Slot,out var hero) ? hero : null)).ToArray());
+                state.HeroesBySlot.TryGetValue(rule.Slot,out var hero) ? hero : null)).ToArray())
+            { DischargeLevel = catalog?.Discharge()?.MinimumLevel };
     }
 
     public FormationSnapshot ReadSnapshot(string accountId)
@@ -31,7 +41,8 @@ public sealed class FormationService(SqliteCharacterRepository repository, Forma
             .ToDictionary(hero => hero.Slot!.Value, hero => hero.Id);
         var slots = schedule.Slots.Select(rule => new MainFormationSlot(rule.Slot, rule.MinLevel,
             profile.Level >= rule.MinLevel, positions.TryGetValue(rule.Slot, out long heroId) ? heroId : null));
-        return new FormationSnapshot(profile, roster, new MainFormationView(profile.Revision, slots.ToArray()),
+        return new FormationSnapshot(profile, roster, new MainFormationView(profile.Revision, slots.ToArray())
+            { DischargeLevel = catalog?.Discharge()?.MinimumLevel },
             schedule.Revision);
     }
 

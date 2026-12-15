@@ -65,6 +65,10 @@ public sealed partial class SqliteCharacterRepository
                 SELECT 1 FROM hero_instances WHERE id=$hero AND character_id=$id AND is_main=0
                 """, ("$hero", expectedHeroId.Value), ("$id", profile.Uid));
             if (displaced.ExecuteScalar() is null) throw new GameFault(409, "formation_changed");
+            using var gear = Command(db, tx, """
+                SELECT 1 FROM equipment_instances WHERE character_id=$id AND hero_id=$hero LIMIT 1
+                """, ("$hero",expectedHeroId.Value), ("$id",profile.Uid));
+            if (gear.ExecuteScalar() != null) throw new GameFault(409, "unequip_required");
         }
         using var duplicate = Command(db,tx,"""
             SELECT 1 FROM formation_slots f

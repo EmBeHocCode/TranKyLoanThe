@@ -1,0 +1,157 @@
+using Microsoft.Data.Sqlite;
+using System.Security.Cryptography;
+using System.Text.Json;
+using TranKyLoanThe.GameServer.Persistence;
+using TranKyLoanThe.GameServer.Protocol;
+using static TranKyLoanThe.GameServer.Persistence.SqliteDatabase;
+
+namespace TranKyLoanThe.GameServer.Configuration;
+
+public sealed record FragmentCatalog(string? Revision, IReadOnlyDictionary<int, FragmentRule> Rules);
+
+public sealed partial class AssetCatalog(SqliteDatabase catalog)
+{
+    // Import only visible columns. Never inspect the packed babeltime payload.
+    private static SqliteConnection Reference(string directory, string file)
+    {
+        var db = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(directory, file), Mode = SqliteOpenMode.ReadOnly, Pooling = false
+        }.ToString());
+        db.Open();
+        return db;
+    }
+
+    public void Initialize(string? directory, string? verifiedRules = null)
+    {
+        using var db = catalog.Open();
+        using var tx = db.BeginTransaction(deferred: false);
+        Execute(db, tx, CatalogSql.Read("asset-policy.sql"));
+        if (directory != null)
+        {
+            using var item = Reference(directory, "item.db");
+            using var hero = Reference(directory, "hero.db");
+            using var normal = Reference(directory, "item_normal.db");
+            var rules = new SortedDictionary<int, FragmentRule>();
+            var heroes = Ids(hero, "SELECT id FROM hero WHERE id>0");
+            var arms = Ids(item, "SELECT id FROM item_arm WHERE id>0");
+            var fragments = Ids(normal, "SELECT id FROM item_normal WHERE id>0 AND type='12'");
+            ReadLinks("SELECT id,composit_hero_id FROM item_soul WHERE id>0", "hero", heroes);
+            ReadLinks("SELECT id,composit_id FROM item_fragment WHERE id>0", "equipment", arms);
+            if (rules.Count != 212 || rules.Values.Count(r => r.Kind == "hero") != 160)
+                throw new InvalidDataException("Unexpected 1.4.4199 fragment index.");
+
+            // A trusted local projection only. No HTTP endpoint accepts catalog input.
+            if (verifiedRules != null)
+            {
+                using var input = JsonDocument.Parse(File.ReadAllBytes(verifiedRules));
+                var root = input.RootElement;
+                if (root.TryGetProperty("error",out _) || root.GetProperty("version").GetString() != "1.4.4199")
+                    throw new InvalidDataException("Mismatched gameplay config version.");
+                if (root.TryGetProperty("levels",out var levels))
+                {
+                    ImportLevels(db,tx,levels,heroes);
+                    var items = levels.GetProperty("itemExp").EnumerateObject();
+                    if (items.Any(x => !int.TryParse(x.Name,out int tid) || !ContainsItem(normal,item,tid)))
+                        throw new InvalidDataException("Unknown EXP material.");
+                }
+                var seen = new HashSet<int>();
+                foreach (var row in root.GetProperty("fragments").EnumerateArray())
+                {
+                    var rule = row.Deserialize<FragmentRule>(JsonSerializerOptions.Web)
+                        ?? throw new InvalidDataException("Missing recipe.");
+                    if (!seen.Add(rule.SourceId) || rule.Required is not > 0 || rule.TargetId < 1 ||
+                        rule.TargetId == rule.SourceId || (rule.Kind == "hero" && rule.PrototypeId is not > 0) ||
+                        (rule.Kind != "hero" && rule.PrototypeId != null))
+                        throw new InvalidDataException("Invalid recipe metadata.");
+                    if (rule.Kind == "item")
+                    {
+                        if (!fragments.Contains(rule.SourceId) || ItemBagCatalog.TableFor(rule.TargetId) == null ||
+                            !ContainsItem(normal, item, rule.TargetId))
+                            throw new InvalidDataException("Unknown normal fragment product.");
+                    }
+                    else if (!rules.TryGetValue(rule.SourceId, out var link) || link.TargetId != rule.TargetId ||
+                             link.Kind != rule.Kind)
+                        throw new InvalidDataException("Fragment conflicts with indexed target.");
+                    rules[rule.SourceId] = rule;
+                }
+            }
+            // A routine baseline re-import must not silently disable reviewed recipes.
+            using (var previous = Command(db,tx,"""
+                SELECT source_id FROM fragment_rules WHERE required IS NOT NULL AND
+                    revision_id=(SELECT revision_id FROM active_config WHERE feature='fragments')
+                """))
+            using (var reader = previous.ExecuteReader())
+                while (reader.Read())
+                    if (rules.GetValueOrDefault(reader.GetInt32(0))?.Required == null)
+                    {
+                        if (verifiedRules != null) throw new InvalidDataException("Incomplete replacement recipe set.");
+                        reader.Close();
+                        tx.Commit();
+                        return;
+                    }
+            var revision = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(rules.Values)));
+            Execute(db, tx, "INSERT OR IGNORE INTO catalog_revisions VALUES($id,'1.4.4199','fragment-links')", ("$id",revision));
+            foreach (var rule in rules.Values)
+                Execute(db, tx, "INSERT OR IGNORE INTO fragment_rules VALUES($r,$s,$k,$t,$n,$p)",
+                    ("$r",revision), ("$s",rule.SourceId), ("$k",rule.Kind), ("$t",rule.TargetId),
+                    ("$n",rule.Required), ("$p",rule.PrototypeId));
+            Execute(db, tx, """
+                INSERT INTO active_config VALUES('fragments',$r)
+                ON CONFLICT(feature) DO UPDATE SET revision_id=excluded.revision_id
+                """, ("$r",revision));
+
+            void ReadLinks(string sql, string kind, HashSet<int> valid)
+            {
+                using var query = Command(item, null, sql);
+                using var rows = query.ExecuteReader();
+                while (rows.Read())
+                {
+                    var source = rows.GetInt32(0);
+                    if (!int.TryParse(rows.GetString(1), out var target) || !valid.Contains(target) ||
+                        !rules.TryAdd(source, new(source,kind,target,null,null)))
+                        throw new InvalidDataException("Unknown or duplicate fragment link.");
+                }
+            }
+        }
+        else if (verifiedRules != null) throw new InvalidDataException("Missing reference database directory.");
+        tx.Commit();
+    }
+
+    private static bool ContainsItem(SqliteConnection normal, SqliteConnection item, int template)
+    {
+        var table = ItemBagCatalog.TableFor(template) ?? throw new InvalidDataException();
+        using var query = Command(table == "item_normal" ? normal : item, null,
+            $"SELECT 1 FROM {table} WHERE id=$id", ("$id",template));
+        return query.ExecuteScalar() != null;
+    }
+
+    private static HashSet<int> Ids(SqliteConnection db, string sql)
+    {
+        using var query = Command(db, null, sql);
+        using var rows = query.ExecuteReader();
+        var result = new HashSet<int>();
+        while (rows.Read()) result.Add(rows.GetInt32(0));
+        return result;
+    }
+
+    public FragmentCatalog Read()
+    {
+        using var db = catalog.Open();
+        using var query = Command(db, null, """
+            SELECT revision_id,source_id,kind,target_id,required,prototype_id FROM fragment_rules
+            WHERE revision_id=(SELECT revision_id FROM active_config WHERE feature='fragments')
+            """);
+        using var rows = query.ExecuteReader();
+        string? revision = null;
+        var rules = new Dictionary<int, FragmentRule>();
+        while (rows.Read())
+        {
+            revision ??= rows.GetString(0);
+            var source = rows.GetInt32(1);
+            rules.Add(source, new(source,rows.GetString(2),rows.GetInt32(3),
+                rows.IsDBNull(4) ? null : rows.GetInt32(4),rows.IsDBNull(5) ? null : rows.GetInt32(5)));
+        }
+        return new(revision,rules);
+    }
+}

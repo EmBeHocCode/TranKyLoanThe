@@ -16,9 +16,23 @@ public sealed class FormationPolicyCatalog(SqliteDatabase catalog)
         using var db = catalog.Open();
         using var tx = db.BeginTransaction(deferred: false);
         Execute(db, tx, CatalogSql.Read("formation-policy.sql"));
+        Execute(db, tx, CatalogSql.Read("asset-policy.sql"));
         if (configPath is not null)
         {
             var fields = CurrentConfigRecord.ReadFields(configPath);
+            if (fields.TryGetProperty("discharge_level_limit", out var discharge))
+            {
+                if (!int.TryParse(discharge.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var level)
+                    || level < 1) throw new InvalidDataException("Invalid discharge level.");
+                var id = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { discharge = level })));
+                Execute(db, tx, """
+                    INSERT OR IGNORE INTO catalog_revisions VALUES($id,'1.4.4199','current_config-1-discharge_level_limit');
+                    INSERT OR IGNORE INTO formation_discharge VALUES($id,$level);
+                    INSERT INTO active_config VALUES('formation_discharge',$id)
+                    ON CONFLICT(feature) DO UPDATE SET revision_id=excluded.revision_id;
+                    """, ("$id", id), ("$level", level));
+            }
+            else Execute(db, tx, "DELETE FROM active_config WHERE feature='formation_discharge'");
             var encodedSlots = fields.GetProperty("battle_number_limit").GetString() ?? "";
             var slots = new SortedDictionary<int,int>();
             foreach (string encoded in encodedSlots.Split(','))
@@ -45,6 +59,17 @@ public sealed class FormationPolicyCatalog(SqliteDatabase catalog)
                 """, ("$id",revision));
         }
         tx.Commit();
+    }
+
+    public (string Revision, int MinimumLevel)? Discharge()
+    {
+        using var db = catalog.Open();
+        using var query = Command(db, null, """
+            SELECT d.revision_id,d.min_level FROM formation_discharge d
+            JOIN active_config a ON d.revision_id=a.revision_id WHERE a.feature='formation_discharge'
+            """);
+        using var result = query.ExecuteReader();
+        return result.Read() ? (result.GetString(0), result.GetInt32(1)) : null;
     }
 
     public FormationSchedule? Read()

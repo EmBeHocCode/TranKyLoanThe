@@ -1,0 +1,197 @@
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+using TranKyLoanThe.GameServer.Core;
+using TranKyLoanThe.GameServer.Protocol;
+using static TranKyLoanThe.GameServer.Persistence.SqliteDatabase;
+
+namespace TranKyLoanThe.GameServer.Persistence;
+
+public sealed class SqliteAssetRepository(SqliteDatabase database)
+{
+    private static (long Id, long Revision, int Level) Owner(SqliteConnection db, SqliteTransaction tx, string account)
+    {
+        using var query = Command(db, tx, "SELECT id,revision,level FROM characters WHERE account_id=$account",
+            ("$account",account));
+        using var row = query.ExecuteReader();
+        if (!row.Read()) throw new GameFault(404,"missing_character");
+        return (row.GetInt64(0),row.GetInt64(1),row.GetInt32(2));
+    }
+
+    internal static int? Capacity(SqliteConnection db, SqliteTransaction tx, long id, string kind)
+    {
+        using var query = Command(db, tx, "SELECT capacity FROM character_bag_limits WHERE character_id=$id AND bag=$kind",
+            ("$id",id), ("$kind",kind));
+        return query.ExecuteScalar() is long n ? checked((int)n) : null;
+    }
+
+    internal static void RequireSpace(SqliteConnection db, SqliteTransaction tx, long id, string kind, int count)
+    {
+        var limit = Capacity(db,tx,id,kind) ?? throw new GameFault(409,"capacity_unverified");
+        using var query = Command(db, tx, kind == "hero"
+            ? "SELECT count(*) FROM hero_instances WHERE character_id=$id"
+            : "SELECT count(*) FROM equipment_instances WHERE character_id=$id AND hero_id IS NULL", ("$id",id));
+        if ((long)query.ExecuteScalar()! + count > limit) throw new GameFault(409,"bag_full");
+    }
+
+    public LevelInputs ReadLevelInputs(string account, long heroId)
+    {
+        using var db = database.Open();
+        using var tx = db.BeginTransaction(deferred:true);
+        var owner = Owner(db,tx,account);
+        using var hero = Command(db,tx,"SELECT template_id,is_main,level,exp FROM hero_instances WHERE character_id=$id AND id=$hero",
+            ("$id",owner.Id), ("$hero",heroId));
+        var quantities = new Dictionary<int,long>();
+        LevelInputs state;
+        using (var row=hero.ExecuteReader())
+        {
+            if (!row.Read()) throw new GameFault(404,"hero_unavailable");
+            state = new(owner.Level,row.GetInt32(0),row.GetBoolean(1),row.GetInt32(2),row.GetInt64(3),quantities);
+        }
+        using var items = Command(db,tx,"SELECT item_template_id,quantity FROM inventory_stacks WHERE character_id=$id", ("$id",owner.Id));
+        using (var rows=items.ExecuteReader())
+            while (rows.Read()) quantities.Add(rows.GetInt32(0),rows.GetInt64(1));
+        tx.Commit();
+        return state;
+    }
+
+    public OwnedAssets Read(string account, string? revision, IReadOnlyDictionary<int,FragmentRule> rules)
+    {
+        using var db = database.Open();
+        using var tx = db.BeginTransaction(deferred:true);
+        var owner = Owner(db,tx,account);
+        var heroes = Capacity(db,tx,owner.Id,"hero");
+        var equipment = Capacity(db,tx,owner.Id,"equipment");
+        var fragments = new List<FragmentStack>();
+        using (var query = Command(db,tx,"SELECT item_template_id,quantity FROM inventory_stacks WHERE character_id=$id ORDER BY 1",
+                   ("$id",owner.Id)))
+        using (var rows = query.ExecuteReader())
+            while (rows.Read())
+            {
+                if (!rules.TryGetValue(rows.GetInt32(0),out var r)) continue;
+                bool ready = r.Required > 0 && r.Kind switch
+                {
+                    "hero" => heroes.HasValue && r.PrototypeId > 0,
+                    "equipment" => equipment.HasValue,
+                    "item" => true,
+                    _ => false
+                };
+                fragments.Add(new(r.SourceId,rows.GetInt64(1),r.Kind,r.TargetId,r.Required,ready));
+            }
+        var gear = new List<EquipmentEntry>();
+        using (var query = Command(db,tx,"""
+            SELECT id,template_id,level,hero_id,position,revision FROM equipment_instances
+            WHERE character_id=$id ORDER BY id
+            """, ("$id",owner.Id)))
+        using (var rows = query.ExecuteReader())
+            while (rows.Read())
+                gear.Add(new(rows.GetInt64(0),rows.GetInt32(1),rows.IsDBNull(2) ? null : rows.GetInt32(2),
+                    rows.IsDBNull(3) ? null : rows.GetInt64(3),rows.IsDBNull(4) ? null : rows.GetInt32(4),rows.GetInt64(5)));
+        tx.Commit();
+        return new(owner.Revision,revision,fragments,gear,heroes,equipment);
+    }
+
+    // Receipts are scoped by the authenticated character. A retry replays the
+    // committed result even if the active rules or the character have changed.
+    private T Write<T>(string account, Guid request, long revision, string operation, string fingerprint,
+        string? config, Func<SqliteConnection,SqliteTransaction,long,int,T> apply)
+    {
+        if (request == Guid.Empty || revision < 1) throw new GameFault(400,"invalid_request");
+        using var db = database.Open();
+        using var tx = db.BeginTransaction(deferred:false);
+        var owner = Owner(db,tx,account);
+        var key = request.ToString("N");
+        using (var query = Command(db,tx,"SELECT operation,fingerprint,result_json FROM asset_receipts WHERE character_id=$id AND request_id=$key",
+                   ("$id",owner.Id), ("$key",key)))
+        using (var row = query.ExecuteReader())
+            if (row.Read())
+            {
+                if (row.GetString(0) != operation || row.GetString(1) != fingerprint)
+                    throw new GameFault(409,"request_conflict");
+                return JsonSerializer.Deserialize<T>(row.GetString(2))!;
+            }
+        if (revision != owner.Revision) throw new GameFault(409,"stale_profile");
+        var result = apply(db,tx,owner.Id,owner.Level);
+        Execute(db,tx,"""
+            UPDATE characters SET revision=revision+1 WHERE id=$id;
+            INSERT INTO asset_receipts VALUES($id,$key,$fingerprint,$operation,$config,$result,$time);
+            """, ("$id",owner.Id), ("$key",key), ("$fingerprint",fingerprint), ("$operation",operation),
+            ("$config",config), ("$result",JsonSerializer.Serialize(result)), ("$time",DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+        tx.Commit();
+        return result;
+    }
+
+    public CompositionResult Compose(string account, ComposeFragments request, string? config, FragmentRule? rule) =>
+        Write<CompositionResult>(account,request.RequestId,request.Revision,"compose",JsonSerializer.Serialize(request),config,
+            (db,tx,id,_) =>
+            {
+                if (config == null || config != request.ConfigRevision) throw new GameFault(409,"catalog_changed");
+                if (rule is null || rule.SourceId != request.TemplateId || rule.Required is not > 0 ||
+                    (rule.Kind == "hero" && rule.PrototypeId is not > 0))
+                    throw new GameFault(409,"recipe_unverified");
+                if (request.Count is < 1 or > ComposeFragments.Maximum) throw new GameFault(400,"invalid_quantity");
+                long spent = checked((long)rule.Required.Value * request.Count);
+                long held;
+                using (var query = Command(db,tx,"SELECT quantity FROM inventory_stacks WHERE character_id=$id AND item_template_id=$tid",
+                           ("$id",id), ("$tid",rule.SourceId)))
+                    held = (long?)query.ExecuteScalar() ?? 0;
+                if (held < spent) throw new GameFault(409,"insufficient_fragments");
+                if (rule.Kind != "item") RequireSpace(db,tx,id,rule.Kind,request.Count);
+                Execute(db,tx,held == spent
+                    ? "DELETE FROM inventory_stacks WHERE character_id=$id AND item_template_id=$tid"
+                    : "UPDATE inventory_stacks SET quantity=quantity-$spent WHERE character_id=$id AND item_template_id=$tid",
+                    ("$id",id), ("$tid",rule.SourceId), ("$spent",spent));
+                Change("item",rule.SourceId,0,-spent);
+                var instances = new List<long>();
+                if (rule.Kind == "item")
+                {
+                    using var credit = Command(db,tx,"""
+                        INSERT INTO inventory_stacks VALUES($id,$tid,$n)
+                        ON CONFLICT(character_id,item_template_id) DO UPDATE SET quantity=quantity+$n
+                        WHERE quantity<=9223372036854775807-$n RETURNING quantity
+                        """, ("$id",id), ("$tid",rule.TargetId), ("$n",request.Count));
+                    if (credit.ExecuteScalar() is null) throw new GameFault(409,"balance_limit");
+                    Change("item",rule.TargetId,0,request.Count);
+                }
+                else for (var i=0; i<request.Count; i++)
+                {
+                    var instance = CreateInstance(db,tx,id,rule.Kind,rule.TargetId,rule.PrototypeId);
+                    instances.Add(instance);
+                    Change(rule.Kind,rule.TargetId,instance,1);
+                }
+                return new(request.Revision+1,rule.SourceId,spent,rule.Kind,rule.TargetId,request.Count,instances);
+
+                void Change(string kind, int template, long instance, long delta) =>
+                    Execute(db,tx,"INSERT INTO asset_changes VALUES($id,$key,$kind,$tid,$instance,$delta)",
+                        ("$id",id), ("$key",request.RequestId.ToString("N")), ("$kind",kind), ("$tid",template),
+                        ("$instance",instance), ("$delta",delta));
+            });
+
+    internal static long CreateInstance(SqliteConnection db, SqliteTransaction tx, long owner,
+        string kind, int template, int? prototype)
+    {
+        using var insert = Command(db,tx,kind switch
+        {
+            "hero" => "INSERT INTO hero_instances(character_id,template_id,prototype_id,is_main) VALUES($id,$tid,$proto,0) RETURNING id",
+            "equipment" => "INSERT INTO equipment_instances(character_id,template_id) VALUES($id,$tid) RETURNING id",
+            _ => throw new GameFault(409,"recipe_unverified")
+        }, ("$id",owner), ("$tid",template), ("$proto",prototype));
+        return (long)insert.ExecuteScalar()!;
+    }
+
+    public RemovalResult Remove(string account, RemoveFromFormation request, string config, int minimumLevel) =>
+        Write<RemovalResult>(account,request.RequestId,request.Revision,"formation_remove",JsonSerializer.Serialize(request),config,
+            (db,tx,id,level) =>
+            {
+                if (level < minimumLevel) throw new GameFault(409,"discharge_level_limit");
+                using var gear = Command(db,tx,"SELECT 1 FROM equipment_instances WHERE character_id=$id AND hero_id=$hero LIMIT 1",
+                    ("$id",id), ("$hero",request.HeroId));
+                if (gear.ExecuteScalar() != null) throw new GameFault(409,"unequip_required");
+                using var remove = Command(db,tx,"""
+                    DELETE FROM formation_slots WHERE character_id=$id AND mode='main' AND slot=$slot
+                    AND hero_instance_id=$hero AND EXISTS (
+                        SELECT 1 FROM hero_instances WHERE id=$hero AND character_id=$id AND is_main=0)
+                    """, ("$id",id), ("$hero",request.HeroId), ("$slot",request.Slot));
+                if (remove.ExecuteNonQuery()!=1) throw new GameFault(409,"formation_changed");
+                return new(request.Revision+1,request.Slot,request.HeroId);
+            });
+}

@@ -37,6 +37,10 @@ public static class CharacterMigration
             Execute(db, tx, SqlMigration.Read("005-character-head-frames.sql"));
         }
 
+        Execute(db, tx, SqlMigration.Read("006-owned-assets.sql"));
+        using var assets = Command(db, tx, "SELECT version FROM asset_schema WHERE id=1");
+        if (assets.ExecuteScalar() is not 1L)
+            throw new InvalidOperationException("Unsupported asset schema.");
         tx.Commit();
     }
 }

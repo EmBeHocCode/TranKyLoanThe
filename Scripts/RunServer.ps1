@@ -44,6 +44,7 @@ if ($ImportBaseline) {
     $sources = Get-Content -LiteralPath (Get-GamePath 'Resources/sources.json') -Raw | ConvertFrom-Json
     $assetRoot = if ($env:TRANKY_ASSET_ROOT) { $env:TRANKY_ASSET_ROOT } else { $sources.assetRoot }
     $runArgs += @('--Catalog:RuntimeConfig',(Join-Path $assetRoot $sources.runtimeUnlockExport))
+    $runArgs += @('--Catalog:AssetDatabaseDirectory',(Join-Path $assetRoot 'assets/res/database'))
 }
 $logs = Get-GamePath 'Logs'
 New-Item -ItemType Directory -Path $logs -Force | Out-Null

@@ -84,6 +84,18 @@ public class LoopbackProfileTests
         var board = snapshot.GetProperty("formation");
         Assert.Equal(2, board.GetProperty("revision").GetInt64());
         Assert.Equal(6, board.GetProperty("slots").GetArrayLength());
+        Assert.Equal(30,board.GetProperty("dischargeLevel").GetInt32());
+        var owned = await http.GetFromJsonAsync<JsonElement>("api/local-dev/v1/inventory/owned");
+        Assert.Equal(2,owned.GetProperty("revision").GetInt64());
+        Assert.Empty(owned.GetProperty("equipment").EnumerateArray());
+        using var badRecipe = await http.PostAsJsonAsync("api/local-dev/v1/inventory/compose",
+            new { templateId=50001,count=1,revision=2,configRevision=new string('a',64),requestId=Guid.NewGuid() });
+        Assert.Equal(HttpStatusCode.Conflict,badRecipe.StatusCode);
+        using var lockedRemoval = await http.PostAsJsonAsync("api/local-dev/v1/formation/remove",
+            new { slot=2,heroId=42,revision=2,requestId=Guid.NewGuid() });
+        Assert.Equal("discharge_level_limit",(await lockedRemoval.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+        using var mainLevel = await http.GetAsync("api/local-dev/v1/roster/level-check?heroId=" + starter.GetProperty("id").GetInt64());
+        Assert.Equal("main_hero",(await mainLevel.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
         var hero = Assert.Single(snapshot.GetProperty("roster").GetProperty("heroes").EnumerateArray());
         Assert.Equal(hero.GetProperty("id").GetInt64(), board.GetProperty("slots")[0].GetProperty("heroId").GetInt64());
         roster = await http.GetFromJsonAsync<JsonElement>("api/local-dev/v1/roster");

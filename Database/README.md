@@ -15,3 +15,9 @@
 `GameServer.Persistence` giữ repository, kết nối bật foreign keys và transaction. Tạo nhân vật, cập nhật đội hình, phát thưởng và đổi tên có biên transaction riêng. Test dùng DB tạm, xem các ca tại [RegressionTests](../Server/tests/GameServer.RegressionTests).
 
 `Scripts/BackupDatabase.ps1` dùng SQLite Backup API đọc nhất quán các trang kể cả WAL. Sau backup kiểm integrity, foreign keys và ghi SHA-256 vào manifest. Host chính đã chạy DB V3 sau khi kiểm clone và backup. [Trình tự cutover và rollback](../Docs/SERVER_CUTOVER.md)
+
+## Nhân vật V4
+
+[Migration 005](Migrations/005-character-head-frames.sql) tạo bảng quyền sở hữu khung theo nhân vật và chỉ mục duy nhất cho khung đang trang bị. Không có hàng đang trang bị tương ứng `head_frame=0`. Tài khoản cũ không tự nhận khung. API chỉ chọn khung đã có hoặc gỡ khung. Ghi lựa chọn và tăng revision trong một transaction.
+
+Đã chạy V4 trên bản sao của DB chính. Trước khi chuyển host thật, lưu bản sao V3 bằng SQLite Backup API và kiểm khôi phục. Muốn quay lại V3 cần dùng binary cũ với bản sao V3 cùng thời điểm, giữ DB V4 riêng để đối chiếu các giao dịch phát sinh. Không hạ số version thủ công.

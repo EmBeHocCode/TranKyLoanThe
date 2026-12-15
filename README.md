@@ -1,23 +1,32 @@
 # Trận Ký Loạn Thế
 
-Mở [Server/TranKyLoanThe.sln](Server/TranKyLoanThe.sln) trong IDE. Solution dùng .NET SDK 10.0.405, vận hành trên PowerShell 7. Các lệnh sau chạy từ `C:\GameRebuild`.
+Đọc [AGENTS.md](AGENTS.md), [TASKS.md](TASKS.md) và [FEATURE_MATRIX.csv](FEATURE_MATRIX.csv) khi tiếp tục phiên. [Solution](Server/TranKyLoanThe.sln) dùng .NET SDK 10.0.405, PowerShell 7. Chạy từ `C:\GameRebuild`.
+
+## Build và thử riêng
 
 ```powershell
-./Scripts/BuildServer.ps1
-./Scripts/RunServer.ps1
-./Scripts/StopServer.ps1 -Port 5104
-./Scripts/RunTests.ps1 -LuaParity
-./Scripts/BuildClient.ps1 -Destination Build/Dev-Local.apk
-./Scripts/BackupDatabase.ps1
+./Scripts/RunTests.ps1 -Port 5107 -ArtifactsPath Build/GameplayV4/Server -LuaParity
+./Scripts/BuildClient.ps1 -Destination Build/Dev-Local-check.apk -Unsigned
 ```
 
-`RunServer.ps1` mặc định dùng `Config/Development.json`, port 5104 và hai database hiện tại trong `Data`. Khi một host khác đang nghe port, script báo port bận. Bản phát triển mới có thể chạy trên bản sao DB với port thử riêng. `RunTests.ps1` tự tạo fixture SQLite dưới `Build/Tests`, chạy HTTP trên port 5107 và dừng đúng tiến trình fixture. Tham số `-LuaParity` tái tạo ca chiến đấu qua WSL Ubuntu và thư viện LuaJIT đã chuẩn bị.
+`RunTests.ps1` build Release, tạo fixture SQLite dưới `Build/Tests`, chạy HTTP rồi dừng đúng host thử. `-LuaParity` dùng WSL Ubuntu và LuaJIT. APK unsigned chỉ dùng để kiểm đóng gói. Mỗi lần build cần đường dẫn đích mới.
+
+## Chạy client và server đồng bộ
+
+Host đang dùng ở 5104 và DB chính vẫn V3. Source mới tự nâng DB nhân vật lên V4 khi khởi động. Để thử thủ công, chạy host trên DB riêng sau bước build. Dùng khóa Dev cục bộ theo [Client/README.md](Client/README.md) để ký APK cùng cổng.
+
+```powershell
+./Scripts/RunServer.ps1 -Environment Testing -Port 5107 -PlayerDatabase Build/Manual/players.sqlite3 -CatalogDatabase Build/Manual/catalog.sqlite3 -ArtifactsPath Build/GameplayV4/Server
+./Scripts/BuildClient.ps1 -Destination Build/Dev-Local-5107.apk -ServerUrl http://127.0.0.1:5107
+./Scripts/StopServer.ps1 -Port 5107
+```
+
+Giữ host chạy trong lúc thử. Chỉ chạy lệnh dừng sau ca thử. Khi được phép dùng MSI, ánh xạ localhost đúng cổng bằng ADB reverse, cài bản Dev đã ký rồi mở Trận Ký Loạn Thế Local Dev. Luôn dùng tài khoản thử. Trước khi nâng host thật cần chạy `./Scripts/BackupDatabase.ps1`, xác minh backup và chuẩn bị phục hồi đồng bộ binary, DB người chơi và config.
 
 - [Cây source và giới hạn module](Docs/SOURCE_STRUCTURE.md)
 - [Cấu hình và build client](Client/README.md)
 - [Database, migration và backup](Database/README.md)
 - [Cutover host V3 và rollback](Docs/SERVER_CUTOVER.md)
 - [Theo dõi độ phủ UI](Docs/UI_READINESS.md)
-- [TASKS.md I–XIV](TASKS.md). Ma trận bằng chứng `Reports/FEATURE_MATRIX.csv` được sinh cục bộ.
 
-Source game và tài nguyên nền trong `C:\GameAssets` được đọc theo [manifest tài nguyên](Resources/sources.json). Nhánh `main` theo dõi `origin/main`. Snapshot source đã rà `3889dcd` dựa trên commit GitHub hiện có. Checkpoint `b3ee1ff` được giữ ở nhánh lưu trữ cục bộ `archive/phase4-local-v2`.
+Client đọc dữ liệu nền từ `C:\GameAssets` theo [manifest](Resources/sources.json). Ma trận ở root chỉ chứa mã và trạng thái. Dẫn chứng nằm trong `Reports/FEATURE_MATRIX.csv` cục bộ.

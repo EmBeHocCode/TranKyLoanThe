@@ -84,7 +84,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | IX.2 | Tách Lua, Android, cấu hình bảo mật mạng, tooling và resource refs | COMPLETED | `Client/src`, `Client/Config`, `Client/Tooling`, manifest Resources. |
 | IX.3 | Địa chỉ server tập trung, localhost/LAN | COMPLETED | BuildClient đọc URL tập trung. Gameplay có loopback/LAN. Bản preview dùng package riêng và bỏ quyền INTERNET. |
 | IX.4 | HUD, menu, panel và màn hình đã có | COMPLETED | Cây Dev 03 được chuyển nguyên. APK baseline khớp payload và phần đổi tên giữ panel UI_head_changeName. |
-| IX.5 | Hoàn thiện toàn bộ giao diện client gốc được phép tái sử dụng | PARTIAL | Client gameplay dùng layout và callback gốc ở màn chọn tướng, nối lại menu phụ Túi theo function_button nhóm 7. Trong kho 3.915 layout có 2.900 khớp tĩnh và 1.015 còn phụ thuộc. Runtime Cocos, điều hướng toàn bộ, animation và các tính năng khác còn mở. |
+| IX.5 | Hoàn thiện toàn bộ giao diện client gốc được phép tái sử dụng | PARTIAL | Gameplay nạp 16 module Lua nguyên vẹn theo danh sách đã rà, 45 layout khớp byte, kiểm tra widget trên 18 layout bằng LuaJIT. Đã nối menu Túi, danh sách tướng, khung và đội hình. Kho tham chiếu còn 1.015/3.915 layout chưa khớp tĩnh. Chưa nghiệm thu Cocos, atlas, điều hướng và hiệu ứng toàn bộ. |
 | X.1 | BuildServer và RunServer | COMPLETED | Release, host fixture và log tách. |
 | X.2 | StopServer | COMPLETED | Đã kiểm tra quyền sở hữu PID và thực thi thành công khi restart fixture. |
 | X.3 | RunTests | COMPLETED | 18 test và 20 ca LuaJIT chạy qua một lệnh. |
@@ -108,10 +108,10 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 
 | ID | Yêu cầu con | Trạng thái | Bằng chứng hoặc phần còn lại |
 |---|---|---|---|
-| XII.1 | Character đầy đủ | PARTIAL | Đổi tên có API, Lua/Java, phí 0/100 và test transaction. Chưa mở bản gameplay mới trong MSI. Avatar, khung, giới tính và từ cấm còn thiếu. |
-| XII.2 | Economy và Inventory | PARTIAL | API đọc, ownership, grant có transaction và debit có biên nhận ở đổi tên. Còn dùng/ghép và catalog vật phẩm. |
-| XII.3 | Roster nhiều tướng | PARTIAL | Danh sách gameplay đọc tất cả tướng sở hữu. Roster trả prototype và bậc tiến hóa. Dữ liệu nhận tướng thật và ca hiển thị trên MSI còn thiếu. |
-| XII.4 | Formation nhiều vị trí | PARTIAL | Đọc sáu ô, đặt vào ô trống, đổi hai ô đang có và thay tướng với revision và occupant kỳ vọng. Đã test C# và Lua callback. Còn kéo thả Bố trận, tướng thật, aura/duyên, trang bị, tháo và ca MSI. |
+| XII.1 | Character đầy đủ | PARTIAL | Đổi tên phí 0/100. V4 lưu khung sở hữu, chọn và gỡ với revision, chống dùng khung của người khác. Lua cập nhật HUD sau xác nhận. Còn nguồn cấp khung thật, avatar, giới tính, từ cấm và MSI. |
+| XII.2 | Economy và Inventory | PARTIAL | Giữ grant và debit có biên nhận. API đọc 4 nhóm vật phẩm, Java giữ số lượng 64 bit, Lua nối 6 tab và lọc phẩm chất. Dùng, bán, ghép, mở rương và thời hạn cần thêm dữ liệu. Chưa kiểm reader Cocos trên máy. |
+| XII.3 | Roster nhiều tướng | PARTIAL | Danh sách hai cột, tên, cấp, bậc tiến hóa, tư chất và trạng thái ra trận. Đã thử điều hướng bằng LuaJIT với 3 tướng tổng hợp. Thiếu nguồn cấp tướng thật, mảnh, giới hạn túi, duyên và kiểm tra MSI. |
+| XII.4 | Formation nhiều vị trí | PARTIAL | V4 trả hồ sơ, roster và 6 ô từ một giao dịch đọc. Đặt, đổi, thay có kiểm revision và tướng đang giữ ô. Đã thử xung đột sau đổi khung qua HTTP. Còn kéo thả, tướng thật, duyên, trang bị, tháo và MSI. |
 | XII.5 | Attribute Calculator | PARTIAL | Tính tổng lực chiến và hàm battle đã đối chiếu. Còn hệ số và hợp nhất nguồn thuộc tính. |
 | XII.6 | Equipment | NOT_STARTED | Cần bảng trang bị và phí theo hành vi gốc. |
 | XII.7 | Hero Progression | NOT_STARTED | Cần config EXP, giới hạn và chi phí từng bậc. |
@@ -155,3 +155,11 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - Đã triển khai đổi chỗ hai tướng phụ trong backend và kiểm thử HTTP/SQLite. Việc tiếp theo là nối nguồn cấp tướng thật, giao diện chọn tướng và hoàn thiện logic tháo trang bị.
 - Không thao tác MSI trong phiên. Bản gameplay và preview mới chỉ build và test ngoài MSI.
 - GitHub main đã nhận snapshot source được rà. Lịch sử Git cũ vẫn nằm trong nhánh archive cục bộ và tiếp tục truy cập được.
+
+## Checkpoint IX.5 và XII.1–4 · 16/12/2026
+
+- 113 yêu cầu gồm 68 COMPLETED, 16 PARTIAL, 15 BLOCKED, 14 NOT_STARTED. [Ma trận ở root](FEATURE_MATRIX.csv) theo dõi 3.538 mã khác nhau, gồm cả module, panel, nút, điều kiện và thao tác. Báo cáo có dẫn chứng nằm trong `Reports/FEATURE_MATRIX.csv` trên máy phát triển.
+- Server `b14d2d6`, client `a368a23`. Release .NET 10 đạt 23/23 test, đối chiếu 20 ca LuaJIT. DLL host dưới `Build/GameplayV4/Server` có SHA-256 bắt đầu `832e118d2003`. Revision đổi tên `33294f13b33f`, đội hình `870aa377875a`, phân nhóm túi `a63c8e393689`.
+- Chạy host thử 5107 trên bản sao V3, health 200. Sau migration V4, 13 bảng cũ và 10 dòng giữ nguyên. Kiểm integrity, FK, rollback SQL và phục hồi V3 trên bản sao đạt. Fixture HTTP riêng có khung, vật phẩm và tướng tổng hợp. Đã dừng host thử. Host 5104 và DB thật vẫn V3.
+- `Build/GameplayV4/Gameplay-V4-roster-unsigned.apk` có SHA-256 bắt đầu `d3f820a3b2bc`. Đã kiểm CRC 2.783 mục, chữ ký PNG 925 chân dung và 1.304 icon vật phẩm. LuaJIT chạy callback với widget mô phỏng. Chưa ký do thiếu biến môi trường ký. Chưa thao tác MSI.
+- Tiếp theo đối chiếu nguồn cấp khung, tướng và quy tắc tiêu hao từ config được phép. Kiểm reader túi, nền FE và đường đi HUD trên MSI khi có quyền. Chỉ chuyển host thật sau backup, kiểm bản ký và phương án rollback đồng bộ.

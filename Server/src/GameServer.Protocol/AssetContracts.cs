@@ -1,7 +1,10 @@
 namespace TranKyLoanThe.GameServer.Protocol;
 
 public sealed record FragmentRule(int SourceId, string Kind, int TargetId, int? Required, int? PrototypeId);
-public sealed record FragmentStack(int TemplateId, long Quantity, string Kind, int TargetId, int? Required, bool Ready);
+public sealed record FragmentStack(int TemplateId, long Quantity, string Kind, int TargetId, int? Required, bool Ready)
+{
+    public bool OnFormation { get; init; }
+}
 public sealed record EquipmentEntry(long Id, int TemplateId, int? Level, long? HeroId, int? Position, long Revision)
 {
     public int? EquipType { get; init; }

@@ -39,6 +39,12 @@ def verify(apk, assets):
         packaged_layouts = [n for n in entries if n.startswith("assets/res/jsonUI/") and n.endswith(".pb")]
         for path in packaged_layouts:
             assert archive.read(path) == (assets / path).read_bytes(), path
+        for extension in ("xmlb", "plistb", "pvr.ccz"):
+            path = f"res/ArmatureRes/bag/hechenganniuTX.{extension}"
+            source = assets / "exported" / path
+            if not source.exists():
+                source = assets / "assets" / path
+            assert archive.read("assets/" + path) == source.read_bytes(), path
         for fallback in ("image", "button"):
             assert archive.read(f"assets/res/GUI/{fallback}.png") == (assets / f"exported/res/GUI/{fallback}.png").read_bytes()
         for name in LAYOUTS:

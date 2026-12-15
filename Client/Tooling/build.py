@@ -99,6 +99,7 @@ for hero in ("nanzhu", "nvzhu"):
 for loading_effect in ("shuaxindaiji", "chuchangyunTX", "loadingjindutiaoTX", "loadingjindutiaoTX_guangbiao"):
     RUNTIME_RESOURCES.update(f"ArmatureRes/common/{loading_effect}.{ext}" for ext in ("pvr.ccz", "plistb", "xmlb"))
 RUNTIME_RESOURCES.update(f"ArmatureRes/main/tianmingqiuTX.{ext}" for ext in ("pvr.ccz", "plistb", "xmlb"))
+RUNTIME_RESOURCES.update(f"ArmatureRes/bag/hechenganniuTX.{ext}" for ext in ("pvr.ccz", "plistb", "xmlb"))
 for effect in ("jiemianTX_yinbi", "jiemianTX_yuanbao"):
     RUNTIME_RESOURCES.update(f"ArmatureRes/main/{effect}.{ext}" for ext in ("pvr.ccz", "plistb", "xmlb"))
 for pattern in ("*touxiangkuang*.pvr.ccz", "*TX_touxiang*.pvr.ccz"):

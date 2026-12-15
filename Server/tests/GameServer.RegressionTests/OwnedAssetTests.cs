@@ -288,6 +288,27 @@ public sealed class OwnedAssetTests
     }
 
     [Fact]
+    public void FragmentStatusTracksDeployedTemplateAndPrototypeOnlyForItsOwner()
+    {
+        Limits();
+        rewards.Grant(id,new("fixture","marker","1"),new([], [new(50001,1),new(50002,1)],
+            [new("hero",555,1,556),new("hero",102,1,124)]));
+        var heroes=profiles.ReadRoster(account).Heroes.Where(h=>!h.IsMain).ToArray();
+        var selected=heroes.Single(h=>h.TemplateId==555);
+        var replacement=heroes.Single(h=>h.TemplateId==102);
+        rewards.Grant(profiles.Read(other)!.Uid,new("fixture","marker","2"),new([], [new(50002,1)]));
+        Assert.All(Inventory.Read(account).Fragments,x=>Assert.False(x.OnFormation));
+        var board=formation.PlaceHero(account,2,selected.Id,2);
+        var deployed=Inventory.Read(account);
+        Assert.Equal(board.Revision,deployed.Revision);
+        Assert.Equal(2,deployed.Fragments.Count(x=>x.OnFormation));
+        Assert.False(Assert.Single(Inventory.Read(other).Fragments).OnFormation);
+        Change("UPDATE characters SET level=30 WHERE id=$id");
+        formation.PlaceHero(account,2,replacement.Id,board.Revision,selected.Id);
+        Assert.All(Inventory.Read(account).Fragments,x=>Assert.False(x.OnFormation));
+    }
+
+    [Fact]
     public void EquipmentStaysAtItsFormationPositionAcrossReplacementAndSwap()
     {
         Limits();

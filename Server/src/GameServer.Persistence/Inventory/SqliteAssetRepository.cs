@@ -62,6 +62,20 @@ public sealed partial class SqliteAssetRepository(SqliteDatabase database)
         var owner = Owner(db,tx,account);
         var heroes = Capacity(db,tx,owner.Id,"hero");
         var equipment = Capacity(db,tx,owner.Id,"equipment");
+        // HeroFragment.getFormationPos looks up the product in HeroFormationData.htidMap_pos.
+        // Keep the marker and quantities on the same snapshot, including after a replacement.
+        var deployed = new HashSet<int>();
+        using (var query = Command(db,tx,"""
+            SELECT h.template_id,h.prototype_id FROM formation_slots f
+            JOIN hero_instances h ON h.id=f.hero_instance_id AND h.character_id=f.character_id
+            WHERE f.character_id=$id AND f.mode='main'
+            """, ("$id",owner.Id)))
+        using (var rows = query.ExecuteReader())
+            while (rows.Read())
+            {
+                deployed.Add(rows.GetInt32(0));
+                deployed.Add(rows.GetInt32(1));
+            }
         var fragments = new List<FragmentStack>();
         using (var query = Command(db,tx,"SELECT item_template_id,quantity FROM inventory_stacks WHERE character_id=$id ORDER BY 1",
                    ("$id",owner.Id)))
@@ -76,7 +90,8 @@ public sealed partial class SqliteAssetRepository(SqliteDatabase database)
                     "item" => true,
                     _ => false
                 };
-                fragments.Add(new(r.SourceId,rows.GetInt64(1),r.Kind,r.TargetId,r.Required,ready));
+                fragments.Add(new(r.SourceId,rows.GetInt64(1),r.Kind,r.TargetId,r.Required,ready)
+                    { OnFormation=r.Kind=="hero" && deployed.Contains(r.TargetId) });
             }
         var gear = new List<EquipmentEntry>();
         using (var query = Command(db,tx,"""

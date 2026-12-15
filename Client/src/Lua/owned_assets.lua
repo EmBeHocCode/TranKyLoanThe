@@ -174,22 +174,43 @@ return function(host, controller, layout, open, close, notify, unavailable, curr
             icon(field(hero and "Image_icon" or "Image_item"),source.small_pic or target.head_pic or target.small_pic)
             local count = type(stack.required) == "number" and stack.required or nil
             local qty = tonumber(stack.quantity)
-            field(hero and "Label_numEnough" or "Label_num"):setText(stack.quantity .. (count and ("/" .. count) or ""))
-            field(hero and "Label_notEnough" or "Label_tips"):setVisible(count ~= nil and qty < count)
-            if hero then field("Image_inTeam"):setVisible(false) end
+            if hero then
+                local status=field("Image_inTeam")
+                status:setVisible(stack.onFormation==true)
+                if stack.onFormation==true then status:loadTexture("gameImage/heroBag/yishangzhen.png") end
+            end
             local button = field(hero and "Button_use" or "Button_show")
-            local label = not count and "Chưa hỗ trợ" or lang(qty < count and "zyl_bag_9"
-                or (qty >= count * 2 and "zyl_bag_7" or "zyl_bag_8"))
-            button:setTitleText(label)
+            local cell = controller(hero and "BagSoulFragmentCell" or "BagFragmentCell")
+            local state = setmetatable({
+                bt_use=button, bt_show=button,
+                lb_num=field(hero and "Label_numEnough" or "Label_num"),
+                lb_notenough=field(hero and "Label_notEnough" or "Label_tips"),
+                _data={num=qty,frag_count=count,dbItem={frag_count=count}},
+            },{__index=cell})
+            function state:addArmature()
+                local ok = pcall(function()
+                    host.armature(controller("BaseBagPanel").COMPOSEBUTTON)
+                    cell.addArmature(self)
+                end)
+                if not ok then host.log("Bag composition effect unavailable") end
+            end
+            if count then
+                state:composeStatus()
+                -- Keep the exact server quantity even beyond Lua's integer precision.
+                state.lb_num:setText(stack.quantity .. "/" .. count)
+            else
+                state.lb_num:setText(stack.quantity)
+                state.lb_notenough:setVisible(false)
+                button:setTitleText("Chưa hỗ trợ")
+            end
             local function select()
                 if count and qty < count then unavailable(); return end
                 compose(panel,snapshot,stack,target,refresh)
             end
-            local cell = controller(hero and "BagSoulFragmentCell" or "BagFragmentCell")
-            local events = cell.createEvent({bt_show = button, bt_use = button, btCallBack = select,
-                compose = select, go = unavailable})
+            state.compose, state.go = select, unavailable
+            local events = state:createEvent()
             -- Route multi-compose through the local navigator, never the legacy network proxy.
-            if hero and (not count or qty >= 2 * count) then events.Button_use = select end
+            if not count or qty >= 2 * count then events[hero and "Button_use" or "Button_show"] = select end
             view:addEvent(events)
             view:addTouchBeginSoundMap(cell.createTabSound())
             return view

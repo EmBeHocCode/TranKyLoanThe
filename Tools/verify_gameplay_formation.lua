@@ -15,7 +15,8 @@ local function widget()
     function node:setBright() end
     function node:setScale() end
     function node:setZOrder() end
-    function node:setTitleFontSize() end
+    function node:setTitleFontSize(size) self.fontSize=size end
+    function node:loadTextureNormal(path) self.normal=path end
     function node:enableTitleStroke() end
     function node:addTouchEventListener(fn) self.click = fn end
     function node:jumpToTop() end
@@ -246,6 +247,15 @@ CCScaleTo = {create = function() return function() end end}
 CCFadeOut = CCScaleTo
 TOUCH_EVENT_BEGAN, TOUCH_EVENT_ENDED, TOUCH_EVENT_CANCELED = 0, 2, 3
 host.playEffect, host.log = function() end, function() end
+local effectPath, effectPlayed
+host.armature=function(path) effectPath=path end
+CCArmature={create=function(_,key)
+    local obj=widget()
+    function obj:getAnimation()
+        return {play=function(_,name,_,_,loop) assert(name==key and loop==1); effectPlayed=name end}
+    end
+    return obj
+end}
 host.loadLayout, host.labels = layout, {}
 package.preload["scripts/profile_controls"] = function()
     return function() return {close = function() return false end} end
@@ -264,7 +274,7 @@ profile.level = 1
 payload.roster.heroCapacity=5
 payload.ownedAssets = {revision="42", configRevision=string.rep("b",64), equipmentCapacity=2,
     equipment={{id=first,templateId=113001,level=empty,heroId=empty}},
-    fragments={{templateId=50001,quantity="12",required=5,targetId=795,kind="hero",ready=true},
+    fragments={{templateId=50001,quantity="12",required=5,targetId=795,kind="hero",ready=true,onFormation=true},
         {templateId=3113001,quantity="3",required=empty,targetId=113001,kind="equipment",ready=false},
         {templateId=10002,quantity="9",required=9,targetId=10001,kind="item",ready=true}}}
 local refreshes = 0
@@ -307,6 +317,10 @@ press(rosterPanel:getUIByName("Button_heroFragment"))
 assert(not rosterPanel:getUIByName("Button_sweep").visible and rosterPanel:getUIByName("ListView_show2").visible)
 local fragment = opened.UI_Bag_heroFragmentCell
 assert(fragment:getUIByName("Label_numEnough").text=="12/5")
+assert(fragment:getUIByName("Image_inTeam").visible and
+    fragment:getUIByName("Image_inTeam").portrait=="gameImage/heroBag/yishangzhen.png")
+assert(effectPath=="bag/hechenganniuTX" and effectPlayed=="hechenganniuTX")
+assert(fragment:getUIByName("Button_use").fontSize==24 and #fragment:getUIByName("Button_use").children==1)
 fragment.events.Button_use()
 local dialog = opened.UI_Bag_hecheng
 dialog.events.Button_add10()
@@ -354,6 +368,26 @@ local count=#requests
 opened.UI_Bag_ArmFragmentCell.events.Button_show()
 assert(#requests==count and notices[#notices]:find("Chưa xác minh",1,true))
 equipment.events.Button_exit()
+local part=payload.ownedAssets.fragments[2]
+part.required,part.ready=4,true
+lobby.equipment()
+equipment=opened.UI_Bag_ArmPanel
+press(equipment:getUIByName("Button_armFragment"))
+local gearCell=opened.UI_Bag_ArmFragmentCell
+assert(gearCell:getUIByName("Label_tips").visible and gearCell:getUIByName("Button_show").fontSize==28)
+count=#requests
+gearCell.events.Button_show()
+assert(#requests==count)
+equipment.events.Button_exit()
+part.quantity="4"
+lobby.equipment()
+equipment=opened.UI_Bag_ArmPanel
+press(equipment:getUIByName("Button_armFragment"))
+gearCell=opened.UI_Bag_ArmFragmentCell
+assert(not gearCell:getUIByName("Label_tips").visible and #gearCell:getUIByName("Button_show").children==1)
+gearCell.events.Button_show()
+assert(requests[#requests-1][1]=="beginCompose" and requests[#requests-1][2][2]==1)
+assert(lobby.close())
 payload.formationBoard=slots(false,"1",first,nil,true)
 payload.formationBoard.dischargeLevel=30
 payload.ownedAssets.equipmentLevel=7

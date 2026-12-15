@@ -30,8 +30,15 @@ GAMEPLAY_FORMATION = {
     "panel:formationHeroChoose": "Baseline panel and item layout, Lua callback fixture, authenticated API.",
     "module:main/heroFormation": "Formation, detail and standard gear routes tested with synthetic widgets. Animation and auxiliary positions pending.",
 }
+GROWTH_SLICES = {
+    "button:2/3": "Original top menu group 2. Activity entry and node 4 checked with LuaJIT widgets.",
+    "panel:activityPanel": "Activity 2 only. Baseline common menu and growth tab, no claim without a verified catalog.",
+    "module:main/activity": "Growth rewards only. Verified synthetic cutoff, gates, ownership, claims and rollback.",
+    "scope:base/activity/actGrowUp": "24 indexed tiers. Synthetic rewards only, original list and cell handlers. Native render pending.",
+}
 GAMEPLAY_SLICES = {
     **GAMEPLAY_FORMATION,
+    **GROWTH_SLICES,
     "operation:avatar-frame": "Internal entitlement settlement, selection and reset tested. No verified live grant source.",
     "panel:changeHeadFramePanel": "Server entitlement and Lua callback tests. Cocos rendering pending.",
     "panel:bagItemPanel": "Stacks, filters and type 12 composition tested with synthetic recipe. No general use or sale.",
@@ -46,9 +53,11 @@ GAMEPLAY_SLICES = {
     "operation:formation-remove": "Level 30, receipt, automatic standard gear return and full-bag rollback.",
     "operation:item-craft": "Three synthetic recipes tested. 212 baseline links without verified amounts.",
     "operation:equipment": "Node 3, types 1-4, equip, detach, return and revision conflicts. No enhancement.",
-    "operation:hero-level": "Read-only eligibility and four EXP items with synthetic curves. No level write.",
+    "operation:hero-level": "Read-only eligibility and EXP gauge using level_limit and four synthetic EXP items. No level write.",
 }
 LINKS = {
+    **{key: ("UI_activity_commonMenu", "UI_activity_activityCell", "UI_activity_levelGift",
+             "UI_activity_levelGiftCell") for key in GROWTH_SLICES},
     "panel:changeHeadFramePanel": ("UI_head_avatarBox", "UI_head_avatarBox_item"),
     "panel:bagItemPanel": ("UI_Bag_ItemPanel", "UI_Bag_ItemCell", "UI_Bag_ItemPanel_quality",
                            "UI_Bag_ArmFragmentCell", "UI_emptyBag_Bg"),
@@ -111,7 +120,7 @@ def mapped_state(row, matches, names, packaged):
     if key in GAMEPLAY_SLICES:
         ui = "RUNTIME_UNVERIFIED"
         logic = "VERIFIED_API_SLICE"
-        if key in {"operation:hero-level", "operation:item-craft", "operation:equipment",
+        if key in GROWTH_SLICES or key in {"operation:hero-level", "operation:item-craft", "operation:equipment",
                    "panel:bagFragmentCompose", "panel:armSelect", "panel:armExtMain", "panel:spendGoldPanel",
                    "panel:bagSoulPanel", "panel:bagArmPanel", "scope:base/bag"}:
             logic = "READ_ONLY_FIXTURE" if key == "operation:hero-level" else "FIXTURE_VERIFIED_PARTIAL"

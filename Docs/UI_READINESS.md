@@ -10,9 +10,11 @@
 
 ## Đọc FEATURE_MATRIX
 
-Client gameplay ngày 16/12/2026 đóng gói 31 module Lua nguyên vẹn trong môi trường riêng. Dùng các bảng sự kiện gốc, TabButtonList và thứ tự ô của HeroConst. Các callback đã nối dùng HTTP/JSON. Proxy mạng gốc không được khởi tạo. Những phương thức phụ thuộc backend chưa có trả thông báo chưa hỗ trợ.
+Client gameplay ngày 16/12/2026 đóng gói 39 module Lua nguyên vẹn trong môi trường riêng. Dùng các bảng sự kiện gốc, TabButtonList và thứ tự ô của HeroConst. Các callback đã nối dùng HTTP/JSON. Proxy mạng gốc không được khởi tạo. Những phương thức phụ thuộc backend chưa có trả thông báo chưa hỗ trợ.
 
-APK gameplay có 55 layout khớp byte. Chỉ mục tĩnh ghi 38 đã khớp phụ thuộc và 17 còn vướng. LuaJIT chạy widget mô phỏng và kiểm tên trên 29 layout. Nền Túi, Đội hình, Tướng, Trang bị, hiệu ứng nhân vật và atlas HUD vẫn cần thử Cocos. Xem [ma trận](../FEATURE_MATRIX.csv) và [checkpoint](../TASKS.md).
+APK gameplay có 60 layout khớp byte. Chỉ mục tĩnh ghi 41 đã khớp phụ thuộc và 19 còn vướng. LuaJIT chạy widget mô phỏng và kiểm tên trên 33 layout. Nền Túi, Đội hình, Tướng, Trang bị, hiệu ứng nhân vật và atlas HUD vẫn cần thử Cocos. Xem [ma trận](../FEATURE_MATRIX.csv) và [checkpoint](../TASKS.md).
+
+Bản gameplay `Build/GrowthV4/Gameplay-V4-growth-hud-unsigned.apk` dùng menu nhóm 2 và callback ô quà tăng cấp. Hai tham chiếu cần kiểm ở Cocos gồm nền `big_bg_gongnengdi.jpg` bọc FE và ảnh `public_big_dengjilibao.png` chỉ có biến thể PVR.CCZ. Chưa kiểm hiển thị icon, tooltip hay chuyển tab trên máy. Chặn nhận khi thiếu bản chiếu đã duyệt hoặc thời điểm mở server.
 
 Hai túi dùng sự kiện của `SpendGoldPanel` trên `UI_current_buy`. Dấu ra trận theo template hoặc prototype của đội hình chính. `BagSoulFragmentCell` và `BagFragmentCell` điều khiển trạng thái nút và hiệu ứng `hechenganniuTX`. Đã so byte ba file hiệu ứng và thử lời gọi bằng widget mô phỏng, chưa xác nhận render hay trạng thái trợ trận và duyên.
 
@@ -32,7 +34,7 @@ Kiểm lại danh sách 1.015 layout đang vướng cho thấy 753 lượt tham 
 `Build/Phase4Next/UI-Catalog-v2/layouts.csv` có kết quả từng layout. `Tools/project_ui_readiness.py` nối báo cáo này với FEATURE_MATRIX hiện có. Các nhóm ẩn, biến thể region, animation và popup phụ thuộc runtime vẫn giữ trạng thái riêng.
 
 ```powershell
-python Tools/project_ui_readiness.py Reports/FEATURE_MATRIX.csv Build/Phase4Next/UI-Catalog-v2/layouts.csv Build/next-full.csv --gameplay-apk Build/BagsV4/Gameplay-V4-bags-unsigned.apk --summary Build/next-public.csv
+python Tools/project_ui_readiness.py Reports/FEATURE_MATRIX.csv Build/Phase4Next/UI-Catalog-v2/layouts.csv Build/next-full.csv --gameplay-apk Build/GrowthV4/Gameplay-V4-growth-hud-unsigned.apk --summary Build/next-public.csv
 ```
 
 Sau khi kiểm tra mã duy nhất, số dòng và kết quả test, cập nhật bản đầy đủ trong Reports và bản công khai tại root. Chỉ đưa bản công khai lên Git. `NOT_ASSESSED` trong cột milestone2_status chỉ ra mã chưa có kết luận riêng ở mốc này. Trạng thái nghiệm thu I–XIV theo TASKS.md.

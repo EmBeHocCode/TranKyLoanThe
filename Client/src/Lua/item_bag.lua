@@ -44,7 +44,7 @@ local function icon(widget, record)
     return false
 end
 
-local function render(host, open, layout, close, notify, unsupported, config, snapshot)
+local function render(host, open, layout, close, notify, unsupported, config, snapshot, assets, refresh)
     local current = setmetatable({
         mainData = {bagData = snapshot},
         util = {performWithDelay = function(_, node, fn, delay)
@@ -120,7 +120,9 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
                 local needed = tonumber(record.composite_number)
                 field("Label_num"):setText(entry.quantity .. (needed and ("/" .. needed) or ""))
                 field("Label_tips"):setVisible(false)
-                view:addEvent(part.createEvent({btCallBack = unsupported}))
+                view:addEvent(part.createEvent({btCallBack = function()
+                    if assets then assets.normal(panel, entry, refresh) else unsupported() end
+                end}))
                 view:addTouchBeginSoundMap(part.createTabSound())
             else
                 local adapter = {lb_name = name, lb_info = field("Label_describe"), bt = field("Button_use"),
@@ -174,9 +176,9 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
     state:_startMotion()
 end
 
-return function(host, open, layout, close, notify, unsupported, config)
+return function(host, open, layout, close, notify, unsupported, config, assets)
     local function failed() notify("Túi", "Chưa thể đọc túi vật phẩm từ máy chủ.") end
-    return function()
+    local function refresh()
         host.request("beginBagRead", {}, "()Z", function(status)
             if status == "route_unavailable" then unsupported(); return end
             if status ~= "ok" then failed(); return end
@@ -184,8 +186,9 @@ return function(host, open, layout, close, notify, unsupported, config)
             local ok, snapshot = pcall((cjson or require("cjson")).decode, raw)
             if not ok or type(snapshot) ~= "table" or type(snapshot.items) ~= "table" then failed(); return end
             host.loading.switch(function()
-                render(host, open, layout, close, notify, unsupported, config, snapshot)
+                render(host, open, layout, close, notify, unsupported, config, snapshot, assets, refresh)
             end, function() close(); failed() end)
         end, failed)
     end
+    return refresh
 end

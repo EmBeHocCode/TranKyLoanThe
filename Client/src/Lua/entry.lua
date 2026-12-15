@@ -147,6 +147,11 @@ local function openLogin()
     fileUtils:addSearchPath("scripts")
     fileUtils:addSearchPath("res")
     fileUtils:addSearchPath("res/jsonUI")
+    local directoryOk, catalogDir = bridge(activity, "catalogDirectory", {}, "()Ljava/lang/String;")
+    if directoryOk and catalogDir and catalogDir ~= "" then
+        local ok, reason = pcall(function() require("scripts/feature_catalog_export")(revision, catalogDir) end)
+        if not ok then log("Gameplay config projection: " .. tostring(reason)) end
+    end
     if revision then
         local exported, problem = pcall(function() require("scripts/feature_catalog_export")(revision) end)
         if not exported then log("Feature catalog: " .. tostring(problem)) end

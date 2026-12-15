@@ -1,0 +1,220 @@
+local data = require("scripts/client_data")
+
+local function lookup(db, tableName, id)
+    local ok, record = pcall(data.row, db, tableName, id)
+    if ok then return record end
+    return {}
+end
+
+local function icon(node, name)
+    if type(name) == "string" and name:match("^[%w_]+/[%w_.-]+$") then
+        local path = "gameImage/icon/" .. name .. ".png"
+        if CCFileUtils:sharedFileUtils():fullPathForFilename(path) ~= path then
+            node:loadTexture(path)
+            return
+        end
+    end
+    node:setVisible(false)
+end
+
+return function(host, controller, layout, open, close, notify, unavailable, current, sync, profile, config)
+    local popup
+    local function dismiss()
+        if not popup then return false end
+        popup.root:removeFromParentAndCleanup(true)
+        popup = nil
+        return true
+    end
+    local function failure() notify("Túi", "Không đọc được tài sản từ máy chủ.") end
+    local function read(done)
+        host.request("beginAssetsRead", {}, "()Z", function(status)
+            if status == "route_unavailable" then unavailable(); return end
+            if status ~= "ok" then failure(); return end
+            local raw = host.bridge("ownedAssets", {}, "()Ljava/lang/String;")
+            local ok, value = pcall((cjson or require("cjson")).decode, raw)
+            if not ok or type(value) ~= "table" or type(value.revision) ~= "string"
+                or type(value.fragments) ~= "table" or type(value.equipment) ~= "table" then failure(); return end
+            done(value)
+        end, failure)
+    end
+
+    local function compose(panel, snapshot, stack, target, refresh)
+        if not current(panel) or popup then return end
+        if not stack.ready or type(stack.required) ~= "number" or stack.required <= 0
+            or type(snapshot.configRevision) ~= "string" then
+            notify("Ghép mảnh", "Chưa xác minh định mức ghép hoặc sức chứa túi.")
+            return
+        end
+        local maximum = math.floor(tonumber(stack.quantity) / stack.required)
+        if maximum < 1 then notify("Ghép mảnh", "Chưa đủ mảnh."); return end
+        local function apply(count)
+            host.request("beginCompose", {stack.templateId, count, snapshot.revision, snapshot.configRevision},
+                "(IILjava/lang/String;Ljava/lang/String;)Z", function(status)
+                    if not current(panel) then return end
+                    if status == "ok" and not sync() then failure(); return end
+                    if status ~= "ok" then
+                        local errors = {bag_full = "Túi đã đầy.", insufficient_fragments = "Chưa đủ mảnh.",
+                            stale_profile = "Hồ sơ đã thay đổi.", catalog_changed = "Cấu hình đã thay đổi."}
+                        notify("Ghép mảnh", errors[status] or "Máy chủ chưa xác nhận giao dịch.")
+                    end
+                    if status == "ok" or status == "stale_profile" or status == "catalog_changed"
+                        or status == "insufficient_fragments" then refresh() end
+                end, failure)
+        end
+        if maximum == 1 then apply(1); return end
+        local dialog = layout("UI_Bag_hecheng")
+        local navigator = {page = 1}
+        local module = controller("BagFragmentCompose")
+        function navigator:getCurrentPage() return self.page end
+        function navigator:setCurrentPage(n)
+            self.page = math.max(1, math.min(n, maximum, module.USEMAX))
+            dialog:getUIByName("Label_num"):setText(tostring(self.page))
+        end
+        local state = setmetatable({_callBack = apply, close = dismiss, _pageNavigator = navigator}, {__index = module})
+        dialog:getUIByName("Label_name"):setText(target.name or ("#" .. stack.targetId))
+        dialog:getUIByName("Label_ownNum"):setText(tostring(maximum))
+        icon(dialog:getUIByName("Image_icon"), target.head_pic or target.small_pic)
+        navigator:setCurrentPage(1)
+        local events = state:createTabEvent()
+        events.Button_reduce = function() navigator:setCurrentPage(navigator.page-1) end
+        events.Button_add = function() navigator:setCurrentPage(navigator.page+1) end
+        dialog:addEvent(events)
+        dialog:addTouchBeginSoundMap(state:createTabSound())
+        dialog.root:setTouchEnabled(true)
+        dialog.root:addTouchEventListener(function(_,event) if event == TOUCH_EVENT_ENDED then dismiss() end end)
+        popup = dialog
+        panel.root:addChild(dialog.root,20)
+    end
+
+    local function grid(list, rows, height, render)
+        list:removeAllItems()
+        list:setItemsMargin(5)
+        local row
+        for i, value in ipairs(rows) do
+            local column = (i-1) % 2
+            if column == 0 then
+                row = Layout:create()
+                row:setSize(CCSizeMake(928,height))
+                list:pushBackCustomItem(row)
+            end
+            local cell = render(value)
+            cell.root:setAnchorPoint(ccp(0,0))
+            cell.root:setPosition(ccp(column*468,0))
+            row:addChild(cell.root)
+        end
+        list:jumpToTop()
+    end
+
+    local function fragments(panel, list, kind, snapshot, refresh)
+        local hero = kind == "hero"
+        local values = {}
+        for _, stack in ipairs(snapshot.fragments) do
+            if stack.kind == kind then values[#values+1] = stack end
+        end
+        if type(snapshot.configRevision) ~= "string" then notify("Túi", "Máy chủ chưa nạp danh mục mảnh.") end
+        grid(list, values, hero and 133 or 135, function(stack)
+            local source = lookup("item",hero and "item_soul" or "item_fragment",stack.templateId)
+            local target = lookup(hero and "hero" or "item",hero and "hero" or "item_arm",stack.targetId)
+            local view = layout(hero and "UI_Bag_heroFragmentCell" or "UI_Bag_ArmFragmentCell")
+            local function field(key) return view:getUIByName(key) end
+            field("Label_name"):setText(source.name or ("#" .. stack.templateId))
+            icon(field(hero and "Image_icon" or "Image_item"),source.small_pic or target.head_pic or target.small_pic)
+            local count = type(stack.required) == "number" and stack.required or nil
+            local qty = tonumber(stack.quantity)
+            field(hero and "Label_numEnough" or "Label_num"):setText(stack.quantity .. (count and ("/" .. count) or ""))
+            field(hero and "Label_notEnough" or "Label_tips"):setVisible(count ~= nil and qty < count)
+            if hero then field("Image_inTeam"):setVisible(false) end
+            local button = field(hero and "Button_use" or "Button_show")
+            local label = not count and "Chưa hỗ trợ" or lang(qty < count and "zyl_bag_9"
+                or (qty >= count * 2 and "zyl_bag_7" or "zyl_bag_8"))
+            button:setTitleText(label)
+            local function select()
+                if count and qty < count then unavailable(); return end
+                compose(panel,snapshot,stack,target,refresh)
+            end
+            local cell = controller(hero and "BagSoulFragmentCell" or "BagFragmentCell")
+            local events = cell.createEvent({bt_show = button, bt_use = button, btCallBack = select,
+                compose = select, go = unavailable})
+            -- Route multi-compose through the local navigator, never the legacy network proxy.
+            if hero and (not count or qty >= 2 * count) then events.Button_use = select end
+            view:addEvent(events)
+            view:addTouchBeginSoundMap(cell.createTabSound())
+            return view
+        end)
+    end
+
+    local function souls(panel, list, reload)
+        read(function(snapshot)
+            if current(panel) then fragments(panel,list,"hero",snapshot,reload) end
+        end)
+    end
+
+    local equipment
+    equipment = function(reopenFragments)
+        read(function(snapshot)
+            host.loading.switch(function()
+                local panel = open("UI_Bag_ArmPanel")
+                local function field(name) return panel:getUIByName(name) end
+                local list, parts = field("ListView_show"), field("ListView_show1")
+                local module = controller("BagArmPanel")
+                local state = setmetatable({btnEquipment=field("Button_arm"), btnFragment=field("Button_armFragment"),
+                    close=close, refinery=unavailable, openGrid=unavailable, onButtonCompose=unavailable}, {__index=module})
+                function state:updateGridStatus()
+                    field("Label_limitNum1"):setText(tostring(#snapshot.equipment))
+                    field("Label_limitNum2"):setText(type(snapshot.equipmentCapacity)=="number"
+                        and ("/" .. snapshot.equipmentCapacity) or "")
+                end
+                function state:onBtnCallback()
+                    local arm = self.tabButtons.currentBtn == self.btnEquipment
+                    list:setVisible(arm)
+                    parts:setVisible(not arm)
+                    field("Panel_openGrid"):setVisible(arm)
+                    field("Button_refinery"):setVisible(arm)
+                    field("Button_addLimit"):setVisible(arm)
+                    field("Button_sell"):setVisible(not arm)
+                    local gate = data.fields(((config.arm_compose_multi_openLv or ""):gsub(",", "|")), "|")
+                    local level, vip = tonumber(gate[1]), tonumber(gate[2])
+                    local unlocked = (level and profile.level >= level) or (vip and profile.vip and profile.vip >= vip)
+                    field("Button_compose"):setVisible(not arm and unlocked == true)
+                end
+                local actions = state:createTabEvent()
+                actions.Button_joss = unavailable
+                panel:addEvent(actions)
+                panel:addTouchBeginSoundMap(state:createTabSound())
+                state:initBtnInfo()
+                if reopenFragments == true then state.tabButtons:setDefaultSelect(state.btnFragment) end
+                state:onBtnCallback()
+                grid(list,snapshot.equipment,135,function(entry)
+                    local record = lookup("item","item_arm",entry.templateId)
+                    local cell = layout("UI_Bag_ArmCell")
+                    cell:getUIByName("Label_name"):setText(record.name or ("#" .. entry.templateId))
+                    cell:getUIByName("Label_level"):setText(type(entry.level)=="number" and ("LV." .. entry.level) or "")
+                    cell:getUIByName("Label_tips"):setVisible(type(entry.heroId)=="string")
+                    cell:getUIByName("Label_breakLevel"):setVisible(false)
+                    cell:getUIByName("Panel_attribute"):setVisible(false)
+                    icon(cell:getUIByName("Image_icon"),record.small_pic)
+                    cell:addEvent({Panel_87=unavailable})
+                    return cell
+                end)
+                fragments(panel,parts,"equipment",snapshot,function() equipment(true) end)
+            end, function() close(); failure() end)
+        end)
+    end
+
+    local function normal(panel, entry, refresh)
+        read(function(snapshot)
+            if not current(panel) then return end
+            for _, stack in ipairs(snapshot.fragments) do
+                if stack.kind == "item" and stack.templateId == entry.templateId then
+                    local target = stack.targetId
+                    local tableName = target <= 20000 and "item_normal" or target <= 30000 and "item_direct"
+                        or target <= 40000 and "item_randgift" or "item_godarm_gem"
+                    compose(panel,snapshot,stack,lookup(tableName == "item_normal" and tableName or "item",tableName,target),refresh)
+                    return
+                end
+            end
+            notify("Ghép mảnh", "Chưa xác minh công thức vật phẩm này.")
+        end)
+    end
+    return {souls=souls, equipment=equipment, normal=normal, dismiss=dismiss}
+end

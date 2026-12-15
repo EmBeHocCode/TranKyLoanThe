@@ -12,6 +12,7 @@ import java.net.HttpURLConnection;
 import java.net.Proxy;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -31,6 +32,8 @@ final class LocalServer {
     private String roster;
     private String formation;
     private String bag;
+    private String assets;
+    private String level;
 
     synchronized boolean authenticate(String username, String password, boolean register) {
         return begin(() -> {
@@ -121,6 +124,69 @@ final class LocalServer {
         return bag;
     }
 
+    synchronized String ownedAssets() { return assets; }
+
+    synchronized String levelResult() { return level; }
+    synchronized boolean levelCheck(String hero) {
+        String session = bearer;
+        if (session == null) return false;
+        return begin(() -> {
+            JSONObject value = request("GET",ROSTER + "/level-check?heroId=" + Long.parseLong(hero),session,null);
+            Result result = new Result("ok",null,null);
+            result.level = value.toString();
+            return result;
+        });
+    }
+
+    synchronized boolean readAssets() {
+        String session = bearer;
+        if (session == null) return false;
+        return begin(() -> {
+            JSONObject result = request("GET", "/api/local-dev/v1/inventory/owned", session, null);
+            result.put("revision", Long.toString(result.getLong("revision")));
+            JSONArray stacks = result.getJSONArray("fragments");
+            for (int index = 0; index < stacks.length(); index++) {
+                JSONObject row = stacks.getJSONObject(index);
+                row.put("quantity", Long.toString(row.getLong("quantity")));
+            }
+            JSONArray gear = result.getJSONArray("equipment");
+            for (int index = 0; index < gear.length(); index++) {
+                JSONObject row = gear.getJSONObject(index);
+                for (String key : new String[]{"id","heroId","revision"}) {
+                    if (!row.isNull(key)) row.put(key, Long.toString(row.getLong(key)));
+                }
+            }
+            return new Result("ok",null,null,null,null,null,result.toString());
+        });
+    }
+
+    synchronized boolean compose(int template, int count, String revision, String config) {
+        String session = bearer;
+        if (session == null) return false;
+        return begin(() -> {
+            JSONObject data = new JSONObject().put("templateId",template).put("count",count)
+                    .put("revision",Long.parseLong(revision)).put("configRevision",config);
+            return mutate(session,"/api/local-dev/v1/inventory/compose",data);
+        });
+    }
+
+    synchronized boolean removeHero(int slot, String hero, String revision) {
+        String session = bearer;
+        if (session == null) return false;
+        return begin(() -> mutate(session,FORMATION + "/remove",new JSONObject().put("slot",slot)
+                .put("heroId",Long.parseLong(hero)).put("revision",Long.parseLong(revision))));
+    }
+
+    private static Result mutate(String session, String path, JSONObject data) throws IOException, JSONException, RequestFailure {
+        // The character revision changes on each accepted action. Retrying the
+        // same action after a lost response reuses the receipt for that revision.
+        String key = UUID.nameUUIDFromBytes((path + data.toString()).getBytes(StandardCharsets.UTF_8)).toString();
+        JSONObject receipt = request("POST",path,session,data.put("requestId",key));
+        if (receipt.getLong("revision") != data.getLong("revision") + 1)
+            throw new RequestFailure("stale_profile");
+        return new Result("ok",null,readProfile(session));
+    }
+
     synchronized boolean setFrame(int frameId) {
         String session = bearer;
         String snapshot = profile;
@@ -209,12 +275,16 @@ final class LocalServer {
                 roster = null;
                 formation = null;
                 bag = null;
+                assets = null;
+                level = null;
             }
             if (result.bearer != null) bearer = result.bearer;
             if (result.profile != null) profile = result.profile;
             if (result.roster != null) roster = result.roster;
             if (result.formation != null) formation = result.formation;
             if (result.bag != null) bag = result.bag;
+            if (result.assets != null) assets = result.assets;
+            if (result.level != null) level = result.level;
             return result.status;
         } catch (InterruptedException failure) {
             Thread.currentThread().interrupt();
@@ -233,6 +303,8 @@ final class LocalServer {
         roster = null;
         formation = null;
         bag = null;
+        assets = null;
+        level = null;
         if (pending != null) pending.cancel(true);
         pending = null;
         if (ending != null) {
@@ -350,6 +422,8 @@ final class LocalServer {
         final String roster;
         final String formation;
         final String bag;
+        final String assets;
+        String level;
 
         Result(String status, String bearer, String profile) {
             this(status, bearer, profile, null);
@@ -364,12 +438,17 @@ final class LocalServer {
         }
 
         Result(String status, String bearer, String profile, String roster, String formation, String bag) {
+            this(status,bearer,profile,roster,formation,bag,null);
+        }
+
+        Result(String status, String bearer, String profile, String roster, String formation, String bag, String assets) {
             this.status = status;
             this.bearer = bearer;
             this.profile = profile;
             this.roster = roster;
             this.formation = formation;
             this.bag = bag;
+            this.assets = assets;
         }
     }
 }

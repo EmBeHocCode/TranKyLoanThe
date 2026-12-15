@@ -15,6 +15,8 @@ LAYOUTS = (
     "UI_Bag_ItemPanel", "UI_Bag_ItemCell", "UI_Bag_ItemPanel_quality", "UI_Bag_ArmFragmentCell",
     "UI_emptyBag_Bg", "UI_head_avatarBox", "UI_head_avatarBox_item", "UI_Bag_heroPanel", "UI_Bag_heroCell",
     "UI_main_bottom", "UI_main_flex", "UI_main_more",
+    "UI_Bag_ArmPanel", "UI_Bag_ArmCell", "UI_Bag_heroFragmentCell", "UI_Bag_hecheng",
+    "UI_heroDetail_main", "UI_heroDetail_levelUpBg",
 )
 
 
@@ -43,7 +45,8 @@ def verify(apk, assets):
             metadata = json.loads((assets / "exported/ui_layouts" / (path + ".json")).read_bytes())
             layout_names[name] = runtime.table_from({widget: True for widget in names(metadata["widgetTree"])})
         lua_files = ["formation_controls", "hero_view", "hero_portraits", "controller", "lobby_controls",
-                     "item_bag", "profile_frames", "ui/TabButtonList", "client_data"]
+                     "item_bag", "profile_frames", "ui/TabButtonList", "client_data",
+                     "owned_assets", "feature_catalog_export", "version"]
         lua_files.extend(path[len("assets/scripts/"):-4] for path in entries
                          if path.startswith("assets/scripts/controllers/") and path.endswith(".lua"))
         sources = {name: archive.read(f"assets/scripts/{name}.lua").decode("utf-8") for name in lua_files}
@@ -53,6 +56,9 @@ def verify(apk, assets):
             assert sources["controllers/" + stem] == "return function(...)\n" + original + "\nend\n", name
         icons = [path for path in entries if path.startswith("assets/res/gameImage/icon/item/")]
         assert icons and all(archive.read(path).startswith(b"\x89PNG\r\n\x1a\n") for path in icons)
+        gear = [path for path in entries if path.startswith(("assets/res/gameImage/icon/ArmSmall/",
+                                                             "assets/res/gameImage/icon/EquipSmall/"))]
+        assert gear and all(archive.read(path).startswith(b"\x89PNG\r\n\x1a\n") for path in gear)
         portraits = re.findall(r'= "(gameImage/icon/hero/[^"]+\.png)"', sources["hero_portraits"])
         assert portraits, "No baseline hero portraits staged"
         for path in portraits:
@@ -63,7 +69,7 @@ def verify(apk, assets):
         runtime.execute(f'package.preload["scripts/{name}"] = assert(loadstring(...))', source)
     runtime.execute((Path(__file__).with_name("verify_gameplay_formation.lua")).read_text(encoding="utf-8"))
     print(json.dumps({"layout_byte_matches": len(packaged_layouts), "widget_contracts": len(LAYOUTS),
-                      "portrait_png_signatures": len(portraits),
+                      "portrait_png_signatures": len(portraits), "equipment_png_signatures": len(gear),
                       "complete_modules": len(list(modules.keys())), "item_png_signatures": len(icons),
                       "lua_implementation": runtime.lua_implementation, "apk_entries_with_crc": len(entries)}))
 

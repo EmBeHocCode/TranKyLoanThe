@@ -148,6 +148,9 @@ def layout_images(widget):
 CONTROLLERS = (
     "game.modules.heroFormation.HeroChoosePanel",
     "game.modules.heroFormation.component.HeroChooseItem",
+    "game.modules.heroFormation.HeroDetailPanel",
+    "game.modules.heroFormation.component.HeroLvUpUIAdapter",
+    "game.consts.PriceTypeConst",
     "game.modules.headFrame.ChangeHeadFramePanel",
     "game.modules.main.menu.MainMenu",
     "game.modules.bag.BagConst.BagConsts",
@@ -159,6 +162,11 @@ CONTROLLERS = (
     "game.modules.bag.components.bagEmpty.BagEmptyPanel",
     "game.modules.bag.bagSoul.BagSoulPanel",
     "game.modules.bag.bagSoul.BagSoulCell",
+    "game.modules.bag.bagSoul.BagSoulFragmentCell",
+    "game.modules.bag.bagArm.BagArmPanel",
+    "game.modules.bag.bagArm.BagArmCell",
+    "game.modules.bag.bagArm.BagFragmentCell",
+    "game.modules.bag.components.bagFragmentCompose.BagFragmentCompose",
     "game.consts.QualityColourConst",
     "game.consts.ItemConsts",
     "game.manager.MotionManager",
@@ -267,12 +275,13 @@ def stage_assets(archive, probe_rules=False):
         archive.writestr(f"assets/{name}", main.read_bytes())
     archive.writestr("assets/scripts/login_sounds.lua", sound_script())
     staged_files = dict(asset_files(stage_controllers(archive)))
-    for icon in sorted((RES_OUTPUT / "gameImage/icon/item").glob("*.png")):
+    for icon in sorted(path for folder in ("item", "ArmSmall", "EquipSmall")
+                       for path in (RES_OUTPUT / "gameImage/icon" / folder).glob("*.png")):
         if not re.fullmatch(r"[A-Za-z0-9_.-]+", icon.stem):
             continue
         with icon.open("rb") as stream:
             if stream.read(8) == b"\x89PNG\r\n\x1a\n":
-                staged_files["res/gameImage/icon/item/" + icon.name] = icon
+                staged_files["res/" + icon.relative_to(RES_OUTPUT).as_posix()] = icon
     portraits = {}
     for original in sorted((RES_RAW / "gameImage/icon/hero").glob("*.png")):
         if not re.fullmatch(r"[A-Za-z0-9_.-]+", original.stem):

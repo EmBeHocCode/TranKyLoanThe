@@ -5,6 +5,8 @@ local function widget()
     function node:pushBackCustomItem(child) self:addChild(child) end
     function node:setText(value) self.text = value end
     function node:setTitleText(value) self.text = value end
+    function node:getTitleText() return self.text end
+    function node:getPosition() return self:getPositionX(), self:getPositionY() end
     function node:setVisible(value) self.visible = value end
     function node:isVisible() return self.visible end
     function node:setTag(value) self.tag = value end
@@ -259,9 +261,17 @@ data.row = function(db, kind, id)
     return {button_number="0"}
 end
 profile.level = 1
+payload.ownedAssets = {revision="42", configRevision=string.rep("b",64), equipmentCapacity=2,
+    equipment={{id=first,templateId=113001,level=empty,heroId=empty}},
+    fragments={{templateId=50001,quantity="12",required=5,targetId=795,kind="hero",ready=true},
+        {templateId=3113001,quantity="3",required=empty,targetId=113001,kind="equipment",ready=false},
+        {templateId=10002,quantity="9",required=9,targetId=10001,kind="item",ready=true}}}
+local refreshes = 0
 local menu = layout("UI_main_bottom")
 local lobby = require("scripts/lobby_controls")(host, {addWidget = function() end}, menu, profile,
-    "face", notify, nil, {}, 0, {config={bag_quality_type="All|0",hero_sweep_all_openLv="2"}})
+    "face", notify, nil, {}, 0, {config={bag_quality_type="All|0",hero_sweep_all_openLv="2",
+        arm_compose_multi_openLv="30|100"},read=function() return {uid=13,status="ok"} end,
+        refresh=function() refreshes=refreshes+1 end})
 local buttons = menu:getUIByName("Image_btnBg").children
 local function press(button) button.click(button, TOUCH_EVENT_ENDED) end
 press(buttons[1])
@@ -271,6 +281,25 @@ assert(#rows == 2 and #rows[1].children == 2 and #rows[2].children == 1)
 assert(rows[1].size.width == 928 and rows[1].children[2].position.x == 468)
 press(rosterPanel:getUIByName("Button_heroFragment"))
 assert(not rosterPanel:getUIByName("Button_sweep").visible and rosterPanel:getUIByName("ListView_show2").visible)
+local fragment = opened.UI_Bag_heroFragmentCell
+assert(fragment:getUIByName("Label_numEnough").text=="12/5")
+fragment.events.Button_use()
+local dialog = opened.UI_Bag_hecheng
+dialog.events.Button_add10()
+assert(dialog:getUIByName("Label_num").text=="2")
+failure="bag_full"
+dialog.events.Button_use()
+assert(dialog.root.removed and requests[#requests][1]=="beginCompose" and refreshes==0)
+assert(notices[#notices]:find("đã đầy",1,true))
+failure=nil
+fragment.events.Button_use()
+dialog=opened.UI_Bag_hecheng
+dialog.events.Button_add()
+dialog.events.Button_use()
+local mutation=requests[#requests-1]
+assert(mutation[1]=="beginCompose" and mutation[2][1]==50001 and mutation[2][2]==2)
+assert(mutation[2][3]=="42" and mutation[2][4]==payload.ownedAssets.configRevision and refreshes==1)
+rosterPanel=opened.UI_Bag_heroPanel
 press(rosterPanel:getUIByName("Button_hero"))
 assert(rosterPanel:getUIByName("ListView_show").visible)
 rosterPanel.events.Button_back()
@@ -279,4 +308,79 @@ local popup = buttons[3]
 assert(#popup.children == 1 and popup.position.y == 90)
 press(popup.children[1])
 assert(popup.removed and requests[#requests][1] == "beginBagRead")
-assert(opened.UI_Bag_ItemPanel ~= bag and lobby.close())
+assert(opened.UI_Bag_ItemPanel ~= bag)
+press(opened.UI_Bag_ItemPanel:getUIByName("Button_item6"))
+opened.UI_Bag_ArmFragmentCell.events.Button_show()
+assert(requests[#requests-1][1]=="beginCompose" and requests[#requests-1][2][1]==10002)
+assert(lobby.close())
+lobby.equipment()
+local equipment=opened.UI_Bag_ArmPanel
+assert(equipment:getUIByName("Label_limitNum2").text=="/2")
+press(equipment:getUIByName("Button_armFragment"))
+assert(equipment:getUIByName("ListView_show1").visible and not equipment:getUIByName("Button_compose").visible)
+local count=#requests
+opened.UI_Bag_ArmFragmentCell.events.Button_show()
+assert(#requests==count and notices[#notices]:find("Chưa xác minh",1,true))
+equipment.events.Button_exit()
+payload.formationBoard=slots(false,"1",first,nil,true)
+payload.formationBoard.dischargeLevel=30
+payload.levelCheck={level=6,limit=30,expNeeded=7,expHeld=8}
+lobby.formation()
+slot(2)
+local detail=opened.UI_heroDetail_main
+count=#requests
+detail.events.Button_takeOff()
+assert(#requests==count and notices[#notices]:find("cấp 30",1,true))
+press(detail:getUIByName("Button_levelUp"))
+assert(requests[#requests][1]=="beginLevelCheck" and requests[#requests][2][1]==first)
+local levels=opened.UI_heroDetail_levelUpBg
+assert(levels:getUIByName("Label_level").text=="6/30")
+levels.events.Button_levelUp()
+assert(requests[#requests][1]=="beginLevelCheck")
+detail.events.Button_change()
+assert(detail.root.removed and lobby.close())
+slot(2)
+profile.level=30
+opened.UI_heroDetail_main.events.Button_takeOff()
+local remove=requests[#requests-1]
+assert(remove[1]=="beginRemoveHero" and remove[2][1]==2 and remove[2][2]==first and remove[2][3]=="42")
+assert(requests[#requests][1]=="beginFormationRead")
+assert(lobby.close())
+
+-- In-memory Dev projection. No device, player records or real output files.
+local project=require("scripts/feature_catalog_export")
+local token=string.rep("a",32)
+local marker, encoded, written, renamed
+local originalOpen, originalRename=io.open,os.rename
+io.open=function(path,mode)
+    if path=="fixture/gameplay_catalog.request" and marker then
+        return {read=function() return marker end,close=function() end}
+    end
+    if mode=="wb" then
+        assert(path=="fixture/gameplay-catalog-"..token..".json.tmp")
+        return {write=function(_,bytes) written=bytes; return true end,close=function() return true end}
+    end
+end
+os.rename=function(path,target) assert(path==target..".tmp"); renamed=target; return true end
+cjson.encode=function(o) encoded=o; return "encoded" end
+project(nil,"fixture/")
+marker="../invalid"
+project(nil,"fixture/")
+assert(not written)
+data.ids=function(_,kind,condition)
+    if kind=="item_normal" then assert(condition=="type = '12'") end
+    local ids={}
+    for i=1,({item_soul=160,item_fragment=52,item_normal=50})[kind] do ids[i]=i end
+    return ids
+end
+data.row=function(_,kind,id)
+    return {composit_hero_id="500",prototype="501",exp_id="1",frag_count="3",composit_id="113001",
+        composite_after="10010",composite_number="4",exp_item="10010|10012|10014|10015",
+        hero_lv_factor="10000|0|30",exp_1="20",hero_provide_exp="7",private_field="omitted"}
+end
+marker=token
+project(nil,"fixture/")
+assert(renamed and written=="encoded" and encoded.version=="1.4.4199" and #encoded.fragments==262)
+assert(not encoded.token and not encoded.fragments[1].private_field and encoded.fragments[1].prototypeId==501)
+assert(encoded.levels.itemExp["10010"]==7 and encoded.levels.curves["1"][2]==20)
+io.open,os.rename=originalOpen,originalRename

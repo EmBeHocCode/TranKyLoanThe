@@ -11,7 +11,97 @@ local function collect(database)
     return rows
 end
 
-return function(revision)
+-- Explicit local Dev request only. The native reader returns strings. Project
+-- numeric gameplay fields, never entire rows or any player/session state.
+local function number(value)
+    local n = tonumber(value)
+    assert(n and n >= 1 and n <= 2147483647 and n == math.floor(n), "Invalid gameplay field")
+    return n
+end
+
+local function levels(data, heroes)
+    local config = data.row("current_config", "current_config", 1)
+    local function list(value, size)
+        local parts = data.fields((value:gsub(",", "|")), "|")
+        assert(#parts == size)
+        for i, part in ipairs(parts) do
+            local n = tonumber(part)
+            assert(n and n == math.floor(n))
+            parts[i] = n
+        end
+        return parts
+    end
+    local result = {factor=list(config.hero_lv_factor,3), itemExp={}, heroCurves={}, curves={}}
+    for _, id in ipairs(list(config.exp_item,4)) do
+        local kind = id > 10000 and id <= 20000 and "item_normal"
+            or id > 20000 and id <= 30000 and "item_direct"
+            or id > 30000 and id <= 40000 and "item_randgift"
+            or id > 1100000 and id <= 1200000 and "item_godarm_gem"
+        assert(kind and not result.itemExp[tostring(id)])
+        local row = data.row(kind == "item_normal" and kind or "item",kind,id)
+        result.itemExp[tostring(id)] = number(row.hero_provide_exp)
+    end
+    for id, hero in pairs(heroes) do
+        local curve = number(hero.exp_id)
+        result.heroCurves[tostring(id)] = curve
+        if not result.curves[tostring(curve)] then
+            local row = data.row("level_up_exp","level_up_exp",curve)
+            local values = {tonumber(row.exp_0) or 0}
+            while tonumber(row["exp_" .. #values]) do
+                values[#values+1] = tonumber(row["exp_" .. #values])
+            end
+            assert(#values >= 2)
+            result.curves[tostring(curve)] = values
+        end
+    end
+    return result
+end
+
+local function project(folder)
+    local request = io.open(folder .. "gameplay_catalog.request", "rb")
+    if not request then return end
+    local nonce = request:read(33)
+    request:close()
+    if not nonce or #nonce ~= 32 or not nonce:match("^[a-f0-9]+$") then return end
+    local target = folder .. "gameplay-catalog-" .. nonce .. ".json"
+    for _, path in ipairs({target,target .. ".tmp"}) do
+        local previous = io.open(path,"rb")
+        if previous then previous:close(); return end
+    end
+    local data = require("scripts/client_data")
+    local result = {version=require("scripts/version").script,fragments={}}
+    assert(result.version == "1.4.4199")
+    local heroes = {}
+    for _, id in ipairs(data.ids("item","item_soul")) do
+        local tid = number(data.row("item","item_soul",id).composit_hero_id)
+        local hero = heroes[tid] or data.row("hero","hero",tid)
+        heroes[tid] = hero
+        result.fragments[#result.fragments+1] = {sourceId=id,kind="hero",targetId=tid,
+            required=number(hero.frag_count),prototypeId=number(hero.prototype)}
+    end
+    for _, id in ipairs(data.ids("item","item_fragment")) do
+        local row = data.row("item","item_fragment",id)
+        result.fragments[#result.fragments+1] = {sourceId=id,kind="equipment",
+            targetId=number(row.composit_id),required=number(row.frag_count)}
+    end
+    assert(#result.fragments == 212, "Incomplete fragment index")
+    for _, id in ipairs(data.ids("item_normal","item_normal","type = '12'")) do
+        local row = data.row("item_normal","item_normal",id)
+        result.fragments[#result.fragments+1] = {sourceId=id,kind="item",
+            targetId=number(row.composite_after),required=number(row.composite_number)}
+    end
+    assert(#result.fragments == 262, "Incomplete normal fragment index")
+    local ok, rules = pcall(levels,data,heroes)
+    if ok then result.levels = rules else result.levelsUnavailable = true end
+    local payload = (cjson or require("cjson")).encode(result)
+    local output = assert(io.open(target .. ".tmp","wb"))
+    assert(output:write(payload))
+    assert(output:close())
+    assert(os.rename(target .. ".tmp",target))
+end
+
+return function(revision, folder)
+    if folder then return project(folder) end
     local marker = directory .. "feature_catalog.request"
     local request = io.open(marker, "rb")
     if not request then return end

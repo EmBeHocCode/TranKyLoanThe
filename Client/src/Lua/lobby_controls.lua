@@ -4,7 +4,7 @@ local describeHero = require("scripts/hero_view")
 local function bind(host, layer, menu, profile, avatarPath, notify, armature, design, edgeOffset, profileOptions)
     local defaults = CCUserDefault:sharedUserDefault()
     local openPanel
-    local formation
+    local formation, assets, heroes
     local tabMethods = require("scripts/ui/TabButtonList")
     local controller = require("scripts/controller")({["ui.TabButtonList"] = {new = function()
         return setmetatable({_playTouchBeginSound = function() host.playEffect(5) end}, {__index = tabMethods})
@@ -28,6 +28,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
 
     local function close()
         closeBag()
+        if assets then assets.dismiss() end
         if formation then formation.reset() end
         if openPanel then
             openPanel.root:removeFromParentAndCleanup(true)
@@ -58,12 +59,16 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         notify("Chức năng", "Mục này chưa có dữ liệu chơi offline.")
     end
 
-    local function empty(panel, keys, title)
-        local function showEmpty() notify(title, "Hồ sơ này chưa có vật phẩm phù hợp.") end
-        local callbacks = {}
-        for _, key in ipairs(keys) do callbacks[key] = showEmpty end
-        panel:addEvent(callbacks)
+    local function sync()
+        local ok, value = pcall(profileOptions.read)
+        if not ok or value.status ~= "ok" or value.uid ~= profile.uid then return false end
+        for key, field in pairs(value) do profile[key] = field end
+        profileOptions.refresh()
+        return true
     end
+
+    assets = require("scripts/owned_assets")(host, controller, layout, open, close, notify, unavailable,
+        function(panel) return panel == openPanel end, sync, profile, profileOptions.config)
 
     local function showHeroes(roster)
         local panel = open("UI_Bag_heroPanel")
@@ -99,7 +104,9 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
             status:setVisible(type(hero.slot) == "number")
             if type(hero.slot) == "number" then status:loadTexture("gameImage/heroBag/yishangzhen.png") end
             -- The 4199 cell has no Image_grow target for the legacy event.
-            cell:addEvent({Panel_2 = function() notify(name, "Lv" .. hero.level) end})
+            cell:addEvent({Panel_2 = function()
+                if openPanel == panel then formation.inspect(panel,hero) end
+            end})
             cell.root:setAnchorPoint(ccp(0, 0))
             cell.root:setPosition(ccp(column * 468, 0))
             row:addChild(cell.root)
@@ -120,7 +127,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
             panel:getUIByName("Button_sell"):setVisible(not isHero)
             local level = tonumber(profileOptions.config.hero_sweep_all_openLv)
             panel:getUIByName("Button_sweep"):setVisible(not isHero and level ~= nil and profile.level >= level)
-            if not isHero then unavailable() end
+            if not isHero then assets.souls(panel, fragments, heroes) end
         end
         tabs:initBtnInfo()
         tabs:onBtnCallback()
@@ -132,7 +139,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         host.log("Local Dev roster loaded from server, entries " .. #roster.heroes)
     end
 
-    local function heroes()
+    heroes = function()
         local function unavailableRoster()
             notify("Võ tướng", "Không đọc được danh sách tướng từ máy chủ.")
         end
@@ -149,28 +156,9 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
     end
 
     formation = require("scripts/formation_controls")(
-        host, open, layout, close, profile, avatarPath, notify, heroes, unavailable, function()
-            local ok, current = pcall(profileOptions.read)
-            if not ok or current.status ~= "ok" or current.uid ~= profile.uid then return false end
-            for key, value in pairs(current) do profile[key] = value end
-            profileOptions.refresh()
-            return true
-        end)
+        host, open, layout, close, profile, avatarPath, notify, heroes, unavailable, sync)
 
-    local function equipment()
-        local panel = open("UI_Bag_ArmPanel")
-        local function tab(arm)
-            panel:getUIByName("ListView_show"):setVisible(arm)
-            panel:getUIByName("ListView_show1"):setVisible(not arm)
-        end
-        tab(true)
-        text(panel, "Label_limitNum1", 0)
-        text(panel, "Label_limitNum2", "")
-        panel:addEvent({Button_exit = close, Button_arm = function() tab(true) end,
-            Button_armFragment = function() tab(false) end, Button_addLimit = unavailable})
-        empty(panel, {"Button_compose", "Button_sell", "Button_refinery", "Button_joss"}, "Trang bị")
-        host.log("Original equipment bag opened for the starter profile")
-    end
+    local equipment = assets.equipment
 
     local function campaign()
         local panel = open("UI_cuplicate_choose")
@@ -262,7 +250,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
             host.loading.switch(openFeature, function() notify("Tải giao diện", "Chưa thể mở màn hình này.") end)
         end
     end
-    local items = require("scripts/item_bag")(host, open, layout, close, notify, unavailable, profileOptions.config)
+    local items = require("scripts/item_bag")(host, open, layout, close, notify, unavailable, profileOptions.config, assets)
     local feature = {beibao = items, zhenrong = formation.open, wujiang = heroes, zhuangbeibeibao = equipment,
         fuben = transition(campaign), youjian = mail}
     local function entries(group)
@@ -414,6 +402,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
     layer:addWidget(timedGift.root)
 
     return {close = function()
+            if assets.dismiss() then return true end
             if profileMenu.close() then return true end
             if formation.dismiss() then return true end
             if openPanel then close(); return true end

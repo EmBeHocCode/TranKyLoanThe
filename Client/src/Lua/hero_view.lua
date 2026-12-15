@@ -8,7 +8,7 @@ local function describe(hero, profile, avatarPath)
     if not ok then return "Tướng #" .. hero.templateId, nil, hero.prototypeId end
     local head = record.head_pic
     return record.name or ("Tướng #" .. hero.templateId), portraits[head],
-        hero.prototypeId or tonumber(record.prototype), tonumber(record.init_quality)
+        hero.prototypeId or tonumber(record.prototype), tonumber(record.init_quality), tonumber(record.qualification)
 end
 
 return describe

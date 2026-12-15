@@ -41,6 +41,8 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             formation_changed = "Đội hình đã thay đổi. Đang tải lại dữ liệu.",
             slot_locked = "Ô đội hình này còn khóa.",
             formation_duplicate_prototype = "Đội hình đã có cùng loại tướng.",
+            unequip_required = "Cần tháo trang bị trước khi rút hoặc thay tướng.",
+            discharge_level_limit = "Chưa đạt cấp rút tướng.",
         }
         message(messages[status] or "Máy chủ chưa xác nhận thay đổi đội hình.")
     end
@@ -53,9 +55,10 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         local heroes = {}
         for _, hero in ipairs(roster.heroes) do
             if type(hero.id) ~= "string" or type(hero.templateId) ~= "number" or type(hero.level) ~= "number" then return end
-            local name, portrait, prototype, quality = describeHero(hero, profile, avatarPath)
+            local name, portrait, prototype, quality, qualification = describeHero(hero, profile, avatarPath)
             heroes[hero.id] = {id = hero.id, name = name, portrait = portrait, prototype = prototype,
-                level = hero.level, isMain = hero.isMain, quality = quality, evolve = hero.evolveStep}
+                level = hero.level, isMain = hero.isMain, quality = quality, evolve = hero.evolveStep,
+                qualification = qualification}
         end
         for index, slot in ipairs(snapshot.slots) do
             if slot.slot ~= index or type(slot.unlocked) ~= "boolean" or type(slot.requiredLevel) ~= "number" then return end
@@ -177,6 +180,97 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         end
     end
 
+    local function detail(parent, hero, snapshot, slot, heroes)
+        dismiss()
+        local tabs = require("scripts/ui/TabButtonList")
+        local environment = {priceTypeConst=controller("PriceTypeConst"),
+            guideManager={nextStep=function() end}}
+        local modules = controllers({["ui.TabButtonList"]={new=function()
+            return setmetatable({_playTouchBeginSound=function() host.playEffect(5) end},{__index=tabs})
+        end}}, {g=setmetatable(environment,{__index=g})})
+        local base = modules("HeroDetailPanel")
+        local panel = layout("UI_heroDetail_main")
+        chooser = panel
+        panel.root:setTouchEnabled(true)
+        parent.root:addChild(panel.root,10)
+        local function field(key) return panel:getUIByName(key) end
+        field("Label_name"):setText(hero.name)
+        field("Label_levelValue"):setText(tostring(hero.level))
+        field("Label_ziZhiValue"):setText(tostring(hero.qualification or ""))
+        field("Button_change"):setVisible(slot ~= nil and not hero.isMain)
+        field("Button_takeOff"):setVisible(slot ~= nil and not hero.isMain)
+        for _, key in ipairs({"Image_level_redpoint","Image_jinjie_redpoint","Image_jiangxing_redpoint",
+            "Image_bg_star","Image_zhanli","Image_country","Image_career","Button_hero"}) do
+            local node = host.findWidget(panel.root,key)
+            if node then node:setVisible(false) end
+        end
+        local levelPanel
+        local function checkLevel()
+            if hero.isMain then unavailable(); return end
+            host.request("beginLevelCheck",{hero.id},"(Ljava/lang/String;)Z",function(status)
+                if chooser ~= panel then return end
+                if status ~= "ok" then unavailable(); return end
+                local result = decode("levelCheck")
+                if not result or type(result.level) ~= "number" or type(result.limit) ~= "number" then
+                    readFailed(); return
+                end
+                if not levelPanel then
+                    levelPanel = layout("UI_heroDetail_levelUpBg")
+                    local adapter = modules("HeroLvUpUIAdapter")
+                    local events = adapter.createEventTable({onButtonAuto=unavailable,
+                        onButtonLvUp=unavailable,onTouchSlot=unavailable})
+                    levelPanel:addEvent(events)
+                    levelPanel:addTouchBeginSoundMap(adapter.createTabSound())
+                    panel.root:addChild(levelPanel.root)
+                    levelPanel:getUIByName("ProgressBar_7"):setVisible(false)
+                    for i=1,4 do
+                        for _, key in ipairs({"Label_attrName","Label_attr","Label_attrAdd","Image_plus"}) do
+                            levelPanel:getUIByName(key..i):setVisible(false)
+                        end
+                    end
+                end
+                levelPanel.root:setVisible(true)
+                levelPanel:getUIByName("Label_level"):setText(result.level .. "/" .. result.limit)
+                local known = type(result.expNeeded)=="number" and type(result.expHeld)=="number"
+                levelPanel:getUIByName("Label_exp"):setText(known and
+                    ("EXP vật phẩm " .. result.expHeld .. " / cần " .. result.expNeeded) or "Đã đạt giới hạn cấp")
+            end,readFailed)
+        end
+        local state = {panel=panel, type=slot and base.TYPE_FORMATION or base.TYPE_DEFAULT,
+            setTabBtnListVisible=function() end}
+        function state:_tabBtnsHandler(page)
+            if levelPanel then levelPanel.root:setVisible(false) end
+            if page == base.PAGE_LEVELUP then checkLevel()
+            elseif page ~= base.PAGE_INFO then unavailable() end
+        end
+        function state:onButtonChange()
+            if slot and not hero.isMain then showChooser(snapshot,slot,heroes) end
+        end
+        function state:onButtonTakeOff()
+            if not slot or hero.isMain then return end
+            if type(snapshot.dischargeLevel) ~= "number" or type(profile.level) ~= "number" then unavailable(); return end
+            if profile.level < snapshot.dischargeLevel then
+                message("Rút tướng mở ở cấp " .. snapshot.dischargeLevel .. "."); return
+            end
+            host.request("beginRemoveHero",{slot.slot,hero.id,snapshot.revision},
+                "(ILjava/lang/String;Ljava/lang/String;)Z",function(status)
+                    if chooser ~= panel then return end
+                    if status ~= "ok" then changeFailed(status) end
+                    if status == "ok" or status == "stale_profile" or status == "formation_changed" then
+                        dismiss(); load(slot.slot,false)
+                    end
+                end,readFailed)
+        end
+        local actions = base.createEventTable(state)
+        for key in pairs(actions) do
+            if key ~= "Button_change" and key ~= "Button_takeOff" then actions[key] = unavailable end
+        end
+        actions.Button_back = dismiss
+        panel:addEvent(actions)
+        panel:addTouchBeginSoundMap(base.createTabSound())
+        base.initTabButtons(state,base.PAGE_INFO)
+    end
+
     local function assignStarter(snapshot)
         local current = board
         host.request("beginSetFormation", {1, snapshot.revision}, "(ILjava/lang/String;)Z", function(status)
@@ -216,6 +310,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                 elseif not slot.unlocked then message("Ô này mở ở cấp " .. slot.requiredLevel .. ".")
                 elseif index == 1 then
                     if hero then showHeroes() else assignStarter(snapshot) end
+                elseif hero then detail(board,hero,snapshot,slot,heroes)
                 else showChooser(snapshot, slot, heroes) end
             end
         end
@@ -227,7 +322,11 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                 message("Bố trận và trận pháp chưa có phần xử lý trên máy chủ cục bộ.")
             end
         end})
-        if enterSlot and selected and selected > 1 then callbacks["Image_slot" .. selected]() end
+        if enterSlot and selected and selected > 1 then
+            local slot = snapshot.slots[selected]
+            if slot and slot.unlocked then showChooser(snapshot,slot,heroes)
+            elseif slot then callbacks["Image_slot" .. selected]() end
+        end
     end
 
     load = function(selected, enterSlot)
@@ -246,7 +345,11 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         end, readFailed)
     end
 
-    return {open = function(slot) load(slot, slot ~= nil) end, dismiss = dismiss, reset = reset}
+    return {open = function(slot) load(slot, slot ~= nil) end, dismiss = dismiss, reset = reset,
+        inspect = function(parent,hero)
+            local name, _, _, _, qualification = describeHero(hero,profile,avatarPath)
+            detail(parent,{id=hero.id,name=name,level=hero.level,isMain=hero.isMain,qualification=qualification})
+        end}
 end
 
 return bind

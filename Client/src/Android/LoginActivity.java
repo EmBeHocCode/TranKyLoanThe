@@ -14,10 +14,13 @@ import org.cocos2dx.lib.Cocos2dxActivity;
 public final class LoginActivity extends Cocos2dxActivity {
     private static final LocalServer server = new LocalServer();
     private static String apkPath;
+    private static String catalogDirectory;
 
     @Override
     protected void onCreate(Bundle state) {
         apkPath = getPackageCodePath();
+        java.io.File external = getExternalFilesDir(null);
+        if (external != null) catalogDirectory = external.getAbsolutePath() + "/";
         System.loadLibrary("new_sdk");
         System.loadLibrary("cocos2dlua");
         Log.i("TranKyOffline", "Cocos native libraries loaded");
@@ -35,6 +38,10 @@ public final class LoginActivity extends Cocos2dxActivity {
     public static String developmentRoot() {
         return "";
     }
+
+    public static String catalogDirectory() { return catalogDirectory; }
+    public static boolean beginLevelCheck(String hero) { return server.levelCheck(hero); }
+    public static String levelCheck() { return server.levelResult(); }
 
     public static boolean beginAuthentication(String username, String password, boolean register) {
         return server.authenticate(username, password, register);
@@ -94,6 +101,15 @@ public final class LoginActivity extends Cocos2dxActivity {
 
     public static boolean beginBagRead() {
         return server.refreshBag();
+    }
+
+    public static boolean beginAssetsRead() { return server.readAssets(); }
+    public static String ownedAssets() { return server.ownedAssets(); }
+    public static boolean beginCompose(int template, int count, String revision, String config) {
+        return server.compose(template,count,revision,config);
+    }
+    public static boolean beginRemoveHero(int slot, String hero, String revision) {
+        return server.removeHero(slot,hero,revision);
     }
 
     public static String itemBag() {

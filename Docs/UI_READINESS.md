@@ -10,13 +10,15 @@
 
 ## Đọc FEATURE_MATRIX
 
-Client gameplay ngày 16/12/2026 đóng gói 30 module Lua nguyên vẹn trong môi trường riêng. Dùng các bảng sự kiện gốc, TabButtonList và thứ tự ô của HeroConst. Các callback đã nối dùng HTTP/JSON. Proxy mạng gốc không được khởi tạo. Những phương thức phụ thuộc backend chưa có trả thông báo chưa hỗ trợ.
+Client gameplay ngày 16/12/2026 đóng gói 31 module Lua nguyên vẹn trong môi trường riêng. Dùng các bảng sự kiện gốc, TabButtonList và thứ tự ô của HeroConst. Các callback đã nối dùng HTTP/JSON. Proxy mạng gốc không được khởi tạo. Những phương thức phụ thuộc backend chưa có trả thông báo chưa hỗ trợ.
 
-APK gameplay có 54 layout khớp byte. Chỉ mục tĩnh ghi 37 đã khớp phụ thuộc và 17 còn vướng. LuaJIT chạy widget mô phỏng và kiểm tên trên 28 layout. Nền Túi, Đội hình, Tướng, Trang bị, hiệu ứng nhân vật và atlas HUD vẫn cần thử Cocos. Xem [ma trận](../FEATURE_MATRIX.csv) và [checkpoint](../TASKS.md).
+APK gameplay có 55 layout khớp byte. Chỉ mục tĩnh ghi 38 đã khớp phụ thuộc và 17 còn vướng. LuaJIT chạy widget mô phỏng và kiểm tên trên 29 layout. Nền Túi, Đội hình, Tướng, Trang bị, hiệu ứng nhân vật và atlas HUD vẫn cần thử Cocos. Xem [ma trận](../FEATURE_MATRIX.csv) và [checkpoint](../TASKS.md).
+
+Hai túi dùng sự kiện của `SpendGoldPanel` trên `UI_current_buy`. Dấu ra trận theo template hoặc prototype của đội hình chính. `BagSoulFragmentCell` và `BagFragmentCell` điều khiển trạng thái nút và hiệu ứng `hechenganniuTX`. Đã so byte ba file hiệu ứng và thử lời gọi bằng widget mô phỏng, chưa xác nhận render hay trạng thái trợ trận và duyên.
 
 Menu Túi dùng nhóm 7 của `function_button`. Đã kiểm riêng callback ghép mảnh, chọn ô, xem tướng, kiểm EXP, mặc và tháo trang bị thường. Thử nghiệm dùng dữ liệu tổng hợp. Chưa kiểm chuyển trực tiếp từ Cocos sang server V4.
 
-Chỉ khi có tệp `gameplay_catalog.request` gồm đúng 32 ký tự hex thường trong thư mục ngoài riêng của ứng dụng Dev, Lua mới yêu cầu reader hiện có đọc danh mục số. Kết quả `gameplay-catalog-<mã>.json` nằm cùng thư mục, không tự nhập vào server. Chưa chạy reader này trên MSI. Dữ liệu cần kiểm tra gồm định mức ghép, thuộc tính trang bị, vật phẩm và đường EXP. Không thu thập hồ sơ hoặc phiên đăng nhập.
+Chỉ khi có tệp `gameplay_catalog.request` gồm đúng 32 ký tự hex thường trong thư mục ngoài riêng của ứng dụng Dev, Lua mới yêu cầu reader hiện có đọc danh mục số. Kết quả `gameplay-catalog-<mã>.json` nằm cùng thư mục, không tự nhập vào server. Chưa chạy reader này trên MSI. Dữ liệu cần kiểm tra gồm sức chứa và bậc giá VIP 0, định mức ghép, thuộc tính trang bị, vật phẩm và đường EXP. Không thu thập hồ sơ hoặc phiên đăng nhập.
 
 Kiểm lại danh sách 1.015 layout đang vướng cho thấy 753 lượt tham chiếu đến payload FE, 605 lượt chưa khớp file hoặc frame và 324 lượt ảnh mặc định của trình biên tập cần thử runtime. Một layout có thể có nhiều lượt. Nền Đội hình, Bố trận, Túi và đổi giới tính vẫn cần kiểm trực tiếp trên Cocos với dữ liệu được cấp quyền. [Trạng thái và bằng chứng](../Reports/DEVELOPMENT_STATUS.md)
 
@@ -30,7 +32,7 @@ Kiểm lại danh sách 1.015 layout đang vướng cho thấy 753 lượt tham 
 `Build/Phase4Next/UI-Catalog-v2/layouts.csv` có kết quả từng layout. `Tools/project_ui_readiness.py` nối báo cáo này với FEATURE_MATRIX hiện có. Các nhóm ẩn, biến thể region, animation và popup phụ thuộc runtime vẫn giữ trạng thái riêng.
 
 ```powershell
-python Tools/project_ui_readiness.py Reports/FEATURE_MATRIX.csv Build/Phase4Next/UI-Catalog-v2/layouts.csv Build/next-full.csv --gameplay-apk Build/OwnedV4/Gameplay-V4-assets-unsigned.apk --summary Build/next-public.csv
+python Tools/project_ui_readiness.py Reports/FEATURE_MATRIX.csv Build/Phase4Next/UI-Catalog-v2/layouts.csv Build/next-full.csv --gameplay-apk Build/BagsV4/Gameplay-V4-bags-unsigned.apk --summary Build/next-public.csv
 ```
 
 Sau khi kiểm tra mã duy nhất, số dòng và kết quả test, cập nhật bản đầy đủ trong Reports và bản công khai tại root. Chỉ đưa bản công khai lên Git. `NOT_ASSESSED` trong cột milestone2_status chỉ ra mã chưa có kết luận riêng ở mốc này. Trạng thái nghiệm thu I–XIV theo TASKS.md.

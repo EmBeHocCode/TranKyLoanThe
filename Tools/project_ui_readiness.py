@@ -35,9 +35,10 @@ GAMEPLAY_SLICES = {
     "operation:avatar-frame": "Internal entitlement settlement, selection and reset tested. No verified live grant source.",
     "panel:changeHeadFramePanel": "Server entitlement and Lua callback tests. Cocos rendering pending.",
     "panel:bagItemPanel": "Stacks, filters and type 12 composition tested with synthetic recipe. No general use or sale.",
-    "panel:bagSoulPanel": "Roster and soul composition tested with synthetic recipes and capacity.",
-    "scope:base/bag": "Item, hero and gear composition tested separately in Lua and HTTP. Baseline quantities unavailable.",
-    "panel:bagArmPanel": "Gear and fragment tabs, capacity and missing rule guard. Native rendering pending.",
+    "panel:bagSoulPanel": "Formation marker by template or prototype, soul composition and expansion with synthetic limits.",
+    "scope:base/bag": "Three recipe families and two VIP 0 expansions tested with fixtures. Baseline prices and quantities unavailable.",
+    "panel:bagArmPanel": "Equipment and fragment tabs, original composition state, expansion and missing rule guard.",
+    "panel:spendGoldPanel": "Bag expansion only. Confirm, cancel, insufficient gold and idempotent debit tested separately in Lua and HTTP.",
     "panel:bagFragmentCompose": "Baseline quantity callbacks, denied request and synthetic success.",
     "panel:formationHeroDetail": "Slot detail, level check, change and discharge callbacks. Native animation pending.",
     "panel:armSelect": "Standard arm selection only. Tested with synthetic gear metadata.",
@@ -51,8 +52,9 @@ LINKS = {
     "panel:changeHeadFramePanel": ("UI_head_avatarBox", "UI_head_avatarBox_item"),
     "panel:bagItemPanel": ("UI_Bag_ItemPanel", "UI_Bag_ItemCell", "UI_Bag_ItemPanel_quality",
                            "UI_Bag_ArmFragmentCell", "UI_emptyBag_Bg"),
-    "panel:bagSoulPanel": ("UI_Bag_heroPanel", "UI_Bag_heroCell", "UI_Bag_heroFragmentCell", "UI_Bag_hecheng"),
-    "panel:bagArmPanel": ("UI_Bag_ArmPanel", "UI_Bag_ArmCell", "UI_Bag_ArmFragmentCell"),
+    "panel:bagSoulPanel": ("UI_Bag_heroPanel", "UI_Bag_heroCell", "UI_Bag_heroFragmentCell", "UI_Bag_hecheng", "UI_current_buy"),
+    "panel:bagArmPanel": ("UI_Bag_ArmPanel", "UI_Bag_ArmCell", "UI_Bag_ArmFragmentCell", "UI_Bag_hecheng", "UI_current_buy"),
+    "panel:spendGoldPanel": ("UI_current_buy",),
     "panel:bagFragmentCompose": ("UI_Bag_hecheng",),
     "panel:formationHeroDetail": ("UI_heroDetail_main", "UI_heroDetail_levelUpBg"),
     "panel:armSelect": ("UI_heroFormation_armChoose", "UI_heroFormation_armChooseItem"),
@@ -110,7 +112,8 @@ def mapped_state(row, matches, names, packaged):
         ui = "RUNTIME_UNVERIFIED"
         logic = "VERIFIED_API_SLICE"
         if key in {"operation:hero-level", "operation:item-craft", "operation:equipment",
-                   "panel:bagFragmentCompose", "panel:armSelect", "panel:armExtMain"}:
+                   "panel:bagFragmentCompose", "panel:armSelect", "panel:armExtMain", "panel:spendGoldPanel",
+                   "panel:bagSoulPanel", "panel:bagArmPanel", "scope:base/bag"}:
             logic = "READ_ONLY_FIXTURE" if key == "operation:hero-level" else "FIXTURE_VERIFIED_PARTIAL"
         integrated = "CLIENT_AND_API_TESTED_SEPARATELY" if count else "SERVER_ONLY"
 

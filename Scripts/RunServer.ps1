@@ -1,0 +1,72 @@
+param(
+    [ValidateSet('Development','Testing')][string]$Environment = 'Development',
+    [ValidateRange(1,65535)][int]$Port,
+    [string]$LanIp,
+    [string]$CertificatePath,
+    [string]$PlayerDatabase,
+    [string]$CatalogDatabase,
+    [string]$CatalogRevision,
+    [switch]$ImportBaseline,
+    [string]$ArtifactsPath = 'Build/Server'
+)
+. "$PSScriptRoot/Common.ps1"
+$settings = Get-GamePath "Config/$Environment.json"
+$defaults = Get-Content -LiteralPath $settings -Raw | ConvertFrom-Json
+if (-not $Port) { $Port = ([uri]$defaults.urls).Port }
+if ($Environment -eq 'Testing') {
+    if (-not $PlayerDatabase) { throw 'Testing requires an explicit player fixture path.' }
+    $testRoot = (Get-GamePath 'Build') + [IO.Path]::DirectorySeparatorChar
+    foreach ($dbPath in @($PlayerDatabase,$CatalogDatabase)) {
+        if ($dbPath -and -not (Get-GamePath $dbPath).StartsWith($testRoot,[StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Testing databases must be placed under Build.'
+        }
+    }
+}
+if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) {
+    throw "Port $Port already has a listener."
+}
+
+$serverDll = Join-Path (Get-GamePath $ArtifactsPath) 'bin/GameServer.Host/release/GameServer.Host.dll'
+if (-not (Test-Path -LiteralPath $serverDll)) { throw 'Build Release with Scripts/BuildServer.ps1 first.' }
+$url = "http://127.0.0.1:$Port"
+if ($LanIp) {
+    if (-not $CertificatePath) { throw 'LAN fixture requires a certificate.' }
+    $url = "https://${LanIp}:$Port"
+}
+$runArgs = @($serverDll,'--SettingsFile',$settings,'--environment',$Environment,'--urls',$url)
+if ($PlayerDatabase) { $runArgs += @('--Storage:Path',(Get-GamePath $PlayerDatabase)) }
+if ($CatalogDatabase) { $runArgs += @('--Catalog:Path',(Get-GamePath $CatalogDatabase)) }
+if ($CatalogRevision) { $runArgs += @('--Catalog:Revision',$CatalogRevision) }
+if ($LanIp) {
+    $runArgs += @('--LocalDev:AllowLan','true','--Kestrel:Certificates:Default:Path',(Get-GamePath $CertificatePath))
+}
+if ($ImportBaseline) {
+    $sources = Get-Content -LiteralPath (Get-GamePath 'Resources/sources.json') -Raw | ConvertFrom-Json
+    $assetRoot = if ($env:TRANKY_ASSET_ROOT) { $env:TRANKY_ASSET_ROOT } else { $sources.assetRoot }
+    $runArgs += @('--Catalog:RuntimeConfig',(Join-Path $assetRoot $sources.runtimeUnlockExport))
+}
+$logs = Get-GamePath 'Logs'
+New-Item -ItemType Directory -Path $logs -Force | Out-Null
+$stateFile = Join-Path $logs "GameServer-$Port.json"
+$runLog = Join-Path $logs ("GameServer-$Port-" + [DateTime]::UtcNow.ToString('yyyyMMddHHmmssfff'))
+$dotnet = Get-GameDotnet
+$command = @($runArgs | ForEach-Object {
+    if ($_ -match '["\r\n]') { throw 'Invalid quote or newline in launch argument.' }
+    '"' + $_ + '"'
+})
+$process = Start-Process -FilePath $dotnet -WorkingDirectory $gameRoot -ArgumentList $command -PassThru -WindowStyle Hidden `
+    -RedirectStandardOutput "$runLog.log" -RedirectStandardError "$runLog.err"
+Set-Content -LiteralPath $stateFile -Encoding utf8 -Value (@{
+    pid = $process.Id; startedUtc = $process.StartTime.ToUniversalTime().ToString('o')
+    server = $serverDll; url = $url; log = "$runLog.log"
+} | ConvertTo-Json)
+$deadline = [DateTime]::UtcNow.AddSeconds(15)
+do {
+    if ($process.HasExited) { throw "Server exited. See $runLog.err" }
+    if (Get-NetTCPConnection -LocalPort $Port -State Listen -OwningProcess $process.Id -ErrorAction SilentlyContinue) {
+        Write-Output "$url | PID $($process.Id) | $runLog.log"
+        return
+    }
+    Start-Sleep -Milliseconds 250
+} while ([DateTime]::UtcNow -lt $deadline)
+throw "Server did not bind $url. See $runLog.err"

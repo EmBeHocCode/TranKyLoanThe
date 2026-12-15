@@ -1,0 +1,53 @@
+using TranKyLoanThe.GameServer.Configuration;
+using TranKyLoanThe.GameServer.Core;
+using TranKyLoanThe.GameServer.Persistence;
+using TranKyLoanThe.GameServer.Protocol;
+
+namespace TranKyLoanThe.GameServer.Modules.Formation;
+
+public sealed class FormationService(SqliteCharacterRepository repository, FormationPolicyCatalog? catalog = null)
+{
+    public LocalProfile PlaceStarter(string accountId, int slot, long revision, long? heroId = null)
+    {
+        if (slot != 1) throw new GameFault(400, "slot_unavailable");
+        if (revision < 1) throw new GameFault(400, "invalid_revision");
+        return repository.SetFormation(accountId, slot, revision, heroId);
+    }
+
+    public MainFormationView ReadMainSlots(string accountId)
+    {
+        var schedule = ReadSchedule();
+        var state = repository.ReadMainFormation(accountId);
+        return new MainFormationView(state.Revision,schedule.Slots.Select(rule =>
+            new MainFormationSlot(rule.Slot,rule.MinLevel,state.Level>=rule.MinLevel,
+                state.HeroesBySlot.TryGetValue(rule.Slot,out var hero) ? hero : null)).ToArray());
+    }
+
+    public MainFormationView PlaceInFreeSlot(string accountId, int slot, long heroId, long revision)
+    {
+        if (revision < 1) throw new GameFault(400,"invalid_revision");
+        var schedule = ReadSchedule();
+        var rule = schedule.Slots.FirstOrDefault(rule => rule.Slot == slot && slot > 1)
+            ?? throw new GameFault(400,"slot_unavailable");
+        repository.PlaceOwnedHero(accountId,slot,rule.MinLevel,heroId,revision);
+        return ReadMainSlots(accountId);
+    }
+
+    public MainFormationView Swap(string accountId, SwapFormationHeroes request)
+    {
+        if (request.Revision < 1) throw new GameFault(400, "invalid_revision");
+        if (request.FirstSlot < 2 || request.SecondSlot < 2 || request.FirstSlot == request.SecondSlot)
+            throw new GameFault(400, "slot_unavailable");
+        if (request.FirstHeroId < 1 || request.SecondHeroId < 1 || request.FirstHeroId == request.SecondHeroId)
+            throw new GameFault(400, "invalid_hero");
+        var schedule = ReadSchedule();
+        var first = schedule.Slots.FirstOrDefault(slot => slot.Slot == request.FirstSlot);
+        var second = schedule.Slots.FirstOrDefault(slot => slot.Slot == request.SecondSlot);
+        if (first is null || second is null) throw new GameFault(400, "slot_unavailable");
+        repository.SwapOwnedHeroes(accountId, request, Math.Max(first.MinLevel, second.MinLevel));
+        return ReadMainSlots(accountId);
+    }
+
+    private FormationSchedule ReadSchedule() => catalog?.Read()
+        ?? throw new GameFault(503,"formation_policy_unavailable");
+}

@@ -1,0 +1,10 @@
+{
+  "baselineVersion": "1.4.4199",
+  "assetRoot": "C:/GameAssets",
+  "referenceApk": "base.apk",
+  "referenceLua": "assets/scripts",
+  "referenceResources": "assets/res",
+  "processedResources": "exported/res",
+  "processedLayouts": "exported/ui_layouts",
+  "runtimeUnlockExport": "reports/client_features/runtime_config_1.4.4199.json"
+}

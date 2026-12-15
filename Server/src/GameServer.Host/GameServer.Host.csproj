@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <RootNamespace>TranKyLoanThe.GameServer.Host</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../GameServer.Core/GameServer.Core.csproj" />
+    <ProjectReference Include="../GameServer.Protocol/GameServer.Protocol.csproj" />
+    <ProjectReference Include="../GameServer.Battle/GameServer.Battle.csproj" />
+    <ProjectReference Include="../GameServer.Persistence/GameServer.Persistence.csproj" />
+    <ProjectReference Include="../GameServer.Configuration/GameServer.Configuration.csproj" />
+    <ProjectReference Include="../GameServer.Modules/GameServer.Modules.csproj" />
+  </ItemGroup>
+</Project>

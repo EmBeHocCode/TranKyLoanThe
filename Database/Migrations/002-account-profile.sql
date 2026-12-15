@@ -1,0 +1,6 @@
+ALTER TABLE players ADD COLUMN display_name TEXT;
+ALTER TABLE players ADD COLUMN level INTEGER NOT NULL DEFAULT 1 CHECK (level >= 1);
+ALTER TABLE players ADD COLUMN stamina INTEGER NOT NULL DEFAULT 100 CHECK (stamina >= 0);
+ALTER TABLE players ADD COLUMN stamina_limit INTEGER NOT NULL DEFAULT 100 CHECK (stamina_limit > 0);
+ALTER TABLE players ADD COLUMN gold INTEGER NOT NULL DEFAULT 0 CHECK (gold >= 0);
+PRAGMA user_version = 2;

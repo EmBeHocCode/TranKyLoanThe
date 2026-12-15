@@ -1,0 +1,7 @@
+{
+  "urls": "http://127.0.0.1:5104",
+  "LocalDev": { "Enabled": true, "AllowLan": false },
+  "Storage": { "Path": "Data/tranky-local.sqlite3" },
+  "Catalog": { "Path": "Data/config-1.4.4199.sqlite3", "Revision": null, "ProfileRulesPath": "Config/Baseline/current-config-1.4.4199.json" },
+  "Logging": { "LogLevel": { "Default": "Information", "Microsoft.AspNetCore": "Warning" } }
+}

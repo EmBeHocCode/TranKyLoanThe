@@ -1,0 +1,102 @@
+using System.Globalization;
+using TranKyLoanThe.GameServer.Protocol;
+using TranKyLoanThe.GameServer.Persistence;
+using System.Security.Cryptography;
+using System.Text.Json;
+using static TranKyLoanThe.GameServer.Persistence.SqliteDatabase;
+
+namespace TranKyLoanThe.GameServer.Configuration;
+
+public sealed class ConfigCatalog(string path, string? configuredRevision = null)
+{
+    private const string Baseline = "1.4.4199";
+    private readonly SqliteDatabase database = new(path);
+
+    public void Initialize(string? runtimeExport)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var db = database.Open();
+        using var tx = db.BeginTransaction(deferred: false);
+        Execute(db, tx, CatalogSql.Read("catalog.sql"));
+        Execute(db, tx, CatalogSql.Read("dev06-starters.sql"));
+        if (runtimeExport != null) ImportUnlocks(db, tx, runtimeExport);
+        if (!string.IsNullOrWhiteSpace(configuredRevision))
+        {
+            using var check = Command(db, tx, "SELECT 1 FROM feature_unlocks WHERE revision_id=$revision LIMIT 1",
+                ("$revision", configuredRevision));
+            if (check.ExecuteScalar() is null)
+                throw new InvalidOperationException("Configured unlock revision is not available in the catalog.");
+        }
+        tx.Commit();
+    }
+
+    public bool HasStarterTemplate(int templateId)
+    {
+        using var db = database.Open();
+        using var command = Command(db, null, """
+            SELECT 1 FROM starter_templates WHERE revision_id='offline-dev-06-starters' AND template_id=$id
+            """, ("$id", templateId));
+        return command.ExecuteScalar() is not null;
+    }
+
+    public UnlockRule? FindUnlock(int nodeId)
+    {
+        using var db = database.Open();
+        using var command = Command(db, null, """
+            SELECT u.node_id,u.required_level,u.required_stage,u.required_vip,u.revision_id
+            FROM feature_unlocks u WHERE u.node_id=$id AND u.revision_id=COALESCE($revision,
+                (SELECT revision_id FROM active_config WHERE feature='function_node'))
+            """, ("$id", nodeId), ("$revision", string.IsNullOrWhiteSpace(configuredRevision) ? null : configuredRevision));
+        using var row = command.ExecuteReader();
+        return row.Read() ? new UnlockRule(row.GetInt32(0), Optional(1), Optional(2), Optional(3), row.GetString(4)) : null;
+
+        int? Optional(int index) => row.IsDBNull(index) ? null : row.GetInt32(index);
+    }
+
+    private static void ImportUnlocks(Microsoft.Data.Sqlite.SqliteConnection db,
+        Microsoft.Data.Sqlite.SqliteTransaction tx, string file)
+    {
+        var bytes = File.ReadAllBytes(file);
+        using var json = JsonDocument.Parse(bytes);
+        var root = json.RootElement;
+        if (root.GetProperty("version").GetString() != Baseline)
+            throw new InvalidDataException("Runtime config client build differs from the baseline.");
+        var rules = new SortedDictionary<int, (int? Level, int? Stage, int? Vip)>();
+        foreach (var node in root.GetProperty("function_node").EnumerateArray())
+        {
+            int id = node.GetProperty("id").GetInt32();
+            var rule = (ReadNumber(node, "require_lv"), ReadNumber(node, "require_strongh_id"), ReadNumber(node, "vip"));
+            if (id < 1 || !rules.TryAdd(id, rule))
+                throw new InvalidDataException("Invalid or duplicate function node.");
+        }
+        if (rules.Count == 0) throw new InvalidDataException("The runtime export includes no function nodes.");
+        var normalized = rules.Select(pair => new { Id = pair.Key, pair.Value.Level, pair.Value.Stage, pair.Value.Vip });
+        var revision = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
+            new { Build = Baseline, Nodes = normalized })));
+
+        using var existing = Command(db, tx, "SELECT 1 FROM catalog_revisions WHERE id=$id", ("$id", revision));
+        if (existing.ExecuteScalar() is null)
+        {
+            Execute(db, tx, "INSERT INTO catalog_revisions VALUES($revision,$build,'client-runtime-export')",
+                ("$revision", revision), ("$build", Baseline));
+            foreach (var (id, rule) in rules)
+                Execute(db, tx, "INSERT INTO feature_unlocks VALUES($revision,$id,$level,$stage,$vip)",
+                    ("$revision", revision), ("$id", id), ("$level", (object?)rule.Level ?? DBNull.Value),
+                    ("$stage", (object?)rule.Stage ?? DBNull.Value), ("$vip", (object?)rule.Vip ?? DBNull.Value));
+        }
+
+        Execute(db, tx, """
+            INSERT INTO active_config VALUES('function_node',$id)
+            ON CONFLICT(feature) DO UPDATE SET revision_id=excluded.revision_id;
+            """, ("$id", revision));
+    }
+
+    private static int? ReadNumber(JsonElement record, string key)
+    {
+        if (!record.TryGetProperty(key, out var field) || field.ValueKind == JsonValueKind.Null) return null;
+        var value = field.ValueKind == JsonValueKind.String ? field.GetString()?.Trim() : field.GetRawText();
+        if (string.IsNullOrEmpty(value)) return null;
+        if (int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int number)) return number;
+        throw new InvalidDataException($"Unexpected numeric value for function-node field {key}.");
+    }
+}

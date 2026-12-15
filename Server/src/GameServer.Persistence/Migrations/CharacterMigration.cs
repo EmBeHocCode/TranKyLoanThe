@@ -1,0 +1,37 @@
+using Microsoft.Data.Sqlite;
+using static TranKyLoanThe.GameServer.Persistence.SqliteDatabase;
+
+namespace TranKyLoanThe.GameServer.Persistence;
+
+public static class CharacterMigration
+{
+    public static void Apply(SqliteDatabase database)
+    {
+        using var db = database.Open();
+        using var tx = db.BeginTransaction(deferred: false);
+        Execute(db, tx, SqlMigration.Read("001-character-version.sql"));
+
+        using var readVersion = Command(db, tx, "SELECT version FROM local_dev_schema WHERE id=1");
+        long version = (long)readVersion.ExecuteScalar()!;
+        if (version is < 0 or > 3)
+            throw new InvalidOperationException("Unsupported Local Dev character schema.");
+
+        // Version zero may be empty or an early Dev profile with only the basic fields.
+        if (version == 0)
+        {
+            Execute(db, tx, SqlMigration.Read("002-character-legacy.sql"));
+        }
+
+        if (version < 2)
+        {
+            Execute(db, tx, SqlMigration.Read("003-character-normalized.sql"));
+        }
+
+        if (version < 3)
+        {
+            Execute(db, tx, SqlMigration.Read("004-character-rename.sql"));
+        }
+
+        tx.Commit();
+    }
+}

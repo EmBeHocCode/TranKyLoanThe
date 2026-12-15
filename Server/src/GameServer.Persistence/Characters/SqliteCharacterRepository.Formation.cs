@@ -1,0 +1,100 @@
+using TranKyLoanThe.GameServer.Core;
+using TranKyLoanThe.GameServer.Protocol;
+using static TranKyLoanThe.GameServer.Persistence.SqliteDatabase;
+
+namespace TranKyLoanThe.GameServer.Persistence;
+
+public sealed record FormationState(long Revision, int Level, IReadOnlyDictionary<int,long> HeroesBySlot);
+
+public sealed partial class SqliteCharacterRepository
+{
+    public FormationState ReadMainFormation(string accountId)
+    {
+        using var db = database.Open();
+        using var tx = db.BeginTransaction(deferred: true);
+        var profile = Read(db, tx, accountId) ?? throw new GameFault(404, "missing_character");
+        using var query = Command(db,tx,"""
+            SELECT slot,hero_instance_id FROM formation_slots WHERE character_id=$id AND mode='main'
+            """, ("$id",profile.Uid));
+        var placements = new Dictionary<int,long>();
+        using (var rows=query.ExecuteReader())
+            while (rows.Read()) placements.Add(rows.GetInt32(0),rows.GetInt64(1));
+        tx.Commit();
+        return new FormationState(profile.Revision,profile.Level,placements);
+    }
+
+    public void PlaceOwnedHero(string accountId, int slot, int minimumLevel, long heroId, long revision)
+    {
+        using var db = database.Open();
+        using var tx = db.BeginTransaction(deferred: false);
+        var profile = Read(db,tx,accountId) ?? throw new GameFault(404,"missing_character");
+        if (profile.Level < minimumLevel) throw new GameFault(409,"slot_locked");
+
+        using var actor = Command(db,tx,"""
+            SELECT prototype_id FROM hero_instances WHERE id=$hero AND character_id=$id AND is_main=0
+            """, ("$hero",heroId), ("$id",profile.Uid));
+        if (actor.ExecuteScalar() is not long prototype) throw new GameFault(404,"hero_unavailable");
+
+        using var target = Command(db,tx,"""
+            SELECT hero_instance_id FROM formation_slots WHERE character_id=$id AND mode='main' AND slot=$slot
+            """, ("$slot",slot), ("$id",profile.Uid));
+        var occupant = target.ExecuteScalar() as long?;
+        if (occupant == heroId && revision <= profile.Revision)
+        {
+            tx.Commit();
+            return;
+        }
+
+        if (revision != profile.Revision) throw new GameFault(409,"stale_profile");
+        if (occupant is not null) throw new GameFault(409,"slot_occupied");
+        using var duplicate = Command(db,tx,"""
+            SELECT 1 FROM formation_slots f
+            JOIN hero_instances h ON h.character_id=f.character_id AND h.id=f.hero_instance_id
+            WHERE f.character_id=$id AND f.mode='main' AND h.prototype_id=$prototype LIMIT 1
+            """, ("$id",profile.Uid), ("$prototype",prototype));
+        if (duplicate.ExecuteScalar() is not null) throw new GameFault(409,"formation_duplicate_prototype");
+
+        Execute(db,tx,"""
+            INSERT INTO formation_slots VALUES($id,'main',$slot,$hero);
+            UPDATE characters SET revision=revision+1 WHERE id=$id;
+            """, ("$id",profile.Uid), ("$slot",slot), ("$hero",heroId));
+        tx.Commit();
+    }
+
+    public void SwapOwnedHeroes(string accountId, SwapFormationHeroes request, int minimumLevel)
+    {
+        using var db = database.Open();
+        using var tx = db.BeginTransaction(deferred: false);
+        var profile = Read(db, tx, accountId) ?? throw new GameFault(404, "missing_character");
+        if (profile.Level < minimumLevel) throw new GameFault(409, "slot_locked");
+
+        long? first = ReadSlot(request.FirstSlot);
+        long? second = ReadSlot(request.SecondSlot);
+        if (profile.Revision - 1 == request.Revision &&
+            first == request.SecondHeroId && second == request.FirstHeroId)
+        {
+            tx.Commit();
+            return;
+        }
+        if (profile.Revision != request.Revision) throw new GameFault(409, "stale_profile");
+        if (first is null || second is null) throw new GameFault(409, "slot_empty");
+        if (first != request.FirstHeroId || second != request.SecondHeroId)
+            throw new GameFault(409, "formation_changed");
+
+        Execute(db, tx, """
+            DELETE FROM formation_slots WHERE character_id=$id AND mode='main' AND slot IN ($first,$second);
+            INSERT INTO formation_slots VALUES($id,'main',$first,$secondHero),($id,'main',$second,$firstHero);
+            UPDATE characters SET revision=revision+1 WHERE id=$id;
+            """, ("$id", profile.Uid), ("$first", request.FirstSlot), ("$second", request.SecondSlot),
+            ("$firstHero", request.FirstHeroId), ("$secondHero", request.SecondHeroId));
+        tx.Commit();
+
+        long? ReadSlot(int slot)
+        {
+            using var query = Command(db, tx, """
+                SELECT hero_instance_id FROM formation_slots WHERE character_id=$id AND mode='main' AND slot=$slot
+                """, ("$id", profile.Uid), ("$slot", slot));
+            return query.ExecuteScalar() as long?;
+        }
+    }
+}

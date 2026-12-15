@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TranKyLoanThe.GameServer.Configuration</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../GameServer.Persistence/GameServer.Persistence.csproj" />
+    <ProjectReference Include="../GameServer.Protocol/GameServer.Protocol.csproj" />
+    <EmbeddedResource Include="../../../Database/Schema/*.sql;../../../Database/Seeds/dev06-starters.sql" LogicalName="catalog/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

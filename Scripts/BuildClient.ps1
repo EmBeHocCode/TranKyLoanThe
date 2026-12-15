@@ -1,0 +1,16 @@
+param(
+    [Parameter(Mandatory)][string]$Destination,
+    [string]$ServerUrl,
+    [string]$ServerCa,
+    [string]$UiPreviewReport,
+    [ValidateSet('arm64-v8a','armeabi-v7a')][string]$Abi = 'arm64-v8a'
+)
+. "$PSScriptRoot/Common.ps1"
+if (-not $ServerUrl) {
+    $ServerUrl = (Get-Content -LiteralPath (Get-GamePath 'Config/Development.json') -Raw | ConvertFrom-Json).urls
+}
+$buildArgs = @((Get-GamePath 'Client/Tooling/build.py'),(Get-GamePath $Destination),'--server-url',$ServerUrl,'--abi',$Abi)
+if ($ServerCa) { $buildArgs += @('--server-ca',(Get-GamePath $ServerCa)) }
+if ($UiPreviewReport) { $buildArgs += @('--ui-preview-report',(Get-GamePath $UiPreviewReport)) }
+& python @buildArgs
+if ($LASTEXITCODE -ne 0) { throw "Android build returned exit code $LASTEXITCODE." }

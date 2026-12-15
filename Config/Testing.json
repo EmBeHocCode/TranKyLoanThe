@@ -1,0 +1,6 @@
+{
+  "urls": "http://127.0.0.1:5107",
+  "LocalDev": { "Enabled": true, "AllowLan": false },
+  "Catalog": { "Revision": null, "ProfileRulesPath": "Config/Baseline/current-config-1.4.4199.json" },
+  "Logging": { "LogLevel": { "Default": "Information", "Microsoft.AspNetCore": "Warning" } }
+}

@@ -1,0 +1,356 @@
+{
+  "data_kind": "synthetic_inputs_original_luajit_outputs",
+  "cases": [
+    {
+      "name": "hit one below",
+      "kind": "Hit",
+      "attacker": {},
+      "target": {
+        "37": 25
+      },
+      "skill": {},
+      "baseValue": 0,
+      "rolls": [
+        7499
+      ],
+      "skip": false,
+      "expected": true,
+      "tags": [
+        "R_7"
+      ]
+    },
+    {
+      "name": "hit equality",
+      "kind": "Hit",
+      "attacker": {},
+      "target": {
+        "37": 25
+      },
+      "skill": {},
+      "baseValue": 0,
+      "rolls": [
+        7500
+      ],
+      "skip": false,
+      "expected": false,
+      "tags": [
+        "R_7"
+      ]
+    },
+    {
+      "name": "hit skipped",
+      "kind": "Hit",
+      "attacker": {},
+      "target": {},
+      "skill": {},
+      "baseValue": 0,
+      "rolls": [],
+      "skip": true,
+      "expected": true,
+      "tags": []
+    },
+    {
+      "name": "absolute hit success",
+      "kind": "Hit",
+      "attacker": {
+        "216": 2000
+      },
+      "target": {},
+      "skill": {},
+      "baseValue": 0,
+      "rolls": [
+        1999
+      ],
+      "skip": false,
+      "expected": true,
+      "tags": [
+        "R_11"
+      ]
+    },
+    {
+      "name": "absolute hit fallthrough",
+      "kind": "Hit",
+      "attacker": {
+        "216": 2000
+      },
+      "target": {
+        "37": 25
+      },
+      "skill": {},
+      "baseValue": 0,
+      "rolls": [
+        2000,
+        7500
+      ],
+      "skip": false,
+      "expected": false,
+      "tags": [
+        "R_11",
+        "R_7"
+      ]
+    },
+    {
+      "name": "absolute dodge success",
+      "kind": "Hit",
+      "attacker": {},
+      "target": {
+        "217": 2000
+      },
+      "skill": {},
+      "baseValue": 0,
+      "rolls": [
+        1999
+      ],
+      "skip": false,
+      "expected": false,
+      "tags": [
+        "R_13"
+      ]
+    },
+    {
+      "name": "crit one below",
+      "kind": "Critical",
+      "attacker": {
+        "35": 30
+      },
+      "target": {
+        "38": 5
+      },
+      "skill": {},
+      "baseValue": 0,
+      "rolls": [
+        2499
+      ],
+      "skip": false,
+      "expected": true,
+      "tags": [
+        "R_8"
+      ]
+    },
+    {
+      "name": "crit equality",
+      "kind": "Critical",
+      "attacker": {
+        "35": 30
+      },
+      "target": {
+        "38": 5
+      },
+      "skill": {},
+      "baseValue": 0,
+      "rolls": [
+        2500
+      ],
+      "skip": false,
+      "expected": false,
+      "tags": [
+        "R_8"
+      ]
+    },
+    {
+      "name": "absolute crit falls through",
+      "kind": "Critical",
+      "attacker": {
+        "218": 2000,
+        "35": 30
+      },
+      "target": {},
+      "skill": {},
+      "baseValue": 0,
+      "rolls": [
+        2000,
+        2999
+      ],
+      "skip": false,
+      "expected": true,
+      "tags": [
+        "R_12",
+        "R_8"
+      ]
+    },
+    {
+      "name": "anti-crit branches first",
+      "kind": "Critical",
+      "attacker": {},
+      "target": {
+        "219": 2000
+      },
+      "skill": {},
+      "baseValue": 0,
+      "rolls": [
+        1999
+      ],
+      "skip": false,
+      "expected": false,
+      "tags": [
+        "R_14"
+      ]
+    },
+    {
+      "name": "parry one below",
+      "kind": "Parry",
+      "attacker": {
+        "39": 5
+      },
+      "target": {
+        "36": 30
+      },
+      "skill": {},
+      "baseValue": 0,
+      "rolls": [
+        2499
+      ],
+      "skip": false,
+      "expected": true,
+      "tags": [
+        "R_9"
+      ]
+    },
+    {
+      "name": "parry equality",
+      "kind": "Parry",
+      "attacker": {
+        "39": 5
+      },
+      "target": {
+        "36": 30
+      },
+      "skill": {},
+      "baseValue": 0,
+      "rolls": [
+        2500
+      ],
+      "skip": false,
+      "expected": false,
+      "tags": [
+        "R_9"
+      ]
+    },
+    {
+      "name": "negative skill heal",
+      "kind": "SkillHeal",
+      "attacker": {},
+      "target": {},
+      "skill": {},
+      "baseValue": -3,
+      "rolls": [],
+      "skip": false,
+      "expected": 1,
+      "tags": []
+    },
+    {
+      "name": "negative buff heal",
+      "kind": "BuffHeal",
+      "attacker": {},
+      "target": {},
+      "skill": {},
+      "baseValue": -5.9,
+      "rolls": [],
+      "skip": false,
+      "expected": -5,
+      "tags": []
+    },
+    {
+      "name": "attack power",
+      "kind": "AttackerPower",
+      "attacker": {
+        "29": 2,
+        "31": 1500,
+        "30": 1
+      },
+      "target": {},
+      "skill": {
+        "11": 3,
+        "12": 2,
+        "13": 5000
+      },
+      "baseValue": 0,
+      "rolls": [],
+      "skip": false,
+      "expected": 5,
+      "tags": []
+    },
+    {
+      "name": "received power",
+      "kind": "TargetPower",
+      "attacker": {},
+      "target": {
+        "29": 1,
+        "31": 2000,
+        "30": 2
+      },
+      "skill": {
+        "14": 4,
+        "15": 1,
+        "16": 10000
+      },
+      "baseValue": 0,
+      "rolls": [],
+      "skip": false,
+      "expected": 9,
+      "tags": []
+    },
+    {
+      "name": "kill power",
+      "kind": "KillPower",
+      "attacker": {
+        "31": 1250,
+        "30": 1
+      },
+      "target": {},
+      "skill": {
+        "10": 6
+      },
+      "baseValue": 0,
+      "rolls": [],
+      "skip": false,
+      "expected": 7,
+      "tags": []
+    },
+    {
+      "name": "upper physical clamp",
+      "kind": "PhysicalDamage",
+      "attacker": {
+        "7": 9000
+      },
+      "target": {},
+      "skill": {},
+      "baseValue": 100,
+      "rolls": [],
+      "skip": false,
+      "expected": 150,
+      "tags": []
+    },
+    {
+      "name": "lower spell clamp",
+      "kind": "SpellDamage",
+      "attacker": {},
+      "target": {
+        "8": 9000
+      },
+      "skill": {},
+      "baseValue": 100,
+      "rolls": [],
+      "skip": false,
+      "expected": 50,
+      "tags": []
+    }
+  ],
+  "power": {
+    "terms": [
+      [
+        1.5,
+        2
+      ],
+      [
+        2.25,
+        3
+      ],
+      [
+        10,
+        0
+      ]
+    ],
+    "expected": 9.75
+  }
+}

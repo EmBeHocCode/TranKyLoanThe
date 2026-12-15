@@ -1,0 +1,104 @@
+"""Generate synthetic inputs and expected values by executing reference 1.4.4199 Lua slices."""
+import argparse
+import json
+import re
+from pathlib import Path
+
+from lupa.luajit21 import LuaRuntime
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--assets', type=Path, default=Path('/mnt/c/GameAssets/assets/scripts'))
+parser.add_argument('--output', type=Path, required=True)
+args = parser.parse_args()
+lua = LuaRuntime(encoding=None)
+globals = lua.globals()
+source = (args.assets/'game/battle/unit/UnitCalculator.lua').read_bytes()
+names = {
+    'Hit':'isHitTheTarget','Critical':'isCritical','Parry':'isParry','SkillHeal':'_getActualCure',
+    'BuffHeal':'getBuffActualCure','AttackerPower':'_getAttackerPower','TargetPower':'_getTargetPower',
+    'KillPower':'_getKillPower','PhysicalDamage':'_getPhysicalDamage','SpellDamage':'_getSpellDamage',
+}
+for name in names.values():
+    lua.execute(re.search(rb'^function '+name.encode()+rb'\(.*?^end\b', source, re.M|re.S)[0])
+for path,name in [('utils/MathUtil.lua','getVauleInRange'),
+                  ('game/modules/heroFormation/AttrCalculateUtil.lua','getFc')]:
+    data = (args.assets/path).read_bytes()
+    lua.execute(re.search(rb'^function '+name.encode()+rb'\(.*?^end\b',data,re.M|re.S)[0])
+lua.execute(rb'''
+Scale=10000
+config={hit_arg2=100, dodge_arg2=100, hit_min=0, hit_max=10000,
+ critical_arg2=100, anticritical_arg2=100, crtical_min=0, crtical_max=10000,
+ parry_arg2=100, antiparry_arg2=100, parry_min=0, parry_max=10000,
+ force_melee_arg=1, lead_melee_arg=1, intellect_magic_arg=1, lead_magic_arg=1,
+ max_absolute_hit=10000,max_absolute_dodge=10000,
+ max_absolute_critical=10000,max_absolute_anticritical=10000}
+g={mathUtil={getVauleInRange=getVauleInRange},databaseManager={heroInterfaceReader={}}}
+function unit(attrs,skip)
+    return {record={skip_dodge=skip,skip_crit=skip,skip_parry=skip},getAttr=function(self,key) return attrs[key] or 0 end}
+end
+function heal(b) return {_getCureSkillValue=function() return b end} end
+function runFc(terms)
+    key_list = {}
+    for i=1,#terms do key_list[i]=i end
+    g.databaseManager.heroInterfaceReader.getCombatMultiValue=function(self,key) return terms[key][2] end
+    return getFc({saveAttr=function() end,
+       _getAttr=function(self,role,key) return math.floor(terms[key][1]),terms[key][1] end}, {})
+end
+''')
+
+cases = []
+def case(name, kind, a=None, t=None, s=None, value=0, rolls=(), skip=False):
+    a, t, s = a or {}, t or {}, s or {}
+    map_, unit = lua.table_from, globals[b'unit']
+    attack, target, skill = unit(map_(a), int(skip)), unit(map_(t), 0), unit(map_(s), int(skip))
+    fn = globals[names[kind].encode()]
+    tags = []
+    iterator = iter(rolls)
+    def roll(_, lo, hi, tag):
+        assert (lo,hi)==(0,10000)
+        tags.append(tag.decode())
+        return next(iterator)
+    globals[b'fightRandomSeed'] = map_({b'next':roll})
+    self = lua.table()
+    if kind=='SkillHeal':
+        expected = fn(globals[b'heal'](value),attack,target,skill)
+    elif kind=='BuffHeal':
+        expected = fn(self,value,attack,target)
+    elif kind=='TargetPower':
+        expected = fn(self,target,skill)
+    elif kind in ('AttackerPower','KillPower'):
+        expected = fn(self,attack,skill)
+    elif kind in ('SpellDamage','PhysicalDamage'):
+        expected = fn(self,attack,target,skill,value)
+    else:
+        expected = fn(self,attack,target,skill)
+    assert len(tags)==len(rolls)
+    cases.append(dict(name=name,kind=kind,attacker=a,target=t,skill=s,baseValue=value,
+                      rolls=rolls,skip=skip,expected=expected,tags=tags))
+
+case('hit one below','Hit',t={37:25},rolls=[7499])
+case('hit equality','Hit',t={37:25},rolls=[7500])
+case('hit skipped','Hit',skip=True)
+case('absolute hit success','Hit',a={216:2000},rolls=[1999])
+case('absolute hit fallthrough','Hit',a={216:2000},t={37:25},rolls=[2000,7500])
+case('absolute dodge success','Hit',t={217:2000},rolls=[1999])
+case('crit one below','Critical',a={35:30},t={38:5},rolls=[2499])
+case('crit equality','Critical',a={35:30},t={38:5},rolls=[2500])
+case('absolute crit falls through','Critical',a={218:2000,35:30},rolls=[2000,2999])
+case('anti-crit branches first','Critical',t={219:2000},rolls=[1999])
+case('parry one below','Parry',a={39:5},t={36:30},rolls=[2499])
+case('parry equality','Parry',a={39:5},t={36:30},rolls=[2500])
+case('negative skill heal','SkillHeal',value=-3)
+case('negative buff heal','BuffHeal',value=-5.9)
+case('attack power','AttackerPower',a={29:2,31:1500,30:1},s={11:3,12:2,13:5000})
+case('received power','TargetPower',t={29:1,31:2000,30:2},s={14:4,15:1,16:10000})
+case('kill power','KillPower',a={31:1250,30:1},s={10:6})
+case('upper physical clamp','PhysicalDamage',a={7:9000},value=100)
+case('lower spell clamp','SpellDamage',t={8:9000},value=100)
+terms=[[1.5,2],[2.25,3],[10,0]]
+fc,_=globals[b'runFc'](lua.table_from([lua.table_from(x) for x in terms]))
+with args.output.open('x',encoding='utf8') as file:
+    json.dump({'data_kind':'synthetic_inputs_original_luajit_outputs','cases':cases,
+               'power':{'terms':terms,'expected':fc}},file,indent=2)
+    file.write('\n')
+print(f'{len(cases)+1} generated cases')

@@ -1,0 +1,14 @@
+# Đối chiếu battle · Giai đoạn 2
+
+**Chưa có fixture đủ điều kiện để đối chiếu kết quả chiến đấu Lua với C#.** Mốc hiện tại kiểm chứng HTTP, hồ sơ và lưu một ô đội hình. Ruleset C# `arena-1` vẫn là prototype độc lập và endpoint trận mẫu không mở trong chế độ Local Dev.
+
+| Thành phần | Bằng chứng đã đọc | Cách dùng cho đối chiếu |
+|---|---|---|
+| `main_server.lua` và `doBattle(ret, report)` | Bật `IS_SERVER`, đọc điều kiện kết thúc, bối cảnh và dữ liệu trận, cập nhật FightProxy, chạy FightOperateLogic rồi lấy báo cáo từ FightReportCreater. | Cần snapshot đầu vào có quyền sử dụng, revision bảng và một chiến báo đầu ra hợp lệ. [Điểm vào mô phỏng](../../GameAssets/assets/scripts/main_server.lua#L171) |
+| `FightOperateLogic` | Có round limit từ cấu hình, danh sách đội, queue tấn công hoặc nộ từ report, nhánh server/client và kiểm tra thắng thua. | So lượt, thứ tự hành động, queue và kết thúc. Kiểm tra số lần gọi RNG và điều kiện đổi nhánh. [Bắt đầu trận](../../GameAssets/assets/scripts/game/battle/fight/FightOperateLogic.lua#L273) |
+| `FightTargetsSelecter` và `FightRole` | Selector có hàng/cột, ma trận, HP/nộ, khoảng cách và nhánh ngẫu nhiên. FightRole gom thuộc tính, HP, khiên, nộ, miễn dịch và hồi sinh, đồng thời có các callback đồ họa. | So các cơ chế bằng fixture nhỏ, tách hoạt ảnh khỏi state và thứ tự sự kiện. [Selector](../../GameAssets/assets/scripts/game/battle/fight/FightTargetsSelecter.lua#L11) · [FightRole](../../GameAssets/assets/scripts/game/battle/fight/FightRole.lua#L790) |
+| `FightConfig`, `FightProxy`, `FightReportCreater` | Có đường RNG riêng và một helper reseed theo `os.clock()`. Một nhánh client giải nén và giải AMF3 khi đọc report. | Cùng seed chưa đủ nếu gọi các nhánh RNG, đọc bảng khác revision hoặc khác thứ tự xử lý. Fixture nên lưu bản report đã được phép đọc, kèm input, revision và kết quả chuẩn. [RNG](../../GameAssets/assets/scripts/game/battle/fight/FightConfig.lua#L112) · [Đọc report](../../GameAssets/assets/scripts/game/battle/fight/FightProxy.lua#L429) |
+
+Rà tĩnh không tìm thấy module Lua rời đúng đường dẫn cho **chín** khai báo `csv.*` và `svnversion` mà entry server cần. Một số config cùng chủ đề có trong SQLite, nhưng các ô bọc hoặc giao diện bảng runtime chưa cho phép suy ra rằng có thể thay trực tiếp những module đó. Lượt này không chạy `doBattle` với dữ liệu bịa và không kết nối server game. [Đầu vào đòi hỏi](../../GameAssets/assets/scripts/main_server.lua#L95) · [Báo cáo thiếu tài nguyên](phase2_asset_priority.json)
+
+Điều kiện để nghiệm thu tương đương: fixture một trận được cấp quyền đọc, đủ bảng ở cùng revision và chiến báo đối chiếu. Phép so đầu tiên ghi trạng thái mở đầu, danh sách hành động/targets, thay đổi HP/nộ và điều kiện thắng thua. [Prototype C# để đối chiếu cấu trúc](../Server/src/GameServer.Battle/Prototype/BattleEngine.cs)

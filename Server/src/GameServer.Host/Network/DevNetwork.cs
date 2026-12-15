@@ -1,0 +1,37 @@
+using System.Net;
+
+namespace TranKyLoanThe.GameServer.Host;
+
+internal static class DevNetwork
+{
+    public static bool IsValidBinding(Uri binding, bool allowLan)
+    {
+        if (!allowLan) return binding.Scheme == "http" && binding.Host == "127.0.0.1";
+        return binding.Scheme == "https" && IPAddress.TryParse(binding.Host, out var ip) && IsPrivateIpv4(ip);
+    }
+
+    public static bool IsAllowedPeer(IPAddress? address, bool allowLan, bool https) =>
+        address is not null && (IPAddress.IsLoopback(address) || (allowLan && https && IsPrivateIpv4(address)));
+
+    public static bool IsAllowedRoute(string? path)
+    {
+        const string unlocks = "/api/local-dev/v1/config/unlocks/";
+        const string slots = "/api/local-dev/v1/formation/slots";
+        return path is "/health" or "/api/accounts" or "/api/sessions" or "/api/sessions/current"
+            or "/api/local-dev/v1/profile" or "/api/local-dev/v1/profile/name"
+            or "/api/local-dev/v1/formation" or "/api/local-dev/v1/roster"
+            or "/api/local-dev/v1/formation/swap"
+            or "/api/local-dev/v1/wallet" or "/api/local-dev/v1/inventory"
+            || path == slots || HasPositiveId(path, slots + "/") || HasPositiveId(path, unlocks);
+    }
+
+    private static bool HasPositiveId(string? path, string prefix) =>
+        path?.StartsWith(prefix, StringComparison.Ordinal) == true &&
+        int.TryParse(path.AsSpan(prefix.Length), out int id) && id > 0;
+
+    private static bool IsPrivateIpv4(IPAddress address)
+    {
+        var bytes = (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).GetAddressBytes();
+        return bytes is [10, _, _, _] or [172, >= 16 and <= 31, _, _] or [192, 168, _, _];
+    }
+}

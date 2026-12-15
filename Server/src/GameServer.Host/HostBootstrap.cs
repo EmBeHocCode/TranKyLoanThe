@@ -1,0 +1,75 @@
+using TranKyLoanThe.GameServer.Configuration;
+using TranKyLoanThe.GameServer.Modules.Account;
+using TranKyLoanThe.GameServer.Modules.Character;
+using TranKyLoanThe.GameServer.Modules.Economy;
+using TranKyLoanThe.GameServer.Modules.Formation;
+using TranKyLoanThe.GameServer.Modules.Hero;
+using TranKyLoanThe.GameServer.Persistence;
+
+namespace TranKyLoanThe.GameServer.Host;
+
+internal readonly record struct HostMode(bool UseLocalDev, bool AllowLan);
+
+internal static class HostBootstrap
+{
+    public static HostMode Configure(WebApplicationBuilder builder)
+    {
+        bool useLocalDev = builder.Configuration.GetValue<bool>("LocalDev:Enabled");
+        bool allowLan = useLocalDev && builder.Configuration.GetValue<bool>("LocalDev:AllowLan");
+        if (useLocalDev)
+        {
+            var binding = builder.Configuration["urls"] ?? "http://127.0.0.1:5097";
+            if (!Uri.TryCreate(binding, UriKind.Absolute, out var uri) || $"{uri.Scheme}://{uri.Host}:{uri.Port}" != binding
+                || !string.IsNullOrEmpty(uri.UserInfo) || !DevNetwork.IsValidBinding(uri, allowLan))
+                throw new InvalidOperationException("Local Dev requires IPv4 loopback HTTP or an explicitly enabled private IPv4 HTTPS address.");
+            if (string.IsNullOrWhiteSpace(builder.Configuration["Storage:Path"]))
+                throw new InvalidOperationException("Local Dev needs a separate test database path.");
+            if (allowLan && string.IsNullOrWhiteSpace(builder.Configuration["Kestrel:Certificates:Default:Path"]))
+                throw new InvalidOperationException("Local Dev LAN requires a configured TLS certificate.");
+            builder.WebHost.UseUrls(binding);
+        }
+        else if (string.IsNullOrWhiteSpace(builder.Configuration["urls"]))
+            builder.WebHost.UseUrls("http://127.0.0.1:5067");
+
+        var storage = builder.Configuration["Storage:Path"] ?? Path.Combine("data", "game.sqlite3");
+        string storagePath = Path.GetFullPath(storage, builder.Environment.ContentRootPath);
+        var store = new SqliteAccountStore(storagePath);
+        store.Initialize();
+        var playerDatabase = new SqliteDatabase(storagePath);
+        builder.Services.AddSingleton(playerDatabase);
+        builder.Services.AddSingleton(store);
+        builder.Services.AddSingleton<AccountService>();
+        builder.Services.AddSingleton<IPasswordHashes, AspNetPasswordHashes>();
+        if (useLocalDev)
+        {
+            var catalogPath = Path.GetFullPath(builder.Configuration["Catalog:Path"] ?? storagePath + ".catalog.sqlite3",
+                builder.Environment.ContentRootPath);
+            if (string.Equals(catalogPath, storagePath, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Catalog and player storage require distinct files.");
+            var catalog = new ConfigCatalog(catalogPath, builder.Configuration["Catalog:Revision"]);
+            catalog.Initialize(builder.Configuration["Catalog:RuntimeConfig"]);
+            var profilePolicies = new ProfilePolicyCatalog(new SqliteDatabase(catalogPath));
+            var profileRules = builder.Configuration["Catalog:ProfileRulesPath"];
+            string? rulesPath = profileRules is null ? null : Path.GetFullPath(profileRules, builder.Environment.ContentRootPath);
+            profilePolicies.Initialize(rulesPath);
+            var formationPolicies = new FormationPolicyCatalog(new SqliteDatabase(catalogPath));
+            formationPolicies.Initialize(rulesPath);
+            CharacterMigration.Apply(playerDatabase);
+            builder.Services.AddSingleton(catalog);
+            builder.Services.AddSingleton(profilePolicies);
+            builder.Services.AddSingleton(formationPolicies);
+            builder.Services.AddSingleton<SqliteCharacterRepository>();
+            builder.Services.AddSingleton<CharacterService>();
+            builder.Services.AddSingleton<CharacterRename>();
+            builder.Services.AddSingleton<HeroRoster>();
+            builder.Services.AddSingleton<FormationService>();
+            builder.Services.AddSingleton<SqliteWalletReader>();
+            builder.Services.AddSingleton<SqliteInventoryReader>();
+            builder.Services.AddSingleton<SqliteRewardRepository>();
+            builder.Services.AddSingleton<RewardSettlement>();
+        }
+        if (!useLocalDev) builder.Services.AddSingleton<SqlitePreviewRooms>();
+        builder.AddGameNetwork();
+        return new HostMode(useLocalDev, allowLan);
+    }
+}

@@ -1,0 +1,108 @@
+package vn.trankyloan.the.offline.nativeui;
+
+import android.os.Bundle;
+import android.util.Log;
+import android.view.View;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Enumeration;
+import java.util.zip.CRC32;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import org.cocos2dx.lib.Cocos2dxActivity;
+
+public final class LoginActivity extends Cocos2dxActivity {
+    private static final LocalServer server = new LocalServer();
+    private static String apkPath;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        apkPath = getPackageCodePath();
+        System.loadLibrary("new_sdk");
+        System.loadLibrary("cocos2dlua");
+        Log.i("TranKyOffline", "Cocos native libraries loaded");
+        super.onCreate(state);
+        getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+
+    public static void log(String message) {
+        Log.i("TranKyOffline", message);
+    }
+
+    public static String developmentRoot() {
+        return "";
+    }
+
+    public static boolean beginAuthentication(String username, String password, boolean register) {
+        return server.authenticate(username, password, register);
+    }
+
+    public static String pollAuthentication() {
+        return server.poll();
+    }
+
+    public static void signOut() {
+        server.signOut();
+    }
+
+    public static String character(int serverId) {
+        return server.profile();
+    }
+
+    public static boolean beginProfileRead() {
+        return server.refresh();
+    }
+
+    public static boolean beginCreateCharacter(int template, String name) {
+        return server.create(template, name);
+    }
+
+    public static boolean beginSetFormation(int slot) {
+        return server.formation(slot);
+    }
+
+    public static boolean beginRosterRead() {
+        return server.refreshRoster();
+    }
+
+    public static boolean beginRenameCharacter(String name) {
+        return server.rename(name);
+    }
+
+    public static String roster() {
+        return server.roster();
+    }
+
+    public static int checkBundledAssets() {
+        int checked = 0;
+        byte[] buffer = new byte[32768];
+        try (ZipFile packageFile = new ZipFile(apkPath)) {
+            for (Enumeration<? extends ZipEntry> files = packageFile.entries(); files.hasMoreElements();) {
+                ZipEntry entry = files.nextElement();
+                if (entry.isDirectory() || !entry.getName().startsWith("assets/")) {
+                    continue;
+                }
+                CRC32 crc = new CRC32();
+                try (InputStream data = packageFile.getInputStream(entry)) {
+                    int length;
+                    while ((length = data.read(buffer)) != -1) {
+                        crc.update(buffer, 0, length);
+                    }
+                }
+                if (crc.getValue() != entry.getCrc()) {
+                    Log.w("TranKyOffline", "Asset CRC mismatch: " + entry.getName());
+                    return -1;
+                }
+                checked++;
+            }
+        } catch (IOException failure) {
+            Log.w("TranKyOffline", "Asset verification failed", failure);
+            return -1;
+        }
+        Log.i("TranKyOffline", "Verified bundled asset CRCs: " + checked);
+        return checked;
+    }
+}

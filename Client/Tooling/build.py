@@ -1,0 +1,368 @@
+"""Build an isolated local APK to check the existing Cocos login layout on MSI."""
+
+import argparse
+import ipaddress
+import json
+import os
+import plistlib
+import shutil
+import ssl
+import subprocess
+import tempfile
+import zipfile
+from pathlib import Path
+from urllib.parse import urlsplit
+
+
+PROJECT = Path(__file__).resolve().parents[1]
+REBUILD = PROJECT.parent
+SOURCES = json.loads((REBUILD / "Resources/sources.json").read_text(encoding="utf-8"))
+WORKSPACE = Path(os.environ.get("TRANKY_ASSET_ROOT", SOURCES["assetRoot"])).resolve()
+DEVELOPMENT = json.loads((REBUILD / "Config/Development.json").read_text(encoding="utf-8"))
+DEFAULT_ENDPOINT = DEVELOPMENT["urls"]
+ANDROID = PROJECT / "src/Android"
+LUA = PROJECT / "src/Lua"
+RES_RAW = WORKSPACE / SOURCES["referenceResources"]
+RES_OUTPUT = WORKSPACE / SOURCES["processedResources"]
+LAYOUTS_OUTPUT = WORKSPACE / SOURCES["processedLayouts"]
+LUA_REFERENCE = WORKSPACE / SOURCES["referenceLua"]
+LAYOUTS = (
+    "UI_login_main", "UI_login_login", "UI_login_serverPanel_new",
+    "UI_login_serverItem_new", "UI_login_serverListItem_new", "UI_login_loginedServerItem",
+    "UI_login_connectHintPanel",
+    "UI_story_special", "UI_createUser", "UI_main_head", "UI_main_resource", "UI_main_bottom",
+    "UI_main_name2", "UI_main_flex", "UI_main_more",
+    "UI_head_bg", "UI_head_formation", "UI_head_settings", "UI_head_setButton",
+    "UI_head_changeName", "UI_head_avatarBox", "UI_head_avatarBox_item", "UI_Shop_Buy",
+    "UI_head_display_setting", "UI_head_display_setting_setButton",
+    "UI_heroFormation_main", "UI_heroFormation_mainItem", "UI_Bag_heroPanel", "UI_Bag_heroCell",
+    "UI_Bag_ArmPanel", "UI_cuplicate_choose",
+    "UI_gofood_intro", "UI_gofood_chose", "UI_gofood_chosecell", "UI_login_loading", "UI_Mail",
+)
+ORIGINAL_SCRIPTS = (
+    "version.lua",
+    "game/modules/login/LoginLoginPanel.lua",
+    "game/modules/createUser/CreateUserScene.lua",
+    "game/modules/main/town/MainTownNpcItem.lua",
+    "game/dbReader/LevelUpExpReader.lua",
+    "ui/TabButtonList.lua",
+    "game/modules/story/specialText/StorySpecialTextPanel.lua",
+    "game/modules/smallGame/enterView/EnterViewMainPanel.lua",
+    "i18n/zh_CN/Properties.lua",
+    "ui/LabelTyperDecorate.lua",
+    "ui/UIEffectUtil.lua",
+    "ui/progressBar/CustomProgressBar.lua",
+    "ui/UILang.lua",
+)
+LOGIN_SOUNDS = (
+    "sound/bgm_main01.mp3", "sound/UI_normal_click.mp3", "sound/UI_fuben.mp3", "sound/AMB_zhanchang.mp3",
+    "sound/UI_shaizi.mp3", "sound/UI_tongyongdianji2.mp3", "sound/TX_nanzhujuedc.mp3", "sound/TX_nvzhujuedc.mp3",
+    "sound/bgm_main02.mp3",
+)
+ATLAS_FOLDERS = {
+    "UI_createUser": ("createUser", ".pvr.ccz"),
+    "UI_main": ("main", ".pvr.ccz"),
+    "heroFormation": ("heroFormation", ".png"),
+}
+RUNTIME_RESOURCES = {
+    "jsonUI/publicSource/big/big_bg_createUser.jpg",
+    "jsonUI/uiSourcePkg/UI_createUser.pvr.ccz",
+    "jsonUI/uiSourcePkg/UI_main.pvr.ccz",
+    "spineRes/effect/xuanjiangchangjing.atlas",
+    "spineRes/effect/xuanjiangchangjing.json",
+    "spineRes/effect/xuanjiangchangjing.pvr.ccz",
+    "jsonUI/publicSource/big/big_bg_main_zao_1.jpg",
+    "jsonUI/publicSource/big/big_bg_main_zao_2.jpg",
+    "jsonUI/publicSource/big/big_bg_main_wan_1.jpg",
+    "jsonUI/publicSource/big/big_bg_main_wan_2.jpg",
+    "gameImage/icon/hero/nanzhuchuji.png",
+    "gameImage/icon/hero/nvzhuchuji.png",
+    "jsonUI/publicSource/big/big_bg_main.pvr.ccz",
+    "jsonUI/publicSource/big/big_bg_main2.pvr.ccz",
+    "jsonUI/uiSourcePkg/heroFormation.png",
+    "gameImage/number/VIP.pvr.ccz",
+    "gameImage/number/battle.pvr.ccz",
+}
+for stem in ("nanzhujue", "nvzhu"):
+    RUNTIME_RESOURCES.update((
+        f"spineRes/hero/{stem}.json", f"spineRes/hero/{stem}1.atlas",
+        f"spineRes/hero/{stem}1.pvr.ccz", f"spineRes/hero/{stem}.pvr.ccz",
+    ))
+for effect in ("nvzhuchuchangTX_zi", "nanzhuchuchangTX_zi", "dengluxuanjueTX_01", "dengluxuanjueTX_02"):
+    RUNTIME_RESOURCES.update(f"ArmatureRes/createUser/{effect}.{extension}"
+                             for extension in ("pvr.ccz", "plistb", "xmlb"))
+for hero in ("nanzhu", "nvzhu"):
+    RUNTIME_RESOURCES.update(f"ArmatureRes/hero/{hero}.{extension}"
+                             for extension in ("pvr.ccz", "plistb", "xmlb"))
+for loading_effect in ("shuaxindaiji", "chuchangyunTX", "loadingjindutiaoTX", "loadingjindutiaoTX_guangbiao"):
+    RUNTIME_RESOURCES.update(f"ArmatureRes/common/{loading_effect}.{ext}" for ext in ("pvr.ccz", "plistb", "xmlb"))
+RUNTIME_RESOURCES.update(f"ArmatureRes/main/tianmingqiuTX.{ext}" for ext in ("pvr.ccz", "plistb", "xmlb"))
+for effect in ("jiemianTX_yinbi", "jiemianTX_yuanbao"):
+    RUNTIME_RESOURCES.update(f"ArmatureRes/main/{effect}.{ext}" for ext in ("pvr.ccz", "plistb", "xmlb"))
+for pattern in ("*touxiangkuang*.pvr.ccz", "*TX_touxiang*.pvr.ccz"):
+    for texture in (RES_RAW / "ArmatureRes/common").glob(pattern):
+        RUNTIME_RESOURCES.update(f"ArmatureRes/common/{texture.name[:-8]}.{ext}"
+                                 for ext in ("pvr.ccz", "plistb", "xmlb"))
+MENU_IMAGES = (
+    "formation", "hero", "bag", "legion", "copy", "battle", "xiuxian", "card2", "jiaofei",
+    "friends", "mail", "rank", "chat", "woyaobianqiang", "zhihuan", "guojiazhuanhuan", "tujian", "refinery",
+)
+
+
+def run(*command):
+    subprocess.run([str(argument) for argument in command], check=True)
+
+
+def only_file(root, filename):
+    (file,) = root.rglob(filename)
+    return file
+
+
+def layout_images(widget):
+    for option in widget["options"].values():
+        if isinstance(option, dict) and option.get("resourceType") == 0 and option.get("path"):
+            name = option["path"]
+            if not name.startswith("GUI/") and not Path(name).is_absolute():
+                yield "jsonUI/" + name
+    for child in widget.get("children", ()):
+        yield from layout_images(child)
+
+
+def asset_files():
+    for script in LUA.glob("*.lua"):
+        yield f"scripts/{script.name}", script
+    for name in ORIGINAL_SCRIPTS:
+        yield f"scripts/{name}", LUA_REFERENCE / name
+    resources = set()
+    atlas_frames = set()
+    for name, (folder, extension) in ATLAS_FOLDERS.items():
+        stem = f"jsonUI/uiSourcePkg/{name}"
+        resources.update((stem + ".plist", stem + extension))
+        with (RES_RAW / (stem + ".plist")).open("rb") as file:
+            atlas_frames.update(f"jsonUI/uiSource/{folder}/{frame}" for frame in plistlib.load(file)["frames"])
+    for name in LAYOUTS:
+        path = f"jsonUI/{name}.pb"
+        yield f"res/{path}", RES_RAW / path
+        parsed = json.loads((LAYOUTS_OUTPUT / (path + ".json")).read_text(encoding="utf-8"))
+        resources.update(layout_images(parsed["widgetTree"]))
+    resources.update((
+        "jsonUI/uiSource/chat/chat_inputBg.png",
+        "spineRes/effect/Loading11.json",
+        "spineRes/effect/Loading11.atlas",
+        "spineRes/effect/Loading11.png",
+        "ArmatureRes/common/Loading11_effect.pvr.ccz",
+        "ArmatureRes/common/Loading11_effect.plistb",
+        "ArmatureRes/common/Loading11_effect.xmlb",
+        "database/sound.db",
+        "database/dialog.db",
+        "database/spine.db",
+        "database/common.db",
+        "database/current_config.db",
+        "database/fashion.db",
+        "database/hero.db",
+        "database/level_up_exp.db",
+        "database/avatar_box.db",
+        "database/function_button.db",
+        "database/function_node.db",
+        "database/copy.db",
+        "database/smallGame.db",
+        "spineRes/effect/xuanjiangchangjing.json",
+        "spineRes/effect/xuanjiangchangjing.atlas",
+        "spineRes/effect/xuanjiangchangjing.pvr.ccz",
+        "jsonUI/publicSource/bg/public_bg_inputBg.png",
+        "gameImage/number/VIP.plist",
+        "gameImage/number/battle.plist",
+    ))
+    resources.update(RUNTIME_RESOURCES)
+    resources.update(LOGIN_SOUNDS)
+    avatar_folder = RES_RAW / "jsonUI/publicSource/avatar_box"
+    resources.update(f"jsonUI/publicSource/avatar_box/{icon.name}" for icon in avatar_folder.glob("*.png"))
+    resources.update(f"jsonUI/publicSource/main_button/function_{name}.png" for name in MENU_IMAGES)
+    resources.update(f"gameImage/frame/frame_{number}.png" for number in range(1, 7))
+    resources.add("jsonUI/uiSource/main/word/word_tianming.png")
+    resources.add("jsonUI/publicSource/icon/public_icon_fazhen2.png")
+    resources.add("jsonUI/publicSource/word/public_word_kongbai.png")
+    resources.add("jsonUI/publicSource/icon/public_icon_loadinglogo.png")
+    for name in sorted(resources):
+        exported = RES_OUTPUT / name
+        original = RES_RAW / name
+        if not original.is_file() and not exported.is_file() and (
+                name in atlas_frames or name == "jsonUI/publicSource/public_bg4.png"):
+            continue
+        file = exported if exported.is_file() else original
+        with file.open("rb") as content:
+            if content.read(4) == b"\xfe" * 4 and name not in RUNTIME_RESOURCES and not name.startswith("jsonUI/"):
+                raise ValueError(f"Readable resource required: {name}")
+        yield f"res/{name}", file
+
+
+def sound_script():
+    return "return {" + ",".join(f'["{path}"]=true' for path in LOGIN_SOUNDS) + "}\n"
+
+
+def stage_assets(archive, probe_rules=False):
+    main = LUA / "entry.lua"
+    for name in ("main.lua", "scripts/main.lua"):
+        archive.writestr(f"assets/{name}", main.read_bytes())
+    archive.writestr("assets/scripts/login_sounds.lua", sound_script())
+    for name, file in sorted(asset_files()):
+        if probe_rules and name == "scripts/character_flow.lua":
+            lua = file.read_text(encoding="utf-8")
+            anchor = 'local current = data.row("current_config", "current_config", 1)'
+            if lua.count(anchor) != 1:
+                raise ValueError("The Dev lobby config reader changed.")
+            lua = lua.replace(anchor, anchor + """
+        for _, key in ipairs({"name_change_cost", "battle_number_limit", "discharge_level_limit"}) do
+            local value = current[key]
+            if type(value) == "string" and value:match("^[%d,|]+$") then
+                host.log("Phase4Policy " .. key .. "=" .. value)
+            end
+        end""")
+            archive.writestr("assets/" + name, lua, compress_type=zipfile.ZIP_DEFLATED)
+            continue
+        compression = zipfile.ZIP_STORED if name.endswith(".mp3") else zipfile.ZIP_DEFLATED
+        archive.write(file, f"assets/{name}", compress_type=compression)
+
+
+def compile_launcher_icon(aapt, original, work, server_url, server_ca):
+    resource_dir = work / "android-res"
+    for density in ("ldpi", "mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"):
+        qualifier = f"drawable-{density}-v4"
+        icon = resource_dir / qualifier / "ic_launcher.png"
+        icon.parent.mkdir(parents=True)
+        icon.write_bytes(original.read(f"res/{qualifier}/{icon.name}"))
+    xml = resource_dir / "xml"
+    xml.mkdir()
+    network_config = (PROJECT / "Config/network_security.xml").read_text(encoding="utf-8")
+    if server_ca:
+        if urlsplit(server_url).scheme != "https":
+            raise ValueError("A Dev CA is only used by the HTTPS endpoint.")
+        certificate = server_ca.read_text(encoding="ascii").strip()
+        if certificate.count("-----BEGIN CERTIFICATE-----") != 1:
+            raise ValueError("Provide one public PEM CA certificate.")
+        ssl.PEM_cert_to_DER_cert(certificate)
+        raw = resource_dir / "raw"
+        raw.mkdir()
+        (raw / "dev_server_ca.pem").write_text(certificate + "\n", encoding="ascii")
+        host = urlsplit(server_url).hostname
+        scoped = (
+            '    <domain-config cleartextTrafficPermitted="false">\n'
+            f'        <domain includeSubdomains="false">{host}</domain>\n'
+            '        <trust-anchors><certificates src="@raw/dev_server_ca" /></trust-anchors>\n'
+            '    </domain-config>\n'
+        )
+        network_config = network_config.replace("</network-security-config>", scoped + "</network-security-config>")
+    (xml / "local_network_security.xml").write_text(network_config, encoding="utf-8")
+    compiled = work / "launcher-icon.zip"
+    run(aapt, "compile", "--no-crunch", "--dir", resource_dir, "-o", compiled)
+    return compiled
+
+
+def checked_endpoint(value):
+    uri = urlsplit(value)
+    try:
+        address = ipaddress.IPv4Address(uri.hostname)
+        port = uri.port
+    except ValueError as error:
+        raise ValueError("The Dev server requires an explicit IPv4 address and port.") from error
+    if port is None or not port or value != f"{uri.scheme}://{address}:{port}":
+        raise ValueError("The Dev URL must contain only scheme, IPv4 address and port.")
+    private = any(address in ipaddress.ip_network(subnet) for subnet in
+                  ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
+    if (uri.scheme == "http" and str(address) == "127.0.0.1") or (uri.scheme == "https" and private):
+        return value
+    raise ValueError("Use HTTP with IPv4 loopback, or HTTPS with a private LAN IPv4 address.")
+
+
+def build(destination, abi, server_url=DEFAULT_ENDPOINT, server_ca=None, probe_rules=False,
+          ui_preview_report=None):
+    if destination.exists():
+        raise FileExistsError(destination)
+    if ui_preview_report and (server_ca or probe_rules):
+        raise ValueError("The UI preview uses the passive bootstrap only.")
+    if not os.environ.get("TRANKY_DEV_KEYSTORE_PASSWORD"):
+        raise RuntimeError("Set TRANKY_DEV_KEYSTORE_PASSWORD for the local signing keystore.")
+    server_url = checked_endpoint(server_url)
+    sdk = Path(os.environ["LOCALAPPDATA"]) / "TranKyLoanThe/android-build"
+    platform = only_file(sdk / "platform-35", "android.jar")
+    tools = only_file(sdk / "build-tools-35", "aapt2.exe").parent
+    java = shutil.which("java")
+    javac = shutil.which("javac")
+    if not java or not javac:
+        raise RuntimeError("Java and javac are required")
+    with tempfile.TemporaryDirectory(prefix="tranky-login-") as scratch, \
+         zipfile.ZipFile(WORKSPACE / SOURCES["referenceApk"]) as original:
+        work = Path(scratch)
+        stub = work / "Cocos2dxActivity.java"
+        stub.write_text("package org.cocos2dx.lib; public abstract class Cocos2dxActivity"
+                        " extends android.app.Activity {}\n", encoding="utf-8")
+        endpoint = work / "DevEndpoint.java"
+        endpoint.write_text(
+            "package vn.trankyloan.the.offline.nativeui;\n"
+            f"final class DevEndpoint {{ static final String URL = \"{server_url}\"; }}\n", encoding="utf-8")
+        classes = work / "classes"
+        classes.mkdir()
+        dex = work / "dex"
+        dex.mkdir()
+        run(javac, "--release", "8", "-encoding", "UTF-8", "-classpath", platform,
+            "-d", classes, stub, endpoint, *sorted(ANDROID.glob("*.java")))
+        run(java, "-cp", tools / "lib/d8.jar", "com.android.tools.r8.D8", "--min-api", "26",
+            "--lib", platform, "--classpath", classes, "--output", dex,
+            *sorted((classes / "vn/trankyloan/the/offline/nativeui").glob("*.class")))
+        unsigned = work / "unsigned.apk"
+        manifest = ANDROID / "AndroidManifest.xml"
+        if ui_preview_report:
+            source = manifest.read_text(encoding="utf-8")
+            source = source.replace('package="vn.trankyloan.the.localdev"',
+                                    'package="vn.trankyloan.the.localdev.preview"')
+            source = source.replace('Trận Ký Loạn Thế Local Dev', 'Trận Ký Loạn Thế UI Preview')
+            source = source.replace('    <uses-permission android:name="android.permission.INTERNET" />\n', '')
+            manifest = work / "AndroidManifest.xml"
+            manifest.write_text(source, encoding="utf-8")
+        aapt = tools / "aapt2.exe"
+        launcher_icon = compile_launcher_icon(aapt, original, work, server_url, server_ca)
+        run(aapt, "link", "-I", platform, "--manifest", manifest, "-o", unsigned, launcher_icon)
+        with zipfile.ZipFile(unsigned, "a", compression=zipfile.ZIP_DEFLATED, strict_timestamps=False) as apk:
+            apk.write(dex / "classes.dex", "classes.dex")
+            apk.writestr("classes2.dex", original.read("classes.dex"))
+            font = "assets/FZDHTJW--GB1-0.ttf"
+            apk.writestr(font, original.read(font))
+            for library in ("libnew_sdk.so", "libcocos2dlua.so"):
+                name = f"lib/{abi}/{library}"
+                apk.writestr(name, original.read(name))
+            if ui_preview_report:
+                from ui_preview import PreviewCatalog, write_archive, write_report
+                catalog = PreviewCatalog(RES_RAW, RES_OUTPUT, LAYOUTS_OUTPUT, ATLAS_FOLDERS)
+                entries, files = catalog.assemble()
+                bootstrap = (Path(__file__).parent / "ui_preview.lua").read_bytes()
+                apk.writestr("assets/main.lua", bootstrap)
+                apk.writestr("assets/scripts/main.lua", bootstrap)
+                write_archive(apk, entries, files)
+                print(json.dumps(write_report(ui_preview_report, entries, files)))
+            else:
+                stage_assets(apk, probe_rules)
+        aligned = work / "aligned.apk"
+        signed = work / "signed.apk"
+        run(tools / "zipalign.exe", "4", unsigned, aligned)
+        signer = tools / "lib/apksigner.jar"
+        run(java, "-jar", signer, "sign", "--ks", sdk / "preview-debug.p12",
+            "--ks-pass", "env:TRANKY_DEV_KEYSTORE_PASSWORD",
+            "--ks-key-alias", "preview", "--out", signed, aligned)
+        run(java, "-jar", signer, "verify", signed)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with signed.open("rb") as source, destination.open("xb") as output:
+            shutil.copyfileobj(source, output)
+        print(destination)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("destination", type=Path)
+    parser.add_argument("--abi", choices=("arm64-v8a", "armeabi-v7a"), default="arm64-v8a")
+    parser.add_argument("--server-url", default=DEFAULT_ENDPOINT)
+    parser.add_argument("--server-ca", type=Path, help="Public CA PEM trusted only for this Dev LAN IP.")
+    parser.add_argument("--probe-rules", action="store_true", help="Log three allow-listed numeric config fields in a fixture APK.")
+    parser.add_argument("--ui-preview-report", type=Path, help="Build the isolated passive UI variant and write its dependency report.")
+    arguments = parser.parse_args()
+    build(arguments.destination.resolve(), arguments.abi, arguments.server_url, arguments.server_ca,
+          arguments.probe_rules, arguments.ui_preview_report)

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TranKyLoanThe.GameServer.Modules</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../GameServer.Core/GameServer.Core.csproj" />
+    <ProjectReference Include="../GameServer.Protocol/GameServer.Protocol.csproj" />
+    <ProjectReference Include="../GameServer.Persistence/GameServer.Persistence.csproj" />
+    <ProjectReference Include="../GameServer.Configuration/GameServer.Configuration.csproj" />
+  </ItemGroup>
+</Project>

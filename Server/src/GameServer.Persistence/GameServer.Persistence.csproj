@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TranKyLoanThe.GameServer.Persistence</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../GameServer.Core/GameServer.Core.csproj" />
+    <ProjectReference Include="../GameServer.Protocol/GameServer.Protocol.csproj" />
+    <ProjectReference Include="../GameServer.Battle/GameServer.Battle.csproj" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <EmbeddedResource Include="../../../Database/Migrations/*.sql" LogicalName="migrations/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

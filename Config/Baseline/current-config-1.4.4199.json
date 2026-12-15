@@ -1,0 +1,10 @@
+{
+  "baseline": "1.4.4199",
+  "record": 1,
+  "table": "current_config",
+  "fields": {
+    "name_change_cost": "1|0,9999|100",
+    "battle_number_limit": "1|1,1|2,2|3,16|4,24|5,28|6",
+    "discharge_level_limit": "30"
+  }
+}

@@ -1,0 +1,119 @@
+using Microsoft.Data.Sqlite;
+using TranKyLoanThe.GameServer.Core;
+using TranKyLoanThe.GameServer.Protocol;
+using static TranKyLoanThe.GameServer.Persistence.SqliteDatabase;
+
+namespace TranKyLoanThe.GameServer.Persistence;
+
+public sealed partial class SqliteCharacterRepository(SqliteDatabase database)
+{
+    public LocalProfile? Read(string accountId)
+    {
+        using var db = database.Open();
+        return Read(db, null, accountId);
+    }
+
+    public LocalProfile Create(string accountId, int templateId, string name)
+    {
+        using var db = database.Open();
+        using var tx = db.BeginTransaction(deferred: false);
+        var current = Read(db, tx, accountId);
+        if (current != null)
+        {
+            if (current.TemplateId != templateId || current.Name != name)
+                throw new GameFault(409, "already_created");
+            tx.Commit();
+            return current;
+        }
+
+        using var insert = Command(db, tx, """
+            INSERT INTO characters(account_id,name,name_key,template_id,created_at,guide_id,level,exp)
+            VALUES($account,$name,$key,$template,$now,10601,1,0) RETURNING id;
+            """, ("$account", accountId), ("$name", name), ("$key", name.ToUpperInvariant()),
+            ("$template", templateId), ("$now", DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+        long id;
+        try
+        {
+            id = (long)insert.ExecuteScalar()!;
+        }
+        catch (SqliteException ex) when (ex.SqliteExtendedErrorCode == 2067)
+        {
+            throw new GameFault(409, "name_used");
+        }
+
+        Execute(db, tx, """
+            INSERT INTO hero_instances(character_id,template_id,prototype_id,is_main)
+            VALUES($id,$template,$template,1);
+            """, ("$id", id), ("$template", templateId));
+        // Migration keeps the same initial values established by the Dev 06 profile.
+        Execute(db, tx, """
+            INSERT INTO wallet_balances VALUES($id,'execution',100),($id,'copper',0),($id,'gold',0);
+            """, ("$id", id));
+
+        var created = Read(db, tx, accountId) ?? throw new InvalidOperationException("Created character was not found.");
+        tx.Commit();
+        return created;
+    }
+
+    public LocalProfile SetFormation(string accountId, int slot, long revision, long? heroId = null)
+    {
+        using var db = database.Open();
+        using var tx = db.BeginTransaction(deferred: false);
+        var current = Read(db, tx, accountId) ?? throw new GameFault(404, "missing_character");
+        using var ownHero = Command(db, tx, "SELECT id FROM hero_instances WHERE character_id=$id AND is_main=1",
+            ("$id", current.Uid));
+        long ownedStarter = (long)ownHero.ExecuteScalar()!;
+        if (heroId.HasValue && heroId != ownedStarter)
+            throw new GameFault(404, "hero_unavailable");
+
+        if (revision > current.Revision || (revision != current.Revision && current.FormationSlot != slot))
+            throw new GameFault(409, "stale_profile");
+        if (current.FormationSlot != slot)
+        {
+            Execute(db, tx, """
+                INSERT INTO formation_slots VALUES($id,'main',$slot,$hero);
+                UPDATE characters SET revision=revision+1 WHERE id=$id;
+                """, ("$id", current.Uid), ("$slot", slot), ("$hero", ownedStarter));
+            current = current with { FormationSlot = slot, Revision = current.Revision + 1 };
+        }
+
+        tx.Commit();
+        return current;
+    }
+
+    public RosterView ReadRoster(string accountId)
+    {
+        using var db = database.Open();
+        using var query = Command(db, null, """
+            SELECT h.id,h.template_id,h.level,h.is_main,f.slot FROM characters c
+            JOIN hero_instances h ON h.character_id=c.id
+            LEFT JOIN formation_slots f ON f.character_id=c.id AND f.hero_instance_id=h.id AND f.mode='main'
+            WHERE c.account_id=$account ORDER BY h.is_main DESC,h.id
+            """, ("$account", accountId));
+        using var rows = query.ExecuteReader();
+        var heroes = new List<HeroEntry>();
+        while (rows.Read())
+            heroes.Add(new HeroEntry(rows.GetInt64(0), rows.GetInt32(1), rows.GetInt32(2),
+                rows.GetBoolean(3), rows.IsDBNull(4) ? null : rows.GetInt32(4)));
+        return new RosterView(heroes);
+    }
+
+    private static LocalProfile? Read(SqliteConnection db, SqliteTransaction? tx, string accountId)
+    {
+        using var query = Command(db, tx, """
+            SELECT c.id,c.name,c.template_id,c.created_at,f.slot,c.revision,c.guide_id,c.level,c.exp,
+                (SELECT balance FROM wallet_balances WHERE character_id=c.id AND currency_id='execution'),
+                (SELECT balance FROM wallet_balances WHERE character_id=c.id AND currency_id='copper'),
+                (SELECT balance FROM wallet_balances WHERE character_id=c.id AND currency_id='gold'),c.rename_count
+            FROM characters c
+            LEFT JOIN hero_instances h ON h.character_id=c.id AND h.is_main=1
+            LEFT JOIN formation_slots f ON f.character_id=c.id AND f.hero_instance_id=h.id AND f.mode='main'
+            WHERE c.account_id=$id;
+            """, ("$id", accountId));
+        using var row = query.ExecuteReader();
+        return row.Read() ? new LocalProfile(row.GetInt64(0), row.GetString(1), row.GetInt32(2),
+            row.GetInt64(3), row.IsDBNull(4) ? null : row.GetInt32(4), row.GetInt64(5), row.GetInt32(6),
+            row.GetInt32(7), row.GetInt32(8), row.GetInt64(9), row.GetInt64(10), row.GetInt64(11))
+            { RenameCount = row.GetInt32(12) } : null;
+    }
+}

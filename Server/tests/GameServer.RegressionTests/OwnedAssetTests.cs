@@ -1,6 +1,7 @@
 using TranKyLoanThe.GameServer.Configuration;
 using TranKyLoanThe.GameServer.Core;
 using TranKyLoanThe.GameServer.Modules.Formation;
+using TranKyLoanThe.GameServer.Modules.Economy;
 using TranKyLoanThe.GameServer.Modules.Inventory;
 using TranKyLoanThe.GameServer.Modules.Hero;
 using TranKyLoanThe.GameServer.Persistence;
@@ -83,6 +84,13 @@ public sealed class OwnedAssetTests
             tx.Commit();
         }
         Reference("hero","CREATE TABLE hero(id INTEGER); INSERT INTO hero VALUES(500)");
+        Reference("activity","""
+            CREATE TABLE activity(id INTEGER);
+            INSERT INTO activity VALUES(2);
+            CREATE TABLE activity_grow_up(id INTEGER);
+            WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<24)
+            INSERT INTO activity_grow_up SELECT i FROM n;
+            """);
         Reference("bag","CREATE TABLE bag(id INTEGER); INSERT INTO bag VALUES(1),(2)");
         Reference("vip","CREATE TABLE vip(id INTEGER,vip_level TEXT); INSERT INTO vip VALUES(1000,'0')");
         Reference("item_normal","""
@@ -162,6 +170,25 @@ public sealed class OwnedAssetTests
         Assert.Equal(500,merged.Rules[50001].PrototypeId);
         Assert.Equal(2,merged.Rules[14336].Required);
         Assert.Equal(52,merged.Rules.Values.Count(r=>r.Kind=="equipment" && r.Required!=null));
+        var tiers=Enumerable.Range(1,24).Select(i=>new GrowthTier(i,1,i,
+            [new(4,50001,5),new(4,113001,1),new(5,500,1,500)],null)).ToArray();
+        void Project(GrowthTier[] rows)
+        {
+            var data=new {version="1.4.4199",growth=new GrowthRules(4,"",rows)};
+            File.WriteAllText(input,System.Text.Json.JsonSerializer.Serialize(data,System.Text.Json.JsonSerializerOptions.Web));
+            target.Initialize(directory,input);
+        }
+        Project(tiers);
+        var growth=target.Growth()!.Value;
+        Assert.Equal("equipment",growth.Catalog.Items[113001]);
+        Assert.Equal("item",growth.Catalog.Items[50001]);
+        Assert.Equal(merged.Revision,target.Read().Revision);
+        Assert.Throws<InvalidDataException>(()=>Project(tiers[..23]));
+        tiers[2]=tiers[2] with { Level=1 };
+        Assert.Throws<InvalidDataException>(()=>Project(tiers));
+        tiers[2]=tiers[2] with { Level=3,Reward=[new(5,888888,1,500)] };
+        Assert.Throws<InvalidDataException>(()=>Project(tiers));
+        Assert.Equal(growth.Revision,target.Growth()!.Value.Revision);
         foreach (var invalid in new[]{ Family(["equipment"],51),Family(["hero"],52),
                     Family(["equipment","equipment"],52),Family(["equipment","hero"],52),Family([],52) })
         {
@@ -169,6 +196,66 @@ public sealed class OwnedAssetTests
             Assert.Throws<InvalidDataException>(()=>target.Initialize(directory,input));
             Assert.Equal(merged.Revision,target.Read().Revision);
         }
+    }
+
+    [Fact]
+    public async Task GrowthUsesStrictServerCutoffLevelAndAtomicSingleClaim()
+    {
+        const string cutoff="20260501000000";
+        var unlocks=new ConfigCatalog(path+".catalog.sqlite3");
+        var repo=new SqliteRewardRepository(database);
+        GrowthRewards Service(string? opened)=>new(catalog,unlocks,repo,new RewardSettlement(repo),opened);
+        Reject("growth_unverified",()=>Service(null).Read(account));
+        GrowthPrize[] bundle=[new(2,0,5),new(4,50001,4),new(4,113001,1),new(5,555,1,554)];
+        GrowthTier[] rows=[new(1,1,2,[new(1,0,7)],bundle),new(2,1,3,bundle,[new(2,0,4),new(99,0,1)]),
+            new(3,9,4,bundle,bundle),new(4,1,5,bundle,[new(1,0,10)])];
+        var rules=new GrowthCatalog(new(4,cutoff,rows),new(){{50001,"item"},{113001,"equipment"}});
+        using (var db=new SqliteDatabase(path+".catalog.sqlite3").Open())
+        using (var tx=db.BeginTransaction())
+        {
+            Execute(db,tx,"""
+                INSERT INTO growth_rules VALUES($r,$rules);
+                INSERT INTO active_config VALUES('growth',$r),('function_node',$r);
+                INSERT INTO feature_unlocks VALUES($r,4,2,NULL,NULL);
+                """,("$r",Revision),("$rules",System.Text.Json.JsonSerializer.Serialize(rules)));
+            tx.Commit();
+        }
+        Reject("server_open_time_unverified",()=>Service(null).Read(account));
+        var service=Service("20260501000001");
+        Reject("growth_locked",()=>service.Read(account));
+        Change("UPDATE characters SET level=5 WHERE id=$id");
+        var equal=Service(cutoff).Read(account);
+        Assert.Equal(7,equal.Entries[0].Reward.Single().Amount);
+        var view=service.Read(account);
+        Assert.NotEqual(view.ConfigRevision,equal.ConfigRevision);
+        Assert.Equal(3,view.Entries.Count);
+        Assert.False(view.Entries[1].Supported);
+        ClaimGrowth request=new(2,view.Revision,view.ConfigRevision);
+        Reject("catalog_changed",()=>service.Claim(account,request with {ConfigRevision=equal.ConfigRevision}));
+        Reject("level_locked",()=>service.Claim(account,request with {Level=4}));
+        Reject("growth_reward_unsupported",()=>service.Claim(account,request with {Level=3}));
+        Reject("capacity_unverified",()=>service.Claim(account,request));
+        Assert.Empty(repo.GrowthState(account).Claimed);
+        Assert.Empty(rewards.Inventory(account).Items);
+        Limits();
+        async Task<string> Claim() => await Task.Run(()=>
+        {
+            try { service.Claim(account,request); return "ok"; }
+            catch (GameFault error) { return error.Code; }
+        });
+        var results=await Task.WhenAll(Claim(),Claim());
+        Assert.Single(results,x=>x=="ok");
+        Assert.Single(results,x=>x is "already_claimed" or "stale_profile");
+        Assert.Equal(4,Assert.Single(rewards.Inventory(account).Items).Quantity);
+        Assert.Single(Inventory.Read(account).Equipment);
+        Assert.Equal(2,profiles.ReadRoster(account).Heroes.Count);
+        Assert.Empty(repo.GrowthState(other).Claimed);
+        Assert.True(service.Read(account).Entries.Last().Claimed);
+        Reject("already_claimed",()=>service.Claim(account,request));
+        Reject("stale_profile",()=>service.Claim(account,request with {Level=5}));
+        var money=service.Claim(account,request with {Level=5,Revision=view.Revision+1});
+        Assert.Equal(view.Revision+2,money.Revision);
+        Assert.Equal(money.Revision,profiles.Read(account)!.Revision);
     }
 
     [Fact]
@@ -360,6 +447,10 @@ public sealed class OwnedAssetTests
         Assert.True(result.Eligible);
         Assert.Equal(4,result.Limit);
         Assert.Equal(30,result.ExpNeeded);
+        Assert.Equal(5,result.CurrentExp);
+        Assert.Equal(35,result.LevelExp);
+        Assert.Equal(5,HeroProgression.Evaluate(state with {CharacterLevel=1},rules).CurrentExp);
+        Reject("exp_curve_unavailable",()=>HeroProgression.Evaluate(state with {Level=4,CharacterLevel=5},rules));
         Assert.Equal(30m,result.ExpHeld);
         Assert.Equal("level_limit",HeroProgression.Evaluate(state with {CharacterLevel=1},rules).Reason);
         Assert.Equal("item_limit",HeroProgression.Evaluate(state with {TotalExp=24},rules).Reason);

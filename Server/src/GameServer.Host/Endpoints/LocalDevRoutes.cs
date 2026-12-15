@@ -2,6 +2,7 @@ using System.Security.Claims;
 using TranKyLoanThe.GameServer.Protocol;
 using TranKyLoanThe.GameServer.Configuration;
 using TranKyLoanThe.GameServer.Modules.Character;
+using TranKyLoanThe.GameServer.Modules.Economy;
 using TranKyLoanThe.GameServer.Modules.Formation;
 using TranKyLoanThe.GameServer.Modules.Equipment;
 using TranKyLoanThe.GameServer.Modules.Hero;
@@ -15,6 +16,10 @@ internal static class LocalDevRoutes
     public static void MapLocalProfiles(this WebApplication app)
     {
         var api = app.MapGroup("/api/local-dev/v1").RequireAuthorization();
+        api.MapGet("/growth", (ClaimsPrincipal user, GrowthRewards service) =>
+            Results.Ok(service.Read(UserId(user))));
+        api.MapPost("/growth/claim", (ClaimGrowth request, ClaimsPrincipal user, GrowthRewards service) =>
+            Results.Ok(service.Claim(UserId(user),request)));
         api.MapGet("/profile", (ClaimsPrincipal user, CharacterService store) =>
             store.Read(UserId(user)) is { } profile ? Results.Ok(profile) : Results.Ok(new { status = "missing" }));
         api.MapPost("/profile", (CreateLocalProfile request, ClaimsPrincipal user, CharacterService store) =>

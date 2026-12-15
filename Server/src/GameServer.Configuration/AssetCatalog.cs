@@ -64,6 +64,8 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                 }
                 if (root.TryGetProperty("bags",out var bagRules))
                     ImportBags(db,tx,directory,bagRules);
+                if (root.TryGetProperty("growth",out var growth))
+                    ImportGrowth(db,tx,directory,growth,normal,item,heroes,arms,rules);
                 if (root.TryGetProperty("equipment",out var equipment))
                 {
                     var types = equipment.Deserialize<EquipmentRule[]>(JsonSerializerOptions.Web)
@@ -100,7 +102,7 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                 // Independent reviewed groups never replace a previously active fragment policy.
                 if (!root.TryGetProperty("fragments",out _) &&
                     (root.TryGetProperty("bags",out _) || root.TryGetProperty("levels",out _) ||
-                     root.TryGetProperty("equipment",out _)))
+                     root.TryGetProperty("equipment",out _) || root.TryGetProperty("growth",out _)))
                 {
                     using var active = Command(db,tx,"SELECT 1 FROM active_config WHERE feature='fragments'");
                     if (active.ExecuteScalar()!=null)

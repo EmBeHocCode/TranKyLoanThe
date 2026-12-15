@@ -8,7 +8,7 @@ public sealed class RewardSettlement(SqliteRewardRepository repository)
 {
     // Internal settlement for gameplay handlers with validated catalog data.
     // New grants and all ledger/balance updates commit together.
-    public bool Grant(long characterId, RewardOrigin origin, RewardBundle reward)
+    public bool Grant(long characterId, RewardOrigin origin, RewardBundle reward, RewardCondition? condition=null)
     {
         if (string.IsNullOrWhiteSpace(origin.Kind) || string.IsNullOrWhiteSpace(origin.Key)
             || string.IsNullOrWhiteSpace(origin.Period))
@@ -32,6 +32,6 @@ public sealed class RewardSettlement(SqliteRewardRepository repository)
         var bytes = assets.Length == 0 ? JsonSerializer.SerializeToUtf8Bytes(new { balances, items })
             : JsonSerializer.SerializeToUtf8Bytes(new { balances, items, assets });
         var hash = Convert.ToHexStringLower(SHA256.HashData(bytes));
-        return repository.Commit(characterId, origin, balances, items, hash, assets);
+        return repository.Commit(characterId, origin, balances, items, hash, assets,condition);
     }
 }

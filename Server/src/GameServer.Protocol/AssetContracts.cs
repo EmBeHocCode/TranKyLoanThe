@@ -30,4 +30,8 @@ public sealed record EquipmentResult(long Revision, long EquipmentId, long Equip
     long? HeroId, int? Position);
 public sealed record LevelInputs(int CharacterLevel, int TemplateId, bool IsMain, int Level, long TotalExp,
     IReadOnlyDictionary<int,long> Quantities);
-public sealed record LevelCheck(int Level, int Limit, long? ExpNeeded, decimal? ExpHeld, bool Eligible, string? Reason);
+public sealed record LevelCheck(int Level, int Limit, long? ExpNeeded, decimal? ExpHeld, bool Eligible, string? Reason)
+{
+    public long? CurrentExp { get; init; }
+    public int? LevelExp { get; init; }
+}

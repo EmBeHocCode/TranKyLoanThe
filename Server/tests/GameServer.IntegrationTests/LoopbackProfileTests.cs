@@ -22,6 +22,10 @@ public class LoopbackProfileTests
         string password = Guid.NewGuid().ToString("N");
         using var challenge = await http.GetAsync("api/local-dev/v1/profile");
         Assert.Equal(HttpStatusCode.Unauthorized, challenge.StatusCode);
+        using var guestGrowth = await http.GetAsync("api/local-dev/v1/growth");
+        using var guestClaim = await http.PostAsJsonAsync("api/local-dev/v1/growth/claim", new {level=1});
+        Assert.Equal(HttpStatusCode.Unauthorized,guestGrowth.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,guestClaim.StatusCode);
         using var signup = await http.PostAsJsonAsync("api/accounts", new { username, password });
         Assert.Equal(HttpStatusCode.Created, signup.StatusCode);
         using var auth = await http.PostAsJsonAsync("api/sessions", new { username, password });
@@ -38,6 +42,9 @@ public class LoopbackProfileTests
         var source = await create.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(JsonValueKind.Null, source.GetProperty("formation_slot").ValueKind);
         Assert.Empty(source.GetProperty("owned_frames").EnumerateArray());
+        using var injected = await http.PostAsJsonAsync("api/local-dev/v1/growth/claim",
+            new {level=1,revision=1,reward=new[]{new {type=2,amount=100}}});
+        Assert.Equal(HttpStatusCode.BadRequest,injected.StatusCode);
         using var missingId = await http.PutAsJsonAsync("api/local-dev/v1/profile/head-frame", new { revision = 1 });
         Assert.Equal(HttpStatusCode.BadRequest, missingId.StatusCode);
         using var locked = await http.PutAsJsonAsync("api/local-dev/v1/profile/head-frame", new { frameId = 88, revision = 1 });

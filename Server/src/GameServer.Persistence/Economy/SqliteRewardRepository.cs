@@ -8,13 +8,42 @@ namespace TranKyLoanThe.GameServer.Persistence;
 
 public sealed class SqliteRewardRepository(SqliteDatabase database)
 {
+    public (long Id,int Level,long Revision,HashSet<int> Claimed) GrowthState(string account)
+    {
+        using var db=database.Open();
+        using var query=Command(db,null,"""
+            SELECT c.id,c.level,c.revision,g.source_key FROM characters c
+            LEFT JOIN reward_grants g ON g.character_id=c.id AND g.source_kind='grow_up' AND g.period_key='once'
+            WHERE c.account_id=$account
+            """,("$account",account));
+        using var rows=query.ExecuteReader();
+        if (!rows.Read()) throw new GameFault(404,"missing_character");
+        var owner=(rows.GetInt64(0),rows.GetInt32(1),rows.GetInt64(2),new HashSet<int>());
+        do
+        {
+            if (!rows.IsDBNull(3)) owner.Item4.Add(int.Parse(rows.GetString(3),CultureInfo.InvariantCulture));
+        } while (rows.Read());
+        return owner;
+    }
+
     public bool Commit(long characterId, RewardOrigin origin, IReadOnlyList<CurrencyCredit> balances,
-        IReadOnlyList<ItemStack> items, string hash, IReadOnlyList<OwnedCredit>? assets = null)
+        IReadOnlyList<ItemStack> items, string hash, IReadOnlyList<OwnedCredit>? assets = null,
+        RewardCondition? condition = null)
     {
         (string, object?)[] key =
             [("$id", characterId), ("$kind", origin.Kind), ("$key", origin.Key), ("$period", origin.Period)];
         using var db = database.Open();
         using var tx = db.BeginTransaction(deferred: false);
+        if (condition!=null)
+        {
+            using var owner=Command(db,tx,"""
+                SELECT level,revision FROM characters WHERE id=$id AND account_id=$account
+                """,("$id",characterId),("$account",condition.Account));
+            using var row=owner.ExecuteReader();
+            if (!row.Read()) throw new GameFault(404,"missing_character");
+            if (row.GetInt32(0)<condition.MinimumLevel) throw new GameFault(409,"level_locked");
+            if (row.GetInt64(1)!=condition.Revision) throw new GameFault(409,"stale_profile");
+        }
         using var existing = Command(db, tx, """
             SELECT payload_hash FROM reward_grants WHERE character_id=$id AND source_kind=$kind
             AND source_key=$key AND period_key=$period
@@ -81,8 +110,9 @@ public sealed class SqliteRewardRepository(SqliteDatabase database)
                 Execute(db,tx,"INSERT INTO asset_changes VALUES($id,$key,$kind,$tid,$instance,1)",
                     ("$id",characterId), ("$key",request), ("$kind",asset.Kind), ("$tid",asset.TemplateId), ("$instance",instance));
             }
-            Execute(db,tx,"UPDATE characters SET revision=revision+1 WHERE id=$id", ("$id",characterId));
         }
+        if (condition!=null || assets is {Count:>0})
+            Execute(db,tx,"UPDATE characters SET revision=revision+1 WHERE id=$id", ("$id",characterId));
         tx.Commit();
         return true;
     }
@@ -103,3 +133,4 @@ public sealed record OwnedCredit(string Kind, int TemplateId, int Count, int? Pr
 public sealed record RewardBundle(IReadOnlyList<CurrencyCredit> Currencies, IReadOnlyList<ItemStack> Items,
     IReadOnlyList<OwnedCredit>? Assets = null);
 public sealed record RewardOrigin(string Kind, string Key, string Period);
+public sealed record RewardCondition(string Account, long Revision, int MinimumLevel);

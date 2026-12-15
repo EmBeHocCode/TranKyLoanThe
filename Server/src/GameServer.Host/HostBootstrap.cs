@@ -80,6 +80,9 @@ internal static class HostBootstrap
             builder.Services.AddSingleton<ItemBag>();
             builder.Services.AddSingleton<SqliteRewardRepository>();
             builder.Services.AddSingleton<RewardSettlement>();
+            builder.Services.AddSingleton(sp=>new GrowthRewards(assets,catalog,
+                sp.GetRequiredService<SqliteRewardRepository>(),sp.GetRequiredService<RewardSettlement>(),
+                builder.Configuration["LocalDev:ServerOpenTime"]));
         }
         if (!useLocalDev) builder.Services.AddSingleton<SqlitePreviewRooms>();
         builder.AddGameNetwork();

@@ -125,6 +125,9 @@ public sealed class OwnedAssetTests
         Assert.Equal(committed,target.Read().Revision);
         Assert.Equal(20,target.LevelRules()!.Curves[1][1]);
         Assert.Equal(2,target.Equipment().Types[113001]);
+        File.WriteAllText(input,valid.Replace("[0,20,35]","[0,20]"));
+        Assert.Throws<InvalidDataException>(()=>target.Initialize(directory,input));
+        Assert.Equal(3,target.LevelRules()!.Curves[1].Length);
         const string bags = """
             {"version":"1.4.4199","bags":{"vipLevel":0,"vipId":1000,"rules":[
               {"id":1,"base":10,"vipBonus":3,"step":2,"limit":3,"prices":[{"until":1,"gold":2},{"until":3,"gold":4}]},
@@ -143,6 +146,28 @@ public sealed class OwnedAssetTests
             File.WriteAllText(input,invalid);
             Assert.Throws<InvalidDataException>(()=>target.Initialize(directory,input));
             Assert.Equal(policy.Revision,target.Bags()!.Revision);
+        }
+        // A Dev reader may have all arm recipes but no accessible hero or item fields.
+        string Family(string[] groups, int count) => System.Text.Json.JsonSerializer.Serialize(new {
+            version="1.4.4199", fragmentGroups=groups,
+            fragments=Enumerable.Range(1,count).Select(i=>new {
+                kind="equipment", sourceId=3113000+i, targetId=113001, required=i+1
+            })
+        });
+        File.WriteAllText(input,Family(["equipment"],52));
+        target.Initialize(directory,input);
+        var merged=target.Read();
+        Assert.NotEqual(committed,merged.Revision);
+        Assert.Equal(5,merged.Rules[50001].Required);
+        Assert.Equal(500,merged.Rules[50001].PrototypeId);
+        Assert.Equal(2,merged.Rules[14336].Required);
+        Assert.Equal(52,merged.Rules.Values.Count(r=>r.Kind=="equipment" && r.Required!=null));
+        foreach (var invalid in new[]{ Family(["equipment"],51),Family(["hero"],52),
+                    Family(["equipment","equipment"],52),Family(["equipment","hero"],52),Family([],52) })
+        {
+            File.WriteAllText(input,invalid);
+            Assert.Throws<InvalidDataException>(()=>target.Initialize(directory,input));
+            Assert.Equal(merged.Revision,target.Read().Revision);
         }
     }
 

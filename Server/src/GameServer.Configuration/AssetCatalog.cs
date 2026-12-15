@@ -43,12 +43,25 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                 throw new InvalidDataException("Unexpected 1.4.4199 fragment index.");
 
             // A trusted local projection only. No HTTP endpoint accepts catalog input.
+            HashSet<string>? families = null;
             if (verifiedRules != null)
             {
                 using var input = JsonDocument.Parse(File.ReadAllBytes(verifiedRules));
                 var root = input.RootElement;
                 if (root.TryGetProperty("error",out _) || root.GetProperty("version").GetString() != "1.4.4199")
                     throw new InvalidDataException("Mismatched gameplay config version.");
+                if (root.TryGetProperty("fragmentGroups",out var selected))
+                {
+                    families = new(StringComparer.Ordinal);
+                    foreach (var entry in selected.EnumerateArray())
+                    {
+                        var kind = entry.GetString();
+                        if (kind is not ("hero" or "equipment" or "item") || !families.Add(kind))
+                            throw new InvalidDataException("Unknown or repeated recipe family.");
+                    }
+                    if (families.Count==0 || !root.TryGetProperty("fragments",out _))
+                        throw new InvalidDataException("Declared recipe families require rows.");
+                }
                 if (root.TryGetProperty("bags",out var bagRules))
                     ImportBags(db,tx,directory,bagRules);
                 if (root.TryGetProperty("equipment",out var equipment))
@@ -103,6 +116,8 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                     {
                         var rule = row.Deserialize<FragmentRule>(JsonSerializerOptions.Web)
                             ?? throw new InvalidDataException("Missing recipe.");
+                        if (families!=null && !families.Contains(rule.Kind))
+                            throw new InvalidDataException("Recipe outside declared family.");
                         if (!seen.Add(rule.SourceId) || rule.Required is not > 0 || rule.TargetId < 1 ||
                             rule.TargetId == rule.SourceId || (rule.Kind == "hero" && rule.PrototypeId is not > 0) ||
                             (rule.Kind != "hero" && rule.PrototypeId != null))
@@ -118,22 +133,46 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                             throw new InvalidDataException("Fragment conflicts with indexed target.");
                         rules[rule.SourceId] = rule;
                     }
+                    if (families!=null)
+                    {
+                        foreach (var kind in families)
+                        {
+                            int expected = kind switch { "hero"=>160, "equipment"=>52, _=>50 };
+                            if (seen.Count(id=>rules[id].Kind==kind)!=expected)
+                                throw new InvalidDataException("Incomplete baseline recipe family.");
+                        }
+                    }
                 }
             }
             // A routine baseline re-import must not silently disable reviewed recipes.
             using (var previous = Command(db,tx,"""
-                SELECT source_id FROM fragment_rules WHERE required IS NOT NULL AND
+                SELECT source_id,kind,target_id,required,prototype_id FROM fragment_rules WHERE required IS NOT NULL AND
                     revision_id=(SELECT revision_id FROM active_config WHERE feature='fragments')
                 """))
             using (var reader = previous.ExecuteReader())
                 while (reader.Read())
-                    if (rules.GetValueOrDefault(reader.GetInt32(0))?.Required == null)
+                {
+                    int id=reader.GetInt32(0);
+                    if (rules.GetValueOrDefault(id)?.Required == null)
                     {
+                        // Only an explicit family projection can retain other families.
+                        // Revalidate their indexed targets against this same baseline.
+                        if (families!=null && !families.Contains(reader.GetString(1)))
+                        {
+                            var kind=reader.GetString(1);
+                            int target=reader.GetInt32(2);
+                            if (kind=="item" ? !fragments.Contains(id) || !ContainsItem(normal,item,target)
+                                : !rules.TryGetValue(id,out var link) || link.Kind!=kind || link.TargetId!=target)
+                                throw new InvalidDataException("Previously reviewed product no longer matches baseline.");
+                            rules[id]=new(id,kind,target,reader.GetInt32(3),reader.IsDBNull(4)?null:reader.GetInt32(4));
+                            continue;
+                        }
                         if (verifiedRules != null) throw new InvalidDataException("Incomplete replacement recipe set.");
                         reader.Close();
                         tx.Commit();
                         return;
                     }
+                }
             var revision = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(rules.Values)));
             Execute(db, tx, "INSERT OR IGNORE INTO catalog_revisions VALUES($id,'1.4.4199','fragment-links')", ("$id",revision));
             foreach (var rule in rules.Values)

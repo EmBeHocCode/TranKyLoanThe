@@ -102,30 +102,52 @@ local function project(folder)
     assert(result.version == "1.4.4199")
     local hasBags, bagRules = pcall(bags,data)
     if hasBags then result.bags=bagRules else result.bagsUnavailable=true end
-    local heroes = {}
-    local fragments = {}
-    local hasFragments = pcall(function()
-        for _, id in ipairs(data.ids("item","item_soul")) do
+    local heroes, targets = {}, {}
+    local linked = pcall(function()
+        local ids = data.ids("item","item_soul")
+        assert(#ids==160)
+        for _, id in ipairs(ids) do
             local tid = number(data.row("item","item_soul",id).composit_hero_id)
-            local hero = heroes[tid] or data.row("hero","hero",tid)
-            heroes[tid] = hero
-            fragments[#fragments+1] = {sourceId=id,kind="hero",targetId=tid,
+            targets[#targets+1]={id=id,tid=tid}
+            heroes[tid] = heroes[tid] or data.row("hero","hero",tid)
+        end
+    end)
+    -- Keep each source family atomic. Missing recipes must not suppress
+    -- independent families or an otherwise complete EXP projection.
+    local fragments, groups = {}, {}
+    local function family(kind, expected, collect)
+        local rows = {}
+        if not pcall(collect,rows) or #rows~=expected then
+            result[kind.."FragmentsUnavailable"]=true
+            return
+        end
+        groups[#groups+1]=kind
+        for _, row in ipairs(rows) do fragments[#fragments+1]=row end
+    end
+    family("hero",160,function(rows)
+        assert(linked)
+        for _, link in ipairs(targets) do
+            local hero=heroes[link.tid]
+            rows[#rows+1]={sourceId=link.id,kind="hero",targetId=link.tid,
                 required=number(hero.frag_count),prototypeId=number(hero.prototype)}
         end
+    end)
+    family("equipment",52,function(rows)
         for _, id in ipairs(data.ids("item","item_fragment")) do
-            local row = data.row("item","item_fragment",id)
-            fragments[#fragments+1] = {sourceId=id,kind="equipment",
+            local row=data.row("item","item_fragment",id)
+            rows[#rows+1]={sourceId=id,kind="equipment",
                 targetId=number(row.composit_id),required=number(row.frag_count)}
         end
-        assert(#fragments == 212, "Incomplete fragment index")
+    end)
+    family("item",50,function(rows)
         for _, id in ipairs(data.ids("item_normal","item_normal","type = '12'")) do
-            local row = data.row("item_normal","item_normal",id)
-            fragments[#fragments+1] = {sourceId=id,kind="item",
+            local row=data.row("item_normal","item_normal",id)
+            rows[#rows+1]={sourceId=id,kind="item",
                 targetId=number(row.composite_after),required=number(row.composite_number)}
         end
-        assert(#fragments == 262, "Incomplete normal fragment index")
     end)
-    if hasFragments then result.fragments=fragments else result.fragmentsUnavailable=true end
+    if #groups>0 then result.fragments,result.fragmentGroups=fragments,groups
+    else result.fragmentsUnavailable=true end
     local gear = {}
     local hasGear = pcall(function()
         for _, id in ipairs(data.ids("item","item_arm")) do
@@ -137,7 +159,7 @@ local function project(folder)
         end
     end)
     if hasGear and #gear > 0 then result.equipment = gear else result.equipmentUnavailable=true end
-    local ok, rules = pcall(levels,data,heroes)
+    local ok, rules = pcall(function() assert(linked); return levels(data,heroes) end)
     if ok and next(heroes) then result.levels = rules else result.levelsUnavailable = true end
     if not (result.fragments or result.bags or result.equipment or result.levels) then
         result.error="no_verified_numeric_groups"

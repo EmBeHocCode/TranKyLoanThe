@@ -460,5 +460,21 @@ data.row=function(db,kind,id)
     return originalRow(db,kind,id)
 end
 project(nil,"fixture/")
-assert(encoded.bags and encoded.fragmentsUnavailable and not encoded.fragments)
+assert(encoded.bags and encoded.heroFragmentsUnavailable and encoded.levelsUnavailable)
+assert(#encoded.fragments==102 and table.concat(encoded.fragmentGroups,",")=="equipment,item")
+data.row=function(db,kind,id)
+    local row=originalRow(db,kind,id)
+    if kind=="hero" then row.frag_count=nil end
+    if kind=="item_fragment" and id==52 then row.frag_count=nil end
+    return row
+end
+project(nil,"fixture/")
+assert(encoded.levels and encoded.heroFragmentsUnavailable and encoded.equipmentFragmentsUnavailable)
+assert(#encoded.fragments==50 and table.concat(encoded.fragmentGroups,",")=="item")
+data.row=function(db,kind,id)
+    if kind=="item_soul" or kind=="item_normal" or kind=="item_fragment" then error("missing") end
+    return originalRow(db,kind,id)
+end
+project(nil,"fixture/")
+assert(encoded.bags and encoded.equipment and encoded.fragmentsUnavailable and not encoded.fragments)
 io.open,os.rename=originalOpen,originalRename

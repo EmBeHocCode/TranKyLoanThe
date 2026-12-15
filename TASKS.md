@@ -130,7 +130,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | XIV.1 | Trực tiếp refactor, sửa reference, build/test, giữ source hiện có | COMPLETED | Code được tách từ Git checkpoint kèm kiểm tra. |
 | XIV.2 | Không dựng client mới, không lặp audit và giữ phạm vi quyền | COMPLETED | APK thử dùng chính resource, source và package Dev 03. |
 | XIV.3 | Bàn giao cây, module, thành phần refactor, build/test, solution, DB, lệnh chạy và việc kế tiếp | COMPLETED | Reports/PHASE4_MILESTONE_02.md và README có đủ đường dẫn và bằng chứng bàn giao. |
-| XIV.4 | Git và repository GitHub được chỉ định | IN_PROGRESS | Đã nối origin và rà cây hiện tại cùng các commit. Checkpoint local chứa tham số mật khẩu ký thử nên giữ riêng. Bản snapshot sạch dùng lịch sử GitHub làm parent. |
+| XIV.4 | Git và repository GitHub được chỉ định | COMPLETED | Source snapshot 3889dcd được push fast-forward lên origin/main. Local main theo dõi origin/main, checkpoint b3ee1ff giữ tại archive/phase4-local-v2. Bản publish loại DB, APK, backup và khóa. |
 
 ## Trạng thái triển khai sau refactor
 
@@ -154,3 +154,4 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - Đóng gói kho layout preview riêng và đối chiếu byte qua CRC. Dùng báo cáo phụ thuộc để tách ba trục trạng thái. Mục IX.5 vẫn PARTIAL.
 - Đã triển khai đổi chỗ hai tướng phụ trong backend và kiểm thử HTTP/SQLite. Việc tiếp theo là nối nguồn cấp tướng thật, giao diện chọn tướng và hoàn thiện logic tháo trang bị.
 - Không thao tác MSI trong phiên. Bản gameplay và preview mới chỉ build và test ngoài MSI.
+- GitHub main đã nhận snapshot source được rà. Lịch sử Git cũ vẫn nằm trong nhánh archive cục bộ và tiếp tục truy cập được.

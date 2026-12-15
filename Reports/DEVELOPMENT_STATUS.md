@@ -3,6 +3,7 @@
 - Host chính `GameServer.Host` đang chạy trên cổng 5104, DB người chơi chính đã lên V3. Đối chiếu backup, dữ liệu và rollback V2 trên bản sao đều đạt. [Cutover](../Docs/SERVER_CUTOVER.md)
 - IX.5 giữ trạng thái PARTIAL. APK preview dùng cùng Cocos và chứa 3.915 layout byte gốc. 2.900 có phụ thuộc khớp tĩnh và 1.015 còn mục phải đối chiếu. Visual, Lua controller và chạy animation cần ca riêng. [UI readiness](../Docs/UI_READINESS.md)
 - Backend thêm đổi chỗ tướng phụ cho hai ô đang có tướng, chặn slot chính, stale revision, sai tướng và replay lặp. Đã build Release, 21 test đạt và tái tạo 20 ca LuaJIT. Không thao tác MSI theo yêu cầu. [Checklist](../TASKS.md)
+- GitHub main đã nhận snapshot source `3889dcd` qua fast-forward; Git checkpoint đời cũ nằm trong nhánh lưu trữ cục bộ. DB, APK, tài nguyên gốc, backup và khóa ký ở ngoài repository.
 
 ## Lịch sử · Giai đoạn 4, Mốc 2
 

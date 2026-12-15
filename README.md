@@ -20,4 +20,4 @@ Mở [Server/TranKyLoanThe.sln](Server/TranKyLoanThe.sln) trong IDE. Solution d�
 - [Theo dõi độ phủ UI](Docs/UI_READINESS.md)
 - [TASKS.md I–XIV](TASKS.md). Ma trận bằng chứng `Reports/FEATURE_MATRIX.csv` được sinh cục bộ.
 
-Source game và tài nguyên nền trong `C:\GameAssets` được đọc theo [manifest tài nguyên](Resources/sources.json). Git local có checkpoint `b3ee1ff` và theo dõi `origin/main` ở repo Trận Ký Loạn Thế.
+Source game và tài nguyên nền trong `C:\GameAssets` được đọc theo [manifest tài nguyên](Resources/sources.json). Nhánh `main` theo dõi `origin/main`. Snapshot source đã rà `3889dcd` dựa trên commit GitHub hiện có. Checkpoint `b3ee1ff` được giữ ở nhánh lưu trữ cục bộ `archive/phase4-local-v2`.

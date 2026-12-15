@@ -6,7 +6,7 @@ using static TranKyLoanThe.GameServer.Persistence.SqliteDatabase;
 
 namespace TranKyLoanThe.GameServer.Persistence;
 
-public sealed class SqliteAssetRepository(SqliteDatabase database)
+public sealed partial class SqliteAssetRepository(SqliteDatabase database)
 {
     private static (long Id, long Revision, int Level) Owner(SqliteConnection db, SqliteTransaction tx, string account)
     {
@@ -54,7 +54,8 @@ public sealed class SqliteAssetRepository(SqliteDatabase database)
         return state;
     }
 
-    public OwnedAssets Read(string account, string? revision, IReadOnlyDictionary<int,FragmentRule> rules)
+    public OwnedAssets Read(string account, string? revision, IReadOnlyDictionary<int,FragmentRule> rules,
+        BagPolicy? bags = null)
     {
         using var db = database.Open();
         using var tx = db.BeginTransaction(deferred:true);
@@ -86,8 +87,9 @@ public sealed class SqliteAssetRepository(SqliteDatabase database)
             while (rows.Read())
                 gear.Add(new(rows.GetInt64(0),rows.GetInt32(1),rows.IsDBNull(2) ? null : rows.GetInt32(2),
                     rows.IsDBNull(3) ? null : rows.GetInt64(3),rows.IsDBNull(4) ? null : rows.GetInt32(4),rows.GetInt64(5)));
+        var quotes = bags==null ? [] : Quotes(db,tx,owner.Id,bags);
         tx.Commit();
-        return new(owner.Revision,revision,fragments,gear,heroes,equipment);
+        return new(owner.Revision,revision,fragments,gear,heroes,equipment) { BagQuotes=quotes };
     }
 
     // Receipts are scoped by the authenticated character. A retry replays the

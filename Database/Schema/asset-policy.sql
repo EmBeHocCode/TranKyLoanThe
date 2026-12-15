@@ -1,3 +1,7 @@
+CREATE TABLE IF NOT EXISTS bag_rules (
+    revision_id TEXT PRIMARY KEY REFERENCES catalog_revisions(id),
+    rules_json TEXT NOT NULL CHECK(json_valid(rules_json))
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS fragment_rules (
     revision_id TEXT NOT NULL REFERENCES catalog_revisions(id),
     source_id INTEGER NOT NULL CHECK(source_id>0),

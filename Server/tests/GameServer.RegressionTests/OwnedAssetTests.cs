@@ -83,6 +83,8 @@ public sealed class OwnedAssetTests
             tx.Commit();
         }
         Reference("hero","CREATE TABLE hero(id INTEGER); INSERT INTO hero VALUES(500)");
+        Reference("bag","CREATE TABLE bag(id INTEGER); INSERT INTO bag VALUES(1),(2)");
+        Reference("vip","CREATE TABLE vip(id INTEGER,vip_level TEXT); INSERT INTO vip VALUES(1000,'0')");
         Reference("item_normal","""
             CREATE TABLE item_normal(id INTEGER,type TEXT);
             INSERT INTO item_normal VALUES(14336,'12'),(10010,'1'),(10012,'1'),(10014,'1'),(10015,'1');
@@ -123,6 +125,84 @@ public sealed class OwnedAssetTests
         Assert.Equal(committed,target.Read().Revision);
         Assert.Equal(20,target.LevelRules()!.Curves[1][1]);
         Assert.Equal(2,target.Equipment().Types[113001]);
+        const string bags = """
+            {"version":"1.4.4199","bags":{"vipLevel":0,"vipId":1000,"rules":[
+              {"id":1,"base":10,"vipBonus":3,"step":2,"limit":3,"prices":[{"until":1,"gold":2},{"until":3,"gold":4}]},
+              {"id":2,"base":7,"vipBonus":0,"step":5,"limit":1,"prices":[{"until":1,"gold":9}]}]}}
+            """;
+        File.WriteAllText(input,bags);
+        target.Initialize(directory,input);
+        Assert.Equal(committed,target.Read().Revision);
+        var policy=target.Bags()!;
+        Assert.Equal(13,policy.Rules[0].Capacity(0));
+        Assert.Equal(4,policy.Rules[0].Price(1));
+        Assert.Null(policy.Rules[0].Price(3));
+        foreach (var invalid in new[]{bags.Replace("1000","1001"),bags.Replace("\"until\":3","\"until\":2"),
+            bags.Replace("\"step\":2","\"step\":2147483647"),bags.Replace("\"gold\":4","\"gold\":-1")})
+        {
+            File.WriteAllText(input,invalid);
+            Assert.Throws<InvalidDataException>(()=>target.Initialize(directory,input));
+            Assert.Equal(policy.Revision,target.Bags()!.Revision);
+        }
+    }
+
+    [Fact]
+    public async Task ExpansionDebitsOnceChecksThresholdsAndSurvivesRestart()
+    {
+        BagPolicy policy = new(Revision,[new(1,1,2,2,0,[new(1,2),new(2,5)]),new(2,5,1,1,2,[new(1,3)])]);
+        var store=new SqliteAssetRepository(database);
+        store.InitializeBags(policy);
+        var request=new ExpandBag("hero",0,1,Revision,Guid.NewGuid());
+        var empty=store.Read(account,null,new Dictionary<int,FragmentRule>(),policy);
+        Assert.Equal(1,empty.HeroCapacity);
+        Assert.Equal(7,empty.EquipmentCapacity);
+        Reject("bag_full",()=>rewards.Grant(id,new("fixture","hero","1"),new([],[],[new("hero",101,1,101)])));
+        Reject("insufficient_gold",()=>store.Expand(account,request,policy));
+        Reject("catalog_changed",()=>store.Expand(account,request with {PolicyRevision=new string('c',64)},policy));
+        Reject("bag_changed",()=>store.Expand(account,request with {Purchases=1},policy));
+        Assert.Equal(1,profiles.Read(account)!.Revision);
+        rewards.Grant(id,new("fixture","gold","1"),new([new("gold",10)],[]));
+        var both=await Task.WhenAll(Task.Run(()=>store.Expand(account,request,policy)),
+            Task.Run(()=>store.Expand(account,request,policy)));
+        Assert.Equal(both[0],both[1]);
+        Assert.Equal(8,both[0].GoldAfter);
+        Assert.Equal(3,both[0].Capacity);
+        Reject("request_conflict",()=>store.Expand(account,request with {Bag="equipment"},policy));
+        Reject("insufficient_gold",()=>store.Expand(other,request,policy));
+        Reject("stale_profile",()=>store.Expand(account,request with {RequestId=Guid.NewGuid()},policy));
+        var next=store.Expand(account,new("hero",1,2,Revision,Guid.NewGuid()),policy);
+        Assert.Equal(5,next.GoldSpent);
+        Assert.Equal(5,next.Capacity);
+        Reject("bag_limit",()=>store.Expand(account,new("hero",2,3,Revision,Guid.NewGuid()),policy));
+        var gear=store.Expand(account,new("equipment",0,3,Revision,Guid.NewGuid()),policy);
+        Assert.Equal(0,gear.GoldAfter);
+        Assert.Equal(8,gear.Capacity);
+        profiles.Initialize();
+        var restarted=new SqliteAssetRepository(new SqliteDatabase(path));
+        restarted.InitializeBags(policy);
+        Assert.Equal(both[0],restarted.Expand(account,request,null));
+        Assert.Equal(4,profiles.Read(account)!.Revision);
+        Assert.Equal(1,Inventory.Read(other).HeroCapacity);
+        Assert.Equal(5,Inventory.Read(account).HeroCapacity);
+        Assert.True(rewards.Grant(id,new("fixture","hero","1"),new([],[],[new("hero",101,1,101)])));
+        using var db=database.Open();
+        using var totals=Command(db,null,"SELECT sum(gold_spent) FROM bag_expansions WHERE character_id=$id",("$id",id));
+        Assert.Equal(10L,totals.ExecuteScalar());
+        using var fk=Command(db,null,"PRAGMA foreign_key_check");
+        Assert.Null(fk.ExecuteScalar());
+    }
+
+    [Fact]
+    public void UnknownPurchasesAreNeverInferredFromAnExistingBagLimit()
+    {
+        Limits();
+        BagPolicy policy = new(Revision,[new(1,3,2,2,0,[new(2,5)]),new(2,5,1,1,2,[new(1,3)])]);
+        var store=new SqliteAssetRepository(database);
+        store.InitializeBags(policy);
+        var view=store.Read(account,null,new Dictionary<int,FragmentRule>(),policy);
+        Assert.Empty(view.BagQuotes);
+        Assert.Equal(1,view.EquipmentCapacity);
+        Reject("capacity_unverified",()=>store.Expand(account,new("hero",0,1,Revision,Guid.NewGuid()),policy));
     }
 
     [Fact]

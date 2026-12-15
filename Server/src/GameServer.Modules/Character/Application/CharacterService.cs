@@ -5,7 +5,7 @@ using TranKyLoanThe.GameServer.Protocol;
 
 namespace TranKyLoanThe.GameServer.Modules.Character;
 
-public sealed class CharacterService(SqliteCharacterRepository repository, ConfigCatalog catalog)
+public sealed class CharacterService(SqliteCharacterRepository repository, ConfigCatalog catalog, AssetCatalog? assets=null)
 {
     public LocalProfile? Read(string accountId) => repository.Read(accountId);
 
@@ -21,6 +21,6 @@ public sealed class CharacterService(SqliteCharacterRepository repository, Confi
         string name = CharacterName.Validate(displayName);
         if (!catalog.HasStarterTemplate(templateId))
             throw new GameFault(400, "invalid_template");
-        return repository.Create(accountId, templateId, name);
+        return repository.Create(accountId, templateId, name, assets?.Bags());
     }
 }

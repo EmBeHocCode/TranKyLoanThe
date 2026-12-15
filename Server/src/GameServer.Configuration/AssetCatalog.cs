@@ -49,6 +49,8 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                 var root = input.RootElement;
                 if (root.TryGetProperty("error",out _) || root.GetProperty("version").GetString() != "1.4.4199")
                     throw new InvalidDataException("Mismatched gameplay config version.");
+                if (root.TryGetProperty("bags",out var bagRules))
+                    ImportBags(db,tx,directory,bagRules);
                 if (root.TryGetProperty("equipment",out var equipment))
                 {
                     var types = equipment.Deserialize<EquipmentRule[]>(JsonSerializerOptions.Web)
@@ -82,25 +84,40 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                     if (items.Any(x => !int.TryParse(x.Name,out int tid) || !ContainsItem(normal,item,tid)))
                         throw new InvalidDataException("Unknown EXP material.");
                 }
-                var seen = new HashSet<int>();
-                foreach (var row in root.GetProperty("fragments").EnumerateArray())
+                // Independent reviewed groups never replace a previously active fragment policy.
+                if (!root.TryGetProperty("fragments",out _) &&
+                    (root.TryGetProperty("bags",out _) || root.TryGetProperty("levels",out _) ||
+                     root.TryGetProperty("equipment",out _)))
                 {
-                    var rule = row.Deserialize<FragmentRule>(JsonSerializerOptions.Web)
-                        ?? throw new InvalidDataException("Missing recipe.");
-                    if (!seen.Add(rule.SourceId) || rule.Required is not > 0 || rule.TargetId < 1 ||
-                        rule.TargetId == rule.SourceId || (rule.Kind == "hero" && rule.PrototypeId is not > 0) ||
-                        (rule.Kind != "hero" && rule.PrototypeId != null))
-                        throw new InvalidDataException("Invalid recipe metadata.");
-                    if (rule.Kind == "item")
+                    using var active = Command(db,tx,"SELECT 1 FROM active_config WHERE feature='fragments'");
+                    if (active.ExecuteScalar()!=null)
                     {
-                        if (!fragments.Contains(rule.SourceId) || ItemBagCatalog.TableFor(rule.TargetId) == null ||
-                            !ContainsItem(normal, item, rule.TargetId))
-                            throw new InvalidDataException("Unknown normal fragment product.");
+                        tx.Commit();
+                        return;
                     }
-                    else if (!rules.TryGetValue(rule.SourceId, out var link) || link.TargetId != rule.TargetId ||
-                             link.Kind != rule.Kind)
-                        throw new InvalidDataException("Fragment conflicts with indexed target.");
-                    rules[rule.SourceId] = rule;
+                }
+                else
+                {
+                    var seen = new HashSet<int>();
+                    foreach (var row in root.GetProperty("fragments").EnumerateArray())
+                    {
+                        var rule = row.Deserialize<FragmentRule>(JsonSerializerOptions.Web)
+                            ?? throw new InvalidDataException("Missing recipe.");
+                        if (!seen.Add(rule.SourceId) || rule.Required is not > 0 || rule.TargetId < 1 ||
+                            rule.TargetId == rule.SourceId || (rule.Kind == "hero" && rule.PrototypeId is not > 0) ||
+                            (rule.Kind != "hero" && rule.PrototypeId != null))
+                            throw new InvalidDataException("Invalid recipe metadata.");
+                        if (rule.Kind == "item")
+                        {
+                            if (!fragments.Contains(rule.SourceId) || ItemBagCatalog.TableFor(rule.TargetId) == null ||
+                                !ContainsItem(normal, item, rule.TargetId))
+                                throw new InvalidDataException("Unknown normal fragment product.");
+                        }
+                        else if (!rules.TryGetValue(rule.SourceId, out var link) || link.TargetId != rule.TargetId ||
+                                 link.Kind != rule.Kind)
+                            throw new InvalidDataException("Fragment conflicts with indexed target.");
+                        rules[rule.SourceId] = rule;
+                    }
                 }
             }
             // A routine baseline re-import must not silently disable reviewed recipes.

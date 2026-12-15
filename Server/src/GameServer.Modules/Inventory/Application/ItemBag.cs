@@ -25,7 +25,7 @@ public sealed class AssetInventory(SqliteAssetRepository repository, AssetCatalo
     public OwnedAssets Read(string accountId)
     {
         var current = catalog.Read();
-        var view = repository.Read(accountId,current.Revision,current.Rules);
+        var view = repository.Read(accountId,current.Revision,current.Rules,catalog.Bags());
         var gear = catalog.Equipment();
         var gate = unlocks?.FindUnlock(3);
         return view with {
@@ -33,6 +33,14 @@ public sealed class AssetInventory(SqliteAssetRepository repository, AssetCatalo
             Equipment = view.Equipment.Select(entry => gear.Types.TryGetValue(entry.TemplateId,out int type)
                 ? entry with { EquipType=type } : entry).ToArray()
         };
+    }
+
+    public ExpansionResult Expand(string accountId, ExpandBag request)
+    {
+        if (request.Bag is not ("hero" or "equipment") || request.Purchases < 0 ||
+            request.PolicyRevision?.Length!=64)
+            throw new GameFault(400,"invalid_bag_expansion");
+        return repository.Expand(accountId,request,catalog.Bags());
     }
 
     public CompositionResult Compose(string accountId, ComposeFragments request)

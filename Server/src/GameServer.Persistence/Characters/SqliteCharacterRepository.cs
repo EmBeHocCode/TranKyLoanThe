@@ -13,7 +13,7 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database)
         return Read(db, null, accountId);
     }
 
-    public LocalProfile Create(string accountId, int templateId, string name)
+    public LocalProfile Create(string accountId, int templateId, string name, BagPolicy? bags = null)
     {
         using var db = database.Open();
         using var tx = db.BeginTransaction(deferred: false);
@@ -50,6 +50,7 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database)
             INSERT INTO wallet_balances VALUES($id,'execution',100),($id,'copper',0),($id,'gold',0);
             """, ("$id", id));
 
+        if (bags!=null) SqliteAssetRepository.SeedBags(db,tx,bags,id);
         var created = Read(db, tx, accountId) ?? throw new InvalidOperationException("Created character was not found.");
         tx.Commit();
         return created;
@@ -112,18 +113,23 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database)
     private static RosterView ReadRoster(SqliteConnection db, SqliteTransaction? tx, string accountId)
     {
         using var query = Command(db, tx, """
-            SELECT h.id,h.template_id,h.level,h.is_main,f.slot,h.prototype_id,h.evolve_step FROM characters c
+            SELECT h.id,h.template_id,h.level,h.is_main,f.slot,h.prototype_id,h.evolve_step,b.capacity FROM characters c
             JOIN hero_instances h ON h.character_id=c.id
+            LEFT JOIN character_bag_limits b ON b.character_id=c.id AND b.bag='hero'
             LEFT JOIN formation_slots f ON f.character_id=c.id AND f.hero_instance_id=h.id AND f.mode='main'
             WHERE c.account_id=$account ORDER BY h.is_main DESC,h.id
             """, ("$account", accountId));
         using var rows = query.ExecuteReader();
         var heroes = new List<HeroEntry>();
+        int? capacity=null;
         while (rows.Read())
+        {
+            if (!rows.IsDBNull(7)) capacity ??= rows.GetInt32(7);
             heroes.Add(new HeroEntry(rows.GetInt64(0), rows.GetInt32(1), rows.GetInt32(2),
                 rows.GetBoolean(3), rows.IsDBNull(4) ? null : rows.GetInt32(4))
                 { PrototypeId = rows.GetInt32(5), EvolveStep = rows.GetInt32(6) });
-        return new RosterView(heroes);
+        }
+        return new RosterView(heroes) { HeroCapacity=capacity };
     }
 
     private static LocalProfile? Read(SqliteConnection db, SqliteTransaction? tx, string accountId)

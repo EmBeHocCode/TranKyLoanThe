@@ -64,6 +64,8 @@ internal static class HostBootstrap
             builder.Services.AddSingleton<AssetInventory>();
             builder.Services.AddSingleton<EquipmentService>();
             CharacterMigration.Apply(playerDatabase);
+            if (assets.Bags() is { } bags)
+                new SqliteAssetRepository(playerDatabase).InitializeBags(bags);
             builder.Services.AddSingleton(catalog);
             builder.Services.AddSingleton(profilePolicies);
             builder.Services.AddSingleton(formationPolicies);

@@ -10,6 +10,7 @@ public sealed record OwnedAssets(long Revision, string? ConfigRevision, IReadOnl
     IReadOnlyList<EquipmentEntry> Equipment, int? HeroCapacity, int? EquipmentCapacity)
 {
     public int? EquipmentLevel { get; init; }
+    public IReadOnlyList<BagQuote> BagQuotes { get; init; } = [];
 }
 public sealed record ComposeFragments(int TemplateId, int Count, long Revision, string? ConfigRevision, Guid RequestId)
 {

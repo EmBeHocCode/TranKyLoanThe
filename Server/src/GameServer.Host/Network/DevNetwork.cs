@@ -23,6 +23,7 @@ internal static class DevNetwork
             or "/api/local-dev/v1/formation/snapshot"
             or "/api/local-dev/v1/formation/remove" or "/api/local-dev/v1/inventory/owned"
             or "/api/local-dev/v1/inventory/compose"
+            or "/api/local-dev/v1/inventory/expand"
             or "/api/local-dev/v1/equipment/change"
             or "/api/local-dev/v1/roster/level-check"
             or "/api/local-dev/v1/formation" or "/api/local-dev/v1/roster"

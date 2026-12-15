@@ -65,10 +65,7 @@ public sealed partial class SqliteCharacterRepository
                 SELECT 1 FROM hero_instances WHERE id=$hero AND character_id=$id AND is_main=0
                 """, ("$hero", expectedHeroId.Value), ("$id", profile.Uid));
             if (displaced.ExecuteScalar() is null) throw new GameFault(409, "formation_changed");
-            using var gear = Command(db, tx, """
-                SELECT 1 FROM equipment_instances WHERE character_id=$id AND hero_id=$hero LIMIT 1
-                """, ("$hero",expectedHeroId.Value), ("$id",profile.Uid));
-            if (gear.ExecuteScalar() != null) throw new GameFault(409, "unequip_required");
+            RebindGear(db,tx,profile.Uid,expectedHeroId.Value,heroId,swap:false);
         }
         using var duplicate = Command(db,tx,"""
             SELECT 1 FROM formation_slots f
@@ -105,6 +102,7 @@ public sealed partial class SqliteCharacterRepository
         if (first != request.FirstHeroId || second != request.SecondHeroId)
             throw new GameFault(409, "formation_changed");
 
+        RebindGear(db,tx,profile.Uid,first.Value,second.Value,swap:true);
         Execute(db, tx, """
             DELETE FROM formation_slots WHERE character_id=$id AND mode='main' AND slot IN ($first,$second);
             INSERT INTO formation_slots VALUES($id,'main',$first,$secondHero),($id,'main',$second,$firstHero);
@@ -120,5 +118,35 @@ public sealed partial class SqliteCharacterRepository
                 """, ("$id", profile.Uid), ("$slot", slot));
             return query.ExecuteScalar() as long?;
         }
+    }
+
+    // HeroInfo.getArmInfo resolves through HeroFormationData.arming[formationPos].
+    // The ordinary gear stays on the formation slot when its occupant changes.
+    private static void RebindGear(Microsoft.Data.Sqlite.SqliteConnection db, Microsoft.Data.Sqlite.SqliteTransaction tx,
+        long owner, long first, long second, bool swap)
+    {
+        var gear = new List<(long Id, long Hero, int Type)>();
+        using (var query = Command(db,tx,"""
+            SELECT id,hero_id,position FROM equipment_instances
+            WHERE character_id=$owner AND hero_id IN ($first,$second)
+            """, ("$owner",owner), ("$first",first), ("$second",second)))
+        using (var rows = query.ExecuteReader())
+            while (rows.Read())
+            {
+                var hero = rows.GetInt64(1);
+                if (rows.GetInt32(2)>4 || (!swap && hero==second)) throw new GameFault(409,"unequip_required");
+                gear.Add((rows.GetInt64(0),hero==first ? second : first,rows.GetInt32(2)));
+            }
+        if (gear.Count==0) return;
+        // Release both sets before rebinding to avoid a transient unique key collision.
+        Execute(db,tx,"""
+            UPDATE equipment_instances SET hero_id=NULL,position=NULL
+            WHERE character_id=$owner AND hero_id IN ($first,$second)
+            """, ("$owner",owner), ("$first",first), ("$second",second));
+        foreach (var entry in gear)
+            Execute(db,tx,"""
+                UPDATE equipment_instances SET hero_id=$hero,position=$type,revision=revision+1
+                WHERE character_id=$owner AND id=$item
+                """, ("$owner",owner), ("$hero",entry.Hero), ("$type",entry.Type), ("$item",entry.Id));
     }
 }

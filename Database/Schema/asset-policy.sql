@@ -15,3 +15,10 @@ CREATE TABLE IF NOT EXISTS hero_level_rules (
     revision_id TEXT PRIMARY KEY REFERENCES catalog_revisions(id),
     rules_json TEXT NOT NULL CHECK(json_valid(rules_json))
 ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS equipment_rules (
+    revision_id TEXT NOT NULL REFERENCES catalog_revisions(id),
+    template_id INTEGER NOT NULL CHECK(template_id>0),
+    arm_type INTEGER NOT NULL CHECK(arm_type BETWEEN 1 AND 4),
+    equippable INTEGER NOT NULL CHECK(equippable IN (0,1)),
+    PRIMARY KEY(revision_id,template_id)
+) WITHOUT ROWID;

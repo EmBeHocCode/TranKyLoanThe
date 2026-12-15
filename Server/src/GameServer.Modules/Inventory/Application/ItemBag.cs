@@ -20,12 +20,19 @@ public sealed class ItemBag(SqliteInventoryReader reader)
     }
 }
 
-public sealed class AssetInventory(SqliteAssetRepository repository, AssetCatalog catalog)
+public sealed class AssetInventory(SqliteAssetRepository repository, AssetCatalog catalog, ConfigCatalog? unlocks=null)
 {
     public OwnedAssets Read(string accountId)
     {
         var current = catalog.Read();
-        return repository.Read(accountId,current.Revision,current.Rules);
+        var view = repository.Read(accountId,current.Revision,current.Rules);
+        var gear = catalog.Equipment();
+        var gate = unlocks?.FindUnlock(3);
+        return view with {
+            EquipmentLevel = gate is { RequiredStage:null, RequiredVip:null } ? gate.RequiredLevel : null,
+            Equipment = view.Equipment.Select(entry => gear.Types.TryGetValue(entry.TemplateId,out int type)
+                ? entry with { EquipType=type } : entry).ToArray()
+        };
     }
 
     public CompositionResult Compose(string accountId, ComposeFragments request)

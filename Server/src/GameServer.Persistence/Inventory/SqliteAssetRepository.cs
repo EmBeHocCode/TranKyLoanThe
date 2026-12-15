@@ -178,20 +178,91 @@ public sealed class SqliteAssetRepository(SqliteDatabase database)
         return (long)insert.ExecuteScalar()!;
     }
 
+    // Position is the logical arm type. HeroConst.slot2Arm only affects the visual order.
+    public EquipmentResult ChangeGear(string account, ChangeEquipment request, string? config,
+        IReadOnlyDictionary<int,int> allowed, UnlockRule? unlock) =>
+        Write<EquipmentResult>(account,request.RequestId,request.Revision,"equipment",JsonSerializer.Serialize(request),
+            config + "/" + unlock?.Revision,(db,tx,id,level) =>
+            {
+                if (unlock is not { NodeId:3,RequiredLevel:>0,RequiredStage:null,RequiredVip:null })
+                    throw new GameFault(503,"equipment_gate_unverified");
+                if (level < unlock.RequiredLevel) throw new GameFault(409,"equipment_locked");
+                using var target = Command(db,tx,"""
+                    SELECT 1 FROM formation_slots WHERE character_id=$id AND mode='main'
+                    AND slot=$slot AND hero_instance_id=$hero
+                    """, ("$id",id), ("$slot",request.Slot), ("$hero",request.HeroId));
+                if (target.ExecuteScalar()==null) throw new GameFault(409,"formation_changed");
+                int template;
+                long? wearer;
+                int? position;
+                using (var gear = Command(db,tx,"""
+                    SELECT template_id,hero_id,position,revision FROM equipment_instances
+                    WHERE character_id=$id AND id=$item
+                    """, ("$id",id), ("$item",request.EquipmentId)))
+                using (var row=gear.ExecuteReader())
+                {
+                    if (!row.Read()) throw new GameFault(404,"equipment_unavailable");
+                    if (row.GetInt64(3)!=request.EquipmentRevision) throw new GameFault(409,"stale_equipment");
+                    template = row.GetInt32(0);
+                    wearer = row.IsDBNull(1) ? null : row.GetInt64(1);
+                    position = row.IsDBNull(2) ? null : row.GetInt32(2);
+                }
+                if (request.Equip == true)
+                {
+                    if (wearer!=null) throw new GameFault(409,"equipment_in_use");
+                    if (config==null || !allowed.TryGetValue(template,out var type) || type is <1 or >4)
+                        throw new GameFault(409,"equipment_not_allowed");
+                    using var occupied = Command(db,tx,"""
+                        SELECT 1 FROM equipment_instances WHERE character_id=$id AND hero_id=$hero AND position=$type
+                        """, ("$id",id), ("$hero",request.HeroId), ("$type",type));
+                    if (occupied.ExecuteScalar()!=null) throw new GameFault(409,"equipment_slot_occupied");
+                    wearer = request.HeroId;
+                    position = type;
+                }
+                else
+                {
+                    if (wearer!=request.HeroId || position is not (>=1 and <=4))
+                        throw new GameFault(409,"equipment_changed");
+                    RequireSpace(db,tx,id,"equipment",1);
+                    wearer = null;
+                    position = null;
+                }
+                Execute(db,tx,"""
+                    UPDATE equipment_instances SET hero_id=$hero,position=$pos,revision=revision+1
+                    WHERE character_id=$id AND id=$item
+                    """, ("$id",id), ("$item",request.EquipmentId), ("$hero",wearer), ("$pos",position));
+                return new(request.Revision+1,request.EquipmentId,request.EquipmentRevision+1,wearer,position);
+            });
+
     public RemovalResult Remove(string account, RemoveFromFormation request, string config, int minimumLevel) =>
         Write<RemovalResult>(account,request.RequestId,request.Revision,"formation_remove",JsonSerializer.Serialize(request),config,
             (db,tx,id,level) =>
             {
                 if (level < minimumLevel) throw new GameFault(409,"discharge_level_limit");
-                using var gear = Command(db,tx,"SELECT 1 FROM equipment_instances WHERE character_id=$id AND hero_id=$hero LIMIT 1",
-                    ("$id",id), ("$hero",request.HeroId));
-                if (gear.ExecuteScalar() != null) throw new GameFault(409,"unequip_required");
                 using var remove = Command(db,tx,"""
                     DELETE FROM formation_slots WHERE character_id=$id AND mode='main' AND slot=$slot
                     AND hero_instance_id=$hero AND EXISTS (
                         SELECT 1 FROM hero_instances WHERE id=$hero AND character_id=$id AND is_main=0)
                     """, ("$id",id), ("$hero",request.HeroId), ("$slot",request.Slot));
                 if (remove.ExecuteNonQuery()!=1) throw new GameFault(409,"formation_changed");
+                using var gear = Command(db,tx,"""
+                    SELECT count(*),max(position) FROM equipment_instances WHERE character_id=$id AND hero_id=$hero
+                    """, ("$id",id), ("$hero",request.HeroId));
+                int count;
+                using (var rows=gear.ExecuteReader())
+                {
+                    rows.Read();
+                    count=rows.GetInt32(0);
+                    if (count>0 && rows.GetInt32(1)>4) throw new GameFault(409,"unequip_required");
+                }
+                if (count>0)
+                {
+                    RequireSpace(db,tx,id,"equipment",count);
+                    Execute(db,tx,"""
+                        UPDATE equipment_instances SET hero_id=NULL,position=NULL,revision=revision+1
+                        WHERE character_id=$id AND hero_id=$hero
+                        """, ("$id",id), ("$hero",request.HeroId));
+                }
                 return new(request.Revision+1,request.Slot,request.HeroId);
             });
 }

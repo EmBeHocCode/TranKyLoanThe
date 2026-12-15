@@ -26,6 +26,7 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
     {
         using var db = catalog.Open();
         using var tx = db.BeginTransaction(deferred: false);
+        Execute(db, tx, CatalogSql.Read("catalog.sql"));
         Execute(db, tx, CatalogSql.Read("asset-policy.sql"));
         if (directory != null)
         {
@@ -48,6 +49,32 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                 var root = input.RootElement;
                 if (root.TryGetProperty("error",out _) || root.GetProperty("version").GetString() != "1.4.4199")
                     throw new InvalidDataException("Mismatched gameplay config version.");
+                if (root.TryGetProperty("equipment",out var equipment))
+                {
+                    var types = equipment.Deserialize<EquipmentRule[]>(JsonSerializerOptions.Web)
+                        ?? throw new InvalidDataException("Missing equipment catalog.");
+                    if (types.Length == 0 || types.Select(x=>x.TemplateId).Distinct().Count() != types.Length ||
+                        types.Any(x=>!arms.Contains(x.TemplateId) || x.Type is <1 or >4 ||
+                            x.IfExp is not (0 or 1) || x.IfNotEquip is not (0 or 1)))
+                        throw new InvalidDataException("Invalid standard equipment rules.");
+                    var key = Convert.ToHexStringLower(SHA256.HashData(
+                        JsonSerializer.SerializeToUtf8Bytes(types.OrderBy(x=>x.TemplateId))));
+                    Execute(db,tx,"INSERT OR IGNORE INTO catalog_revisions VALUES($r,'1.4.4199','item-arm')",("$r",key));
+                    foreach (var arm in types)
+                        Execute(db,tx,"INSERT OR IGNORE INTO equipment_rules VALUES($r,$id,$type,$allowed)",
+                            ("$r",key),("$id",arm.TemplateId),("$type",arm.Type),
+                            ("$allowed",arm.IfExp==0 && arm.IfNotEquip==0 ? 1 : 0));
+                    using var missing = Command(db,tx,"""
+                        SELECT template_id FROM equipment_rules WHERE revision_id=(
+                            SELECT revision_id FROM active_config WHERE feature='equipment')
+                        EXCEPT SELECT template_id FROM equipment_rules WHERE revision_id=$r
+                        """,("$r",key));
+                    if (missing.ExecuteScalar()!=null) throw new InvalidDataException("Incomplete equipment rule set.");
+                    Execute(db,tx,"""
+                        INSERT INTO active_config VALUES('equipment',$r)
+                        ON CONFLICT(feature) DO UPDATE SET revision_id=excluded.revision_id
+                        """,("$r",key));
+                }
                 if (root.TryGetProperty("levels",out var levels))
                 {
                     ImportLevels(db,tx,levels,heroes);
@@ -133,6 +160,24 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
         var result = new HashSet<int>();
         while (rows.Read()) result.Add(rows.GetInt32(0));
         return result;
+    }
+
+    public (string? Revision, Dictionary<int,int> Types) Equipment()
+    {
+        using var db = catalog.Open();
+        using var query = Command(db,null,"""
+            SELECT revision_id,template_id,arm_type,equippable FROM equipment_rules
+            WHERE revision_id=(SELECT revision_id FROM active_config WHERE feature='equipment')
+            """);
+        using var rows = query.ExecuteReader();
+        var types = new Dictionary<int,int>();
+        string? key = null;
+        while (rows.Read())
+        {
+            key ??= rows.GetString(0);
+            if (rows.GetBoolean(3)) types.Add(rows.GetInt32(1),rows.GetInt32(2));
+        }
+        return (key,types);
     }
 
     public FragmentCatalog Read()

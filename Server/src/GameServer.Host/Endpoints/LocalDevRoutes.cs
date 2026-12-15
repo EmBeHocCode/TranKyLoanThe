@@ -3,6 +3,7 @@ using TranKyLoanThe.GameServer.Protocol;
 using TranKyLoanThe.GameServer.Configuration;
 using TranKyLoanThe.GameServer.Modules.Character;
 using TranKyLoanThe.GameServer.Modules.Formation;
+using TranKyLoanThe.GameServer.Modules.Equipment;
 using TranKyLoanThe.GameServer.Modules.Hero;
 using TranKyLoanThe.GameServer.Modules.Inventory;
 using TranKyLoanThe.GameServer.Persistence;
@@ -34,6 +35,8 @@ internal static class LocalDevRoutes
             Results.Ok(store.Read(UserId(user))));
         api.MapPost("/inventory/compose", (ComposeFragments request, ClaimsPrincipal user, AssetInventory store) =>
             Results.Ok(store.Compose(UserId(user),request)));
+        api.MapPost("/equipment/change", (ChangeEquipment request, ClaimsPrincipal user, EquipmentService service) =>
+            Results.Ok(service.Change(UserId(user),request)));
         api.MapPut("/formation/slots/{slot:int}", (int slot, PlaceFormationHero request, ClaimsPrincipal user, FormationService store) =>
             Results.Ok(store.PlaceHero(UserId(user), slot, request.HeroId, request.Revision, request.ExpectedHeroId)));
         api.MapPost("/formation/swap", (SwapFormationHeroes request, ClaimsPrincipal user, FormationService store) =>

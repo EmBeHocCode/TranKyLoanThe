@@ -71,6 +71,61 @@ public sealed class OwnedAssetTests
     private static void Reject(string error, Action action) => Assert.Equal(error,Assert.Throws<GameFault>(action).Code);
 
     [Fact]
+    public void ImportChecksIndexedProductsAndRollsBackAllRuleGroupsTogether()
+    {
+        // Synthetic reference tables reproduce only the visible index shape.
+        var directory=Directory.CreateDirectory(path+".reference").FullName;
+        void Reference(string name, string sql)
+        {
+            using var db=new SqliteDatabase(Path.Combine(directory,name+".db")).Open();
+            using var tx=db.BeginTransaction();
+            Execute(db,tx,sql);
+            tx.Commit();
+        }
+        Reference("hero","CREATE TABLE hero(id INTEGER); INSERT INTO hero VALUES(500)");
+        Reference("item_normal","""
+            CREATE TABLE item_normal(id INTEGER,type TEXT);
+            INSERT INTO item_normal VALUES(14336,'12'),(10010,'1'),(10012,'1'),(10014,'1'),(10015,'1');
+            """);
+        Reference("item","""
+            CREATE TABLE item_arm(id INTEGER);
+            INSERT INTO item_arm VALUES(113001);
+            CREATE TABLE item_soul(id INTEGER,composit_hero_id TEXT);
+            WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<160)
+            INSERT INTO item_soul SELECT i+50000,'500' FROM n;
+            CREATE TABLE item_fragment(id INTEGER,composit_id TEXT);
+            WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<52)
+            INSERT INTO item_fragment SELECT i+3113000,'113001' FROM n;
+            """);
+        var target=new AssetCatalog(new SqliteDatabase(path+".reviewed.sqlite3"));
+        target.Initialize(directory);
+        Assert.Equal(212,target.Read().Rules.Count);
+        Assert.All(target.Read().Rules.Values,x=>Assert.Null(x.Required));
+        var input=Path.Combine(directory,"rules.json");
+        const string valid = """
+            {"version":"1.4.4199","equipment":[{"templateId":113001,"type":2,"ifExp":0,"ifNotEquip":0}],
+             "levels":{"factor":[10000,0,30],"itemExp":{"10010":2,"10012":4,"10014":8,"10015":16},
+                       "heroCurves":{"500":1},"curves":{"1":[0,20,35]}},
+             "fragments":[{"sourceId":50001,"targetId":500,"required":5,"kind":"hero","prototypeId":500},
+                          {"sourceId":14336,"targetId":10012,"required":2,"kind":"item"}]}
+            """;
+        File.WriteAllText(input,valid);
+        target.Initialize(directory,input);
+        var committed=target.Read().Revision;
+        Assert.Equal(5,target.Read().Rules[50001].Required);
+        Assert.Equal(2,target.Equipment().Types[113001]);
+        File.WriteAllText(input,valid.Replace("\"targetId\":500","\"targetId\":501")
+            .Replace("\"type\":2","\"type\":3").Replace("[0,20,35]","[0,19,35]"));
+        Assert.Throws<InvalidDataException>(()=>target.Initialize(directory,input));
+        File.WriteAllText(input,"""{"version":"1.4.4199","fragments":[]}""");
+        Assert.Throws<InvalidDataException>(()=>target.Initialize(directory,input));
+        target.Initialize(directory);
+        Assert.Equal(committed,target.Read().Revision);
+        Assert.Equal(20,target.LevelRules()!.Curves[1][1]);
+        Assert.Equal(2,target.Equipment().Types[113001]);
+    }
+
+    [Fact]
     public async Task SettlementAndCompositionAreAtomicOwnedAndReplayable()
     {
         var origin = new RewardOrigin("test","grant","1");
@@ -128,7 +183,7 @@ public sealed class OwnedAssetTests
     }
 
     [Fact]
-    public void ReplacementDoesNotDisplaceAnEquippedHero()
+    public void EquipmentStaysAtItsFormationPositionAcrossReplacementAndSwap()
     {
         Limits();
         rewards.Grant(id,new("fixture","gear","1"),new([],[],[new("hero",101,1,123),
@@ -137,9 +192,19 @@ public sealed class OwnedAssetTests
         var board = formation.PlaceHero(account,2,heroes[0].Id,2);
         Assert.Equal(30,board.DischargeLevel);
         Change($"UPDATE equipment_instances SET hero_id={heroes[0].Id},position=1 WHERE character_id=$id");
-        Reject("unequip_required",()=>formation.PlaceHero(account,2,heroes[1].Id,board.Revision,heroes[0].Id));
-        Assert.Equal(heroes[0].Id,formation.ReadMainSlots(account).Slots[1].HeroId);
-        Assert.Equal(board.Revision,profiles.Read(account)!.Revision);
+        Change("UPDATE characters SET level=30 WHERE id=$id");
+        board=formation.PlaceHero(account,2,heroes[1].Id,board.Revision,heroes[0].Id);
+        var first=Inventory.Read(account).Equipment.Single();
+        Assert.Equal(heroes[1].Id,first.HeroId);
+        board=formation.PlaceHero(account,3,heroes[0].Id,board.Revision);
+        Change($"INSERT INTO equipment_instances(character_id,template_id,hero_id,position) VALUES($id,113002,{heroes[0].Id},1)");
+        var request=new SwapFormationHeroes(2,3,heroes[1].Id,heroes[0].Id,board.Revision);
+        var swapped=formation.Swap(account,request);
+        Assert.Equal(swapped.Revision,formation.Swap(account,request).Revision);
+        var items=Inventory.Read(account).Equipment;
+        Assert.Equal(heroes[0].Id,items.Single(x=>x.Id==first.Id).HeroId);
+        Assert.Equal(first.Revision+1,items.Single(x=>x.Id==first.Id).Revision);
+        Assert.Equal(heroes[1].Id,items.Single(x=>x.Id!=first.Id).HeroId);
     }
 
     [Fact]
@@ -189,12 +254,52 @@ public sealed class OwnedAssetTests
         Reject("slot_unavailable",()=>formation.Remove(account,remove with { Slot=1 }));
         Reject("formation_changed",()=>formation.Remove(account,remove with { HeroId=hero.Id+100 }));
         Change("UPDATE equipment_instances SET hero_id=(SELECT id FROM hero_instances WHERE character_id=$id AND is_main=0),position=1 WHERE character_id=$id");
-        Reject("unequip_required",()=>formation.Remove(account,remove));
-        Change("UPDATE equipment_instances SET hero_id=NULL,position=NULL WHERE character_id=$id");
+        Change("UPDATE character_bag_limits SET capacity=0 WHERE character_id=$id AND bag='equipment'");
+        Reject("bag_full",()=>formation.Remove(account,remove));
+        Assert.Equal(hero.Id,formation.ReadMainSlots(account).Slots[1].HeroId);
+        Assert.Equal(hero.Id,Inventory.Read(account).Equipment.Single().HeroId);
+        Change("UPDATE character_bag_limits SET capacity=1 WHERE character_id=$id AND bag='equipment'");
         var result = formation.Remove(account,remove);
         Assert.Equal(result,formation.Remove(account,remove));
         Assert.Equal(4,result.Revision);
         Assert.Null(formation.ReadSnapshot(account).Roster.Heroes.Single(x=>x.Id==hero.Id).Slot);
-        Assert.Single(Inventory.Read(account).Equipment);
+        var item = Assert.Single(Inventory.Read(account).Equipment);
+        Assert.Null(item.HeroId);
+        Assert.Null(item.Position);
+        Assert.Equal(2,item.Revision);
+    }
+
+    [Fact]
+    public void EquipmentRequiresUnlockedFormationOwnerAndAnEmptyMatchingSlot()
+    {
+        Limits();
+        Change("UPDATE character_bag_limits SET capacity=2 WHERE character_id=$id AND bag='equipment'");
+        rewards.Grant(id,new("fixture","equipment","1"),new([],[],[new("hero",101,1,123),
+            new("equipment",113001,2)]));
+        var hero = profiles.ReadRoster(account).Heroes.Single(x=>!x.IsMain);
+        var board = formation.PlaceHero(account,2,hero.Id,2);
+        var gear = Inventory.Read(account).Equipment;
+        var request = new ChangeEquipment(gear[0].Id,hero.Id,2,board.Revision,1,true,Guid.NewGuid());
+        var store = new SqliteAssetRepository(database);
+        var gate = new UnlockRule(3,7,null,null,Revision);
+        var types = new Dictionary<int,int>{{113001,2}};
+        EquipmentResult Apply(ChangeEquipment command) => store.ChangeGear(account,command,Revision,types,gate);
+        Reject("equipment_locked",()=>Apply(request));
+        Change("UPDATE characters SET level=7 WHERE id=$id");
+        Reject("equipment_unavailable",()=>Apply(request with { EquipmentId=long.MaxValue }));
+        Reject("formation_changed",()=>Apply(request with { Slot=3 }));
+        Reject("stale_equipment",()=>Apply(request with { EquipmentRevision=2 }));
+        Reject("equipment_not_allowed",()=>store.ChangeGear(account,request,Revision,new Dictionary<int,int>(),gate));
+        var equipped = Apply(request);
+        Assert.Equal(2,equipped.Position);
+        Assert.Equal(equipped,Apply(request));
+        Assert.Empty(Inventory.Read(other).Equipment);
+        var next = request with {RequestId=Guid.NewGuid(),Revision=equipped.Revision,EquipmentRevision=2};
+        Reject("equipment_in_use",()=>Apply(next));
+        Reject("equipment_slot_occupied",()=>Apply(next with {EquipmentId=gear[1].Id,EquipmentRevision=1}));
+        var removed = Apply(next with {Equip=false});
+        Assert.Equal(3,removed.EquipmentRevision);
+        Assert.Null(removed.HeroId);
+        Assert.All(Inventory.Read(account).Equipment,x=>Assert.Null(x.HeroId));
     }
 }

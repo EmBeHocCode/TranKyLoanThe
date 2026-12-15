@@ -55,6 +55,28 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database)
         return created;
     }
 
+    public LocalProfile SetHeadFrame(string accountId, int frameId, long revision)
+    {
+        using var db = database.Open();
+        using var tx = db.BeginTransaction(deferred: false);
+        var current = Read(db, tx, accountId) ?? throw new GameFault(404, "missing_character");
+        if (current.Revision != revision && !(current.HeadFrame == frameId && current.Revision - 1 == revision))
+            throw new GameFault(409, "stale_profile");
+        if (frameId != 0 && !current.OwnedFrames.Contains(frameId))
+            throw new GameFault(409, "frame_unavailable");
+        if (frameId != current.HeadFrame)
+        {
+            Execute(db, tx, """
+                UPDATE character_head_frames SET equipped=0 WHERE character_id=$id AND equipped=1;
+                UPDATE character_head_frames SET equipped=1 WHERE character_id=$id AND frame_id=$frame;
+                UPDATE characters SET revision=revision+1 WHERE id=$id;
+                """, ("$id", current.Uid), ("$frame", frameId));
+            current = current with { HeadFrame = frameId, Revision = current.Revision + 1 };
+        }
+        tx.Commit();
+        return current;
+    }
+
     public LocalProfile SetFormation(string accountId, int slot, long revision, long? heroId = null)
     {
         using var db = database.Open();
@@ -84,7 +106,12 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database)
     public RosterView ReadRoster(string accountId)
     {
         using var db = database.Open();
-        using var query = Command(db, null, """
+        return ReadRoster(db, null, accountId);
+    }
+
+    private static RosterView ReadRoster(SqliteConnection db, SqliteTransaction? tx, string accountId)
+    {
+        using var query = Command(db, tx, """
             SELECT h.id,h.template_id,h.level,h.is_main,f.slot,h.prototype_id,h.evolve_step FROM characters c
             JOIN hero_instances h ON h.character_id=c.id
             LEFT JOIN formation_slots f ON f.character_id=c.id AND f.hero_instance_id=h.id AND f.mode='main'
@@ -105,7 +132,10 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database)
             SELECT c.id,c.name,c.template_id,c.created_at,f.slot,c.revision,c.guide_id,c.level,c.exp,
                 (SELECT balance FROM wallet_balances WHERE character_id=c.id AND currency_id='execution'),
                 (SELECT balance FROM wallet_balances WHERE character_id=c.id AND currency_id='copper'),
-                (SELECT balance FROM wallet_balances WHERE character_id=c.id AND currency_id='gold'),c.rename_count
+                (SELECT balance FROM wallet_balances WHERE character_id=c.id AND currency_id='gold'),c.rename_count,
+                COALESCE((SELECT frame_id FROM character_head_frames WHERE character_id=c.id AND equipped=1),0),
+                (SELECT group_concat(frame_id) FROM
+                    (SELECT frame_id FROM character_head_frames WHERE character_id=c.id ORDER BY frame_id))
             FROM characters c
             LEFT JOIN hero_instances h ON h.character_id=c.id AND h.is_main=1
             LEFT JOIN formation_slots f ON f.character_id=c.id AND f.hero_instance_id=h.id AND f.mode='main'
@@ -115,6 +145,10 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database)
         return row.Read() ? new LocalProfile(row.GetInt64(0), row.GetString(1), row.GetInt32(2),
             row.GetInt64(3), row.IsDBNull(4) ? null : row.GetInt32(4), row.GetInt64(5), row.GetInt32(6),
             row.GetInt32(7), row.GetInt32(8), row.GetInt64(9), row.GetInt64(10), row.GetInt64(11))
-            { RenameCount = row.GetInt32(12) } : null;
+            {
+                RenameCount = row.GetInt32(12),
+                HeadFrame = row.GetInt32(13),
+                OwnedFrames = row.IsDBNull(14) ? Array.Empty<int>() : Array.ConvertAll(row.GetString(14).Split(','), int.Parse)
+            } : null;
     }
 }

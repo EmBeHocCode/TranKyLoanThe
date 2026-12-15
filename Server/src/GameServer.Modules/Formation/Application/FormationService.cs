@@ -23,6 +23,18 @@ public sealed class FormationService(SqliteCharacterRepository repository, Forma
                 state.HeroesBySlot.TryGetValue(rule.Slot,out var hero) ? hero : null)).ToArray());
     }
 
+    public FormationSnapshot ReadSnapshot(string accountId)
+    {
+        var schedule = ReadSchedule();
+        var (profile, roster) = repository.ReadFormationSnapshot(accountId);
+        var positions = roster.Heroes.Where(hero => hero.Slot.HasValue)
+            .ToDictionary(hero => hero.Slot!.Value, hero => hero.Id);
+        var slots = schedule.Slots.Select(rule => new MainFormationSlot(rule.Slot, rule.MinLevel,
+            profile.Level >= rule.MinLevel, positions.TryGetValue(rule.Slot, out long heroId) ? heroId : null));
+        return new FormationSnapshot(profile, roster, new MainFormationView(profile.Revision, slots.ToArray()),
+            schedule.Revision);
+    }
+
     public MainFormationView PlaceHero(string accountId, int slot, long heroId, long revision, long? expectedHeroId = null)
     {
         if (revision < 1) throw new GameFault(400,"invalid_revision");

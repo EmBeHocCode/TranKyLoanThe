@@ -3,6 +3,7 @@ using TranKyLoanThe.GameServer.Core;
 using TranKyLoanThe.GameServer.Modules.Character;
 using TranKyLoanThe.GameServer.Modules.Formation;
 using TranKyLoanThe.GameServer.Modules.Economy;
+using TranKyLoanThe.GameServer.Modules.Inventory;
 using TranKyLoanThe.GameServer.Persistence;
 using TranKyLoanThe.GameServer.Configuration;
 using TranKyLoanThe.GameServer.Protocol;
@@ -63,6 +64,69 @@ public class Phase4StorageTests
         using var foreignKeys = Command(migrated, null, "PRAGMA foreign_key_check");
         using var violations = foreignKeys.ExecuteReader();
         Assert.False(violations.Read());
+    }
+
+    [Fact]
+    public void FrameSelectionRequiresOwnershipAndSurvivesRestart()
+    {
+        var path = NewDatabase();
+        var accounts = new SqliteAccountStore(path);
+        accounts.Initialize();
+        var first = accounts.CreatePlayer("frame_owner", "fixture-hash");
+        var second = accounts.CreatePlayer("frame_other", "fixture-hash");
+        var profiles = new ProfileStorageFixture(path);
+        profiles.Initialize();
+        var actor = profiles.Create(first.Id, 1, "An");
+        profiles.Create(second.Id, 2, "Chi");
+        var database = new SqliteDatabase(path);
+        using (var db = database.Open())
+        using (var tx = db.BeginTransaction(deferred: false))
+        {
+            // Synthetic entitlements. Production never grants frames on character creation.
+            Execute(db, tx, "INSERT INTO character_head_frames VALUES($id,81,0),($id,82,0)", ("$id", actor.Uid));
+            tx.Commit();
+        }
+        var service = new CharacterService(new SqliteCharacterRepository(database), new ConfigCatalog(path + ".catalog.sqlite3"));
+        Assert.Equal("frame_unavailable", Assert.Throws<GameFault>(() => service.SetHeadFrame(second.Id, new(81, 1))).Code);
+        var firstSelection = service.SetHeadFrame(first.Id, new(81, 1));
+        Assert.Equal(2, firstSelection.Revision);
+        Assert.Equal(81, service.SetHeadFrame(first.Id, new(81, 1)).HeadFrame);
+        Assert.Equal("stale_profile", Assert.Throws<GameFault>(() => service.SetHeadFrame(first.Id, new(82, 1))).Code);
+        Assert.Equal(82, service.SetHeadFrame(first.Id, new(82, 2)).HeadFrame);
+        profiles.Initialize();
+        var restored = new ProfileStorageFixture(path).Read(first.Id)!;
+        Assert.Equal(82, restored.HeadFrame);
+        Assert.Equal([81, 82], restored.OwnedFrames);
+        Assert.Equal(0, service.SetHeadFrame(first.Id, new(0, restored.Revision)).HeadFrame);
+        Assert.Equal(4, profiles.Read(first.Id)!.Revision);
+        Assert.Empty(profiles.Read(second.Id)!.OwnedFrames);
+    }
+
+    [Fact]
+    public void ItemBagRoutesOnlyKnownTemplatesAndPreservesOtherStacks()
+    {
+        string path = NewDatabase();
+        var accounts = new SqliteAccountStore(path);
+        accounts.Initialize();
+        var owner = accounts.CreatePlayer("bag_owner", "fixture-hash");
+        var other = accounts.CreatePlayer("bag_other", "fixture-hash");
+        var profiles = new ProfileStorageFixture(path);
+        profiles.Initialize();
+        var player = profiles.Create(owner.Id, 1, "An");
+        profiles.Create(other.Id, 2, "Bao");
+        var economy = new EconomyStorageFixture(path);
+        var bag = new ItemBag(new SqliteInventoryReader(new SqliteDatabase(path)));
+        var reward = new RewardBundle([], [new(10000, 5), new(20000, 2), new(20001, 3),
+            new(30001, 9007199254740993L), new(40001, 7), new(1100001, 1)]);
+        var origin = new RewardOrigin("fixture", "bag", "once");
+        Assert.True(economy.Grant(player.Uid, origin, reward));
+        Assert.False(economy.Grant(player.Uid, origin, reward));
+        var result = bag.Read(owner.Id);
+        Assert.Equal(["item_normal", "item_direct", "item_randgift", "item_godarm_gem"], result.Items.Select(x => x.Table));
+        Assert.Equal(9007199254740993L, result.Items[2].Quantity);
+        Assert.Equal(2, result.OtherStacks);
+        Assert.Equal(6, economy.Inventory(owner.Id).Items.Count);
+        Assert.Empty(bag.Read(other.Id).Items);
     }
 
     [Fact]

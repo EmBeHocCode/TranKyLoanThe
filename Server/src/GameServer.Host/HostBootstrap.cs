@@ -4,6 +4,7 @@ using TranKyLoanThe.GameServer.Modules.Character;
 using TranKyLoanThe.GameServer.Modules.Economy;
 using TranKyLoanThe.GameServer.Modules.Formation;
 using TranKyLoanThe.GameServer.Modules.Hero;
+using TranKyLoanThe.GameServer.Modules.Inventory;
 using TranKyLoanThe.GameServer.Persistence;
 
 namespace TranKyLoanThe.GameServer.Host;
@@ -65,6 +66,7 @@ internal static class HostBootstrap
             builder.Services.AddSingleton<FormationService>();
             builder.Services.AddSingleton<SqliteWalletReader>();
             builder.Services.AddSingleton<SqliteInventoryReader>();
+            builder.Services.AddSingleton<ItemBag>();
             builder.Services.AddSingleton<SqliteRewardRepository>();
             builder.Services.AddSingleton<RewardSettlement>();
         }

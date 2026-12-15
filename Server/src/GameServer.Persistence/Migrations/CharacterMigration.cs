@@ -13,7 +13,7 @@ public static class CharacterMigration
 
         using var readVersion = Command(db, tx, "SELECT version FROM local_dev_schema WHERE id=1");
         long version = (long)readVersion.ExecuteScalar()!;
-        if (version is < 0 or > 3)
+        if (version is < 0 or > 4)
             throw new InvalidOperationException("Unsupported Local Dev character schema.");
 
         // Version zero may be empty or an early Dev profile with only the basic fields.
@@ -30,6 +30,11 @@ public static class CharacterMigration
         if (version < 3)
         {
             Execute(db, tx, SqlMigration.Read("004-character-rename.sql"));
+        }
+
+        if (version < 4)
+        {
+            Execute(db, tx, SqlMigration.Read("005-character-head-frames.sql"));
         }
 
         tx.Commit();

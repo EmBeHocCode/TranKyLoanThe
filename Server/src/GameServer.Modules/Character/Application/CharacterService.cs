@@ -9,6 +9,13 @@ public sealed class CharacterService(SqliteCharacterRepository repository, Confi
 {
     public LocalProfile? Read(string accountId) => repository.Read(accountId);
 
+    public LocalProfile SetHeadFrame(string accountId, ChangeHeadFrame change)
+    {
+        if (change.FrameId is null or < 0) throw new GameFault(400, "invalid_frame");
+        if (change.Revision < 1) throw new GameFault(400, "invalid_revision");
+        return repository.SetHeadFrame(accountId, change.FrameId.Value, change.Revision);
+    }
+
     public LocalProfile Create(string accountId, int templateId, string? displayName)
     {
         string name = CharacterName.Validate(displayName);

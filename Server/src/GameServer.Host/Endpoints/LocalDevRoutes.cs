@@ -4,6 +4,7 @@ using TranKyLoanThe.GameServer.Configuration;
 using TranKyLoanThe.GameServer.Modules.Character;
 using TranKyLoanThe.GameServer.Modules.Formation;
 using TranKyLoanThe.GameServer.Modules.Hero;
+using TranKyLoanThe.GameServer.Modules.Inventory;
 using TranKyLoanThe.GameServer.Persistence;
 
 namespace TranKyLoanThe.GameServer.Host;
@@ -19,16 +20,21 @@ internal static class LocalDevRoutes
             Results.Ok(store.Create(UserId(user), request.TemplateId, request.Name)));
         api.MapPut("/profile/name", (RenameLocalCharacter request, ClaimsPrincipal user, CharacterRename service) =>
             Results.Ok(service.Apply(UserId(user), request.Name, request.Revision)));
+        api.MapPut("/profile/head-frame", (ChangeHeadFrame request, ClaimsPrincipal user, CharacterService service) =>
+            Results.Ok(service.SetHeadFrame(UserId(user), request)));
         api.MapPut("/formation", (UpdateLocalFormation request, ClaimsPrincipal user, FormationService store) =>
             Results.Ok(store.PlaceStarter(UserId(user), request.Slot, request.Revision, request.HeroId)));
         api.MapGet("/formation/slots", (ClaimsPrincipal user, FormationService store) =>
             Results.Ok(store.ReadMainSlots(UserId(user))));
+        api.MapGet("/formation/snapshot", (ClaimsPrincipal user, FormationService store) =>
+            Results.Ok(store.ReadSnapshot(UserId(user))));
         api.MapPut("/formation/slots/{slot:int}", (int slot, PlaceFormationHero request, ClaimsPrincipal user, FormationService store) =>
             Results.Ok(store.PlaceHero(UserId(user), slot, request.HeroId, request.Revision, request.ExpectedHeroId)));
         api.MapPost("/formation/swap", (SwapFormationHeroes request, ClaimsPrincipal user, FormationService store) =>
             Results.Ok(store.Swap(UserId(user), request)));
         api.MapGet("/roster", (ClaimsPrincipal user, HeroRoster store) => Results.Ok(store.Read(UserId(user))));
         api.MapGet("/inventory", (ClaimsPrincipal user, SqliteInventoryReader store) => Results.Ok(store.Read(UserId(user))));
+        api.MapGet("/inventory/bag", (ClaimsPrincipal user, ItemBag bag) => Results.Ok(bag.Read(UserId(user))));
         api.MapGet("/wallet", (ClaimsPrincipal user, SqliteWalletReader store) => Results.Ok(store.Read(UserId(user))));
         api.MapGet("/config/unlocks/{nodeId:int}", (int nodeId, ConfigCatalog catalog) =>
             catalog.FindUnlock(nodeId) is { } rule ? Results.Ok(rule) : Results.NotFound());

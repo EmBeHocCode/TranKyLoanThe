@@ -10,7 +10,8 @@ public sealed record LocalProfile(long Uid, [property: JsonPropertyName("uname")
 {
     public string Status => "ok";
     [JsonPropertyName("rename_count")] public int RenameCount { get; init; }
-    [JsonPropertyName("head_frame")] public int HeadFrame => 0;
+    [JsonPropertyName("head_frame")] public int HeadFrame { get; init; }
+    [JsonPropertyName("owned_frames")] public IReadOnlyList<int> OwnedFrames { get; init; } = Array.Empty<int>();
     [JsonPropertyName("execution_tick")] public int ExecutionTick => 0;
 }
 
@@ -23,3 +24,4 @@ public sealed record RosterView(IReadOnlyList<HeroEntry> Heroes);
 public sealed record CreateLocalProfile(int TemplateId, string? Name);
 public sealed record UpdateLocalFormation(int Slot, long Revision, long? HeroId = null);
 public sealed record RenameLocalCharacter(string? Name, long Revision);
+public sealed record ChangeHeadFrame(int? FrameId, long Revision);

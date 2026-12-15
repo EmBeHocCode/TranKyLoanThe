@@ -8,6 +8,16 @@ public sealed record FormationState(long Revision, int Level, IReadOnlyDictionar
 
 public sealed partial class SqliteCharacterRepository
 {
+    public (LocalProfile Profile, RosterView Roster) ReadFormationSnapshot(string accountId)
+    {
+        using var db = database.Open();
+        using var tx = db.BeginTransaction(deferred: true);
+        var profile = Read(db, tx, accountId) ?? throw new GameFault(404, "missing_character");
+        var roster = ReadRoster(db, tx, accountId);
+        tx.Commit();
+        return (profile, roster);
+    }
+
     public FormationState ReadMainFormation(string accountId)
     {
         using var db = database.Open();

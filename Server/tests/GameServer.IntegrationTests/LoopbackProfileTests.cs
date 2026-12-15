@@ -31,10 +31,20 @@ public class LoopbackProfileTests
 
         var empty = await http.GetFromJsonAsync<JsonElement>("api/local-dev/v1/profile");
         Assert.Equal("missing", empty.GetProperty("status").GetString());
+        using var noBag = await http.GetAsync("api/local-dev/v1/inventory/bag");
+        Assert.Equal(HttpStatusCode.NotFound, noBag.StatusCode);
         using var create = await http.PostAsJsonAsync("api/local-dev/v1/profile", new { templateId = 1, name = username[5..11] });
         create.EnsureSuccessStatusCode();
         var source = await create.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(JsonValueKind.Null, source.GetProperty("formation_slot").ValueKind);
+        Assert.Empty(source.GetProperty("owned_frames").EnumerateArray());
+        using var missingId = await http.PutAsJsonAsync("api/local-dev/v1/profile/head-frame", new { revision = 1 });
+        Assert.Equal(HttpStatusCode.BadRequest, missingId.StatusCode);
+        using var locked = await http.PutAsJsonAsync("api/local-dev/v1/profile/head-frame", new { frameId = 88, revision = 1 });
+        Assert.Equal(HttpStatusCode.Conflict, locked.StatusCode);
+        using var cleared = await http.PutAsJsonAsync("api/local-dev/v1/profile/head-frame", new { frameId = 0, revision = 1 });
+        cleared.EnsureSuccessStatusCode();
+        Assert.Equal(1, (await cleared.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("revision").GetInt64());
         var roster = await http.GetFromJsonAsync<JsonElement>("api/local-dev/v1/roster");
         var starter = Assert.Single(roster.GetProperty("heroes").EnumerateArray());
         Assert.True(starter.GetProperty("isMain").GetBoolean());
@@ -49,6 +59,9 @@ public class LoopbackProfileTests
         Assert.Equal(100,wallet.GetProperty("balances").GetProperty("execution").GetInt32());
         var inventory = await http.GetFromJsonAsync<JsonElement>("api/local-dev/v1/inventory");
         Assert.Empty(inventory.GetProperty("items").EnumerateArray());
+        var bag = await http.GetFromJsonAsync<JsonElement>("api/local-dev/v1/inventory/bag");
+        Assert.Empty(bag.GetProperty("items").EnumerateArray());
+        Assert.Equal(64, bag.GetProperty("configRevision").GetString()!.Length);
         var slots = await http.GetFromJsonAsync<JsonElement>("api/local-dev/v1/formation/slots");
         Assert.Equal(6,slots.GetProperty("slots").GetArrayLength());
         Assert.True(slots.GetProperty("canReplace").GetBoolean());
@@ -65,6 +78,14 @@ public class LoopbackProfileTests
         Assert.Equal(source.GetProperty("uid").GetInt64(), loaded.GetProperty("uid").GetInt64());
         Assert.Equal(1, loaded.GetProperty("formation_slot").GetInt32());
         Assert.Equal(2, loaded.GetProperty("revision").GetInt64());
+        var snapshot = await http.GetFromJsonAsync<JsonElement>("api/local-dev/v1/formation/snapshot");
+        Assert.Equal(64, snapshot.GetProperty("configRevision").GetString()!.Length);
+        Assert.Equal(loaded.GetProperty("revision").GetInt64(), snapshot.GetProperty("profile").GetProperty("revision").GetInt64());
+        var board = snapshot.GetProperty("formation");
+        Assert.Equal(2, board.GetProperty("revision").GetInt64());
+        Assert.Equal(6, board.GetProperty("slots").GetArrayLength());
+        var hero = Assert.Single(snapshot.GetProperty("roster").GetProperty("heroes").EnumerateArray());
+        Assert.Equal(hero.GetProperty("id").GetInt64(), board.GetProperty("slots")[0].GetProperty("heroId").GetInt64());
         roster = await http.GetFromJsonAsync<JsonElement>("api/local-dev/v1/roster");
         Assert.Equal(1,Assert.Single(roster.GetProperty("heroes").EnumerateArray()).GetProperty("slot").GetInt32());
         using var prototype = await http.GetAsync("api/roster");

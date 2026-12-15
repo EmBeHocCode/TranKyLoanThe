@@ -95,5 +95,11 @@ public sealed class FormationSlotStorageTests
         Assert.Equal("stale_profile",Assert.Throws<GameFault>(() =>
             formation.PlaceHero(owner.Id,3,11,exchanged.Revision,12)).Code);
         Assert.Equal(replaced.Slots.ToArray(),restarted.ReadMainSlots(owner.Id).Slots.ToArray());
+        var snapshot = restarted.ReadSnapshot(owner.Id);
+        Assert.Equal(replaced.Revision, snapshot.Profile.Revision);
+        Assert.Equal(replaced.Slots.ToArray(), snapshot.Formation.Slots.ToArray());
+        Assert.Equal(3, snapshot.Roster.Heroes.Single(hero => hero.Id == 12).Slot);
+        Assert.Null(snapshot.Roster.Heroes.Single(hero => hero.Id == 11).Slot);
+        Assert.DoesNotContain(snapshot.Roster.Heroes, hero => hero.Id == 14);
     }
 }

@@ -31,6 +31,8 @@ public sealed class FormationPolicyCatalog(SqliteDatabase catalog)
                     throw new InvalidDataException("Invalid main formation slot configuration.");
             }
 
+            if (!slots.Keys.SequenceEqual(Enumerable.Range(1, 6)))
+                throw new InvalidDataException("The baseline requires exactly six main formation positions.");
             string revision = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(slots)));
             Execute(db,tx,"INSERT OR IGNORE INTO catalog_revisions VALUES($id,'1.4.4199','current_config-1-battle_number_limit')",
                 ("$id",revision));

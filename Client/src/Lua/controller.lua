@@ -17,6 +17,13 @@ return function(bindings, globals)
         local factory = require("scripts/controllers/" .. key)
         local env = {require = resolve, package = {seeall = function() end}}
         loaded[name] = env
+        -- Several panels import BaseItemIcon at module load, even before a
+        -- character is selected. Bind its constants in every isolated context.
+        if key=="BaseItemIcon" then
+            env.g=setmetatable({itemQualityConst=resolve("game.consts.ItemQualityConst"),
+                itemIconSizeTypeConst=resolve("game.consts.ItemIconSizeTypeConst")},
+                {__index=globals and globals.g or g})
+        end
         local base
         env.seeall = function(parent)
             if index[parent] or (bindings and bindings[parent]) then base = resolve(parent) end

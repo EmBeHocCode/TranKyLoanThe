@@ -5,6 +5,8 @@ local function widget()
     function node:pushBackCustomItem(child) self:addChild(child) end
     function node:setText(value) self.text = value end
     function node:setPercent(value) self.percent = value end
+    function node:setOpacity(value) self.opacity=value end
+    function node:ignoreContentAdaptWithSize(value) self.ignoreSize=value end
     function node:setSelectedState(value) self.selected=value end
     function node:getSelectedState() return self.selected end
     function node:setTitleText(value) self.text = value end
@@ -276,6 +278,10 @@ end
 local readItem = data.row
 data.row = function(db, kind, id)
     if db == "hero" then return {name = "Hero " .. id, qualification="9", init_quality="3"} end
+    if db == "current_config" then return {exp_item="10014|10010|10015|10012"} end
+    if db=="item_normal" and id>=10010 and id<=10015 then
+        return {quality="3",small_pic="item/exp"..id,hero_provide_exp="2"}
+    end
     if db ~= "function_button" then return readItem(db, kind, id) end
     if id == 1 then return {button_number="2",button_1="hero.png,1,wujiang,0,31,0,1",
         button_2="bag.png,1,bigbeibao,0,32,0,1"} end
@@ -409,6 +415,10 @@ payload.ownedAssets.equipmentLevel=7
 local arm=payload.ownedAssets.equipment[1]
 arm.revision,arm.equipType="3",2
 payload.levelCheck={level=6,limit=30,expNeeded=7,expHeld=8,currentExp=3,levelExp=10}
+payload.levelCheck.materials={}
+for i,id in ipairs({10010,10012,10014,10015}) do
+    payload.levelCheck.materials[i]={templateId=id,table="item_normal",unitExp=2,quantity=i==1 and "4" or "0"}
+end
 lobby.formation()
 opened.UI_heroFormation_hero3.events.Panel_touch()
 assert(not opened.UI_heroDetail_main:getUIByName("Button_levelUp").visible)
@@ -473,6 +483,12 @@ assert(requests[#requests][1]=="beginLevelCheck" and requests[#requests][2][1]==
 local levels=opened.UI_heroDetail_levelUpBg
 assert(levels:getUIByName("Label_level").text=="6" and levels:getUIByName("Label_exp").text=="3/10")
 assert(levels:getUIByName("ProgressBar_7").visible and levels:getUIByName("ProgressBar_7").percent==30)
+local absent=assert(levels:getUIByName("Image_exp1").children[1],notices[#notices])
+local held=levels:getUIByName("Image_exp2").children[1]
+assert(absent.children[2].portrait=="gameImage/icon/item/exp10014.png" and absent.opacity==150)
+assert(held.children[2].portrait=="gameImage/icon/item/exp10010.png" and held.opacity==255)
+assert(held.children[1].portrait=="gameImage/frame/frame_3.png" and held.children[3].text=="4")
+assert(held.size.width==80 and levels:getUIByName("Image_plus1").visible and not levels:getUIByName("Image_plus2").visible)
 levels.events.Button_levelUp()
 assert(requests[#requests][1]=="beginLevelCheck")
 detail.events.Button_change()

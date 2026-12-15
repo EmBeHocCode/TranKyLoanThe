@@ -449,6 +449,15 @@ public sealed class OwnedAssetTests
         Assert.Equal(30,result.ExpNeeded);
         Assert.Equal(5,result.CurrentExp);
         Assert.Equal(35,result.LevelExp);
+        Assert.Equal(4,result.Materials.Count);
+        var held=HeroProgression.Evaluate(state with {Quantities=new Dictionary<int,long>
+            {{10002,9007199254740993L},{10009,500}}},rules);
+        Assert.Equal(36028797018963972m,held.ExpHeld);
+        Assert.Equal(3,held.Materials.Count(x=>x.Quantity==0));
+        Assert.Equal(new LevelMaterial(10002,"item_normal",4,9007199254740993L),
+            held.Materials.Single(x=>x.Quantity>0));
+        Assert.Contains("\"Quantity\":\"9007199254740993\"",System.Text.Json.JsonSerializer.Serialize(held));
+        Assert.Equal(result.Materials,HeroProgression.Evaluate(state with {CharacterLevel=1},rules).Materials);
         Assert.Equal(5,HeroProgression.Evaluate(state with {CharacterLevel=1},rules).CurrentExp);
         Reject("exp_curve_unavailable",()=>HeroProgression.Evaluate(state with {Level=4,CharacterLevel=5},rules));
         Assert.Equal(30m,result.ExpHeld);

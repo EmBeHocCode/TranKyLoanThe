@@ -160,6 +160,10 @@ CONTROLLERS = (
     "game.modules.arm.ArmSelectItem",
     "game.modules.arm.ArmExtMainPanel",
     "game.modules.heroFormation.component.HeroLvUpUIAdapter",
+    "game.modules.heroFormation.component.HeroLvUpItemIcon",
+    "game.struct.itemIcon.BaseItemIcon",
+    "game.consts.ItemQualityConst",
+    "game.consts.ItemIconSizeTypeConst",
     "game.consts.PriceTypeConst",
     "game.modules.headFrame.ChangeHeadFramePanel",
     "game.modules.main.menu.MainMenu",
@@ -275,7 +279,7 @@ def asset_files(layouts=LAYOUTS):
     avatar_folder = RES_RAW / "jsonUI/publicSource/avatar_box"
     resources.update(f"jsonUI/publicSource/avatar_box/{icon.name}" for icon in avatar_folder.glob("*.png"))
     resources.update(f"jsonUI/publicSource/main_button/function_{name}.png" for name in MENU_IMAGES + BAG_MENU_ICONS)
-    resources.update(f"gameImage/frame/frame_{number}.png" for number in range(1, 10))
+    resources.update(f"gameImage/frame/frame_{number}.png" for number in range(1, 14))
     resources.add("jsonUI/uiSource/main/word/word_tianming.png")
     resources.add("jsonUI/publicSource/icon/public_icon_fazhen2.png")
     resources.add("jsonUI/publicSource/word/public_word_kongbai.png")

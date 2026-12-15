@@ -44,8 +44,11 @@ public sealed record EquipmentResult(long Revision, long EquipmentId, long Equip
 }
 public sealed record LevelInputs(int CharacterLevel, int TemplateId, bool IsMain, int Level, long TotalExp,
     IReadOnlyDictionary<int,long> Quantities);
+public sealed record LevelMaterial(int TemplateId, string Table, int UnitExp,
+    [property:JsonNumberHandling(JsonNumberHandling.WriteAsString)] long Quantity);
 public sealed record LevelCheck(int Level, int Limit, long? ExpNeeded, decimal? ExpHeld, bool Eligible, string? Reason)
 {
     public long? CurrentExp { get; init; }
     public int? LevelExp { get; init; }
+    public IReadOnlyList<LevelMaterial> Materials { get; init; } = [];
 }

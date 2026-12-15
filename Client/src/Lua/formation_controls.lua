@@ -198,12 +198,19 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                 and not tonumber(gate.vip) and profile.level>=tonumber(gate.require_lv)
         end
         local environment = {priceTypeConst=controller("PriceTypeConst"),openSwitchConst={NODE_29=29},
+            itemIconSizeTypeConst=controller("ItemIconSizeTypeConst"),
             mainData={openSwitchData={isAlreadyOpen=opened}},guideManager={nextStep=function() end}}
         -- No verified upgrade_level in the local profile yet. Keep wash locked.
         local policy = {ins=function(self) return self end,checkOpenWash=function() return false end}
-        local modules = controllers({["game.modules.hero.HeroProxy"]=policy, ["ui.TabButtonList"]={new=function()
+        local modules = controllers({["game.modules.hero.HeroProxy"]=policy,
+            ["ui.BaseUI"]={ctor=function(icon)
+                icon.root=Layout:create()
+                function icon:addChild(child) self.root:addChild(child) end
+                function icon:setSize(size) self.root:setSize(size) end
+                function icon:setOpacity(alpha) self.root:setOpacity(alpha) end
+            end}, ["ui.TabButtonList"]={new=function()
             return setmetatable({_playTouchBeginSound=function() host.playEffect(5) end},{__index=tabs})
-        end}}, {g=setmetatable(environment,{__index=g})})
+        end}}, {g=setmetatable(environment,{__index=g}),CCSize=CCSizeMake,CCPoint=ccp})
         local base = modules("HeroDetailPanel")
         local panel = layout("UI_heroDetail_main")
         chooser = panel
@@ -220,11 +227,57 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             local node = host.findWidget(panel.root,key)
             if node then node:setVisible(false) end
         end
-        local levelPanel
+        local levelPanel,levelRequest,materialNodes=nil,0,{}
+        local function displayMaterials(items)
+            assert(type(items)=="table" and #items==4)
+            local config=data.row("current_config","current_config",1)
+            local order=data.fields((config.exp_item:gsub(",","|")),"|")
+            assert(#order==4)
+            local byId,quantities={},{}
+            for _,item in ipairs(items) do
+                assert(not byId[item.templateId] and type(item.quantity)=="string" and item.quantity:match("^%d+$"))
+                byId[item.templateId]=item
+                quantities[item.templateId]=tonumber(item.quantity)
+            end
+            local adapter={itemIcon={},itemPlus={}}
+            environment.mainData.bagData={getNumByTempId=function(_,id) return quantities[id] end}
+            for index,raw in ipairs(order) do
+                local id=tonumber(raw)
+                local stack=assert(byId[id])
+                byId[id]=nil
+                local kind=stack.table
+                assert(kind=="item_normal" or kind=="item_direct" or kind=="item_randgift" or kind=="item_godarm_gem")
+                local row=data.row(kind=="item_normal" and kind or "item",kind,id)
+                assert(tonumber(row.hero_provide_exp)==stack.unitExp and row.small_pic:match("^item/[%w_.-]+$"))
+                local path="gameImage/icon/"..row.small_pic..".png"
+                local quality=tonumber(row.quality)
+                assert(modules("BaseItemIcon").ColorMap[quality] and CCFileUtils:sharedFileUtils():fullPathForFilename(path)~=path)
+                local icon=setmetatable({},{__index=modules("HeroLvUpItemIcon")})
+                icon:ctor()
+                -- Like HeroLvUpUIAdapter.initItem, use the runtime size constant.
+                -- When TYPE_77 is absent BaseItemIcon keeps its own default.
+                icon:setItemInfo({dbItem={quality=quality},small_pic=path,templateId=id,num=quantities[id]},
+                    environment.itemIconSizeTypeConst.ITEM_ICON_TYPE_77)
+                adapter.itemIcon[id],adapter.itemPlus[id]=icon,levelPanel:getUIByName("Image_plus"..index)
+                levelPanel:getUIByName("Image_exp"..index):addChild(icon.root)
+                materialNodes[index]=icon.root
+            end
+            modules("HeroLvUpUIAdapter").onBagChange(adapter)
+            for _,stack in ipairs(items) do
+                -- Keep the exact 64-bit count after the baseline opacity check.
+                adapter.itemIcon[stack.templateId].lblIconNum:setText(stack.quantity)
+            end
+        end
+        local function clearMaterials()
+            for _,node in ipairs(materialNodes) do node:removeFromParentAndCleanup(true) end
+            materialNodes={}
+            for i=1,4 do levelPanel:getUIByName("Image_plus"..i):setVisible(false) end
+        end
         local function checkLevel()
             if hero.isMain then unavailable(); return end
+            local current=levelRequest
             host.request("beginLevelCheck",{hero.id},"(Ljava/lang/String;)Z",function(status)
-                if chooser ~= panel then return end
+                if chooser ~= panel or current~=levelRequest then return end
                 if status ~= "ok" then unavailable(); return end
                 local result = decode("levelCheck")
                 if not result or type(result.level) ~= "number" or type(result.limit) ~= "number" then
@@ -246,6 +299,11 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                     end
                 end
                 levelPanel.root:setVisible(true)
+                clearMaterials()
+                if not pcall(displayMaterials,result.materials) then
+                    clearMaterials()
+                    message("Chưa khớp dữ liệu vật phẩm EXP giữa máy chủ và client.")
+                end
                 -- HeroLvUpUIAdapter.updateValue uses progress within this level, not EXP held in the bag.
                 levelPanel:getUIByName("Label_level"):setText(tostring(result.level))
                 local known = type(result.currentExp)=="number" and type(result.levelExp)=="number" and result.levelExp>0
@@ -262,6 +320,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                 record={hero_destiny_ids=record.hero_destiny_ids~="" and record.hero_destiny_ids or nil},
                 isCanProgress=function() return type(record.progress_id)=="string" and record.progress_id~="" end}}
         function state:_tabBtnsHandler(page)
+            levelRequest=levelRequest+1
             if levelPanel then levelPanel.root:setVisible(false) end
             if page == base.PAGE_LEVELUP then checkLevel()
             elseif page ~= base.PAGE_INFO then unavailable() end

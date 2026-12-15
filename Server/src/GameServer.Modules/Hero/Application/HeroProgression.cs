@@ -22,7 +22,12 @@ public sealed class HeroProgression(SqliteAssetRepository assets, AssetCatalog c
     {
         var factor = rules.Factor;
         int limit = checked((int)Math.Min(Math.Floor(factor[0]/10000.0 * hero.CharacterLevel + factor[1]),factor[2]));
-        var capped = new LevelCheck(hero.Level,limit,null,null,false,"level_limit");
+        // This array is keyed by template on the client. Only current_config.exp_item
+        // defines display order. It is not a billing priority.
+        var materials = rules.ItemExp.Select(pair=>new LevelMaterial(pair.Key,
+            ItemBagCatalog.TableFor(pair.Key) ?? throw new GameFault(503,"level_policy_unavailable"),
+            pair.Value,hero.Quantities.GetValueOrDefault(pair.Key))).ToArray();
+        var capped = new LevelCheck(hero.Level,limit,null,null,false,"level_limit") {Materials=materials};
         if (!rules.HeroCurves.TryGetValue(hero.TemplateId,out var curveId) ||
             !rules.Curves.TryGetValue(curveId,out var curve) || hero.Level >= curve.Length)
             return hero.Level>=limit ? capped : throw new GameFault(503,"exp_curve_unavailable");
@@ -35,9 +40,9 @@ public sealed class HeroProgression(SqliteAssetRepository assets, AssetCatalog c
         if (required<=0) throw new GameFault(503,"exp_curve_unavailable");
         long remaining = required - earned;
         decimal available = 0;
-        foreach (var (template,amount) in rules.ItemExp)
-            available += (decimal)amount * hero.Quantities.GetValueOrDefault(template);
+        foreach (var item in materials)
+            available += (decimal)item.UnitExp * item.Quantity;
         return new(hero.Level,limit,remaining,available,available>=remaining,available<remaining ? "item_limit" : null)
-            { CurrentExp=earned,LevelExp=required };
+            { CurrentExp=earned,LevelExp=required,Materials=materials };
     }
 }

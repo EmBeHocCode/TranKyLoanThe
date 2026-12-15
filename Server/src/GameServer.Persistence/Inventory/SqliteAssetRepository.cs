@@ -226,13 +226,39 @@ public sealed partial class SqliteAssetRepository(SqliteDatabase database)
                 }
                 if (request.Equip == true)
                 {
-                    if (wearer!=null) throw new GameFault(409,"equipment_in_use");
                     if (config==null || !allowed.TryGetValue(template,out var type) || type is <1 or >4)
                         throw new GameFault(409,"equipment_not_allowed");
-                    using var occupied = Command(db,tx,"""
-                        SELECT 1 FROM equipment_instances WHERE character_id=$id AND hero_id=$hero AND position=$type
-                        """, ("$id",id), ("$hero",request.HeroId), ("$type",type));
-                    if (occupied.ExecuteScalar()!=null) throw new GameFault(409,"equipment_slot_occupied");
+                    if (request.FromSlot is int from)
+                    {
+                        using var source = Command(db,tx,"""
+                            SELECT 1 FROM formation_slots WHERE character_id=$id AND mode='main'
+                            AND slot=$slot AND hero_instance_id=$hero
+                            """, ("$id",id), ("$slot",from), ("$hero",wearer));
+                        if (wearer==null || wearer==request.HeroId || position!=type || source.ExecuteScalar()==null)
+                            throw new GameFault(409,"formation_changed");
+                    }
+                    else if (wearer!=null) throw new GameFault(409,"equipment_in_use");
+
+                    // FormationProxy.onTransferArmingResponse + ArmInfo.addArm unbind the
+                    // previous item. They do not swap the two heroes' equipment.
+                    if (request.ReplaceId is long old)
+                    {
+                        // Equipping from the bag frees exactly the space used by the returned item.
+                        if (wearer!=null) RequireSpace(db,tx,id,"equipment",1);
+                        using var release = Command(db,tx,"""
+                            UPDATE equipment_instances SET hero_id=NULL, position=NULL, revision=revision+1
+                            WHERE character_id=$id AND hero_id=$hero AND position=$type AND id=$old AND revision=$rev
+                            """, ("$id",id), ("$hero",request.HeroId), ("$type",type),
+                            ("$old",old), ("$rev",request.ReplaceRevision));
+                        if (release.ExecuteNonQuery()!=1) throw new GameFault(409,"stale_equipment");
+                    }
+                    else
+                    {
+                        using var occupied = Command(db,tx,"""
+                            SELECT 1 FROM equipment_instances WHERE character_id=$id AND hero_id=$hero AND position=$type
+                            """, ("$id",id), ("$hero",request.HeroId), ("$type",type));
+                        if (occupied.ExecuteScalar()!=null) throw new GameFault(409,"equipment_slot_occupied");
+                    }
                     wearer = request.HeroId;
                     position = type;
                 }
@@ -248,7 +274,8 @@ public sealed partial class SqliteAssetRepository(SqliteDatabase database)
                     UPDATE equipment_instances SET hero_id=$hero,position=$pos,revision=revision+1
                     WHERE character_id=$id AND id=$item
                     """, ("$id",id), ("$item",request.EquipmentId), ("$hero",wearer), ("$pos",position));
-                return new(request.Revision+1,request.EquipmentId,request.EquipmentRevision+1,wearer,position);
+                return new(request.Revision+1,request.EquipmentId,request.EquipmentRevision+1,wearer,position)
+                    {ReturnedId=request.ReplaceId};
             });
 
     public RemovalResult Remove(string account, RemoveFromFormation request, string config, int minimumLevel) =>

@@ -5,6 +5,8 @@ local function widget()
     function node:pushBackCustomItem(child) self:addChild(child) end
     function node:setText(value) self.text = value end
     function node:setPercent(value) self.percent = value end
+    function node:setSelectedState(value) self.selected=value end
+    function node:getSelectedState() return self.selected end
     function node:setTitleText(value) self.text = value end
     function node:getTitleText() return self.text end
     function node:getPosition() return self:getPositionX(), self:getPositionY() end
@@ -423,6 +425,38 @@ local wear=requests[#requests-2]
 assert(wear[1]=="beginChangeEquipment" and wear[2][1]==2 and wear[2][2]==first and wear[2][3]==arm.id)
 assert(wear[2][4]=="42" and wear[2][5]=="3" and wear[2][6]==1)
 arm.heroId,arm.position,arm.revision=first,2,"4"
+do
+    local gear=payload.ownedAssets.equipment
+    gear[2]={id="9007199254740996",templateId=113001,equipType=2,revision="3",heroId="1",position=2}
+    gear[3]={id="9007199254740997",templateId=113001,equipType=2,revision="1",heroId=empty}
+    local function openChange()
+        opened.UI_heroFormation_hero3.events.Image_slot1()
+        local detail=opened.UI_armAndTreasure_main
+        detail.events.Button_change()
+        assert(detail.root.removed)
+        return opened.UI_heroFormation_armChoose
+    end
+    local selector=openChange()
+    local check=selector:getUIByName("CheckBox_12")
+    assert(not check:getSelectedState() and #selector:getUIByName("ListView_10").children==4)
+    selector.events.CheckBox_12()
+    assert(#selector:getUIByName("ListView_10").children==2)
+    opened.UI_heroFormation_armChooseItem.events.Button_equip()
+    local change=requests[#requests-2]
+    assert(change[1]=="beginMoveEquipment" and change[2][3]==gear[3].id and change[2][6]==0)
+    assert(change[2][7]==arm.id and change[2][8]=="4")
+    selector=openChange()
+    failure="bag_full"
+    opened.UI_heroFormation_armChooseItem.events.Button_equip()
+    local move=requests[#requests]
+    assert(move[1]=="beginMoveEquipment" and move[2][3]==gear[2].id and move[2][6]==1)
+    assert(move[2][7]==arm.id and move[2][8]=="4" and not selector.root.removed)
+    assert(notices[#notices]:find("Không đủ chỗ",1,true))
+    failure=nil
+    opened.UI_heroFormation_armChooseItem.events.Button_equip()
+    assert(selector.root.removed)
+    gear[2],gear[3]=nil,nil
+end
 opened.UI_heroFormation_hero3.events.Image_slot1()
 opened.UI_armAndTreasure_main.events.Button_discharge()
 local detach=requests[#requests-2]

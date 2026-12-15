@@ -204,13 +204,21 @@ final class LocalServer {
         });
     }
 
-    synchronized boolean changeEquipment(int slot, String hero, String item, String revision, String itemRevision, int equip) {
+    synchronized boolean changeEquipment(int slot, String hero, String item, String revision, String itemRevision,
+                                         int equip, int fromSlot, String replaceId, String replaceRevision) {
         String session = bearer;
-        if (session == null || (equip != 0 && equip != 1)) return false;
-        return begin(() -> mutate(session,"/api/local-dev/v1/equipment/change",new JSONObject().put("slot",slot)
+        if (session == null || (equip != 0 && equip != 1) || fromSlot < 0 || fromSlot > 6 ||
+                replaceId.isEmpty() != replaceRevision.isEmpty()) return false;
+        return begin(() -> {
+            JSONObject data = new JSONObject().put("slot",slot)
                 .put("heroId",Long.parseLong(hero)).put("equipmentId",Long.parseLong(item))
                 .put("revision",Long.parseLong(revision)).put("equipmentRevision",Long.parseLong(itemRevision))
-                .put("equip",equip == 1)));
+                .put("equip",equip == 1);
+            if (fromSlot != 0) data.put("fromSlot",fromSlot);
+            if (!replaceId.isEmpty()) data.put("replaceId",Long.parseLong(replaceId))
+                    .put("replaceRevision",Long.parseLong(replaceRevision));
+            return mutate(session,"/api/local-dev/v1/equipment/change",data);
+        });
     }
 
     synchronized boolean removeHero(int slot, String hero, String revision) {

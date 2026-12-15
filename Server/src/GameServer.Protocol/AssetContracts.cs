@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace TranKyLoanThe.GameServer.Protocol;
 
 public sealed record FragmentRule(int SourceId, string Kind, int TargetId, int? Required, int? PrototypeId);
@@ -25,9 +27,21 @@ public sealed record RemoveFromFormation(int Slot, long HeroId, long Revision, G
 public sealed record RemovalResult(long Revision, int Slot, long HeroId);
 public sealed record EquipmentRule(int TemplateId, int Type, int? IfExp, int? IfNotEquip);
 public sealed record ChangeEquipment(long EquipmentId, long HeroId, int Slot, long Revision,
-    long EquipmentRevision, bool? Equip, Guid RequestId);
+    long EquipmentRevision, bool? Equip, Guid RequestId)
+{
+    // Keep the persisted JSON fingerprint of pre-transfer requests byte-compatible.
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public int? FromSlot { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public long? ReplaceId { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public long? ReplaceRevision { get; init; }
+}
 public sealed record EquipmentResult(long Revision, long EquipmentId, long EquipmentRevision,
-    long? HeroId, int? Position);
+    long? HeroId, int? Position)
+{
+    public long? ReturnedId { get; init; }
+}
 public sealed record LevelInputs(int CharacterLevel, int TemplateId, bool IsMain, int Level, long TotalExp,
     IReadOnlyDictionary<int,long> Quantities);
 public sealed record LevelCheck(int Level, int Limit, long? ExpNeeded, decimal? ExpHeld, bool Eligible, string? Reason)

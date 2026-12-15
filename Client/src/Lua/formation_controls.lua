@@ -306,11 +306,18 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         for i=1,6 do slots:getUIByName("Image_select"..i):setVisible(i==slot.slot) end
         view:getUIByName("Label_heroName"):setText(hero.name)
         local function active() return board==parent and parent.position==view end
-        local function submit(item,equip)
+        local function submit(item,equip,source,previous)
             local dialog = chooser
             if not dialog or not active() then return end
-            host.request("beginChangeEquipment",{slot.slot,hero.id,item.id,snapshot.revision,item.revision,equip},
-                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)Z",function(status)
+            local method = "beginChangeEquipment"
+            local args = {slot.slot,hero.id,item.id,snapshot.revision,item.revision,equip}
+            local signature = "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I"
+            if source or previous then
+                method = "beginMoveEquipment"
+                args[6],args[7],args[8] = source or 0,previous and previous.id or "",previous and previous.revision or ""
+                signature = signature .. "Ljava/lang/String;Ljava/lang/String;"
+            end
+            host.request(method,args,signature..")Z",function(status)
                     if not active() or chooser~=dialog then return end
                     if status~="ok" then changeFailed(status) end
                     if status=="ok" or status=="stale_profile" or status=="stale_equipment" or status=="formation_changed" then
@@ -335,12 +342,16 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             local ok, record = pcall(require("scripts/client_data").row,"item","item_arm",row.templateId)
             return ok and record or {}
         end
+        local selectArm
         local function showWorn(item)
             local info = layout("UI_armAndTreasure_main")
             local base = modules("ArmExtMainPanel")
-            local actions = base.createEventTable({closeHandler=dismiss,disChangeArmHandler=function() submit(item,0) end})
+            local actions = base.createEventTable({closeHandler=dismiss,disChangeArmHandler=function() submit(item,0) end,
+                changeArmHanlder=function()
+                    if active() and chooser==info then selectArm(nil,item.position,item) end
+                end})
             for key in pairs(actions) do
-                if key~="Button_back" and key~="Button_discharge" then actions[key]=unavailable end
+                if key~="Button_back" and key~="Button_discharge" and key~="Button_change" then actions[key]=unavailable end
             end
             for i=1,5 do actions["Button_label"..i]=unavailable end
             info:addEvent(actions)
@@ -350,44 +361,72 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             info:getUIByName("Label_gradeNum"):setText(type(item.level)=="number" and tostring(item.level) or "")
             info:getUIByName("Label_pinzhi"):setVisible(false)
             info:getUIByName("Button_discharge"):setVisible(true)
+            info:getUIByName("Button_change"):setVisible(true)
             info.root:setTouchEnabled(true)
             chooser=info
             parent.root:addChild(info.root,10)
         end
-        local function selectArm(_,kind)
-            local candidates={}
+        selectArm = function(_,kind,previous)
+            local bag,worn={},{}
             for _, row in ipairs(inventory.equipment) do
-                if row.heroId==hero.id and row.position==kind then showWorn(row); return end
-                if type(row.heroId)~="string" and row.equipType==kind then candidates[#candidates+1]=row end
+                if not previous and row.heroId==hero.id and row.position==kind then showWorn(row); return end
+                if row.equipType==kind then
+                    if type(row.heroId)~="string" then bag[#bag+1]=row
+                    elseif row.heroId~=hero.id and row.position==kind and heroes[row.heroId] and heroes[row.heroId].slot then
+                        worn[#worn+1]=row
+                    end
+                end
             end
-            if #candidates==0 then message("Chưa có trang bị phù hợp đã xác minh trong túi."); return end
+            if #bag+#worn==0 then message("Chưa có trang bị phù hợp đã xác minh."); return end
+            if previous then dismiss() end
             local select = layout("UI_heroFormation_armChoose")
-            local actions = modules("ArmSelectPanel").createEventTable({onCheckBox=unavailable})
-            actions.Panel_2=dismiss
-            select:addEvent(actions)
             local list = select:getUIByName("ListView_10")
             local base = modules("ArmSelectItem")
-            local line
-            for i, gear in ipairs(candidates) do
-                if i%2==1 then
-                    line=Layout:create()
-                    line:setSize(CCSizeMake(936,140))
-                    list:pushBackCustomItem(line)
-                end
+            local function addCell(gear,line,i)
                 local cell=layout("UI_heroFormation_armChooseItem")
                 cell.root:setAnchorPoint(ccp(0,0))
                 cell.root:setPosition(ccp(((i-1)%2)*468,0))
                 local record=metadata(gear)
                 cell:getUIByName("Label_name"):setText(record.name or ("#"..gear.templateId))
                 cell:getUIByName("Label_level"):setText(type(gear.level)=="number" and ("Lv."..gear.level) or "")
-                for _,key in ipairs({"Label_progress","Label_hero","Label_union"}) do cell:getUIByName(key):setVisible(false) end
-                local state = setmetatable({arm={type=kind,dbItem=record},formationPos=slot.slot,
+                for _,key in ipairs({"Label_progress","Label_union"}) do cell:getUIByName(key):setVisible(false) end
+                local owner=heroes[gear.heroId]
+                cell:getUIByName("Label_hero"):setText(owner and string.format(lang("arm_28"),owner.name) or " ")
+                cell:getUIByName("Button_equip"):setTitleText(lang(owner and "arm_30" or "arm_31"))
+                local state = setmetatable({arm={type=kind,dbItem=record,formationPos=owner and owner.slot},formationPos=slot.slot,
                     _nextGuideStep=function() end,onTouchIcon=unavailable,
-                    proxy={sendAddArmingRequest=function() submit(gear,1) end}}, {__index=base})
+                    proxy={sendAddArmingRequest=function() submit(gear,1,nil,previous) end,
+                        sendTransferArmingRequset=function(_,source) submit(gear,1,source,previous) end}}, {__index=base})
                 cell:addEvent(state:createEventTable())
                 cell:addTouchBeginSoundMap(state:createTabSound())
                 line:addChild(cell.root)
             end
+            local function section(title,rows)
+                local heading=layout("UI_heroFormation_armChooseItem_title")
+                heading:getUIByName("Label_title"):setText(lang(title))
+                list:pushBackCustomItem(heading.root)
+                local line
+                for i,gear in ipairs(rows) do
+                    if i%2==1 then
+                        line=Layout:create()
+                        line:setSize(CCSizeMake(936,140))
+                        list:pushBackCustomItem(line)
+                    end
+                    addCell(gear,line,i)
+                end
+            end
+            local selector = setmetatable({checkBox=select:getUIByName("CheckBox_12"),
+                getArms=function() return {bag=bag,worn=worn} end,getBagArms=function() return {bag=bag} end,
+                listView={resetData=function(_,rows)
+                    list:removeAllItems()
+                    section("arm_32",rows.bag)
+                    if rows.worn then section("arm_34",rows.worn) end
+                end}}, {__index=modules("ArmSelectPanel")})
+            local actions=selector:createEventTable()
+            actions.Panel_2=dismiss
+            select:addEvent(actions)
+            selector.checkBox:setSelectedState(false)
+            selector.listView:resetData(selector:getArms())
             chooser=select
             select.root:setTouchEnabled(true)
             parent.root:addChild(select.root,10)

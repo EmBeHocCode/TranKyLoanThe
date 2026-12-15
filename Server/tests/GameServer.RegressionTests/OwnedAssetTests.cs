@@ -487,6 +487,54 @@ public sealed class OwnedAssetTests
     }
 
     [Fact]
+    public void EquipmentTransferUnbindsTargetAndChecksBothSlotsAndBagDelta()
+    {
+        Limits();
+        Change("UPDATE character_bag_limits SET capacity=3 WHERE character_id=$id AND bag='equipment'");
+        Change("UPDATE characters SET level=7 WHERE id=$id");
+        rewards.Grant(id,new("fixture","transfer","1"),new([],[],[new("hero",101,1,123),
+            new("hero",102,1,124),new("equipment",113001,3)]));
+        var heroes = profiles.ReadRoster(account).Heroes.Where(x=>!x.IsMain).ToArray();
+        var board = formation.PlaceHero(account,2,heroes[0].Id,2);
+        board = formation.PlaceHero(account,3,heroes[1].Id,board.Revision);
+        var gear = Inventory.Read(account).Equipment;
+        var store = new SqliteAssetRepository(database);
+        var gate = new UnlockRule(3,7,null,null,Revision);
+        var types = new Dictionary<int,int>{{113001,2}};
+        EquipmentResult Apply(ChangeEquipment command) => store.ChangeGear(account,command,Revision,types,gate);
+        var first=Apply(new(gear[0].Id,heroes[0].Id,2,board.Revision,1,true,Guid.NewGuid()));
+        var second=Apply(new(gear[1].Id,heroes[1].Id,3,first.Revision,1,true,Guid.NewGuid()));
+        Change("UPDATE character_bag_limits SET capacity=1 WHERE character_id=$id AND bag='equipment'");
+        var replace=new ChangeEquipment(gear[2].Id,heroes[1].Id,3,second.Revision,1,true,Guid.NewGuid())
+            {ReplaceId=gear[1].Id,ReplaceRevision=2};
+        Reject("stale_equipment",()=>Apply(replace with {ReplaceRevision=1}));
+        Reject("stale_equipment",()=>Apply(replace with {ReplaceId=gear[0].Id}));
+        var replaced=Apply(replace);
+        Assert.Equal(gear[1].Id,replaced.ReturnedId);
+        Assert.Equal(replaced,Apply(replace));
+        Reject("request_conflict",()=>Apply(replace with {ReplaceId=null,ReplaceRevision=null}));
+        var move = new ChangeEquipment(gear[0].Id,heroes[1].Id,3,replaced.Revision,2,true,Guid.NewGuid())
+            {FromSlot=2,ReplaceId=gear[2].Id,ReplaceRevision=2};
+        Reject("formation_changed",()=>Apply(move with {FromSlot=4}));
+        Reject("bag_full",()=>Apply(move));
+        var unchanged=Inventory.Read(account);
+        Assert.Equal(replaced.Revision,unchanged.Revision);
+        Assert.Equal(heroes[0].Id,unchanged.Equipment[0].HeroId);
+        Assert.Equal(heroes[1].Id,unchanged.Equipment[2].HeroId);
+        Change("UPDATE character_bag_limits SET capacity=2 WHERE character_id=$id AND bag='equipment'");
+        var attempts=Enumerable.Range(0,4).AsParallel().Select(_=>Apply(move)).ToArray();
+        Assert.All(attempts,r=>Assert.Equal(attempts[0],r));
+        var moved = Inventory.Read(account);
+        Assert.Equal(replaced.Revision+1,moved.Revision);
+        Assert.Equal(heroes[1].Id,moved.Equipment[0].HeroId);
+        Assert.All(moved.Equipment.Skip(1),item=>Assert.Null(item.HeroId));
+        Assert.All(moved.Equipment,item=>Assert.Equal(3,item.Revision));
+        var back = Apply(new(gear[0].Id,heroes[0].Id,2,moved.Revision,3,true,Guid.NewGuid()){FromSlot=3});
+        Assert.Equal(heroes[0].Id,back.HeroId);
+        Assert.Null(back.ReturnedId);
+    }
+
+    [Fact]
     public void EquipmentRequiresUnlockedFormationOwnerAndAnEmptyMatchingSlot()
     {
         Limits();

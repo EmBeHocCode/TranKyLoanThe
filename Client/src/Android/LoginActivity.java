@@ -92,6 +92,18 @@ public final class LoginActivity extends Cocos2dxActivity {
         return server.roster();
     }
 
+    public static boolean beginBagRead() {
+        return server.refreshBag();
+    }
+
+    public static String itemBag() {
+        return server.itemBag();
+    }
+
+    public static boolean beginSetHeadFrame(int frameId) {
+        return server.setFrame(frameId);
+    }
+
     public static int checkBundledAssets() {
         int checked = 0;
         byte[] buffer = new byte[32768];

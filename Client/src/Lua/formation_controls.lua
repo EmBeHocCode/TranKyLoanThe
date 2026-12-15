@@ -1,7 +1,10 @@
 local describeHero = require("scripts/hero_view")
-local choice = require("scripts/original_formation_choice")
+local controllers = require("scripts/controller")
 
-local function bind(host, open, layout, closePanel, profile, avatarPath, notify, showHeroes, unavailable)
+local function bind(host, open, layout, closePanel, profile, avatarPath, notify, showHeroes, unavailable, syncProfile)
+    local controller = controllers()
+    local choice = controller("HeroChoosePanel")
+    local item = controller("HeroChooseItem")
     local board, chooser
     local generation = 0
 
@@ -119,7 +122,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                     "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z", finished, readFailed)
             end,
         }
-        choice.onItemButtonTouch({type = choice.main, pos = slot.slot, proxy = proxy},
+        choice.onItemButtonTouch({type = choice.TYPE_ON_FORMATION, pos = slot.slot, proxy = proxy},
             {hid = hero.id, formationPos = hero.slot}, {isOnFormation = function() return hero.slot ~= nil end})
     end
 
@@ -160,7 +163,9 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                 frame:setTouchEnabled(true)
                 local title = entry.slot and "Đổi ô" or (type(slot.heroId) == "string" and "Thay tướng" or "Ra trận")
                 cell:getUIByName("Button_in"):setTitleText(title)
-                cell:addEvent({Button_in = function() chooseHero(snapshot, slot, entry) end, Image_frame = unavailable})
+                cell:addEvent(item.createEventTable({
+                    onButtonCallback = function() chooseHero(snapshot, slot, entry) end, onTouchIcon = unavailable}))
+                cell:addTouchBeginSoundMap(item.createTabSound())
                 row:addChild(cell.root)
             end
         end
@@ -231,9 +236,13 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             if requested ~= generation then return end
             if status ~= "ok" then readFailed(); return end
             local snapshot, roster = decode("formationBoard"), decode("roster")
+            if syncProfile and not syncProfile() then readFailed(); return end
             local heroes = configure(snapshot, roster)
             if not heroes then readFailed(); return end
-            render(snapshot, heroes, selected or 1, enterSlot)
+            local function show()
+                if requested == generation then render(snapshot, heroes, selected or 1, enterSlot) end
+            end
+            if not board and host.loading then host.loading.switch(show, readFailed) else show() end
         end, readFailed)
     end
 

@@ -11,7 +11,7 @@ import ssl
 import subprocess
 import tempfile
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
 
@@ -127,15 +127,64 @@ def only_file(root, filename):
 
 def layout_images(widget):
     for option in widget["options"].values():
-        if isinstance(option, dict) and option.get("resourceType") == 0 and option.get("path"):
-            name = option["path"]
-            if not name.startswith("GUI/") and not Path(name).is_absolute():
-                yield "jsonUI/" + name
+        if not isinstance(option, dict) or not option.get("path"):
+            continue
+        name = option["path"].replace("\\", "/")
+        if option.get("resourceType") == 2 and "/EditorDefaultRes/GUI/" in name:
+            # Only accept an existing, local editor fallback, never a drive path from metadata.
+            fallback = "GUI/" + PurePosixPath(name).name
+            if re.fullmatch(r"GUI/[\w-]+\.png", fallback) and (RES_OUTPUT / fallback).is_file():
+                yield fallback
+        elif option.get("resourceType") == 0:
+            if ":" in name or name.startswith("/") or ".." in PurePosixPath(name).parts:
+                raise ValueError("Invalid relative resource in layout")
+            yield name if name.startswith(("GUI/", "jsonUI/")) else "jsonUI/" + name
     for child in widget.get("children", ()):
         yield from layout_images(child)
 
 
-def asset_files():
+# Complete, locally supplied controllers. Only register modules with reviewed
+# entry points. The build never follows arbitrary network/SDK dependencies.
+CONTROLLERS = (
+    "game.modules.heroFormation.HeroChoosePanel",
+    "game.modules.heroFormation.component.HeroChooseItem",
+    "game.modules.headFrame.ChangeHeadFramePanel",
+    "game.modules.main.menu.MainMenu",
+    "game.modules.bag.BagConst.BagConsts",
+    "game.modules.bag.BaseBagPanel",
+    "game.modules.bag.bagItem.BagItemPanel",
+    "game.modules.bag.bagItem.BagItemCell",
+    "game.modules.bag.bagItem.BagItemFragmentCell",
+    "game.modules.bag.bagItem.BagItemQualityCell",
+    "game.modules.bag.components.bagEmpty.BagEmptyPanel",
+    "game.modules.bag.bagSoul.BagSoulPanel",
+    "game.modules.bag.bagSoul.BagSoulCell",
+    "game.consts.QualityColourConst",
+    "game.consts.ItemConsts",
+    "game.manager.MotionManager",
+)
+
+
+def stage_controllers(archive):
+    layouts = set(LAYOUTS)
+    modules = {}
+    for name in CONTROLLERS:
+        stem = name.split(".")[-1]
+        if stem in modules.values():
+            raise ValueError(f"Duplicate controller name {stem}")
+        modules[name] = stem
+        source = (LUA_REFERENCE / (name.replace(".", "/") + ".lua")).read_text(encoding="utf-8-sig")
+        code = re.sub(r"--\[\[.*?\]\]", "", source, flags=re.S)
+        code = re.sub(r"--[^\n]*", "", code)
+        layouts.update(re.findall(r"""g\.baseJsonUI:new\(\s*["'](UI_[A-Za-z0-9_]+)["']""", code))
+        archive.writestr(f"assets/scripts/controllers/{stem}.lua",
+                         "return function(...)\n" + source + "\nend\n", compress_type=zipfile.ZIP_DEFLATED)
+    archive.writestr("assets/scripts/controllers/index.lua", "return {\n" + "".join(
+        f'    ["{name}"] = "{stem}",\n' for name, stem in modules.items()) + "}\n")
+    return sorted(layouts)
+
+
+def asset_files(layouts=LAYOUTS):
     for script in LUA.glob("*.lua"):
         yield f"scripts/{script.name}", script
     for name in ORIGINAL_SCRIPTS:
@@ -147,7 +196,7 @@ def asset_files():
         resources.update((stem + ".plist", stem + extension))
         with (RES_RAW / (stem + ".plist")).open("rb") as file:
             atlas_frames.update(f"jsonUI/uiSource/{folder}/{frame}" for frame in plistlib.load(file)["frames"])
-    for name in LAYOUTS:
+    for name in layouts:
         path = f"jsonUI/{name}.pb"
         yield f"res/{path}", RES_RAW / path
         parsed = json.loads((LAYOUTS_OUTPUT / (path + ".json")).read_text(encoding="utf-8"))
@@ -167,6 +216,10 @@ def asset_files():
         "database/current_config.db",
         "database/fashion.db",
         "database/hero.db",
+        "database/bag.db",
+        "database/item.db",
+        "database/item_normal.db",
+        "gameImage/heroBag/yishangzhen.png",
         "database/level_up_exp.db",
         "database/avatar_box.db",
         "database/function_button.db",
@@ -208,23 +261,18 @@ def sound_script():
     return "return {" + ",".join(f'["{path}"]=true' for path in LOGIN_SOUNDS) + "}\n"
 
 
-def formation_choice_script():
-    source = (LUA_REFERENCE / "game/modules/heroFormation/HeroChoosePanel.lua").read_text(encoding="utf-8")
-    callback = re.search(r"(?ms)^function onItemButtonTouch\(self,heroInfo,cellHeroInfo\)\n.*?^end$", source)
-    constants = re.findall(r"(?m)^(TYPE_(?:ON_FORMATION|PARTNER|BUDDY)\s*=\s*\d+)", source)
-    if not callback or len(constants) != 3:
-        raise ValueError("The baseline HeroChoosePanel callback or formation modes changed.")
-    return "\n".join(f"local {value}" for value in constants) + "\nlocal " + callback.group() + \
-        "\nreturn {onItemButtonTouch = onItemButtonTouch, main = TYPE_ON_FORMATION}\n"
-
-
 def stage_assets(archive, probe_rules=False):
     main = LUA / "entry.lua"
     for name in ("main.lua", "scripts/main.lua"):
         archive.writestr(f"assets/{name}", main.read_bytes())
     archive.writestr("assets/scripts/login_sounds.lua", sound_script())
-    archive.writestr("assets/scripts/original_formation_choice.lua", formation_choice_script())
-    staged_files = dict(asset_files())
+    staged_files = dict(asset_files(stage_controllers(archive)))
+    for icon in sorted((RES_OUTPUT / "gameImage/icon/item").glob("*.png")):
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+", icon.stem):
+            continue
+        with icon.open("rb") as stream:
+            if stream.read(8) == b"\x89PNG\r\n\x1a\n":
+                staged_files["res/gameImage/icon/item/" + icon.name] = icon
     portraits = {}
     for original in sorted((RES_RAW / "gameImage/icon/hero").glob("*.png")):
         if not re.fullmatch(r"[A-Za-z0-9_.-]+", original.stem):

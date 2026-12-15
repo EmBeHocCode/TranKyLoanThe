@@ -5,11 +5,23 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
     local defaults = CCUserDefault:sharedUserDefault()
     local openPanel
     local formation
+    local tabMethods = require("scripts/ui/TabButtonList")
+    local controller = require("scripts/controller")({["ui.TabButtonList"] = {new = function()
+        return setmetatable({_playTouchBeginSound = function() host.playEffect(5) end}, {__index = tabMethods})
+    end}}, {g = setmetatable({
+        menuConst = {MAIN_MENU_BIG_BAG = "bigbeibao"},
+        resPathConst = {PublicSource = "jsonUI/publicSource/"},
+    }, {__index = g})})
+    local mainMenu = controller("MainMenu")
     local bagPopup
 
     local function closeBag()
         if not bagPopup then return false end
-        bagPopup:removeFromParentAndCleanup(true)
+        if bagPopup.isPalyBag then
+            bagPopup.simg_bg:stopAllActions()
+            bagPopup.isPalyBag = false
+        end
+        mainMenu.closeBagSecondaryList(bagPopup)
         bagPopup = nil
         return true
     end
@@ -55,31 +67,69 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
 
     local function showHeroes(roster)
         local panel = open("UI_Bag_heroPanel")
+        local soul = controller("BagSoulPanel")
+        local colours = controller("QualityColourConst")
         local people = panel:getUIByName("ListView_show")
         local fragments = panel:getUIByName("ListView_show2")
-        local visibleCount = 0
-        for _, hero in ipairs(roster.heroes) do
+        local columns = controller("BagConsts").ROW_HAS_NUM
+        local row
+        people:setItemsMargin(5)
+        for index, hero in ipairs(roster.heroes) do
+            local column = (index - 1) % columns
+            if column == 0 then
+                row = Layout:create()
+                row:setSize(CCSizeMake(columns * 460 + (columns - 1) * 8, 133))
+                people:pushBackCustomItem(row)
+            end
             local name, portrait = describeHero(hero, profile, avatarPath)
             local cell = layout("UI_Bag_heroCell")
             if portrait then cell:getUIByName("Image_icon"):loadTexture(portrait) end
-            text(cell, "Label_name", name)
+            local step = tonumber(hero.evolveStep) or 0
+            text(cell, "Label_name", step > 0 and (name .. "+" .. step) or name)
             text(cell, "Label_level", hero.level)
-            cell:getUIByName("Panel_talent"):setVisible(false)
+            local ok, record = pcall(data.row, "hero", "hero", hero.templateId)
+            local qualification = ok and tonumber(record.qualification)
+            cell:getUIByName("Panel_talent"):setVisible(qualification ~= nil)
+            if qualification then text(cell, "Label_talentNum", qualification) end
+            local quality = ok and tonumber(record.init_quality)
+            if quality and colours.colourTable[quality] then
+                cell:getUIByName("Label_name"):setColor(ccc3(colours.getColourByQualityId(quality)))
+            end
+            local status = cell:getUIByName("Image_inTeam")
+            status:setVisible(type(hero.slot) == "number")
+            if type(hero.slot) == "number" then status:loadTexture("gameImage/heroBag/yishangzhen.png") end
+            -- The 4199 cell has no Image_grow target for the legacy event.
             cell:addEvent({Panel_2 = function() notify(name, "Lv" .. hero.level) end})
-            people:pushBackCustomItem(cell.root)
-            visibleCount = visibleCount + 1
+            cell.root:setAnchorPoint(ccp(0, 0))
+            cell.root:setPosition(ccp(column * 468, 0))
+            row:addChild(cell.root)
         end
-        local function tab(isHero)
-            people:setVisible(isHero)
-            fragments:setVisible(not isHero)
-            text(panel, "Label_limitNum1", isHero and visibleCount or 0)
+        local tabs = setmetatable({btnSoul = panel:getUIByName("Button_hero"),
+            btnSoulFragment = panel:getUIByName("Button_heroFragment")}, {__index = soul})
+        function tabs:updateGridStatus()
+            text(panel, "Label_limitNum1", #roster.heroes)
             text(panel, "Label_limitNum2", "")
         end
-        tab(true)
-        panel:addEvent({Button_back = close, Button_hero = function() tab(true) end,
-            Button_heroFragment = function() tab(false) end, Button_addLimit = unavailable})
-        panel:addEvent({Button_sweep = unavailable, Button_sell = unavailable, Button_refinery = unavailable})
-        host.log("Local Dev roster loaded from server, entries " .. visibleCount)
+        function tabs:onBtnCallback()
+            local isHero = self.tabButtons.currentBtn == self.btnSoul
+            people:setVisible(isHero)
+            fragments:setVisible(not isHero)
+            panel:getUIByName("Panel_openGrid"):setVisible(isHero)
+            panel:getUIByName("Button_refinery"):setVisible(isHero)
+            panel:getUIByName("Button_addLimit"):setVisible(isHero)
+            panel:getUIByName("Button_sell"):setVisible(not isHero)
+            local level = tonumber(profileOptions.config.hero_sweep_all_openLv)
+            panel:getUIByName("Button_sweep"):setVisible(not isHero and level ~= nil and profile.level >= level)
+            if not isHero then unavailable() end
+        end
+        tabs:initBtnInfo()
+        tabs:onBtnCallback()
+        local actions = soul.createTabEvent({refinery = unavailable, openGrid = unavailable, onButtonSweep = unavailable})
+        -- The tutorial service is not mounted in gameplay. Do not advance it on close.
+        actions.Button_back = close
+        panel:addEvent(actions)
+        panel:addTouchBeginSoundMap(soul.createTabSound())
+        host.log("Local Dev roster loaded from server, entries " .. #roster.heroes)
     end
 
     local function heroes()
@@ -94,12 +144,18 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
                 unavailableRoster()
                 return
             end
-            showHeroes(roster)
+            host.loading.switch(function() showHeroes(roster) end, function() close(); unavailableRoster() end)
         end, unavailableRoster)
     end
 
     formation = require("scripts/formation_controls")(
-        host, open, layout, close, profile, avatarPath, notify, heroes, unavailable)
+        host, open, layout, close, profile, avatarPath, notify, heroes, unavailable, function()
+            local ok, current = pcall(profileOptions.read)
+            if not ok or current.status ~= "ok" or current.uid ~= profile.uid then return false end
+            for key, value in pairs(current) do profile[key] = value end
+            profileOptions.refresh()
+            return true
+        end)
 
     local function equipment()
         local panel = open("UI_Bag_ArmPanel")
@@ -206,7 +262,8 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
             host.loading.switch(openFeature, function() notify("Tải giao diện", "Chưa thể mở màn hình này.") end)
         end
     end
-    local feature = {zhenrong = formation.open, wujiang = heroes, zhuangbeibeibao = equipment,
+    local items = require("scripts/item_bag")(host, open, layout, close, notify, unavailable, profileOptions.config)
+    local feature = {beibao = items, zhenrong = formation.open, wujiang = heroes, zhuangbeibeibao = equipment,
         fuben = transition(campaign), youjian = mail}
     local function entries(group)
         local row = data.row("function_button", "function_button", group)
@@ -221,8 +278,9 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
     local toggleBag
     local function button(entry, destination, x, y)
         local icon = entry[1]
+        local widget
         local click = feature[entry[3]] or unavailable
-        if entry[3] == "bigbeibao" then click = function() toggleBag(destination, x, y) end end
+        if entry[3] == "bigbeibao" then click = function() toggleBag(destination, widget) end end
         local node = tonumber(entry[4])
         local locked
         if node and node > 0 then
@@ -233,7 +291,6 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
                 locked = "Hồ sơ offline chưa có dữ liệu mở tính năng này."
             end
         end
-        local widget
         local animated = icon:find("|", 1, true)
         if animated then
             local effect = data.fields(icon, "|")
@@ -288,26 +345,21 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         destination:addChild(widget)
     end
 
-    toggleBag = function(parent, x, y)
+    toggleBag = function(parent, widget)
         if closeBag() then return end
-        local items = entries(7)
-        if #items == 0 then return end
-        local popup = ImageView:create()
-        popup:setAnchorPoint(ccp(0, 0))
-        popup:loadTexture("jsonUI/publicSource/bg/public_bg_qipaotanchu.png")
-        popup:setScale9Enabled(true)
-        popup:setCapInsets(CCRect(100, 15, 2, 2))
-        popup:setPosition(ccp(x - 100, y + 80))
-        local columns = 9
-        local rows = math.ceil(#items / columns)
-        popup:setSize(CCSizeMake(math.min(#items, columns) * 90 + 30, 20 + 110 * rows))
-        for i, item in ipairs(items) do
-            button(item, popup, 90 * ((i - 1) % columns) + 60, 50 + rows * 90 - math.ceil(i / columns) * 100)
-        end
-        bagPopup = popup
-        parent:addChild(popup, 10)
-        popup:setScale(0.3)
-        popup:runAction(CCScaleTo:create(0.1, 1))
+        local choices = entries(7)
+        if #choices == 0 then return end
+        bagPopup = {
+            duration = 0.1, panel = parent, menuTab = {bigbeibao = widget},
+            initEquipBtns = function(self)
+                local rows = math.ceil(#choices / 9)
+                self.simg_bg:setSize(CCSizeMake(math.min(#choices, 9) * 90 + 30, 20 + 110 * rows))
+                for i, entry in ipairs(choices) do
+                    button(entry, self.simg_bg, 90 * ((i - 1) % 9) + 60, 50 + rows * 90 - math.ceil(i / 9) * 100)
+                end
+            end,
+        }
+        mainMenu.openBagSecondaryList(bagPopup)
     end
 
     local bar = menu:getUIByName("Image_btnBg")

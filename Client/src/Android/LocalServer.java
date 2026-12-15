@@ -22,7 +22,7 @@ final class LocalServer {
     private static final String FORMATION = "/api/local-dev/v1/formation";
     private static final String ROSTER = "/api/local-dev/v1/roster";
     private static final String INVALID_PROFILE = "{\"status\":\"invalid_session\"}";
-    private static final int MAX_RESPONSE = 64 * 1024;
+    private static final int MAX_RESPONSE = 2 * 1024 * 1024;
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor(task -> new Thread(task, "local-game-http"));
     private Future<Result> pending;
@@ -30,6 +30,7 @@ final class LocalServer {
     private String profile;
     private String roster;
     private String formation;
+    private String bag;
 
     synchronized boolean authenticate(String username, String password, boolean register) {
         return begin(() -> {
@@ -77,6 +78,17 @@ final class LocalServer {
         String session = bearer;
         if (session == null) return false;
         return begin(() -> {
+            try {
+                JSONObject snapshot = request("GET", FORMATION + "/snapshot", session, null);
+                JSONObject current = snapshot.getJSONObject("profile");
+                JSONObject board = snapshot.getJSONObject("formation");
+                if (current.getLong("revision") != board.getLong("revision")) throw new RequestFailure("stale_profile");
+                return new Result("ok", null, checkedProfile(current),
+                        rosterPayload(snapshot.getJSONObject("roster")), formationPayload(board));
+            } catch (RequestFailure failure) {
+                // V3 hosts have separate endpoints. Retry only for an absent route.
+                if (!"route_unavailable".equals(failure.code)) throw failure;
+            }
             JSONObject board = request("GET", FORMATION + "/slots", session, null);
             String heroes = readRoster(session);
             JSONObject current = request("GET", PROFILE, session, null);
@@ -89,6 +101,37 @@ final class LocalServer {
 
     synchronized String formationBoard() {
         return formation;
+    }
+
+    synchronized boolean refreshBag() {
+        String session = bearer;
+        if (session == null) return false;
+        return begin(() -> {
+            JSONObject result = request("GET", "/api/local-dev/v1/inventory/bag", session, null);
+            JSONArray items = result.getJSONArray("items");
+            for (int index = 0; index < items.length(); index++) {
+                JSONObject item = items.getJSONObject(index);
+                item.put("quantity", Long.toString(item.getLong("quantity")));
+            }
+            return new Result("ok", null, null, null, null, result.toString());
+        });
+    }
+
+    synchronized String itemBag() {
+        return bag;
+    }
+
+    synchronized boolean setFrame(int frameId) {
+        String session = bearer;
+        String snapshot = profile;
+        if (session == null || snapshot == null) return false;
+        return begin(() -> {
+            JSONObject input = new JSONObject().put("frameId", frameId)
+                    .put("revision", new JSONObject(snapshot).getLong("revision"));
+            JSONObject result = request("PUT", PROFILE + "/head-frame", session, input);
+            if (result.getInt("head_frame") != frameId) throw new JSONException("Unexpected head frame.");
+            return new Result("ok", null, checkedProfile(result));
+        });
     }
 
     synchronized boolean placeHero(int slot, String heroId, String revision, String expectedHero) {
@@ -160,16 +203,18 @@ final class LocalServer {
         if (!pending.isDone()) return "pending";
         try {
             Result result = pending.get();
-            if ("invalid_session".equals(result.status)) {
+            if ("invalid_session".equals(result.status) || result.bearer != null) {
                 bearer = null;
                 profile = null;
                 roster = null;
                 formation = null;
+                bag = null;
             }
             if (result.bearer != null) bearer = result.bearer;
             if (result.profile != null) profile = result.profile;
             if (result.roster != null) roster = result.roster;
             if (result.formation != null) formation = result.formation;
+            if (result.bag != null) bag = result.bag;
             return result.status;
         } catch (InterruptedException failure) {
             Thread.currentThread().interrupt();
@@ -187,6 +232,7 @@ final class LocalServer {
         profile = null;
         roster = null;
         formation = null;
+        bag = null;
         if (pending != null) pending.cancel(true);
         pending = null;
         if (ending != null) {
@@ -207,7 +253,10 @@ final class LocalServer {
 
     // LuaJIT numbers cannot represent every SQLite INTEGER identifier exactly.
     private static String readRoster(String session) throws IOException, JSONException, RequestFailure {
-        JSONObject result = request("GET", ROSTER, session, null);
+        return rosterPayload(request("GET", ROSTER, session, null));
+    }
+
+    private static String rosterPayload(JSONObject result) throws JSONException {
         JSONArray heroes = result.getJSONArray("heroes");
         for (int index = 0; index < heroes.length(); index++) {
             JSONObject hero = heroes.getJSONObject(index);
@@ -264,6 +313,7 @@ final class LocalServer {
             JSONObject problem = response(connection.getErrorStream());
             String code = problem.optString("error").replace('-', '_');
             if (code.matches("[a-z_]{1,40}")) throw new RequestFailure(code);
+            if (status == 404) throw new RequestFailure("route_unavailable");
             throw new RequestFailure(status == 401 ? "invalid_session" : "server_unavailable");
         } finally {
             connection.disconnect();
@@ -299,6 +349,7 @@ final class LocalServer {
         final String profile;
         final String roster;
         final String formation;
+        final String bag;
 
         Result(String status, String bearer, String profile) {
             this(status, bearer, profile, null);
@@ -309,11 +360,16 @@ final class LocalServer {
         }
 
         Result(String status, String bearer, String profile, String roster, String formation) {
+            this(status, bearer, profile, roster, formation, null);
+        }
+
+        Result(String status, String bearer, String profile, String roster, String formation, String bag) {
             this.status = status;
             this.bearer = bearer;
             this.profile = profile;
             this.roster = roster;
             this.formation = formation;
+            this.bag = bag;
         }
     }
 }

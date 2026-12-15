@@ -6,7 +6,8 @@ local columns, columnWidth, cellHeight, rowGap = 4, 160, 140, -5
 
 local function frameRow(id)
     if not id or id == 0 then return none end
-    local frame = data.row("avatar_box", "avatar_box", id)
+    local ok, frame = pcall(data.row, "avatar_box", "avatar_box", id)
+    if not ok then return none end
     frame.id = id
     return frame
 end
@@ -55,13 +56,19 @@ local function draw(host, parent, frame, x, y, size)
     end
 end
 
-local function available(frame, profile)
+local function available(frame, profile, server)
     if frame.id == 0 then return true end
+    if server then
+        for _, id in ipairs(profile.owned_frames or {}) do
+            if id == frame.id then return true end
+        end
+        return false
+    end
     local vip = tonumber((frame.avatar_box_limit or ""):match("^%d+"))
     return tonumber(frame.avatar_box_class) == 1 and vip ~= nil and (profile.vip or 0) >= vip
 end
 
-local function bind(host, layout, panel, profile, serverId, avatarPath, quality, notify, onSave)
+local function bind(host, layout, panel, profile, serverId, avatarPath, quality, notify, onSave, read, isOpen)
     local list = panel:getUIByName("ListView_avatar_box")
     local image = panel:getUIByName("Image_gamer_head")
     local artwork = panel:getUIByName("Image_gamer_avatarBox")
@@ -89,7 +96,7 @@ local function bind(host, layout, panel, profile, serverId, avatarPath, quality,
         preview = draw(host, image, frame, 0, 0, 100)
         panel:getUIByName("Label_avatarbox_name"):setText(frame.avatar_box_name)
         panel:getUIByName("Label_avatarbox_des"):setText(frame.avatar_box_des)
-        local usable = available(frame, profile)
+        local usable = available(frame, profile, host.serverProfile)
         panel:getUIByName("Button_use"):setVisible(usable and frame.id ~= profile.head_frame)
         panel:getUIByName("Button_get"):setVisible(not usable)
         for _, cell in ipairs(cells) do
@@ -127,7 +134,7 @@ local function bind(host, layout, panel, profile, serverId, avatarPath, quality,
             elseif tonumber(frame.avatar_box_type) == 1 then
                 draw(host, cell:getUIByName("Image_avatarBox_bg"), frame, 0, 0, 100)
             end
-            cell:getUIByName("Image_lock"):setVisible(not available(frame, profile))
+            cell:getUIByName("Image_lock"):setVisible(not available(frame, profile, host.serverProfile))
             cell:getUIByName("Label_nothing"):setVisible(frame.id == 0 and profile.head_frame ~= 0)
             cell:getUIByName("Image_avatarBox_choose"):setZOrder(1)
             cell:addEvent({Image_avatarBox_bg = function() select(frame) end})
@@ -145,25 +152,50 @@ local function bind(host, layout, panel, profile, serverId, avatarPath, quality,
         select(initial)
         list:jumpToTop()
     end
-    local handlers = {
-        Button_get = function()
-            notify("Khung avatar", selected.avatar_box_des .. "\nKhung này chưa được mở trong hồ sơ Offline.")
-        end,
-        Button_use = function()
-            if not available(selected, profile) then return end
-            if host.serverProfile then
-                notify("Khung ảnh", "Máy chủ thử chưa hỗ trợ đổi khung.")
+    local controller = require("scripts/controller")()("ChangeHeadFramePanel")
+    local function failed()
+        notify("Khung avatar", "Chưa xác nhận được khung trên máy chủ.")
+    end
+    local function save(_, id, done)
+        if not available(selected, profile, host.serverProfile) or id ~= selected.id then return end
+        if not host.serverProfile then
+            if host.bridge("setHeadFrame", {serverId, id}, "(II)Ljava/lang/String;") ~= "ok" then failed(); return end
+            profile.head_frame = id
+            done()
+            return
+        end
+        local function accept(status)
+            if status ~= "ok" then failed(); return end
+            local ok, fresh = pcall(read)
+            if not ok or fresh.status ~= "ok" or fresh.uid ~= profile.uid or type(fresh.owned_frames) ~= "table" then
+                failed()
                 return
             end
-            if host.bridge("setHeadFrame", {serverId, selected.id}, "(II)Ljava/lang/String;") ~= "ok" then
-                notify("Khung avatar", "Chưa lưu được khung. Em thử lại.")
-                return
-            end
-            profile.head_frame = selected.id
-            onSave()
-            select(selected)
+            for key, value in pairs(fresh) do profile[key] = value end
+            if isOpen() then done() else onSave() end
+        end
+        host.request("beginSetHeadFrame", {id}, "(I)Z", function(status)
+            if status == "stale_profile" or status == "frame_unavailable" then
+                notify("Khung avatar", "Hồ sơ thay đổi hoặc khung chưa mở. Đang tải lại.")
+                host.request("beginProfileRead", {}, "()Z", accept, failed)
+            else accept(status) end
+        end, failed)
+    end
+    local state = setmetatable({
+        proxy = {getNowFrameId = function() return selected.id end, setUserHeadFrameId = save},
+        toGetTouchEvent = function()
+            notify("Khung avatar", selected.avatar_box_des .. "\nChưa hỗ trợ nhận khung từ máy chủ.")
         end,
-    }
+        refreshInfo = onSave,
+        refreshList = function(self)
+            showTab(category)
+            self.headFrameInfoList = {}
+            for i, cell in ipairs(cells) do self.headFrameInfoList[i] = cell.frame end
+        end,
+        listViewAdapter = {selectedIndex = function(_, i) select(cells[i].frame) end},
+    }, {__index = controller})
+    local handlers = state:createTabEvent()
+    panel:addTouchBeginSoundMap(state:createTabSound())
     local tabButtons = {}
     for index, name in ipairs(tabs) do
         local button = panel:getUIByName(name)
@@ -178,4 +210,4 @@ local function bind(host, layout, panel, profile, serverId, avatarPath, quality,
     showTab(tonumber(equipped.avatar_box_class) or 1)
 end
 
-return {bind = bind, draw = draw, portrait = drawPortrait, row = frameRow}
+return {bind = bind, draw = draw, portrait = drawPortrait, row = frameRow, available = available}

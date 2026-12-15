@@ -210,7 +210,7 @@ local function bind(host, layer, layout, profile, options)
         frames.bind(host, layout, panel, profile, serverId, options.avatarPath, options.hero.init_quality, notify, function()
             refresh()
             if refreshPortrait then refreshPortrait() end
-        end)
+        end, options.read, function() return child == panel end)
     end
 
     local function changeTab(name)

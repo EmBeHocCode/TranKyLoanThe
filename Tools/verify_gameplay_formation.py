@@ -1,4 +1,4 @@
-"""Check the gameplay package and run its formation callbacks with LuaJIT."""
+"""Check the gameplay APK and execute its controller adapters using synthetic widgets."""
 
 import argparse
 import json
@@ -12,6 +12,9 @@ from lupa.luajit21 import LuaRuntime
 LAYOUTS = (
     "UI_heroFormation_main", "UI_heroFormation_mainItem", "UI_heroFormation_choose",
     "UI_heroFormation_chooseItem", "UI_heroFormation_armChooseItem_title", "UI_heroFormation_unionLock",
+    "UI_Bag_ItemPanel", "UI_Bag_ItemCell", "UI_Bag_ItemPanel_quality", "UI_Bag_ArmFragmentCell",
+    "UI_emptyBag_Bg", "UI_head_avatarBox", "UI_head_avatarBox_item", "UI_Bag_heroPanel", "UI_Bag_heroCell",
+    "UI_main_bottom", "UI_main_flex", "UI_main_more",
 )
 
 
@@ -29,13 +32,27 @@ def verify(apk, assets):
         assert len(entries) == len(set(entries)), "Duplicate APK entries"
         assert archive.testzip() is None, "An APK member failed CRC"
         assert "assets/scripts/ui_preview_index.lua" not in entries
+        packaged_layouts = [n for n in entries if n.startswith("assets/res/jsonUI/") and n.endswith(".pb")]
+        for path in packaged_layouts:
+            assert archive.read(path) == (assets / path).read_bytes(), path
+        for fallback in ("image", "button"):
+            assert archive.read(f"assets/res/GUI/{fallback}.png") == (assets / f"exported/res/GUI/{fallback}.png").read_bytes()
         for name in LAYOUTS:
             path = f"jsonUI/{name}.pb"
-            assert archive.read("assets/res/" + path) == (assets / "assets/res" / path).read_bytes(), path
+            assert "assets/res/" + path in entries
             metadata = json.loads((assets / "exported/ui_layouts" / (path + ".json")).read_bytes())
             layout_names[name] = runtime.table_from({widget: True for widget in names(metadata["widgetTree"])})
-        lua_files = ("formation_controls", "hero_view", "hero_portraits", "original_formation_choice", "lobby_controls")
+        lua_files = ["formation_controls", "hero_view", "hero_portraits", "controller", "lobby_controls",
+                     "item_bag", "profile_frames", "ui/TabButtonList", "client_data"]
+        lua_files.extend(path[len("assets/scripts/"):-4] for path in entries
+                         if path.startswith("assets/scripts/controllers/") and path.endswith(".lua"))
         sources = {name: archive.read(f"assets/scripts/{name}.lua").decode("utf-8") for name in lua_files}
+        modules = runtime.execute(sources["controllers/index"])
+        for name, stem in modules.items():
+            original = (assets / "assets/scripts" / (name.replace(".", "/") + ".lua")).read_text(encoding="utf-8-sig")
+            assert sources["controllers/" + stem] == "return function(...)\n" + original + "\nend\n", name
+        icons = [path for path in entries if path.startswith("assets/res/gameImage/icon/item/")]
+        assert icons and all(archive.read(path).startswith(b"\x89PNG\r\n\x1a\n") for path in icons)
         portraits = re.findall(r'= "(gameImage/icon/hero/[^"]+\.png)"', sources["hero_portraits"])
         assert portraits, "No baseline hero portraits staged"
         for path in portraits:
@@ -45,7 +62,9 @@ def verify(apk, assets):
     for name, source in sources.items():
         runtime.execute(f'package.preload["scripts/{name}"] = assert(loadstring(...))', source)
     runtime.execute((Path(__file__).with_name("verify_gameplay_formation.lua")).read_text(encoding="utf-8"))
-    print(json.dumps({"layout_byte_matches": len(LAYOUTS), "portrait_png_signatures": len(portraits),
+    print(json.dumps({"layout_byte_matches": len(packaged_layouts), "widget_contracts": len(LAYOUTS),
+                      "portrait_png_signatures": len(portraits),
+                      "complete_modules": len(list(modules.keys())), "item_png_signatures": len(icons),
                       "lua_implementation": runtime.lua_implementation, "apk_entries_with_crc": len(entries)}))
 
 

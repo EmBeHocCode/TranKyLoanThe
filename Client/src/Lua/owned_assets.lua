@@ -38,6 +38,59 @@ return function(host, controller, layout, open, close, notify, unavailable, curr
         end, failure)
     end
 
+    local function expand(panel, kind, refresh)
+        if popup or not current(panel) then return end
+        read(function(snapshot)
+            if popup or not current(panel) then return end
+            local quote
+            if type(snapshot.bagQuotes)=="table" then
+                for _, option in ipairs(snapshot.bagQuotes) do
+                    if option.bag==kind then quote=option; break end
+                end
+            end
+            if not quote or type(quote.policyRevision)~="string" or type(quote.purchases)~="number"
+                or type(quote.limit)~="number" or type(quote.step)~="number" then
+                notify("Mở rộng túi","Chưa xác minh sức chứa, số lần mua hoặc bảng giá."); return
+            end
+            if quote.purchases>=quote.limit then notify("Mở rộng túi","Đã đạt giới hạn mở rộng."); return end
+            if type(quote.gold)~="number" then unavailable(); return end
+            local dialog = layout("UI_current_buy")
+            local module = controller("SpendGoldPanel")
+            local function confirm()
+                if popup~=dialog or not current(panel) then return end
+                dismiss()
+                host.request("beginExpandBag",{kind,quote.purchases,snapshot.revision,quote.policyRevision},
+                    "(Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;)Z",function(status)
+                        if not current(panel) then return end
+                        if status=="ok" then
+                            if not sync() then failure(); return end
+                            refresh()
+                            return
+                        end
+                        local errors = {insufficient_gold="Không đủ nguyên bảo.",bag_limit="Đã đạt giới hạn mở rộng.",
+                            catalog_changed="Bảng giá đã thay đổi.",bag_changed="Số lần mua đã thay đổi.",
+                            stale_profile="Hồ sơ đã thay đổi.",capacity_unverified="Chưa xác minh sức chứa."}
+                        notify("Mở rộng túi",errors[status] or "Máy chủ chưa xác nhận giao dịch.")
+                        if status=="catalog_changed" or status=="bag_changed" or status=="stale_profile" then refresh() end
+                    end,failure)
+            end
+            local function field(key) return dialog:getUIByName(key) end
+            field("Label_title"):setText("Mở rộng túi")
+            field("Label_content1"):setText(string.format("Dùng %d nguyên bảo để mở thêm %d ô %s?",
+                quote.gold,quote.step,kind=="hero" and "võ tướng" or "trang bị"))
+            field("Label_content2"):setText(string.format("Đã mở rộng %d/%d lần",quote.purchases,quote.limit))
+            field("Button_cancel"):setTitleText("Hủy")
+            field("Button_confirm"):setTitleText("Xác nhận")
+            field("Panel_check_0"):setVisible(false)
+            local handlers = setmetatable({close=dismiss,_sureBtnHandler=confirm},{__index=module})
+            dialog:addEvent(handlers:_createEvents())
+            dialog:addTouchBeginSoundMap(handlers:createTabSound())
+            dialog.root:setTouchEnabled(true)
+            popup=dialog
+            panel.root:addChild(dialog.root,20)
+        end)
+    end
+
     local function compose(panel, snapshot, stack, target, refresh)
         if not current(panel) or popup then return end
         if not stack.ready or type(stack.required) ~= "number" or stack.required <= 0
@@ -158,7 +211,8 @@ return function(host, controller, layout, open, close, notify, unavailable, curr
                 local list, parts = field("ListView_show"), field("ListView_show1")
                 local module = controller("BagArmPanel")
                 local state = setmetatable({btnEquipment=field("Button_arm"), btnFragment=field("Button_armFragment"),
-                    close=close, refinery=unavailable, openGrid=unavailable, onButtonCompose=unavailable}, {__index=module})
+                    close=close, refinery=unavailable, openGrid=function() expand(panel,"equipment",equipment) end,
+                    onButtonCompose=unavailable}, {__index=module})
                 function state:updateGridStatus()
                     local inBag = 0
                     for _, entry in ipairs(snapshot.equipment) do
@@ -220,5 +274,5 @@ return function(host, controller, layout, open, close, notify, unavailable, curr
             notify("Ghép mảnh", "Chưa xác minh công thức vật phẩm này.")
         end)
     end
-    return {souls=souls, equipment=equipment, normal=normal, dismiss=dismiss}
+    return {souls=souls, equipment=equipment, normal=normal, dismiss=dismiss, expand=expand}
 end

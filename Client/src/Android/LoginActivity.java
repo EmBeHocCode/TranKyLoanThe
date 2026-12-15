@@ -105,6 +105,9 @@ public final class LoginActivity extends Cocos2dxActivity {
 
     public static boolean beginAssetsRead() { return server.readAssets(); }
     public static String ownedAssets() { return server.ownedAssets(); }
+    public static boolean beginExpandBag(String bag, int purchases, String revision, String policy) {
+        return server.expandBag(bag,purchases,revision,policy);
+    }
     public static boolean beginCompose(int template, int count, String revision, String config) {
         return server.compose(template,count,revision,config);
     }

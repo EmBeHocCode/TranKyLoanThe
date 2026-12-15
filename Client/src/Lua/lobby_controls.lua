@@ -115,7 +115,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
             btnSoulFragment = panel:getUIByName("Button_heroFragment")}, {__index = soul})
         function tabs:updateGridStatus()
             text(panel, "Label_limitNum1", #roster.heroes)
-            text(panel, "Label_limitNum2", "")
+            text(panel, "Label_limitNum2", type(roster.heroCapacity)=="number" and ("/"..roster.heroCapacity) or "")
         end
         function tabs:onBtnCallback()
             local isHero = self.tabButtons.currentBtn == self.btnSoul
@@ -131,7 +131,8 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         end
         tabs:initBtnInfo()
         tabs:onBtnCallback()
-        local actions = soul.createTabEvent({refinery = unavailable, openGrid = unavailable, onButtonSweep = unavailable})
+        local actions = soul.createTabEvent({refinery = unavailable, onButtonSweep = unavailable,
+            openGrid=function() assets.expand(panel,"hero",heroes) end})
         -- The tutorial service is not mounted in gameplay. Do not advance it on close.
         actions.Button_back = close
         panel:addEvent(actions)

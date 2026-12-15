@@ -57,6 +57,35 @@ local function levels(data, heroes)
     return result
 end
 
+local function bags(data)
+    -- VipReader._getIdByVipLevel uses vip_level, not a fixed row offset.
+    local ids = data.ids("vip","vip",'vip_level = "0"')
+    assert(#ids==1)
+    local vip = data.row("vip","vip",ids[1])
+    local function nonnegative(value)
+        local n = tonumber(value)
+        assert(n and n>=0 and n<=2147483647 and n==math.floor(n))
+        return n
+    end
+    local result = {vipLevel=0,vipId=ids[1],rules={}}
+    for id, key in ipairs({"increase_hero_storage","increase_arm_storage"}) do
+        local row = data.row("bag","bag",id)
+        local rule = {id=id,base=number(row.base_bag_storage),step=number(row.buy_storage),
+            limit=nonnegative(row.buy_storage_limit),vipBonus=nonnegative(vip[key]),prices={}}
+        local last=0
+        for _, encoded in ipairs(data.fields(row.buy_storage_price,",")) do
+            local pair=data.fields(encoded,"|")
+            local bound=number(pair[1])
+            assert(#pair==2 and bound>last)
+            rule.prices[#rule.prices+1]={["until"]=bound,gold=nonnegative(pair[2])}
+            last=bound
+        end
+        assert(last>=rule.limit)
+        result.rules[id]=rule
+    end
+    return result
+end
+
 local function project(folder)
     local request = io.open(folder .. "gameplay_catalog.request", "rb")
     if not request then return end
@@ -69,39 +98,50 @@ local function project(folder)
         if previous then previous:close(); return end
     end
     local data = require("scripts/client_data")
-    local result = {version=require("scripts/version").script,fragments={}}
+    local result = {version=require("scripts/version").script}
     assert(result.version == "1.4.4199")
+    local hasBags, bagRules = pcall(bags,data)
+    if hasBags then result.bags=bagRules else result.bagsUnavailable=true end
     local heroes = {}
-    for _, id in ipairs(data.ids("item","item_soul")) do
-        local tid = number(data.row("item","item_soul",id).composit_hero_id)
-        local hero = heroes[tid] or data.row("hero","hero",tid)
-        heroes[tid] = hero
-        result.fragments[#result.fragments+1] = {sourceId=id,kind="hero",targetId=tid,
-            required=number(hero.frag_count),prototypeId=number(hero.prototype)}
-    end
-    for _, id in ipairs(data.ids("item","item_fragment")) do
-        local row = data.row("item","item_fragment",id)
-        result.fragments[#result.fragments+1] = {sourceId=id,kind="equipment",
-            targetId=number(row.composit_id),required=number(row.frag_count)}
-    end
-    assert(#result.fragments == 212, "Incomplete fragment index")
-    for _, id in ipairs(data.ids("item_normal","item_normal","type = '12'")) do
-        local row = data.row("item_normal","item_normal",id)
-        result.fragments[#result.fragments+1] = {sourceId=id,kind="item",
-            targetId=number(row.composite_after),required=number(row.composite_number)}
-    end
-    assert(#result.fragments == 262, "Incomplete normal fragment index")
-    local gear = {}
-    for _, id in ipairs(data.ids("item","item_arm")) do
-        local row = data.row("item","item_arm",id)
-        local kind, exp, blocked = tonumber(row.type), tonumber(row.if_exp), tonumber(row.if_not_equip)
-        if kind and kind >= 1 and kind <= 4 and (exp==0 or exp==1) and (blocked==0 or blocked==1) then
-            gear[#gear+1] = {templateId=id,type=kind,ifExp=exp,ifNotEquip=blocked}
+    local fragments = {}
+    local hasFragments = pcall(function()
+        for _, id in ipairs(data.ids("item","item_soul")) do
+            local tid = number(data.row("item","item_soul",id).composit_hero_id)
+            local hero = heroes[tid] or data.row("hero","hero",tid)
+            heroes[tid] = hero
+            fragments[#fragments+1] = {sourceId=id,kind="hero",targetId=tid,
+                required=number(hero.frag_count),prototypeId=number(hero.prototype)}
         end
-    end
-    if #gear > 0 then result.equipment = gear end
+        for _, id in ipairs(data.ids("item","item_fragment")) do
+            local row = data.row("item","item_fragment",id)
+            fragments[#fragments+1] = {sourceId=id,kind="equipment",
+                targetId=number(row.composit_id),required=number(row.frag_count)}
+        end
+        assert(#fragments == 212, "Incomplete fragment index")
+        for _, id in ipairs(data.ids("item_normal","item_normal","type = '12'")) do
+            local row = data.row("item_normal","item_normal",id)
+            fragments[#fragments+1] = {sourceId=id,kind="item",
+                targetId=number(row.composite_after),required=number(row.composite_number)}
+        end
+        assert(#fragments == 262, "Incomplete normal fragment index")
+    end)
+    if hasFragments then result.fragments=fragments else result.fragmentsUnavailable=true end
+    local gear = {}
+    local hasGear = pcall(function()
+        for _, id in ipairs(data.ids("item","item_arm")) do
+            local row = data.row("item","item_arm",id)
+            local kind, exp, blocked = tonumber(row.type), tonumber(row.if_exp), tonumber(row.if_not_equip)
+            if kind and kind >= 1 and kind <= 4 and (exp==0 or exp==1) and (blocked==0 or blocked==1) then
+                gear[#gear+1] = {templateId=id,type=kind,ifExp=exp,ifNotEquip=blocked}
+            end
+        end
+    end)
+    if hasGear and #gear > 0 then result.equipment = gear else result.equipmentUnavailable=true end
     local ok, rules = pcall(levels,data,heroes)
-    if ok then result.levels = rules else result.levelsUnavailable = true end
+    if ok and next(heroes) then result.levels = rules else result.levelsUnavailable = true end
+    if not (result.fragments or result.bags or result.equipment or result.levels) then
+        result.error="no_verified_numeric_groups"
+    end
     local payload = (cjson or require("cjson")).encode(result)
     local output = assert(io.open(target .. ".tmp","wb"))
     assert(output:write(payload))

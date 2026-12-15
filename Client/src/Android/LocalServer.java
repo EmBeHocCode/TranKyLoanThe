@@ -160,6 +160,14 @@ final class LocalServer {
         });
     }
 
+    synchronized boolean expandBag(String bag, int purchases, String revision, String policy) {
+        String session = bearer;
+        if (session == null || !("hero".equals(bag) || "equipment".equals(bag))) return false;
+        return begin(() -> mutate(session, "/api/local-dev/v1/inventory/expand", new JSONObject()
+                .put("bag",bag).put("purchases",purchases).put("revision",Long.parseLong(revision))
+                .put("policyRevision",policy)));
+    }
+
     synchronized boolean compose(int template, int count, String revision, String config) {
         String session = bearer;
         if (session == null) return false;

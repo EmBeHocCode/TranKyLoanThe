@@ -18,7 +18,7 @@ LAYOUTS = (
     "UI_Bag_ArmPanel", "UI_Bag_ArmCell", "UI_Bag_heroFragmentCell", "UI_Bag_hecheng",
     "UI_heroDetail_main", "UI_heroDetail_levelUpBg",
     "UI_heroFormation_hero3", "UI_heroFormation_armChoose", "UI_heroFormation_armChooseItem",
-    "UI_armAndTreasure_main",
+    "UI_armAndTreasure_main", "UI_current_buy",
 )
 
 

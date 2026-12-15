@@ -261,6 +261,7 @@ data.row = function(db, kind, id)
     return {button_number="0"}
 end
 profile.level = 1
+payload.roster.heroCapacity=5
 payload.ownedAssets = {revision="42", configRevision=string.rep("b",64), equipmentCapacity=2,
     equipment={{id=first,templateId=113001,level=empty,heroId=empty}},
     fragments={{templateId=50001,quantity="12",required=5,targetId=795,kind="hero",ready=true},
@@ -279,6 +280,29 @@ local rosterPanel = opened.UI_Bag_heroPanel
 local rows = rosterPanel:getUIByName("ListView_show").children
 assert(#rows == 2 and #rows[1].children == 2 and #rows[2].children == 1)
 assert(rows[1].size.width == 928 and rows[1].children[2].position.x == 468)
+assert(rosterPanel:getUIByName("Label_limitNum2").text=="/5")
+rosterPanel.events.Button_addLimit()
+assert(not opened.UI_current_buy and notices[#notices]:find("Chưa xác minh",1,true))
+local heroQuote={bag="hero",step=2,purchases=1,limit=2,gold=5,policyRevision=string.rep("a",64)}
+payload.ownedAssets.bagQuotes={heroQuote,{bag="equipment",step=3,purchases=0,limit=1,gold=8,
+    policyRevision=string.rep("c",64)}}
+rosterPanel.events.Button_addLimit()
+local buy=opened.UI_current_buy
+assert(buy:getUIByName("Label_content1").text:find("5 nguyên bảo",1,true))
+local beforeCancel=#requests
+buy.events.Button_cancel()
+buy.events.Button_confirm()
+assert(buy.root.removed and #requests==beforeCancel)
+rosterPanel.events.Button_addLimit()
+failure="insufficient_gold"
+opened.UI_current_buy.events.Button_confirm()
+local denied=requests[#requests]
+assert(denied[1]=="beginExpandBag" and denied[2][1]=="hero" and denied[2][2]==1 and denied[2][3]=="42")
+assert(denied[2][4]==heroQuote.policyRevision and refreshes==0 and notices[#notices]:find("Không đủ",1,true))
+failure=nil
+heroQuote.purchases=2
+rosterPanel.events.Button_addLimit()
+assert(notices[#notices]:find("giới hạn",1,true))
 press(rosterPanel:getUIByName("Button_heroFragment"))
 assert(not rosterPanel:getUIByName("Button_sweep").visible and rosterPanel:getUIByName("ListView_show2").visible)
 local fragment = opened.UI_Bag_heroFragmentCell
@@ -316,6 +340,14 @@ assert(lobby.close())
 lobby.equipment()
 local equipment=opened.UI_Bag_ArmPanel
 assert(equipment:getUIByName("Label_limitNum2").text=="/2")
+equipment.events.Button_addLimit()
+payload.ownedAssets.equipmentCapacity=5
+local oldRefreshes=refreshes
+opened.UI_current_buy.events.Button_confirm()
+assert(requests[#requests-1][1]=="beginExpandBag" and requests[#requests-1][2][1]=="equipment")
+assert(refreshes==oldRefreshes+1)
+equipment=opened.UI_Bag_ArmPanel
+assert(equipment:getUIByName("Label_limitNum2").text=="/5")
 press(equipment:getUIByName("Button_armFragment"))
 assert(equipment:getUIByName("ListView_show1").visible and not equipment:getUIByName("Button_compose").visible)
 local count=#requests
@@ -393,12 +425,16 @@ marker="../invalid"
 project(nil,"fixture/")
 assert(not written)
 data.ids=function(_,kind,condition)
+    if kind=="vip" then assert(condition=='vip_level = "0"'); return {1000} end
     if kind=="item_normal" then assert(condition=="type = '12'") end
     local ids={}
     for i=1,({item_soul=160,item_fragment=52,item_normal=50,item_arm=2})[kind] do ids[i]=i end
     return ids
 end
 data.row=function(_,kind,id)
+    if kind=="bag" then return {base_bag_storage="6",buy_storage="2",buy_storage_limit="3",
+        buy_storage_price="1|2,3|5"} end
+    if kind=="vip" then assert(id==1000); return {increase_hero_storage="0",increase_arm_storage="2"} end
     if kind=="item_arm" then return {type="2",if_exp="0",if_not_equip=id==1 and "0" or nil} end
     return {composit_hero_id="500",prototype="501",exp_id="1",frag_count="3",composit_id="113001",
         composite_after="10010",composite_number="4",exp_item="10010|10012|10014|10015",
@@ -410,4 +446,19 @@ assert(renamed and written=="encoded" and encoded.version=="1.4.4199" and #encod
 assert(not encoded.token and not encoded.fragments[1].private_field and encoded.fragments[1].prototypeId==501)
 assert(encoded.levels.itemExp["10010"]==7 and encoded.levels.curves["1"][2]==20)
 assert(#encoded.equipment==1 and encoded.equipment[1].type==2)
+assert(encoded.bags.rules[1].vipBonus==0 and encoded.bags.rules[2].vipBonus==2)
+local prices=encoded.bags.rules[1].prices
+assert(prices[2]["until"]==3 and prices[2].gold==5)
+local panel=one("BaseBagPanel")
+for i,cost in ipairs({2,5,5}) do
+    assert(panel.getCurrentOpenGridGold({},i-1,{{1,2},{3,5}})==cost)
+end
+assert(panel.getCurrentOpenGridGold({},3,{{1,2},{3,5}})==nil)
+local originalRow=data.row
+data.row=function(db,kind,id)
+    if kind=="item_soul" then error("missing numeric rule") end
+    return originalRow(db,kind,id)
+end
+project(nil,"fixture/")
+assert(encoded.bags and encoded.fragmentsUnavailable and not encoded.fragments)
 io.open,os.rename=originalOpen,originalRename

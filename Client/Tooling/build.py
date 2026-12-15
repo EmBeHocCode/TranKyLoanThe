@@ -5,6 +5,7 @@ import ipaddress
 import json
 import os
 import plistlib
+import re
 import shutil
 import ssl
 import subprocess
@@ -35,7 +36,8 @@ LAYOUTS = (
     "UI_head_bg", "UI_head_formation", "UI_head_settings", "UI_head_setButton",
     "UI_head_changeName", "UI_head_avatarBox", "UI_head_avatarBox_item", "UI_Shop_Buy",
     "UI_head_display_setting", "UI_head_display_setting_setButton",
-    "UI_heroFormation_main", "UI_heroFormation_mainItem", "UI_Bag_heroPanel", "UI_Bag_heroCell",
+    "UI_heroFormation_main", "UI_heroFormation_mainItem", "UI_heroFormation_choose", "UI_heroFormation_chooseItem",
+    "UI_heroFormation_armChooseItem_title", "UI_heroFormation_unionLock", "UI_Bag_heroPanel", "UI_Bag_heroCell",
     "UI_Bag_ArmPanel", "UI_cuplicate_choose",
     "UI_gofood_intro", "UI_gofood_chose", "UI_gofood_chosecell", "UI_login_loading", "UI_Mail",
 )
@@ -107,6 +109,11 @@ MENU_IMAGES = (
     "formation", "hero", "bag", "legion", "copy", "battle", "xiuxian", "card2", "jiaofei",
     "friends", "mail", "rank", "chat", "woyaobianqiang", "zhihuan", "guojiazhuanhuan", "tujian", "refinery",
 )
+BAG_MENU_ICONS = (
+    "item", "zhuangbeibeibao", "baowubeibao", "zhuanshubaowu", "zhanhun", "pet", "godarm",
+    "godAnimal", "jinnang", "baoshibeibao", "yanwubeibao", "junshizhuangbei", "bag_xuanshou",
+    "hunshibeibao", "hunyubeibao",
+)
 
 
 def run(*command):
@@ -177,12 +184,13 @@ def asset_files():
     resources.update(LOGIN_SOUNDS)
     avatar_folder = RES_RAW / "jsonUI/publicSource/avatar_box"
     resources.update(f"jsonUI/publicSource/avatar_box/{icon.name}" for icon in avatar_folder.glob("*.png"))
-    resources.update(f"jsonUI/publicSource/main_button/function_{name}.png" for name in MENU_IMAGES)
+    resources.update(f"jsonUI/publicSource/main_button/function_{name}.png" for name in MENU_IMAGES + BAG_MENU_ICONS)
     resources.update(f"gameImage/frame/frame_{number}.png" for number in range(1, 7))
     resources.add("jsonUI/uiSource/main/word/word_tianming.png")
     resources.add("jsonUI/publicSource/icon/public_icon_fazhen2.png")
     resources.add("jsonUI/publicSource/word/public_word_kongbai.png")
     resources.add("jsonUI/publicSource/icon/public_icon_loadinglogo.png")
+    resources.add("jsonUI/publicSource/bg/public_bg_qipaotanchu.png")
     for name in sorted(resources):
         exported = RES_OUTPUT / name
         original = RES_RAW / name
@@ -200,12 +208,40 @@ def sound_script():
     return "return {" + ",".join(f'["{path}"]=true' for path in LOGIN_SOUNDS) + "}\n"
 
 
+def formation_choice_script():
+    source = (LUA_REFERENCE / "game/modules/heroFormation/HeroChoosePanel.lua").read_text(encoding="utf-8")
+    callback = re.search(r"(?ms)^function onItemButtonTouch\(self,heroInfo,cellHeroInfo\)\n.*?^end$", source)
+    constants = re.findall(r"(?m)^(TYPE_(?:ON_FORMATION|PARTNER|BUDDY)\s*=\s*\d+)", source)
+    if not callback or len(constants) != 3:
+        raise ValueError("The baseline HeroChoosePanel callback or formation modes changed.")
+    return "\n".join(f"local {value}" for value in constants) + "\nlocal " + callback.group() + \
+        "\nreturn {onItemButtonTouch = onItemButtonTouch, main = TYPE_ON_FORMATION}\n"
+
+
 def stage_assets(archive, probe_rules=False):
     main = LUA / "entry.lua"
     for name in ("main.lua", "scripts/main.lua"):
         archive.writestr(f"assets/{name}", main.read_bytes())
     archive.writestr("assets/scripts/login_sounds.lua", sound_script())
-    for name, file in sorted(asset_files()):
+    archive.writestr("assets/scripts/original_formation_choice.lua", formation_choice_script())
+    staged_files = dict(asset_files())
+    portraits = {}
+    for original in sorted((RES_RAW / "gameImage/icon/hero").glob("*.png")):
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+", original.stem):
+            continue
+        path = original.relative_to(RES_RAW).as_posix()
+        name = "res/" + path
+        processed = RES_OUTPUT / path
+        candidate = staged_files.get(name, processed if processed.is_file() else original)
+        with candidate.open("rb") as stream:
+            if stream.read(8) != b"\x89PNG\r\n\x1a\n":
+                continue
+        portraits["hero/" + original.stem] = path
+        staged_files[name] = candidate
+    archive.writestr("assets/scripts/hero_portraits.lua", "return {\n" + "".join(
+        f"    [{json.dumps(name)}] = {json.dumps(path)},\n" for name, path in sorted(portraits.items())
+    ) + "}\n")
+    for name, file in sorted(staged_files.items()):
         if probe_rules and name == "scripts/character_flow.lua":
             lua = file.read_text(encoding="utf-8")
             anchor = 'local current = data.row("current_config", "current_config", 1)'
@@ -275,12 +311,12 @@ def checked_endpoint(value):
 
 
 def build(destination, abi, server_url=DEFAULT_ENDPOINT, server_ca=None, probe_rules=False,
-          ui_preview_report=None):
+          ui_preview_report=None, unsigned_only=False):
     if destination.exists():
         raise FileExistsError(destination)
     if ui_preview_report and (server_ca or probe_rules):
         raise ValueError("The UI preview uses the passive bootstrap only.")
-    if not os.environ.get("TRANKY_DEV_KEYSTORE_PASSWORD"):
+    if not unsigned_only and not os.environ.get("TRANKY_DEV_KEYSTORE_PASSWORD"):
         raise RuntimeError("Set TRANKY_DEV_KEYSTORE_PASSWORD for the local signing keystore.")
     server_url = checked_endpoint(server_url)
     sdk = Path(os.environ["LOCALAPPDATA"]) / "TranKyLoanThe/android-build"
@@ -342,15 +378,17 @@ def build(destination, abi, server_url=DEFAULT_ENDPOINT, server_ca=None, probe_r
             else:
                 stage_assets(apk, probe_rules)
         aligned = work / "aligned.apk"
-        signed = work / "signed.apk"
         run(tools / "zipalign.exe", "4", unsigned, aligned)
-        signer = tools / "lib/apksigner.jar"
-        run(java, "-jar", signer, "sign", "--ks", sdk / "preview-debug.p12",
-            "--ks-pass", "env:TRANKY_DEV_KEYSTORE_PASSWORD",
-            "--ks-key-alias", "preview", "--out", signed, aligned)
-        run(java, "-jar", signer, "verify", signed)
+        artifact = aligned
+        if not unsigned_only:
+            artifact = work / "signed.apk"
+            signer = tools / "lib/apksigner.jar"
+            run(java, "-jar", signer, "sign", "--ks", sdk / "preview-debug.p12",
+                "--ks-pass", "env:TRANKY_DEV_KEYSTORE_PASSWORD",
+                "--ks-key-alias", "preview", "--out", artifact, aligned)
+            run(java, "-jar", signer, "verify", artifact)
         destination.parent.mkdir(parents=True, exist_ok=True)
-        with signed.open("rb") as source, destination.open("xb") as output:
+        with artifact.open("rb") as source, destination.open("xb") as output:
             shutil.copyfileobj(source, output)
         print(destination)
 
@@ -363,6 +401,7 @@ if __name__ == "__main__":
     parser.add_argument("--server-ca", type=Path, help="Public CA PEM trusted only for this Dev LAN IP.")
     parser.add_argument("--probe-rules", action="store_true", help="Log three allow-listed numeric config fields in a fixture APK.")
     parser.add_argument("--ui-preview-report", type=Path, help="Build the isolated passive UI variant and write its dependency report.")
+    parser.add_argument("--unsigned", action="store_true", help="Package an aligned APK for inspection without a signing key.")
     arguments = parser.parse_args()
     build(arguments.destination.resolve(), arguments.abi, arguments.server_url, arguments.server_ca,
-          arguments.probe_rules, arguments.ui_preview_report)
+          arguments.probe_rules, arguments.ui_preview_report, arguments.unsigned)

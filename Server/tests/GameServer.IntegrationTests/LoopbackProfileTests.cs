@@ -38,6 +38,8 @@ public class LoopbackProfileTests
         var roster = await http.GetFromJsonAsync<JsonElement>("api/local-dev/v1/roster");
         var starter = Assert.Single(roster.GetProperty("heroes").EnumerateArray());
         Assert.True(starter.GetProperty("isMain").GetBoolean());
+        Assert.Equal(1, starter.GetProperty("prototypeId").GetInt32());
+        Assert.Equal(0, starter.GetProperty("evolveStep").GetInt32());
         Assert.Equal(JsonValueKind.Null,starter.GetProperty("slot").ValueKind);
         using var foreign = await http.PutAsJsonAsync("api/local-dev/v1/formation", new
             { slot = 1, revision = 1, heroId = starter.GetProperty("id").GetInt64() + 10000 });
@@ -49,6 +51,7 @@ public class LoopbackProfileTests
         Assert.Empty(inventory.GetProperty("items").EnumerateArray());
         var slots = await http.GetFromJsonAsync<JsonElement>("api/local-dev/v1/formation/slots");
         Assert.Equal(6,slots.GetProperty("slots").GetArrayLength());
+        Assert.True(slots.GetProperty("canReplace").GetBoolean());
         Assert.True(slots.GetProperty("slots")[1].GetProperty("unlocked").GetBoolean());
         Assert.False(slots.GetProperty("slots")[2].GetProperty("unlocked").GetBoolean());
         using var blockedSwap = await http.PostAsJsonAsync("api/local-dev/v1/formation/swap",

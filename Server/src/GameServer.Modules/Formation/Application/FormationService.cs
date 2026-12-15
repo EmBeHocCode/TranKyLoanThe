@@ -23,13 +23,15 @@ public sealed class FormationService(SqliteCharacterRepository repository, Forma
                 state.HeroesBySlot.TryGetValue(rule.Slot,out var hero) ? hero : null)).ToArray());
     }
 
-    public MainFormationView PlaceInFreeSlot(string accountId, int slot, long heroId, long revision)
+    public MainFormationView PlaceHero(string accountId, int slot, long heroId, long revision, long? expectedHeroId = null)
     {
         if (revision < 1) throw new GameFault(400,"invalid_revision");
+        if (heroId < 1 || expectedHeroId is < 1 || expectedHeroId == heroId)
+            throw new GameFault(400, "invalid_hero");
         var schedule = ReadSchedule();
         var rule = schedule.Slots.FirstOrDefault(rule => rule.Slot == slot && slot > 1)
             ?? throw new GameFault(400,"slot_unavailable");
-        repository.PlaceOwnedHero(accountId,slot,rule.MinLevel,heroId,revision);
+        repository.PlaceOwnedHero(accountId,slot,rule.MinLevel,heroId,revision,expectedHeroId);
         return ReadMainSlots(accountId);
     }
 

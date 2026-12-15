@@ -1,10 +1,22 @@
 local data = require("scripts/client_data")
+local describeHero = require("scripts/hero_view")
 
 local function bind(host, layer, menu, profile, avatarPath, notify, armature, design, edgeOffset, profileOptions)
     local defaults = CCUserDefault:sharedUserDefault()
     local openPanel
+    local formation
+    local bagPopup
+
+    local function closeBag()
+        if not bagPopup then return false end
+        bagPopup:removeFromParentAndCleanup(true)
+        bagPopup = nil
+        return true
+    end
 
     local function close()
+        closeBag()
+        if formation then formation.reset() end
         if openPanel then
             openPanel.root:removeFromParentAndCleanup(true)
             openPanel = nil
@@ -47,16 +59,15 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         local fragments = panel:getUIByName("ListView_show2")
         local visibleCount = 0
         for _, hero in ipairs(roster.heroes) do
-            if hero.isMain then
-                local cell = layout("UI_Bag_heroCell")
-                cell:getUIByName("Image_icon"):loadTexture(avatarPath)
-                text(cell, "Label_name", profile.uname)
-                text(cell, "Label_level", hero.level)
-                cell:getUIByName("Panel_talent"):setVisible(false)
-                cell:addEvent({Panel_2 = function() notify(profile.uname, "Nhân vật chính · Lv" .. hero.level) end})
-                people:pushBackCustomItem(cell.root)
-                visibleCount = visibleCount + 1
-            end
+            local name, portrait = describeHero(hero, profile, avatarPath)
+            local cell = layout("UI_Bag_heroCell")
+            if portrait then cell:getUIByName("Image_icon"):loadTexture(portrait) end
+            text(cell, "Label_name", name)
+            text(cell, "Label_level", hero.level)
+            cell:getUIByName("Panel_talent"):setVisible(false)
+            cell:addEvent({Panel_2 = function() notify(name, "Lv" .. hero.level) end})
+            people:pushBackCustomItem(cell.root)
+            visibleCount = visibleCount + 1
         end
         local function tab(isHero)
             people:setVisible(isHero)
@@ -67,7 +78,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         tab(true)
         panel:addEvent({Button_back = close, Button_hero = function() tab(true) end,
             Button_heroFragment = function() tab(false) end, Button_addLimit = unavailable})
-        empty(panel, {"Button_sweep", "Button_sell", "Button_refinery"}, "Võ tướng")
+        panel:addEvent({Button_sweep = unavailable, Button_sell = unavailable, Button_refinery = unavailable})
         host.log("Local Dev roster loaded from server, entries " .. visibleCount)
     end
 
@@ -87,41 +98,8 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         end, unavailableRoster)
     end
 
-    local function formation()
-        CCSpriteFrameCache:sharedSpriteFrameCache():addSpriteFramesWithFile("jsonUI/uiSourcePkg/heroFormation.plist")
-        local panel = open("UI_heroFormation_main")
-        local slots = layout("UI_heroFormation_mainItem")
-        local icon = slots:getUIByName("Image_slot1")
-        local function updateSlot()
-            for index = 1, 11 do
-                local selected = host.findWidget(slots.root, "Image_select" .. index)
-                local badge = host.findWidget(slots.root, "Image_red" .. index)
-                if selected then selected:setVisible(index == tonumber(profile.formation_slot)) end
-                if badge then badge:setVisible(false) end
-            end
-            if tonumber(profile.formation_slot) == 1 then icon:loadTexture(avatarPath) end
-        end
-        updateSlot()
-        slots:getUIByName("Image_red"):setVisible(false)
-        icon:setTouchEnabled(true)
-        slots:addEvent({Image_slot1 = heroes})
-        panel:getUIByName("ListView_hero"):pushBackCustomItem(slots.root)
-        local function assignStarter()
-            host.request("beginSetFormation", {1}, "(I)Z", function(status)
-                if status ~= "ok" then
-                    notify("Đội hình", "Máy chủ chưa lưu đội hình: " .. tostring(status))
-                    return
-                end
-                local latest = profileOptions.read()
-                profile.formation_slot, profile.revision = latest.formation_slot, latest.revision
-                if openPanel == panel then updateSlot() end
-                host.log("Local Dev formation saved by server")
-                notify("Đội hình", "Đã lưu nhân vật chính vào ô đầu.")
-            end, function() notify("Đội hình", "Không kết nối được máy chủ cục bộ.") end)
-        end
-        panel:addEvent({Button_exit = close, Button_lineUp = assignStarter})
-        host.log("Local Dev formation loaded, revision " .. tostring(profile.revision))
-    end
+    formation = require("scripts/formation_controls")(
+        host, open, layout, close, profile, avatarPath, notify, heroes, unavailable)
 
     local function equipment()
         local panel = open("UI_Bag_ArmPanel")
@@ -228,7 +206,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
             host.loading.switch(openFeature, function() notify("Tải giao diện", "Chưa thể mở màn hình này.") end)
         end
     end
-    local feature = {zhenrong = transition(formation), wujiang = heroes, bigbeibao = equipment,
+    local feature = {zhenrong = formation.open, wujiang = heroes, zhuangbeibeibao = equipment,
         fuben = transition(campaign), youjian = mail}
     local function entries(group)
         local row = data.row("function_button", "function_button", group)
@@ -240,9 +218,11 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         return result
     end
 
+    local toggleBag
     local function button(entry, destination, x, y)
         local icon = entry[1]
         local click = feature[entry[3]] or unavailable
+        if entry[3] == "bigbeibao" then click = function() toggleBag(destination, x, y) end end
         local node = tonumber(entry[4])
         local locked
         if node and node > 0 then
@@ -308,6 +288,28 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         destination:addChild(widget)
     end
 
+    toggleBag = function(parent, x, y)
+        if closeBag() then return end
+        local items = entries(7)
+        if #items == 0 then return end
+        local popup = ImageView:create()
+        popup:setAnchorPoint(ccp(0, 0))
+        popup:loadTexture("jsonUI/publicSource/bg/public_bg_qipaotanchu.png")
+        popup:setScale9Enabled(true)
+        popup:setCapInsets(CCRect(100, 15, 2, 2))
+        popup:setPosition(ccp(x - 100, y + 80))
+        local columns = 9
+        local rows = math.ceil(#items / columns)
+        popup:setSize(CCSizeMake(math.min(#items, columns) * 90 + 30, 20 + 110 * rows))
+        for i, item in ipairs(items) do
+            button(item, popup, 90 * ((i - 1) % columns) + 60, 50 + rows * 90 - math.ceil(i / columns) * 100)
+        end
+        bagPopup = popup
+        parent:addChild(popup, 10)
+        popup:setScale(0.3)
+        popup:runAction(CCScaleTo:create(0.1, 1))
+    end
+
     local bar = menu:getUIByName("Image_btnBg")
     for i, entry in ipairs(entries(1)) do button(entry, bar, 50 + 95 * (i - 1), 10) end
     for i, entry in ipairs(entries(6)) do button(entry, bar, 1090 - 95 * (i - 1), 10) end
@@ -361,7 +363,9 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
 
     return {close = function()
             if profileMenu.close() then return true end
+            if formation.dismiss() then return true end
             if openPanel then close(); return true end
+            if closeBag() then return true end
             if moreOpen then displayMore(false); return true end
         end,
         profile = function() close(); profileMenu.show() end,

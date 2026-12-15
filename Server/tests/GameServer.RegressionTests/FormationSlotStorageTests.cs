@@ -48,15 +48,15 @@ public sealed class FormationSlotStorageTests
         Assert.True(slots.Slots[1].Unlocked);
         Assert.False(slots.Slots[2].Unlocked);
         Assert.Equal("hero_unavailable",Assert.Throws<GameFault>(() =>
-            formation.PlaceInFreeSlot(owner.Id,2,14,deployed.Revision)).Code);
+            formation.PlaceHero(owner.Id,2,14,deployed.Revision)).Code);
         Assert.Equal("slot_locked",Assert.Throws<GameFault>(() =>
-            formation.PlaceInFreeSlot(owner.Id,3,11,deployed.Revision)).Code);
-        var saved = formation.PlaceInFreeSlot(owner.Id,2,11,deployed.Revision);
+            formation.PlaceHero(owner.Id,3,11,deployed.Revision)).Code);
+        var saved = formation.PlaceHero(owner.Id,2,11,deployed.Revision);
         Assert.Equal(11,saved.Slots[1].HeroId);
         Assert.Equal(deployed.Revision+1,saved.Revision);
-        Assert.Equal(saved.Revision,formation.PlaceInFreeSlot(owner.Id,2,11,deployed.Revision).Revision);
+        Assert.Equal(saved.Revision,formation.PlaceHero(owner.Id,2,11,deployed.Revision).Revision);
         Assert.Equal("slot_occupied",Assert.Throws<GameFault>(() =>
-            formation.PlaceInFreeSlot(owner.Id,2,13,saved.Revision)).Code);
+            formation.PlaceHero(owner.Id,2,13,saved.Revision)).Code);
 
         using (var db = database.Open())
         using (var tx = db.BeginTransaction(deferred: false))
@@ -65,8 +65,8 @@ public sealed class FormationSlotStorageTests
             tx.Commit();
         }
         Assert.Equal("formation_duplicate_prototype",Assert.Throws<GameFault>(() =>
-            formation.PlaceInFreeSlot(owner.Id,3,12,saved.Revision)).Code);
-        var occupied = formation.PlaceInFreeSlot(owner.Id,3,13,saved.Revision);
+            formation.PlaceHero(owner.Id,3,12,saved.Revision)).Code);
+        var occupied = formation.PlaceHero(owner.Id,3,13,saved.Revision);
         Assert.Equal(13,occupied.Slots[2].HeroId);
 
         var swap = new SwapFormationHeroes(2,3,11,13,occupied.Revision);
@@ -81,5 +81,19 @@ public sealed class FormationSlotStorageTests
             formation.Swap(owner.Id,swap with { FirstSlot = 1 })).Code);
         var restarted = new FormationService(new SqliteCharacterRepository(new SqliteDatabase(path)),catalog);
         Assert.Equal(exchanged.Slots.ToArray(),restarted.ReadMainSlots(owner.Id).Slots.ToArray());
+
+        Assert.Equal("hero_unavailable",Assert.Throws<GameFault>(() =>
+            formation.PlaceHero(owner.Id,3,14,exchanged.Revision,11)).Code);
+        Assert.Equal("formation_changed",Assert.Throws<GameFault>(() =>
+            formation.PlaceHero(owner.Id,3,12,exchanged.Revision,13)).Code);
+        Assert.Equal("formation_duplicate_prototype",Assert.Throws<GameFault>(() =>
+            formation.PlaceHero(owner.Id,2,12,exchanged.Revision,13)).Code);
+        var replaced = formation.PlaceHero(owner.Id,3,12,exchanged.Revision,11);
+        Assert.Equal(12,replaced.Slots[2].HeroId);
+        Assert.Equal(exchanged.Revision+1,replaced.Revision);
+        Assert.Equal(replaced.Revision,formation.PlaceHero(owner.Id,3,12,exchanged.Revision,11).Revision);
+        Assert.Equal("stale_profile",Assert.Throws<GameFault>(() =>
+            formation.PlaceHero(owner.Id,3,11,exchanged.Revision,12)).Code);
+        Assert.Equal(replaced.Slots.ToArray(),restarted.ReadMainSlots(owner.Id).Slots.ToArray());
     }
 }

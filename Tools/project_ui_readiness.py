@@ -17,6 +17,17 @@ LOGIC_SLICES = INTEGRATED_SLICES | {
     "scope:base/bag",
 }
 AXES = ("UI_READY", "LOGIC_READY", "INTEGRATED", "UI_LAYOUTS", "UI_PACKAGEABLE", "UI_DEPENDENCY_PENDING")
+FORMATION_LAYOUTS = (
+    "UI_heroFormation_main", "UI_heroFormation_mainItem", "UI_heroFormation_choose",
+    "UI_heroFormation_chooseItem", "UI_heroFormation_armChooseItem_title", "UI_heroFormation_unionLock",
+)
+GAMEPLAY_FORMATION = {
+    "operation:formation-read": "Six slots and the roster share a checked profile revision on read.",
+    "operation:formation-place": "Main slot, vacant slot and guarded replacement tested against SQLite.",
+    "operation:formation-swap": "Selector dispatches the swap; local HTTP and SQLite restart checks passed.",
+    "panel:formationHeroChoose": "Baseline panel and item layout, Lua callback fixture, authenticated API.",
+    "module:main/heroFormation": "Formation selector slice; detail, animations and auxiliary positions remain pending.",
+}
 
 
 def read_csv(path):
@@ -53,6 +64,11 @@ def mapped_state(row, matches):
     else:
         integrated = "NOT_VERIFIED"
 
+    if key in GAMEPLAY_FORMATION:
+        ui = "GAMEPLAY_PACKAGED_RUNTIME_UNVERIFIED"
+        logic = "VERIFIED_API_SLICE"
+        integrated = "GAMEPLAY_BUILD_LUA_HTTP_VERIFIED_UI_NOT_RUN"
+
     return {
         "UI_READY": ui, "LOGIC_READY": logic, "INTEGRATED": integrated,
         "UI_LAYOUTS": "|".join(item["layout"] for item in matches),
@@ -79,6 +95,10 @@ def main():
         writer.writeheader()
         for row in features:
             names = {item.casefold() for item in re.findall(r"(?i)\bui_[\w-]+", row.get("layout", ""))}
+            if row["id"] in GAMEPLAY_FORMATION:
+                names = {item.casefold() for item in FORMATION_LAYOUTS}
+                row["milestone2_status"] = "PARTIAL"
+                row["milestone2_evidence"] = GAMEPLAY_FORMATION[row["id"]]
             matches = [layout for key in sorted(names) for layout in by_name[key]]
             axes = mapped_state(row, matches)
             for axis in counts:

@@ -10,6 +10,8 @@ Endpoint mặc định lấy từ `Config/Development.json`. Script build chỉ 
 
 Khóa ký nằm trong môi trường Android build cục bộ. Cung cấp mật khẩu khóa dưới biến `TRANKY_DEV_KEYSTORE_PASSWORD` trước khi build.
 
+Có thể kiểm nội dung APK bằng `-Unsigned` khi môi trường thiếu khóa ký. APK dạng này chỉ dùng để kiểm đóng gói. Công cụ `Tools/verify_gameplay_formation.py` dùng LuaJIT qua Lupa để kiểm callback đội hình của APK và so khớp layout với dữ liệu nền.
+
 ```powershell
 ./Scripts/BuildClient.ps1 -Destination Build/Dev-UI-Preview.apk -UiPreviewReport Build/UI-Preview-Report
 ```

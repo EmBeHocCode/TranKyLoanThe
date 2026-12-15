@@ -85,7 +85,7 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database)
     {
         using var db = database.Open();
         using var query = Command(db, null, """
-            SELECT h.id,h.template_id,h.level,h.is_main,f.slot FROM characters c
+            SELECT h.id,h.template_id,h.level,h.is_main,f.slot,h.prototype_id,h.evolve_step FROM characters c
             JOIN hero_instances h ON h.character_id=c.id
             LEFT JOIN formation_slots f ON f.character_id=c.id AND f.hero_instance_id=h.id AND f.mode='main'
             WHERE c.account_id=$account ORDER BY h.is_main DESC,h.id
@@ -94,7 +94,8 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database)
         var heroes = new List<HeroEntry>();
         while (rows.Read())
             heroes.Add(new HeroEntry(rows.GetInt64(0), rows.GetInt32(1), rows.GetInt32(2),
-                rows.GetBoolean(3), rows.IsDBNull(4) ? null : rows.GetInt32(4)));
+                rows.GetBoolean(3), rows.IsDBNull(4) ? null : rows.GetInt32(4))
+                { PrototypeId = rows.GetInt32(5), EvolveStep = rows.GetInt32(6) });
         return new RosterView(heroes);
     }
 

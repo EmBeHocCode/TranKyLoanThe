@@ -60,8 +60,24 @@ public final class LoginActivity extends Cocos2dxActivity {
         return server.create(template, name);
     }
 
-    public static boolean beginSetFormation(int slot) {
-        return server.formation(slot);
+    public static boolean beginSetFormation(int slot, String revision) {
+        return server.formation(slot, revision);
+    }
+
+    public static boolean beginFormationRead() {
+        return server.refreshFormation();
+    }
+
+    public static String formationBoard() {
+        return server.formationBoard();
+    }
+
+    public static boolean beginPlaceHero(int slot, String heroId, String revision, String expectedHero) {
+        return server.placeHero(slot, heroId, revision, expectedHero);
+    }
+
+    public static boolean beginSwapHeroes(int first, int second, String firstHero, String secondHero, String revision) {
+        return server.swapHeroes(first, second, firstHero, secondHero, revision);
     }
 
     public static boolean beginRosterRead() {

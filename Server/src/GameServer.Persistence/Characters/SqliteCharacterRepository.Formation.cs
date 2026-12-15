@@ -23,7 +23,7 @@ public sealed partial class SqliteCharacterRepository
         return new FormationState(profile.Revision,profile.Level,placements);
     }
 
-    public void PlaceOwnedHero(string accountId, int slot, int minimumLevel, long heroId, long revision)
+    public void PlaceOwnedHero(string accountId, int slot, int minimumLevel, long heroId, long revision, long? expectedHeroId)
     {
         using var db = database.Open();
         using var tx = db.BeginTransaction(deferred: false);
@@ -39,23 +39,33 @@ public sealed partial class SqliteCharacterRepository
             SELECT hero_instance_id FROM formation_slots WHERE character_id=$id AND mode='main' AND slot=$slot
             """, ("$slot",slot), ("$id",profile.Uid));
         var occupant = target.ExecuteScalar() as long?;
-        if (occupant == heroId && revision <= profile.Revision)
+        if (occupant == heroId && (profile.Revision - 1 == revision ||
+            (expectedHeroId is null && profile.Revision == revision)))
         {
             tx.Commit();
             return;
         }
 
         if (revision != profile.Revision) throw new GameFault(409,"stale_profile");
-        if (occupant is not null) throw new GameFault(409,"slot_occupied");
+        if (occupant != expectedHeroId)
+            throw new GameFault(409, expectedHeroId is null ? "slot_occupied" : "formation_changed");
+        if (expectedHeroId is not null)
+        {
+            using var displaced = Command(db, tx, """
+                SELECT 1 FROM hero_instances WHERE id=$hero AND character_id=$id AND is_main=0
+                """, ("$hero", expectedHeroId.Value), ("$id", profile.Uid));
+            if (displaced.ExecuteScalar() is null) throw new GameFault(409, "formation_changed");
+        }
         using var duplicate = Command(db,tx,"""
             SELECT 1 FROM formation_slots f
             JOIN hero_instances h ON h.character_id=f.character_id AND h.id=f.hero_instance_id
-            WHERE f.character_id=$id AND f.mode='main' AND h.prototype_id=$prototype LIMIT 1
-            """, ("$id",profile.Uid), ("$prototype",prototype));
+            WHERE f.character_id=$id AND f.mode='main' AND f.slot<>$slot AND h.prototype_id=$prototype LIMIT 1
+            """, ("$id",profile.Uid), ("$slot",slot), ("$prototype",prototype));
         if (duplicate.ExecuteScalar() is not null) throw new GameFault(409,"formation_duplicate_prototype");
 
         Execute(db,tx,"""
-            INSERT INTO formation_slots VALUES($id,'main',$slot,$hero);
+            INSERT INTO formation_slots VALUES($id,'main',$slot,$hero)
+            ON CONFLICT(character_id,mode,slot) DO UPDATE SET hero_instance_id=excluded.hero_instance_id;
             UPDATE characters SET revision=revision+1 WHERE id=$id;
             """, ("$id",profile.Uid), ("$slot",slot), ("$hero",heroId));
         tx.Commit();

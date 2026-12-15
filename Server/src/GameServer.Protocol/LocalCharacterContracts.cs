@@ -14,7 +14,11 @@ public sealed record LocalProfile(long Uid, [property: JsonPropertyName("uname")
     [JsonPropertyName("execution_tick")] public int ExecutionTick => 0;
 }
 
-public sealed record HeroEntry(long Id, int TemplateId, int Level, bool IsMain, int? Slot);
+public sealed record HeroEntry(long Id, int TemplateId, int Level, bool IsMain, int? Slot)
+{
+    public int PrototypeId { get; init; }
+    public int EvolveStep { get; init; }
+}
 public sealed record RosterView(IReadOnlyList<HeroEntry> Heroes);
 public sealed record CreateLocalProfile(int TemplateId, string? Name);
 public sealed record UpdateLocalFormation(int Slot, long Revision, long? HeroId = null);

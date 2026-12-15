@@ -1,5 +1,6 @@
 package vn.trankyloan.the.offline.nativeui;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -19,6 +20,7 @@ import java.util.concurrent.Future;
 final class LocalServer {
     private static final String PROFILE = "/api/local-dev/v1/profile";
     private static final String FORMATION = "/api/local-dev/v1/formation";
+    private static final String ROSTER = "/api/local-dev/v1/roster";
     private static final String INVALID_PROFILE = "{\"status\":\"invalid_session\"}";
     private static final int MAX_RESPONSE = 64 * 1024;
 
@@ -27,6 +29,7 @@ final class LocalServer {
     private String bearer;
     private String profile;
     private String roster;
+    private String formation;
 
     synchronized boolean authenticate(String username, String password, boolean register) {
         return begin(() -> {
@@ -67,10 +70,48 @@ final class LocalServer {
     synchronized boolean refreshRoster() {
         String session = bearer;
         if (session == null) return false;
+        return begin(() -> new Result("ok", null, null, readRoster(session)));
+    }
+
+    synchronized boolean refreshFormation() {
+        String session = bearer;
+        if (session == null) return false;
         return begin(() -> {
-            JSONObject result = request("GET", "/api/local-dev/v1/roster", session, null);
-            result.getJSONArray("heroes");
-            return new Result("ok", null, null, result.toString());
+            JSONObject board = request("GET", FORMATION + "/slots", session, null);
+            String heroes = readRoster(session);
+            JSONObject current = request("GET", PROFILE, session, null);
+            if (board.getLong("revision") != current.optLong("revision")) {
+                throw new RequestFailure("stale_profile");
+            }
+            return new Result("ok", null, checkedProfile(current), heroes, formationPayload(board));
+        });
+    }
+
+    synchronized String formationBoard() {
+        return formation;
+    }
+
+    synchronized boolean placeHero(int slot, String heroId, String revision, String expectedHero) {
+        String session = bearer;
+        if (session == null) return false;
+        return begin(() -> {
+            JSONObject input = new JSONObject().put("heroId", Long.parseLong(heroId))
+                    .put("revision", Long.parseLong(revision));
+            if (!expectedHero.isEmpty()) input.put("expectedHeroId", Long.parseLong(expectedHero));
+            JSONObject result = request("PUT", FORMATION + "/slots/" + slot, session, input);
+            return new Result("ok", null, null, null, formationPayload(result));
+        });
+    }
+
+    synchronized boolean swapHeroes(int first, int second, String firstHero, String secondHero, String revision) {
+        String session = bearer;
+        if (session == null) return false;
+        return begin(() -> {
+            JSONObject input = new JSONObject().put("firstSlot", first).put("secondSlot", second)
+                    .put("firstHeroId", Long.parseLong(firstHero)).put("secondHeroId", Long.parseLong(secondHero))
+                    .put("revision", Long.parseLong(revision));
+            JSONObject result = request("POST", FORMATION + "/swap", session, input);
+            return new Result("ok", null, null, null, formationPayload(result));
         });
     }
 
@@ -90,13 +131,12 @@ final class LocalServer {
         return roster;
     }
 
-    synchronized boolean formation(int slot) {
+    synchronized boolean formation(int slot, String revision) {
         String session = bearer;
-        String snapshot = profile;
-        if (session == null || snapshot == null) return false;
+        if (session == null) return false;
         return begin(() -> {
             JSONObject input = new JSONObject().put("slot", slot)
-                    .put("revision", new JSONObject(snapshot).getLong("revision"));
+                    .put("revision", Long.parseLong(revision));
             return new Result("ok", null, checkedProfile(request("PUT", FORMATION, session, input)));
         });
     }
@@ -124,10 +164,12 @@ final class LocalServer {
                 bearer = null;
                 profile = null;
                 roster = null;
+                formation = null;
             }
             if (result.bearer != null) bearer = result.bearer;
             if (result.profile != null) profile = result.profile;
             if (result.roster != null) roster = result.roster;
+            if (result.formation != null) formation = result.formation;
             return result.status;
         } catch (InterruptedException failure) {
             Thread.currentThread().interrupt();
@@ -144,6 +186,7 @@ final class LocalServer {
         bearer = null;
         profile = null;
         roster = null;
+        formation = null;
         if (pending != null) pending.cancel(true);
         pending = null;
         if (ending != null) {
@@ -160,6 +203,27 @@ final class LocalServer {
 
     private static String readProfile(String session) throws IOException, JSONException, RequestFailure {
         return checkedProfile(request("GET", PROFILE, session, null));
+    }
+
+    // LuaJIT numbers cannot represent every SQLite INTEGER identifier exactly.
+    private static String readRoster(String session) throws IOException, JSONException, RequestFailure {
+        JSONObject result = request("GET", ROSTER, session, null);
+        JSONArray heroes = result.getJSONArray("heroes");
+        for (int index = 0; index < heroes.length(); index++) {
+            JSONObject hero = heroes.getJSONObject(index);
+            hero.put("id", Long.toString(hero.getLong("id")));
+        }
+        return result.toString();
+    }
+
+    private static String formationPayload(JSONObject result) throws JSONException {
+        result.put("revision", Long.toString(result.getLong("revision")));
+        JSONArray slots = result.getJSONArray("slots");
+        for (int index = 0; index < slots.length(); index++) {
+            JSONObject slot = slots.getJSONObject(index);
+            if (!slot.isNull("heroId")) slot.put("heroId", Long.toString(slot.getLong("heroId")));
+        }
+        return result.toString();
     }
 
     private static String checkedProfile(JSONObject result) throws JSONException {
@@ -234,16 +298,22 @@ final class LocalServer {
         final String bearer;
         final String profile;
         final String roster;
+        final String formation;
 
         Result(String status, String bearer, String profile) {
             this(status, bearer, profile, null);
         }
 
         Result(String status, String bearer, String profile, String roster) {
+            this(status, bearer, profile, roster, null);
+        }
+
+        Result(String status, String bearer, String profile, String roster, String formation) {
             this.status = status;
             this.bearer = bearer;
             this.profile = profile;
             this.roster = roster;
+            this.formation = formation;
         }
     }
 }

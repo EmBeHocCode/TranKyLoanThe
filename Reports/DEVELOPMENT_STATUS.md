@@ -1,5 +1,12 @@
 # Trạng thái phát triển · Giai đoạn 4, tiếp tục Mốc 2
 
+## Client gameplay · 16/12/2026
+
+- Client chính đã nối màn chọn tướng, điều kiện mở sáu ô và menu phụ Túi. Roster trả prototype và bậc tiến hóa để client đọc cùng config hero gốc. [Client](../Client/README.md)
+- Backend thêm thay tướng phụ vào ô đang có tướng với revision và ID tướng cũ. Kiểm ownership, prototype, replay và tính toàn vẹn qua restart trên fixture độc lập. Suite Release đạt 21 test, tái tạo đủ 20 ca chiến đấu LuaJIT. [Test .NET](../Build/Tests/20261215-213141880) · [Ca HTTP/SQLite](../Build/Phase4Gameplay/HTTP-cfb0297a/result.json)
+- Bản APK gameplay cùng package Dev khớp byte 6 layout đội hình, đạt CRC 1.442 mục và giải mã ảnh qua thư viện đọc PNG cho 925 chân dung. Ca LuaJIT gọi callback gốc cho khóa, đặt, đổi, thay, stale và đóng màn. Bản kiểm đóng gói chưa ký do phiên làm việc thiếu biến ký. Chưa cài bản mới hay thao tác MSI. Host đang vận hành ở cổng 5104 vẫn chạy binary V3 trước thay đổi. [APK kiểm đóng gói](../Build/Phase4Gameplay/TranKyLoanThe-Local-Dev-20261216-final-unsigned.apk)
+- IX.5 vẫn PARTIAL. Chờ kiểm Cocos, nguồn nhận tướng thật, Bố trận, hiệu ứng và config nghiệp vụ của các module còn lại. Các trường duyên, aura, tương tác trang bị và tháo tướng từ Lua gốc cần thêm dữ liệu trước khi mở giao dịch. [Checklist](../TASKS.md)
+
 - Host chính `GameServer.Host` đang chạy trên cổng 5104, DB người chơi chính đã lên V3. Đối chiếu backup, dữ liệu và rollback V2 trên bản sao đều đạt. [Cutover](../Docs/SERVER_CUTOVER.md)
 - IX.5 giữ trạng thái PARTIAL. APK preview dùng cùng Cocos và chứa 3.915 layout byte gốc. 2.900 có phụ thuộc khớp tĩnh và 1.015 còn mục phải đối chiếu. Visual, Lua controller và chạy animation cần ca riêng. [UI readiness](../Docs/UI_READINESS.md)
 - Backend thêm đổi chỗ tướng phụ cho hai ô đang có tướng, chặn slot chính, stale revision, sai tướng và replay lặp. Đã build Release, 21 test đạt và tái tạo 20 ca LuaJIT. Không thao tác MSI theo yêu cầu. [Checklist](../TASKS.md)

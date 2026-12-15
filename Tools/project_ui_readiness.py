@@ -28,21 +28,41 @@ GAMEPLAY_FORMATION = {
     "operation:formation-place": "Main slot, vacant slot and guarded replacement tested against SQLite.",
     "operation:formation-swap": "Selector dispatches the swap; local HTTP and SQLite restart checks passed.",
     "panel:formationHeroChoose": "Baseline panel and item layout, Lua callback fixture, authenticated API.",
-    "module:main/heroFormation": "Formation selector slice; detail, animations and auxiliary positions remain pending.",
+    "module:main/heroFormation": "Formation, detail and standard gear routes tested with synthetic widgets. Animation and auxiliary positions pending.",
 }
 GAMEPLAY_SLICES = {
     **GAMEPLAY_FORMATION,
-    "operation:avatar-frame": "Owned frames only. Selection and reset tested. No unlock grants.",
+    "operation:avatar-frame": "Internal entitlement settlement, selection and reset tested. No verified live grant source.",
     "panel:changeHeadFramePanel": "Server entitlement and Lua callback tests. Cocos rendering pending.",
-    "panel:bagItemPanel": "Read stacks and filter category and quality. No use, craft or sale.",
-    "panel:bagSoulPanel": "Two-column roster and tab callbacks tested. Fragments and hero grants pending.",
-    "scope:base/bag": "Item stacks and roster reads only. No item consumption.",
+    "panel:bagItemPanel": "Stacks, filters and type 12 composition tested with synthetic recipe. No general use or sale.",
+    "panel:bagSoulPanel": "Roster and soul composition tested with synthetic recipes and capacity.",
+    "scope:base/bag": "Item, hero and gear composition tested separately in Lua and HTTP. Baseline quantities unavailable.",
+    "panel:bagArmPanel": "Gear and fragment tabs, capacity and missing rule guard. Native rendering pending.",
+    "panel:bagFragmentCompose": "Baseline quantity callbacks, denied request and synthetic success.",
+    "panel:formationHeroDetail": "Slot detail, level check, change and discharge callbacks. Native animation pending.",
+    "panel:armSelect": "Standard arm selection only. Tested with synthetic gear metadata.",
+    "panel:armExtMain": "Owned standard equipment discharge only. Upgrade and special systems pending.",
+    "operation:formation-remove": "Level 30, receipt, automatic standard gear return and full-bag rollback.",
+    "operation:item-craft": "Three synthetic recipes tested. 212 baseline links without verified amounts.",
+    "operation:equipment": "Node 3, types 1-4, equip, detach, return and revision conflicts. No enhancement.",
+    "operation:hero-level": "Read-only eligibility and four EXP items with synthetic curves. No level write.",
 }
 LINKS = {
     "panel:changeHeadFramePanel": ("UI_head_avatarBox", "UI_head_avatarBox_item"),
     "panel:bagItemPanel": ("UI_Bag_ItemPanel", "UI_Bag_ItemCell", "UI_Bag_ItemPanel_quality",
                            "UI_Bag_ArmFragmentCell", "UI_emptyBag_Bg"),
-    "panel:bagSoulPanel": ("UI_Bag_heroPanel", "UI_Bag_heroCell"),
+    "panel:bagSoulPanel": ("UI_Bag_heroPanel", "UI_Bag_heroCell", "UI_Bag_heroFragmentCell", "UI_Bag_hecheng"),
+    "panel:bagArmPanel": ("UI_Bag_ArmPanel", "UI_Bag_ArmCell", "UI_Bag_ArmFragmentCell"),
+    "panel:bagFragmentCompose": ("UI_Bag_hecheng",),
+    "panel:formationHeroDetail": ("UI_heroDetail_main", "UI_heroDetail_levelUpBg"),
+    "panel:armSelect": ("UI_heroFormation_armChoose", "UI_heroFormation_armChooseItem"),
+    "panel:armExtMain": ("UI_armAndTreasure_main",),
+    "operation:formation-remove": ("UI_heroFormation_hero3", "UI_heroDetail_main"),
+    "operation:hero-level": ("UI_heroDetail_main", "UI_heroDetail_levelUpBg"),
+    "operation:item-craft": ("UI_Bag_hecheng", "UI_Bag_heroFragmentCell", "UI_Bag_ArmFragmentCell"),
+    "operation:equipment": ("UI_heroFormation_hero3", "UI_heroFormation_armChoose",
+                            "UI_heroFormation_armChooseItem", "UI_armAndTreasure_main"),
+    "module:main/heroFormation": ("UI_heroFormation_hero3", "UI_heroDetail_main", "UI_heroDetail_levelUpBg"),
 }
 PUBLIC_FIELDS = ("id", "record_type", "scope", "milestone2_status", "UI_PACKAGED", "UI_READY",
                  "LOGIC_READY", "INTEGRATED", "GAMEPLAY_LAYOUT_COUNT", "LINKED_LAYOUT_COUNT",
@@ -89,6 +109,9 @@ def mapped_state(row, matches, names, packaged):
     if key in GAMEPLAY_SLICES:
         ui = "RUNTIME_UNVERIFIED"
         logic = "VERIFIED_API_SLICE"
+        if key in {"operation:hero-level", "operation:item-craft", "operation:equipment",
+                   "panel:bagFragmentCompose", "panel:armSelect", "panel:armExtMain"}:
+            logic = "READ_ONLY_FIXTURE" if key == "operation:hero-level" else "FIXTURE_VERIFIED_PARTIAL"
         integrated = "CLIENT_AND_API_TESTED_SEPARATELY" if count else "SERVER_ONLY"
 
     return {

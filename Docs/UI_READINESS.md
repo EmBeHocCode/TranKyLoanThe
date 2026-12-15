@@ -10,11 +10,13 @@
 
 ## Đọc FEATURE_MATRIX
 
-Client gameplay ngày 16/12/2026 nạp 16 module hoàn chỉnh trong môi trường Lua riêng. Build lấy các layout tham chiếu trực tiếp từ module đã rà và giữ những layout Dev đã có. Các callback đã nối dùng HTTP/JSON. Proxy mạng gốc không được khởi tạo. Từng phương thức cần được kiểm với đúng adapter trước khi gắn vào menu.
+Client gameplay ngày 16/12/2026 đóng gói 30 module Lua nguyên vẹn trong môi trường riêng. Dùng các bảng sự kiện gốc, TabButtonList và thứ tự ô của HeroConst. Các callback đã nối dùng HTTP/JSON. Proxy mạng gốc không được khởi tạo. Những phương thức phụ thuộc backend chưa có trả thông báo chưa hỗ trợ.
 
-APK gameplay có 45 layout khớp byte, trong đó 14 layout còn phụ thuộc theo chỉ mục tĩnh. Đã đóng gói hai ảnh dự phòng của editor. Vẫn cần xác minh hiển thị ngay trong Cocos, nhất là hình nền Túi và Đội hình, khung động và atlas HUD. LuaJIT dùng widget mô phỏng và kiểm tên trên 18 layout. Xem [ma trận](../FEATURE_MATRIX.csv) và [checkpoint](../TASKS.md).
+APK gameplay có 54 layout khớp byte. Chỉ mục tĩnh ghi 37 đã khớp phụ thuộc và 17 còn vướng. LuaJIT chạy widget mô phỏng và kiểm tên trên 28 layout. Nền Túi, Đội hình, Tướng, Trang bị, hiệu ứng nhân vật và atlas HUD vẫn cần thử Cocos. Xem [ma trận](../FEATURE_MATRIX.csv) và [checkpoint](../TASKS.md).
 
-Menu Túi dùng nhóm 7 của `function_button` với nền, icon, giới hạn cấp hiển thị và cách xếp hàng của Lua nền. Mục Trang bị mở panel hiện có. Các mục thiếu logic hiển thị thông báo. Bố trận giữ nút gốc và hiển thị trạng thái chưa hỗ trợ.
+Menu Túi dùng nhóm 7 của `function_button`. Đã kiểm riêng callback ghép mảnh, chọn ô, xem tướng, kiểm EXP, mặc và tháo trang bị thường. Thử nghiệm dùng dữ liệu tổng hợp. Chưa kiểm chuyển trực tiếp từ Cocos sang server V4.
+
+Chỉ khi có tệp `gameplay_catalog.request` gồm đúng 32 ký tự hex thường trong thư mục ngoài riêng của ứng dụng Dev, Lua mới yêu cầu reader hiện có đọc danh mục số. Kết quả `gameplay-catalog-<mã>.json` nằm cùng thư mục, không tự nhập vào server. Chưa chạy reader này trên MSI. Dữ liệu cần kiểm tra gồm định mức ghép, thuộc tính trang bị, vật phẩm và đường EXP. Không thu thập hồ sơ hoặc phiên đăng nhập.
 
 Kiểm lại danh sách 1.015 layout đang vướng cho thấy 753 lượt tham chiếu đến payload FE, 605 lượt chưa khớp file hoặc frame và 324 lượt ảnh mặc định của trình biên tập cần thử runtime. Một layout có thể có nhiều lượt. Nền Đội hình, Bố trận, Túi và đổi giới tính vẫn cần kiểm trực tiếp trên Cocos với dữ liệu được cấp quyền. [Trạng thái và bằng chứng](../Reports/DEVELOPMENT_STATUS.md)
 
@@ -22,13 +24,13 @@ Kiểm lại danh sách 1.015 layout đang vướng cho thấy 753 lượt tham 
 |---|---|
 | `UI_PACKAGED` | `ALL_LINKED`, `SOME_LINKED`, `NONE` so tên layout đã liên kết với APK gameplay, phân biệt hoa thường. `NO_LINK` khi thiếu ánh xạ. Không suy ra đủ dependency. |
 | `UI_READY` | `VERIFIED_BASELINE_SLICE` khi màn hoặc thao tác đã qua ca baseline. `GAMEPLAY_PACKAGED_RUNTIME_UNVERIFIED` khi luồng đã có trong APK gameplay và còn chờ Cocos. `PREVIEW_STAGED_RUNTIME_UNVERIFIED` khi có layout đủ tham chiếu tĩnh. `DEPENDENCY_PENDING` khi có phụ thuộc chưa khớp. |
-| `LOGIC_READY` | API hoặc cấu hình đã có test gắn với đúng chức năng. Có logic một phần chỉ ghi `VERIFIED_API_SLICE`. |
+| `LOGIC_READY` | `VERIFIED_API_SLICE` cho phần API đã kiểm. `FIXTURE_VERIFIED_PARTIAL` cho quy tắc thử tổng hợp. `READ_ONLY_FIXTURE` chỉ kiểm điều kiện, không cập nhật cấp. |
 | `INTEGRATED` | `CLIENT_AND_API_TESTED_SEPARATELY` cho callback LuaJIT và HTTP kiểm riêng. `RUNTIME_UNVERIFIED` ở UI_READY vẫn cần Cocos. Server chưa gắn UI ghi `SERVER_ONLY`. |
 
 `Build/Phase4Next/UI-Catalog-v2/layouts.csv` có kết quả từng layout. `Tools/project_ui_readiness.py` nối báo cáo này với FEATURE_MATRIX hiện có. Các nhóm ẩn, biến thể region, animation và popup phụ thuộc runtime vẫn giữ trạng thái riêng.
 
 ```powershell
-python Tools/project_ui_readiness.py Reports/FEATURE_MATRIX.csv Build/Phase4Next/UI-Catalog-v2/layouts.csv Build/next-full.csv --gameplay-apk Build/GameplayV4/Gameplay-V4-roster-unsigned.apk --summary Build/next-public.csv
+python Tools/project_ui_readiness.py Reports/FEATURE_MATRIX.csv Build/Phase4Next/UI-Catalog-v2/layouts.csv Build/next-full.csv --gameplay-apk Build/OwnedV4/Gameplay-V4-assets-unsigned.apk --summary Build/next-public.csv
 ```
 
 Sau khi kiểm tra mã duy nhất, số dòng và kết quả test, cập nhật bản đầy đủ trong Reports và bản công khai tại root. Chỉ đưa bản công khai lên Git. `NOT_ASSESSED` trong cột milestone2_status chỉ ra mã chưa có kết luận riêng ở mốc này. Trạng thái nghiệm thu I–XIV theo TASKS.md.

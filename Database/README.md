@@ -21,3 +21,7 @@
 [Migration 005](Migrations/005-character-head-frames.sql) tạo bảng quyền sở hữu khung theo nhân vật và chỉ mục duy nhất cho khung đang trang bị. Không có hàng đang trang bị tương ứng `head_frame=0`. Tài khoản cũ không tự nhận khung. API chỉ chọn khung đã có hoặc gỡ khung. Ghi lựa chọn và tăng revision trong một transaction.
 
 Đã chạy V4 trên bản sao của DB chính. Trước khi chuyển host thật, lưu bản sao V3 bằng SQLite Backup API và kiểm khôi phục. Muốn quay lại V3 cần dùng binary cũ với bản sao V3 cùng thời điểm, giữ DB V4 riêng để đối chiếu các giao dịch phát sinh. Không hạ số version thủ công.
+
+[Migration 006](Migrations/006-owned-assets.sql) giữ `local_dev_schema=4` và thêm `asset_schema=1`. Trang bị có ID, revision và chủ sở hữu. Loại trang bị 1–4 gắn với vị trí đội hình, đổi tướng cập nhật người mặc trong cùng transaction. Rút tướng trả đồ về túi nếu đủ chỗ. Thiếu hạn mức trong `character_bag_limits` thì không tự cấp dung lượng. Biên nhận theo nhân vật và mã yêu cầu bảo vệ thao tác ghép, mặc, tháo và rút tướng khi gửi lại.
+
+[Catalog tài sản](Schema/asset-policy.sql) tách khỏi dữ liệu người chơi. `-ImportBaseline` đọc các cột chỉ mục công khai ở chế độ chỉ đọc. Liên kết sản phẩm chưa có định mức không được phép ghép. Chỉ dùng `Catalog:VerifiedFragmentRules` với bản chiếu số đã kiểm duyệt riêng cho 1.4.4199. Không có API nhận cấu hình hoặc tự cấp tài sản. Giữ fixture tổng hợp ở thư mục test, không dùng cho môi trường vận hành.

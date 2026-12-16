@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory)][ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$')][string]$Name,
     [string]$ContentPack,
+    [ValidateRange(1024,65535)][int]$LocalPort,
     [string]$SourceRevision
 )
 . "$PSScriptRoot/Common.ps1"
@@ -23,7 +24,9 @@ $work=Get-GamePath "Build/Package-$Name"
 if ((Test-Path -LiteralPath $root) -or (Test-Path -LiteralPath $work)) { throw 'Choose a fresh package name.' }
 $art=Join-Path $work 'Artifacts'
 $settings=Get-GamePath 'Config/Server/Standalone.json'
-$endpoint=(Get-Content $settings -Raw | ConvertFrom-Json).urls
+$config=Get-Content $settings -Raw | ConvertFrom-Json
+if ($LocalPort) { $config.urls="http://127.0.0.1:$LocalPort" }
+$endpoint=$config.urls
 if ($endpoint -notmatch '^http://127\.0\.0\.1:[0-9]+$' -or ([uri]$endpoint).Port -eq 5104) { throw 'Unsafe test endpoint.' }
 $seed=Join-Path $work 'catalog.sqlite3'
 $player=Join-Path $work 'empty.sqlite3'
@@ -47,20 +50,51 @@ foreach ($file in 'Config/Server/Standalone.json','Config/Baseline/current-confi
     New-Item -ItemType Directory -Path (Split-Path $dest) -Force | Out-Null
     [IO.File]::Copy((Get-GamePath $file),$dest,$false)
 }
+$config | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $root 'Config/Server/Standalone.json') -Encoding utf8
+$gameplay=Join-Path $root 'Config/Gameplay'
+New-Item -ItemType Directory -Path $gameplay | Out-Null
+$revisions=Join-Path $gameplay 'revisions.json'
+@'
+from pathlib import Path
+import sqlite3,sys,json
+from contextlib import closing
+catalog,players,output=map(Path,sys.argv[1:])
+with closing(sqlite3.connect(catalog.as_uri()+"?mode=ro&immutable=1",uri=True)) as c:
+    heads=dict(c.execute("select feature,revision_id from active_config order by feature"))
+    if c.execute("select 1 from catalog_revisions where source_kind='content-fixture'").fetchone():
+        raise ValueError("Fixture catalog is not deployable")
+with closing(sqlite3.connect(players.as_uri()+"?mode=ro",uri=True)) as p:
+    if p.execute("select count(*) from players").fetchone()[0]:
+        raise ValueError("Unexpected player data")
+    schema=p.execute("select version from local_dev_schema where id=1").fetchone()[0]
+    if not p.execute("select 1 from sqlite_master where type='table' and name='campaign_victories'").fetchone():
+        raise ValueError("Missing campaign migration")
+with output.open("x",encoding="utf8") as out:
+    json.dump({"playerSchema":schema,"catalog":heads},out,indent=2)
+'@ | python - (Join-Path $root 'Database/catalog.sqlite3') $player $revisions
+if ($LASTEXITCODE) { throw 'Cannot establish deployable catalog and player schema.' }
+[IO.File]::Copy((Get-GamePath 'Docs/STANDALONE.md'),(Join-Path $root 'README.md'),$false)
+foreach ($pair in @{StartServer='RunServer';StopServer='StopServer';BackupDatabase='BackupDatabase'}.GetEnumerator()) {
+    @('@echo off',('pwsh.exe -NoProfile -File "%~dp0Scripts\' + $pair.Value + '.ps1"'),'exit /b %errorlevel%') |
+        Set-Content -LiteralPath (Join-Path $root ($pair.Key+'.bat')) -Encoding ascii
+}
 $apk=Join-Path $root 'Client/Gameplay-unsigned.apk'
 & "$PSScriptRoot/BuildClient.ps1" -Destination $apk -ServerUrl $endpoint -ContentPack $ContentPack -Unsigned
-$manifest=Join-Path $root 'Resources/manifest.local.json'
+$manifest=Join-Path $root 'Resources/manifest.json'
 New-Item -ItemType Directory -Path (Split-Path $manifest) | Out-Null
 & python (Get-GamePath 'Tools/content.py') manifest $apk $manifest
 if ($LASTEXITCODE) { throw 'Cannot verify packaged resources.' }
 $meta=Get-Content -LiteralPath $manifest -Raw -Encoding utf8 | ConvertFrom-Json
 if ($meta.revision -ne ($status.Headers['X-Content-Revision'] | Select-Object -First 1)) { throw 'Server / APK revision mismatch.' }
+$heads=Get-Content -LiteralPath $revisions -Raw | ConvertFrom-Json -AsHashtable
+if ($heads.catalog['content'] -ne $meta.revision) { throw 'Seed / APK revision mismatch.' }
 $files=[ordered]@{}
 foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File) {
     $relative=[IO.Path]::GetRelativePath($root,$file.FullName).Replace('\','/')
     $files[$relative]=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
 }
 [ordered]@{source=$SourceRevision;endpoint=$endpoint;baseline='1.4.4199';content=$meta.revision
+    playerSchema=$heads.playerSchema;catalog=$heads.catalog;editable=@('Runtime/Config/log-level.txt')
     unsigned=$true;resourceIssues=$meta.issues.Count;files=$files} | ConvertTo-Json -Depth 5 |
     Set-Content -LiteralPath (Join-Path $root 'deployment.json') -Encoding utf8
 Write-Output $root

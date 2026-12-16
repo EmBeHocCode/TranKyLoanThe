@@ -30,6 +30,20 @@ public sealed class ConfigCatalog(string path, string? configuredRevision = null
         tx.Commit();
     }
 
+    public void VerifyActiveRevisions(string manifest)
+    {
+        using var file=JsonDocument.Parse(File.ReadAllBytes(manifest));
+        var expected=file.RootElement.GetProperty("catalog").Deserialize<Dictionary<string,string>>()
+            ?? throw new InvalidDataException("Missing release catalog revisions.");
+        using var db=database.Open();
+        using var query=Command(db,null,"SELECT feature,revision_id FROM active_config");
+        using var rows=query.ExecuteReader();
+        while (rows.Read())
+            if (!expected.Remove(rows.GetString(0),out var revision) || revision!=rows.GetString(1))
+                throw new InvalidDataException("Runtime catalog differs from release. Restore the matching database pair.");
+        if (expected.Count>0) throw new InvalidDataException("Incomplete runtime catalog.");
+    }
+
     public bool HasStarterTemplate(int templateId)
     {
         using var db = database.Open();

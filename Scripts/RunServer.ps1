@@ -28,6 +28,12 @@ if ($Environment -eq 'Standalone') {
             throw "Package checksum mismatch for $($entry.Name)"
         }
     }
+    $logOverride=Get-GamePath 'Runtime/Config/log-level.txt'
+    $logLevel=$null
+    if (Test-Path -LiteralPath $logOverride) {
+        $logLevel=([string](Get-Content -LiteralPath $logOverride -Raw)).Trim()
+        if ($logLevel -cnotin 'Information','Warning','Error','Critical') { throw 'Invalid standalone log level.' }
+    }
 }
 $defaults = Get-Content -LiteralPath $settings -Raw | ConvertFrom-Json
 if (-not $Port) { $Port = ([uri]$defaults.urls).Port }
@@ -69,6 +75,7 @@ if ($LanIp) {
     $url = "https://${LanIp}:$Port"
 }
 $runArgs = @($serverDll,'--SettingsFile',$settings,'--environment',$Environment,'--urls',$url)
+if ($Environment -eq 'Standalone' -and $logLevel) { $runArgs+=@('--Logging:LogLevel:Default',$logLevel) }
 if ($PlayerDatabase) { $runArgs += @('--Storage:Path',(Get-GamePath $PlayerDatabase)) }
 if ($CatalogDatabase) { $runArgs += @('--Catalog:Path',(Get-GamePath $CatalogDatabase)) }
 if ($CatalogRevision) { $runArgs += @('--Catalog:Revision',$CatalogRevision) }

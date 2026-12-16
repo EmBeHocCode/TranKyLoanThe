@@ -60,6 +60,13 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         notify("Chức năng", "Mục này chưa có dữ liệu chơi offline.")
     end
 
+    local refreshMenu
+    local refreshProfile=profileOptions.refresh
+    profileOptions.refresh=function()
+        refreshProfile()
+        if refreshMenu then refreshMenu() end
+    end
+
     local function sync()
         local ok, value = pcall(profileOptions.read)
         if not ok or value.status ~= "ok" or value.uid ~= profile.uid then return false end
@@ -329,6 +336,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
             end
         end)
         destination:addChild(widget)
+        return widget
     end
 
     toggleBag = function(parent, widget)
@@ -349,18 +357,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
     end
 
     local bar = menu:getUIByName("Image_btnBg")
-    for i, entry in ipairs(entries(1)) do button(entry, bar, 50 + 95 * (i - 1), 10) end
-    for i, entry in ipairs(entries(6)) do button(entry, bar, 1090 - 95 * (i - 1), 10) end
-    for i, entry in ipairs(entries(4)) do
-        button(entry, bar, 50, 400 + 2 * edgeOffset - 95 * (i - 1))
-    end
     local more = menu:getUIByName("Image_buttonBg")
-    local extra = entries(5)
-    local rows = math.ceil(#extra / 8)
-    more:setSize(CCSizeMake(100 * math.min(#extra, 8) + 50, 20 + rows * 110))
-    for i, entry in ipairs(extra) do
-        button(entry, more, 70 + 100 * ((i - 1) % 8), 40 + rows * 100 - math.ceil(i / 8) * 110)
-    end
     local plus = menu:getUIByName("Image_plus")
     plus:setScale(0.8)
     local outside = menu:getUIByName("Panel_mask")
@@ -389,21 +386,46 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         Button_chat = unavailable,
     })
 
-    -- Use the original top-row algorithm. Conditional event buttons need
-    -- independent activity state and cannot be inferred from the level alone.
-    local top = {}
-    for _, entry in ipairs(entries(2)) do
-        if entry[3]~="shouchong" and entry[3]~="kuafuzhengba" and entry[3]~="xianshihuodong"
-            and entry[3]~="neizhiliulanqi" then
-            top[#top+1]=entry
-        end
+    -- Only replace buttons created by this adapter. Keep the layout, overlays
+    -- and original ActivityMenu geometry alive across a profile refresh.
+    local menuLevel,buttons=nil,{}
+    local function addButton(...)
+        buttons[#buttons+1]=button(...)
     end
-    controller("ActivityMenu").initTopBtnList({
-        proxy={getTopList=function() return top end},
-        addTopBtn=function(_,entry,position)
-            button(entry,menu.root,position.x,position.y+2*edgeOffset)
-        end,
-    })
+    refreshMenu=function()
+        if menuLevel==profile.level then return end
+        closeBag()
+        for _,node in ipairs(buttons) do node:removeFromParentAndCleanup(true) end
+        buttons={}
+        for i, entry in ipairs(entries(1)) do addButton(entry, bar, 50 + 95 * (i - 1), 10) end
+        for i, entry in ipairs(entries(6)) do addButton(entry, bar, 1090 - 95 * (i - 1), 10) end
+        for i, entry in ipairs(entries(4)) do
+            addButton(entry, bar, 50, 400 + 2 * edgeOffset - 95 * (i - 1))
+        end
+        local extra = entries(5)
+        local rows = math.ceil(#extra / 8)
+        more:setSize(CCSizeMake(100 * math.min(#extra, 8) + 50, 20 + rows * 110))
+        for i, entry in ipairs(extra) do
+            addButton(entry, more, 70 + 100 * ((i - 1) % 8), 40 + rows * 100 - math.ceil(i / 8) * 110)
+        end
+        -- Use the original top-row algorithm. Conditional event buttons need
+        -- independent activity state and cannot be inferred from the level alone.
+        local top = {}
+        for _, entry in ipairs(entries(2)) do
+            if entry[3]~="shouchong" and entry[3]~="kuafuzhengba" and entry[3]~="xianshihuodong"
+                and entry[3]~="neizhiliulanqi" then
+                top[#top+1]=entry
+            end
+        end
+        controller("ActivityMenu").initTopBtnList({
+            proxy={getTopList=function() return top end},
+            addTopBtn=function(_,entry,position)
+                addButton(entry,menu.root,position.x,position.y+2*edgeOffset)
+            end,
+        })
+        menuLevel=profile.level
+    end
+    refreshMenu()
     -- Both nodes are present in MainScene. ActivityMenu hides the expansion
     -- control for an empty activity list, and NewMoreBtn starts hidden.
     local activity = layout("UI_main_flex")

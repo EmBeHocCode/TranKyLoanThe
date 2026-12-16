@@ -2157,7 +2157,7 @@ panel:actTenYearsCardGetRewardPanel,panel,base/actTenYears|shared/game/consts,NO
 panel:actTenYearsCardFilterPanel,panel,base/actTenYears|shared/game/consts,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0
 panel:actTenYearsCardFilterResultPanel,panel,base/actTenYears|shared/game/consts,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0
 scene:mainTestScene,scene,base/main|shared/game/consts,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
-scene:mainScene,scene,base/main|shared/game/consts,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
+scene:mainScene,scene,base/main|shared/game/consts,PARTIAL,ALL_LINKED,RUNTIME_UNVERIFIED,FIXTURE_VERIFIED_PARTIAL,CLIENT_AND_API_TESTED_SEPARATELY,5,5,2,3
 scene:arenaScene,scene,base/arena|shared/game/consts,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0
 scene:arenaCsApplyScene,scene,base/arenaCs|shared/game/consts,NOT_ASSESSED,NONE,DEPENDENCY_PENDING,NOT_VERIFIED,NOT_VERIFIED,0,1,0,1
 scene:arenaCsMainScene,scene,base/arenaCs|shared/game/consts,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0

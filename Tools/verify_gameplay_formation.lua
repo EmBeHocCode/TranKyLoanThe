@@ -548,6 +548,23 @@ data.row = function(db, kind, id)
     return {button_number="0"}
 end
 profile.level = 1
+do
+    local defaults=CCUserDefault.sharedUserDefault
+    CCUserDefault.sharedUserDefault=function() return {getBoolForKey=function() return false end} end
+    local head,resources=layout("UI_main_head"),layout("UI_main_resource")
+    local p={uname="Fixture",level=1,exp=0,execution=100,gold=5,copper=0}
+    local refresh=require("scripts/hud_status").bind({armature=function() error("no render") end,log=function() end},
+        head,resources,p,{exp_id="1"},{stamia_recover_limit="1|100,3|120,8|160"})
+    assert(head.widgets.Label_level.text=="Lv1" and resources.widgets.Label_ti.text=="100/100")
+    p.level,p.exp,p.execution=2,13,95
+    refresh()
+    assert(head.widgets.Label_level.text=="Lv2" and head.widgets.Label_exp_number.text=="30%")
+    assert(head.widgets.ProgressBar_exp.percent==30 and resources.widgets.Label_ti.text=="95/120")
+    p.exp=19
+    refresh()
+    assert(head.widgets.Label_exp_number.text=="90%" and #head.widgets.Panel_vip.children==1)
+    CCUserDefault.sharedUserDefault=defaults
+end
 payload.roster.heroCapacity=5
 payload.ownedAssets = {revision="42", configRevision=string.rep("b",64), equipmentCapacity=2,
     equipment={{id=first,templateId=113001,level=empty,heroId=empty}},
@@ -556,10 +573,11 @@ payload.ownedAssets = {revision="42", configRevision=string.rep("b",64), equipme
         {templateId=10002,quantity="9",required=9,targetId=10001,kind="item",ready=true,sets="1"}}}
 local refreshes = 0
 local menu = layout("UI_main_bottom")
-local lobby = require("scripts/lobby_controls")(host, {addWidget = function() end}, menu, profile,
-    "face", notify, nil, {}, 0, {config={bag_quality_type="All|0",hero_sweep_all_openLv="2",
+local options = {config={bag_quality_type="All|0",hero_sweep_all_openLv="2",
         arm_compose_multi_openLv="30|100"},read=function() return {uid=13,status="ok"} end,
-        refresh=function() refreshes=refreshes+1 end})
+        refresh=function() refreshes=refreshes+1 end}
+local lobby = require("scripts/lobby_controls")(host, {addWidget = function() end}, menu, profile,
+    "face", notify, nil, {}, 0, options)
 local buttons = menu:getUIByName("Image_btnBg").children
 local function press(button) button.click(button, TOUCH_EVENT_ENDED) end
 press(buttons[1])
@@ -1148,8 +1166,15 @@ end
 assert(lobby.close())
 
 -- Original HUD row, activity tab, eligibility and receipt-driven refresh.
-local activityButton=menu.root.children[1]
-assert(#menu.root.children==1 and activityButton.position.x==1085 and activityButton.position.y==500)
+local function activeTop()
+    local visible={}
+    for _,button in ipairs(menu.root.children) do
+        if not button.removed then visible[#visible+1]=button end
+    end
+    return visible
+end
+local activityButton=activeTop()[1]
+assert(#activeTop()==1 and activityButton.position.x==1085 and activityButton.position.y==500)
 local tier={id=1,level=1,canClaim=true,claimed=false,supported=true,reward={{type=2,templateId=0,amount=2}}}
 local future={id=2,level=90,canClaim=false,claimed=false,supported=true,reward={{type=1,templateId=0,amount=1}}}
 payload.growthRewards={revision="55",configRevision=string.rep("c",64),entries={future,tier},allClaimed=false}
@@ -1158,6 +1183,19 @@ press(activityButton)
 assert(opened.UI_activity_commonMenu and not opened.UI_activity_levelGiftCell and notices[#notices]:find("cấu hình",1,true))
 opened.UI_activity_commonMenu.events.Button_exit()
 assert(opened.UI_activity_commonMenu.root.removed)
+do
+    local prior=profile.level
+    local before=activeTop()[1]
+    profile.level=99
+    options.refresh()
+    local visible=activeTop()
+    assert(before.removed and #visible==2 and visible[2].path:find("late.png",1,true))
+    options.refresh()
+    assert(#activeTop()==2 and visible[1]==activeTop()[1])
+    profile.level=prior
+    options.refresh()
+    assert(#activeTop()==1 and visible[2].removed)
+end
 failure=nil
 press(activityButton)
 local gifts=opened.UI_activity_levelGift:getUIByName("ListView_reward").children
@@ -1213,7 +1251,7 @@ do
         if kind=="current_config" then return {current_version_copy=order,copy_fresher_reward="4|10010|1"} end
         if kind=="item_normal" and id==10010 then return {name="Chapter box",quality="3"} end
         if kind=="strongh" then return {at_copy_id=bad and 0 or id==104 and 2001 or id+899,default_limit="3",
-            star_number="3",stamina_cost_win="5"} end
+            star_number="3",stamina_cost_win="5",normal_player_reward="21"} end
         assert(kind=="copy" or kind=="copy_elite")
         return {copy_type=id==2001 and 2 or 1,chapter="Chapter "..id,name="Name "..id,icon="building_hulaoguan",
             is_show=id==1000 and "0" or "1",image_name_word="1001",icon_offset="4|8",
@@ -1231,6 +1269,7 @@ do
     assert(#projection.chapters==4 and projection.chapters[2].opens[1]==1002)
     local projected=projection.chapters[3]
     assert(projected.scores[3]==3 and projected.stages[1].maxStars==3 and projected.stages[1].winCost==5)
+    assert(projected.stages[1].normalPlayerReward==21)
     assert(projection.chapters[3].requires[1]==1001 and projection.chapters[4].stages[1].limit==3)
     bad=true
     assert(not pcall(m.project))
@@ -1430,7 +1469,7 @@ data.row=function(_,kind,id)
     return {composit_hero_id="500",prototype="501",progress_id=id==500 and "701" or "702",exp_id="1",frag_count="3",composit_id="113001",
         show_base_attr="1|4|5|9",base_attrs="1|100,4|15",grow_attrs="1|2.5",progress_attrs="1|4.25",
         hero_upgrade_base="1|1",gift_ids=id==500 and "1|1001" or "invalid",
-        composite_after="10010",composite_number="4",exp_item="10010|10012|10014|10015",
+        composite_after="10010",composite_number="4",exp_item="10010|10012|10014|10015",current_version_lv_limit="7",
         bag_inputLimit="5",activity_decollate_time="20260501000000",hero_lv_factor="10000|0|30",exp_1="20",hero_provide_exp="7",private_field="omitted"}
 end
 marker=token
@@ -1438,6 +1477,7 @@ project(nil,"fixture/")
 assert(renamed and written=="encoded" and encoded.version=="1.4.4199" and #encoded.fragments==262)
 assert(not encoded.token and not encoded.fragments[1].private_field and encoded.fragments[1].prototypeId==501)
 assert(encoded.levels.itemExp["10010"]==7 and encoded.levels.curves["1"][2]==20)
+assert(encoded.levels.playerLevelLimit==7)
 assert(encoded.levels.heroCurves["501"]==1 and not encoded.levels.payments)
 assert(encoded.levels.factor[1]==12500 and encoded.levels.factor[2]==1)
 assert(encoded.reinforcement.templateCurves["1"]==1 and encoded.reinforcement.factor[1]==15000)

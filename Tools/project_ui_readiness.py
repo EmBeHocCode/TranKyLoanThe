@@ -45,6 +45,7 @@ CAMPAIGN_SLICES = {
 CAMPAIGN_MAP = ("UI_cuplicate_choose", "UI_cuplicate_chooseBg", "UI_cuplicate_chooseItem")
 CAMPAIGN_REWARD = ("UI_cuplicate_fresherReward",)
 GAMEPLAY_SLICES = {
+    "scene:mainScene": "Original head and resource widgets refresh level, EXP and stamina. ActivityMenu rebinds unlocked buttons on level changes. Synthetic profiles only, no device run.",
     **CAMPAIGN_SLICES,
     **GAMEPLAY_FORMATION,
     **GROWTH_SLICES,
@@ -73,6 +74,7 @@ GAMEPLAY_SLICES = {
 ARM_DETAIL = ("UI_armAndTreasure_main", "UI_armAndTreasure_mainItem", "UI_Tips_ArmStrengthCell",
               "UI_Tips_ArmDesCell", "UI_armAndTreasure_strength", "UI_armAtt_cell", "UI_armAndTreasure_strength_0")
 LINKS = {
+    "scene:mainScene": ("UI_main_head", "UI_main_resource", "UI_main_bottom", "UI_main_flex", "UI_main_more"),
     "module:main/copy": CAMPAIGN_MAP + CAMPAIGN_REWARD,
     "scope:base/copy": CAMPAIGN_MAP + CAMPAIGN_REWARD,
     "panel:copySelectPanel": CAMPAIGN_MAP,
@@ -149,7 +151,7 @@ def mapped_state(row, matches, names, packaged):
     if key in GAMEPLAY_SLICES:
         ui = "RUNTIME_UNVERIFIED"
         logic = "VERIFIED_API_SLICE"
-        if key in GROWTH_SLICES or key in CAMPAIGN_SLICES or key in {"operation:hero-level", "operation:hero-evolve",
+        if key in GROWTH_SLICES or key in CAMPAIGN_SLICES or key in {"scene:mainScene", "operation:hero-level", "operation:hero-evolve",
                    "panel:formationHeroDetail", "panel:bagGuidePanel", "operation:item-craft", "operation:equipment", "module:main/arm",
                    "panel:bagFragmentCompose", "panel:armSelect", "panel:armExtMain", "panel:spendGoldPanel",
                    "panel:bagSoulPanel", "panel:bagArmPanel", "scope:base/bag", "panel:bagItemPanel",
@@ -210,7 +212,7 @@ def main():
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (
                     "Server terminal wave appraisal verified on 70 LuaJIT cases. Atomic attempts, stamina, stars and owner history. "
-                    "No client verdict endpoint, battle producer, replay validation, XP, drops or loss settlement.")
+                    "42 LuaJIT player EXP cases, cap and retry verified. No client verdict endpoint, battle producer, replay validation, drops or loss settlement.")
             matches = [layout for key in sorted(names) for layout in by_name[key]]
             axes = mapped_state(row, matches, names, packaged)
             for axis in counts:

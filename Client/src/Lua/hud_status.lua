@@ -10,7 +10,7 @@ local function experience(profile, hero)
     if required <= 0 then return 0, 0, 0 end
     local earned = profile.exp - expReader:getTotalExpByIdAndLevel(id, level)
     earned = math.max(0, math.min(required, earned))
-    return earned * 100 / required, earned, required
+    return earned / required * 100, earned, required
 end
 
 local function numberSprites(panel, prefix, value, x, gap, y)
@@ -56,10 +56,6 @@ end
 local function bind(host, head, resources, profile, hero, config)
     local stroke = g.util.addLabelStroke
     local outline = ccc3(0, 0, 0)
-    local percent = experience(profile, hero)
-    head:getUIByName("Label_level"):setText("Lv" .. profile.level)
-    head:getUIByName("Label_exp_number"):setText(math.floor(percent) .. "%")
-    head:getUIByName("ProgressBar_exp"):setPercent(percent)
     for _, label in ipairs({"Label_name", "Label_level", "Label_exp_number"}) do
         stroke(head:getUIByName(label), outline)
     end
@@ -67,16 +63,20 @@ local function bind(host, head, resources, profile, hero, config)
     numberSprites(head:getUIByName("Panel_vip"), "VIP", profile.vip or 0, 2, -3)
     numberSprites(head:getUIByName("Panel_battle"), "battle", profile.fc, 1, 0)
 
-    local limit
-    for _, row in ipairs(data.fields(config.stamia_recover_limit or "", ",")) do
-        local pair = data.fields(row, "|")
-        if tonumber(pair[1]) and tonumber(pair[2]) then
-            limit = tonumber(pair[2])
-            if tonumber(pair[1]) >= profile.level then break end
-        end
-    end
-    profile.execution_limit = limit
     local function refresh()
+        local percent = experience(profile, hero)
+        head:getUIByName("Label_level"):setText("Lv" .. profile.level)
+        head:getUIByName("Label_exp_number"):setText(math.floor(percent) .. "%")
+        head:getUIByName("ProgressBar_exp"):setPercent(percent)
+        local limit
+        for _, row in ipairs(data.fields(config.stamia_recover_limit or "", ",")) do
+            local pair = data.fields(row, "|")
+            if tonumber(pair[1]) and tonumber(pair[2]) then
+                limit = tonumber(pair[2])
+                if tonumber(pair[1]) >= profile.level then break end
+            end
+        end
+        profile.execution_limit = limit
         head:getUIByName("Label_name"):setText(profile.uname)
         resources:getUIByName("Label_ti"):setText(staminaText(profile))
         resources:getUIByName("Label_silver"):setText(currency(profile.copper))

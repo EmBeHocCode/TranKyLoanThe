@@ -84,7 +84,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | IX.2 | Tách Lua, Android, cấu hình bảo mật mạng, tooling và resource refs | COMPLETED | `Client/src`, `Client/Config`, `Client/Tooling`, manifest Resources. |
 | IX.3 | Địa chỉ server tập trung, localhost/LAN | COMPLETED | BuildClient đọc URL tập trung. Gameplay có loopback/LAN. Bản preview dùng package riêng và bỏ quyền INTERNET. |
 | IX.4 | HUD, menu, panel và màn hình đã có | COMPLETED | Cây Dev 03 được chuyển nguyên. APK baseline khớp payload và phần đổi tên giữ panel UI_head_changeName. |
-| IX.5 | Hoàn thiện toàn bộ giao diện client gốc được phép tái sử dụng | PARTIAL | APK gameplay giữ 85 module Lua và 78 layout khớp byte. LuaJIT kiểm widget trên 51 layout. Còn 21/78 vướng phụ thuộc tĩnh và 1.015/3.915 trong kho nền. Chưa kiểm native Cocos. |
+| IX.5 | Hoàn thiện toàn bộ giao diện client gốc được phép tái sử dụng | PARTIAL | APK gameplay giữ 85 module Lua và 78 layout khớp byte. LuaJIT kiểm widget trên 53 layout, gồm HUD sau thay đổi cấp. Còn 21/78 vướng phụ thuộc tĩnh và 1.015/3.915 trong kho nền. Chưa kiểm native Cocos. |
 | X.1 | BuildServer và RunServer | COMPLETED | Release, host fixture và log tách. |
 | X.2 | StopServer | COMPLETED | Đã kiểm tra quyền sở hữu PID và thực thi thành công khi restart fixture. |
 | X.3 | RunTests | COMPLETED | 18 test và 20 ca LuaJIT chạy qua một lệnh. |
@@ -117,7 +117,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | XII.7 | Hero Progression | PARTIAL | Tăng cấp đơn và tự động theo định mức. Thử cộng EXP dư dưới trần với grantedExp tường minh và tính lại phí cấp kế tiếp. Tiến một bậc, tra nguồn và lượt theo chủ sở hữu. Còn phí thật, EXP vượt trần, tự chọn vật phẩm, tướng dư và hiệu ứng. |
 | XII.8 | Recruitment | BLOCKED | Thiếu pool, trọng số, quota và quy tắc bảo đảm khi chiêu mộ. |
 | XII.9 | Battle Engine | PARTIAL | Đối chiếu 20 ca công thức và 68 chuyển trạng thái sao bằng LuaJIT. Đã đối chiếu thêm 70 tình huống kết thúc đợt và xét thắng thua. Chưa tự sinh trạng thái trận, dựng lượt hay kiểm replay. Xem VII.4. |
-| XII.10 | Campaign và Dungeon | PARTIAL | Đối chiếu 7 ca đọc HTTP với Lua. Đã thử kết quả thắng nội bộ, kiểm đội hình, trừ lượt và thể lực, mở mốc 62 và dùng hộp. Thiếu định mức thật, nguồn trận, thua, EXP trận, rơi đồ, càn quét, reset, rương sao và phụ bản ngày. |
+| XII.10 | Campaign và Dungeon | PARTIAL | Đối chiếu 7 ca đọc HTTP với Lua. Đã thử kết quả thắng nội bộ, kiểm đội hình, trừ lượt và thể lực, mở mốc 62 và dùng hộp. Đã kiểm EXP chủ tướng khi thắng ải thường trên fixture. Thiếu định mức thật, nguồn trận, thua, EXP tinh anh, rơi đồ, càn quét, reset, rương sao và phụ bản ngày. |
 | XII.11 | Mọi hệ thống khác theo FEATURE_MATRIX | PARTIAL | Đã nối menu hoạt động và nhận quà hoạt động 2 trên fixture. Theo dõi các phần còn lại theo FEATURE_MATRIX. |
 | XII.12 | Code mới trong cấu trúc mới, config hợp lệ và không đoán luật | PARTIAL | Đổi tên, đội hình và preview phát triển trong cấu trúc đã nghiệm thu. Nguồn phí, gate và luồng đổi chỗ theo Lua/reader có bằng chứng. |
 | XII.13 | Tích hợp client/server/database từng tính năng | PARTIAL | Luồng baseline có MSI. Phần gameplay mới test HTTP/SQLite ở Windows, UI preview thử LuaJIT mô phỏng và APK. MSI đang tạm dừng theo yêu cầu. |
@@ -314,4 +314,11 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - Fixture Java → HTTP → SQLite nhận 3 item 19999, tướng 900001 vào ô 2, mặc 179999, lên cấp 3 rồi đọc lại sau restart. Giữ đủ 33 bảng và 47 dòng. Chỉ kiểm UI với LuaJIT. Chưa có phép thử Cocos, nguồn chi phí thật, renderer chiến đấu hay đủ danh mục A3.3.
 - abdcad2 build sạch từ Git. Release/Local-abdcad29 chạy độc lập bằng .NET 10 trên 5108 trong bản sao thử. Không dùng DB hiện tại. 2/2 integration đạt. Phục hồi sang thư mục mới, khởi động lại và khớp 33 bảng người chơi cùng 20 bảng config. Gói bàn giao không có fixture hoặc Player DB. Chưa ký, chưa cài, chưa triển khai thật.
 - Manifest tại Resources/Manifests/Local-abdcad29.local.json kiểm 3.716 tài nguyên, 3.282 PNG, 126 frame thuộc 8 PLIST và 3 luồng CCZ. 29 tệp cùng nội dung với tệp trước. Còn 65 tệp opaque gồm 3 atlas chưa kiểm liên kết. Chưa suy ra UI_READY. 3.538 ID ma trận giữ nguyên, ba dòng bằng chứng cục bộ được cập nhật.
-- [Các việc cần phối hợp](PENDING_USER_ACTIONS.md) theo dõi APK-01, MSI-01, CONFIG-01 và HOST-01. Tiếp theo nối EXP chủ tướng theo normal_player_reward, exp_id và current_version_lv_limit. Kiểm đồng bộ nhân vật với tướng chính trước khi cấp. Mở rộng mapping hợp lệ cho kỹ năng, quái và phụ thuộc giao diện.
+- [Các việc cần phối hợp](PENDING_USER_ACTIONS.md) theo dõi APK-01, MSI-01, CONFIG-01 và HOST-01. Đối chiếu EXP chủ tướng ở checkpoint kế tiếp.
+
+## IX.5, XII.1, XII.7 và XII.10 · 16/12/2026 · EXP chủ tướng
+
+- PARTIAL. Đã đối chiếu 42 ca LuaJIT từ CopyProxy, HeroFormationData, HeroInfo và LevelUpExpReader. Thử trần cấp, nhiều cấp, ngưỡng, gửi trùng, sai revision và hoàn tác khi lưu biên nhận lỗi. Chỉ cấp cho chủ tướng trên kết quả thắng nội bộ với catalog đã kiểm. Dùng lại V4-014.
+- Build/Tests/20261216-114452439 đạt 57/57. Fixture tách riêng tại Build/CampaignXP, Java qua HTTP 5107 đọc hồ sơ cấp 8, EXP 74 từ cấp 7, EXP 60. Kiểm mốc thưởng, đội hình ô 2, trang bị và EXP tướng phụ. Sau khởi động lại khớp 33 bảng, 46 dòng, integrity và FK đạt. Server thử đã dừng.
+- Gameplay-hud-unsigned.apk có 3.860 mục CRC, 85 module và 78 layout khớp byte. Đã thử cập nhật cấp, thanh EXP, giới hạn thể lực và nút theo cấp trong LuaJIT. Ma trận scene:mainScene theo dõi 5 layout, 3 còn phụ thuộc. Chưa xác minh native, chưa ký hay triển khai. Không đổi trạng thái APK-01, MSI-01, CONFIG-01 và HOST-01.
+- Tiếp theo ưu tiên liên kết cấu hình kỹ năng, quái và tài nguyên chiến đấu theo A2–A3. Thiếu nguồn trận và định mức thật. Không mở endpoint nhận kết quả từ client.

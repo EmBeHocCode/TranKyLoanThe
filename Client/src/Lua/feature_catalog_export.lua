@@ -82,6 +82,49 @@ local function addCurve(data,rules,id,hero)
     rules.heroCurves[tostring(id)]=curve
 end
 
+-- Numeric observations only. A display interval is not a drop table.
+local function recruitment(data)
+    local function nonnegative(value)
+        return value=="0" and 0 or number(value)
+    end
+    local function entries(row,methods,key)
+        assert(methods[key]=="array" or methods[key]=="array2" or methods[key]=="array_2")
+        local records={}
+        for _,entry in ipairs(data.fields((row[key]:gsub("~",",")),",")) do
+            local values=data.fields(entry,"|")
+            assert(#values>=2 and values[2]~="")
+            records[#records+1]=values
+        end
+        return records
+    end
+    local ids=data.ids("vip","vip",'vip_level = "0"')
+    assert(#ids==1)
+    local methods,limits={},{}
+    local vip=data.row("vip","vip",ids[1],methods)
+    for _,pair in ipairs(entries(vip,methods,"raffle_free_limit")) do
+        local id=number(pair[1])
+        assert(not limits[id])
+        limits[id]=nonnegative(pair[2])
+    end
+    local rules={vipLevel=0,vipId=ids[1],cooldownReduction=nonnegative(vip.free_raffle_cd_release),pools={}}
+    for id=1,2 do
+        local types,intervals,seen={},{},{}
+        local row=data.row("raffle","raffle",id,types)
+        for _,pair in ipairs(entries(row,types,"count_drop")) do
+            local n=number(pair[1])
+            assert(not seen[n])
+            seen[n]=true
+            intervals[#intervals+1]=n
+        end
+        local multi=number(row.multi_raffle_number)
+        assert(#intervals>0 and multi>1 and limits[id])
+        rules.pools[id]={id=id,freeLimit=limits[id],cooldown=nonnegative(row.free_raffle_cd),
+            recovery=nonnegative(row.free_raffle_recovery),baseCount=nonnegative(row.base_count),
+            multiCount=multi,intervals=intervals}
+    end
+    return rules
+end
+
 local function bags(data)
     -- VipReader._getIdByVipLevel uses vip_level, not a fixed row offset.
     local ids = data.ids("vip","vip",'vip_level = "0"')
@@ -284,6 +327,8 @@ local function project(folder)
         end
     end
     local hasBags, bagRules = pcall(bags,data)
+    local hasRecruitment, counters=pcall(recruitment,data)
+    if hasRecruitment then result.recruitment=counters else result.recruitmentUnavailable=true end
     local salesOk,sales=pcall(require("scripts/item_sales").project,data)
     local boxesOk,observations=pcall(require("scripts/item_boxes").project,data)
     if boxesOk then result.oneClickObservations=observations else result.oneClickUnavailable=true end
@@ -426,7 +471,7 @@ local function project(folder)
         if hasGear and next(arms) then projection.arms=arms end
         result.attributes=projection
     else result.attributesUnavailable=true end
-    if not (skillJson or result.oneClickObservations or result.itemSales or result.campaignOpponents or result.campaign or result.fragments or result.bags or result.equipment or result.levels or result.growth or result.evolution or result.attributes) then
+    if not (skillJson or result.recruitment or result.oneClickObservations or result.itemSales or result.campaignOpponents or result.campaign or result.fragments or result.bags or result.equipment or result.levels or result.growth or result.evolution or result.attributes) then
         result.error="no_verified_numeric_groups"
     end
     local payload = (cjson or require("cjson")).encode(result)

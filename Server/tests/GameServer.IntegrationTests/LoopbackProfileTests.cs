@@ -26,6 +26,8 @@ public class LoopbackProfileTests
         using var guestClaim = await http.PostAsJsonAsync("api/local-dev/v1/growth/claim", new {level=1});
         Assert.Equal(HttpStatusCode.Unauthorized,guestGrowth.StatusCode);
         using var guestCampaign=await http.GetAsync("api/local-dev/v1/campaign");
+        using var guestDraw=await http.GetAsync("api/local-dev/v1/recruitment");
+        Assert.Equal(HttpStatusCode.Unauthorized,guestDraw.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized,guestCampaign.StatusCode);
         const string history="api/local-dev/v1/campaign/victories/100206";
         const string opponents="api/local-dev/v1/campaign/opponents/100206";
@@ -170,6 +172,9 @@ public class LoopbackProfileTests
         Assert.Equal(6, board.GetProperty("slots").GetArrayLength());
         Assert.Equal(30,board.GetProperty("dischargeLevel").GetInt32());
         var owned = await http.GetFromJsonAsync<JsonElement>("api/local-dev/v1/inventory/owned");
+        using var unavailableDraw=await http.GetAsync("api/local-dev/v1/recruitment");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable,unavailableDraw.StatusCode);
+        Assert.Equal("recruitment_unverified",(await unavailableDraw.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
         Assert.Equal(2,owned.GetProperty("revision").GetInt64());
         Assert.Empty(owned.GetProperty("equipment").EnumerateArray());
         using var badRecipe = await http.PostAsJsonAsync("api/local-dev/v1/inventory/compose",

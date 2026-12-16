@@ -51,7 +51,7 @@ RULE_HEADS = {
     "battleSkills":"battle_skills", "directUse":"direct_use", "itemSales":"item_sales",
     "growth":"growth", "evolution":"evolution", "attributes":"attributes",
     "equipment":"equipment", "reinforcement":"reinforcement", "refinement":"refinement",
-    "levels":"hero_exp", "fragments":"fragments"
+    "levels":"hero_exp", "fragments":"fragments", "recruitment":"recruitment"
 }
 RULE_DEPENDENCIES = {"battleBuffs":"battleSkills", "battleDamage":"battleSkills", "battleGrid":"battleDamage",
                      "battleHeroes":"battleSkills",

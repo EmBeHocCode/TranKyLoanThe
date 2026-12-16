@@ -84,6 +84,7 @@ public static class CharacterMigration
         Execute(db, tx, SqlMigration.Read("014-campaign-victories.sql"));
         Execute(db, tx, SqlMigration.Read("015-campaign-replays.sql"));
         Execute(db, tx, SqlMigration.Read("016-campaign-daily-windows.sql"));
+        Execute(db, tx, SqlMigration.Read("017-recruitment-counters.sql"));
         tx.Commit();
     }
 }

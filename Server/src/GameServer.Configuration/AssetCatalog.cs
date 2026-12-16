@@ -94,6 +94,8 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                 }
                 if (root.TryGetProperty("bags",out var bagRules))
                     ImportBags(db,tx,directory,bagRules);
+                if (root.TryGetProperty("recruitment",out var recruitment))
+                    ImportRecruitment(db,tx,directory,recruitment);
                 if (root.TryGetProperty("campaign",out var campaign))
                     ImportCampaign(db,tx,directory,campaign,normal,item,extraItems);
                 if (root.TryGetProperty("campaignOpponents",out var opponents))
@@ -155,7 +157,8 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                 }
                 // Independent reviewed groups never replace a previously active fragment policy.
                 if (!root.TryGetProperty("fragments",out _) &&
-                    (root.TryGetProperty("bags",out _) || root.TryGetProperty("levels",out _) || root.TryGetProperty("directUse",out _) ||
+                    (root.TryGetProperty("bags",out _) || root.TryGetProperty("recruitment",out _) ||
+                     root.TryGetProperty("levels",out _) || root.TryGetProperty("directUse",out _) ||
                      root.TryGetProperty("reinforcement",out _) || root.TryGetProperty("refinement",out _) ||
                      root.TryGetProperty("equipment",out _) || root.TryGetProperty("growth",out _) ||
                      root.TryGetProperty("campaign",out _) || root.TryGetProperty("campaignOpponents",out _) ||

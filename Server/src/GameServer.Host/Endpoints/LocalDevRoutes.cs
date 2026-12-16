@@ -8,6 +8,7 @@ using TranKyLoanThe.GameServer.Modules.Formation;
 using TranKyLoanThe.GameServer.Modules.Equipment;
 using TranKyLoanThe.GameServer.Modules.Hero;
 using TranKyLoanThe.GameServer.Modules.Inventory;
+using TranKyLoanThe.GameServer.Modules.Recruitment;
 using TranKyLoanThe.GameServer.Persistence;
 
 namespace TranKyLoanThe.GameServer.Host;
@@ -22,6 +23,8 @@ internal static class LocalDevRoutes
         LocalProfile ForClient(LocalProfile profile) =>
             profile with { LevelUnlocks = schedule?.ForLevel(profile.Level) };
         var api = app.MapGroup("/api/local-dev/v1").RequireAuthorization();
+        api.MapGet("/recruitment", (ClaimsPrincipal user, RecruitmentService service) =>
+            Results.Ok(service.Read(UserId(user))));
         api.MapGet("/campaign", (ClaimsPrincipal user, CampaignService service) =>
             Results.Ok(service.Read(UserId(user))));
         api.MapGet("/campaign/opponents/{stageId:int}", (int stageId,ClaimsPrincipal user, CampaignService service) =>

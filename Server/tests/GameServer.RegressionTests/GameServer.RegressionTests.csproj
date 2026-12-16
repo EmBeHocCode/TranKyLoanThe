@@ -15,5 +15,6 @@
     <None Update="Fixtures/skill-reader.fixture.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures/opponent-reader.fixture.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures/campaign-cost.fixture.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Fixtures/recruitment.fixture.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

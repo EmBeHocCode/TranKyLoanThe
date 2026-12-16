@@ -15,7 +15,7 @@ C:\GameRebuild
 │   │   ├── GameServer.Persistence/     SQLite, migration, repository, preview cũ
 │   │   ├── GameServer.Configuration/   Catalog và revision
 │   │   ├── GameServer.Battle/          Formulas, Prototype
-│   │   └── GameServer.Modules/         Account, Character, Economy, Formation, Hero, Inventory, Equipment, Campaign
+│   │   └── GameServer.Modules/         Account, Character, Economy, Formation, Hero, Inventory, Equipment, Campaign, Recruitment
 │   └── tests/               Unit, Integration, Regression, Battle
 ├── Database/                Schema, Migrations, Seeds, quy tắc fixture và backup
 ├── Config/                  Development, Testing và quy tắc gameplay có nguồn
@@ -56,3 +56,5 @@ AssetCatalog.Campaign nhập một tài liệu chương và ghi hai revision tro
 `GameCalendar` cung cấp chung mốc ngày cho lượt phụ bản và giới hạn dùng vật phẩm. CharacterService chỉ gắn lịch cho nhân vật mới có cấu hình phụ bản. SqliteCampaignReader đọc mốc và bộ đếm cùng snapshot. SqliteAssetRepository.Victories đổi ngày khi ghi thắng. Bộ hẹn giờ Lua yêu cầu server đọc lại lượt, không tự cấp lượt.
 
 BuildRelease và backup_database dùng chung hàm băm cấu trúc SQLite. CharacterMigration kiểm cùng định dạng trước khi khởi động Standalone với DB đã tồn tại và sau khi tạo DB mới. Kiểm ba chỉ số phiên bản riêng cho tài khoản, nhân vật và tài sản. Môi trường Development và Testing vẫn dùng migration tăng dần.
+
+Recruitment/Application đọc bộ đếm theo tài khoản qua SqliteRecruitmentReader. AssetCatalog.Recruitment chỉ quản lý quy tắc hiển thị VIP 0. Migration 017 lưu trạng thái theo nhân vật và nhóm, không cấp lượt mặc định. Dữ liệu thử nằm dưới Server/tests, không thuộc gói chạy.

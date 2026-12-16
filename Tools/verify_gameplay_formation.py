@@ -524,6 +524,92 @@ def verify_menu(apk, assets, folder):
         print(f"Lua HUD level={state['level']} gates={len(nodes)} castle={castle}")
 
 
+def verify_recruitment(assets, projection, data_source):
+    fixture=Path(__file__).resolve().parents[1]/"Server/tests/GameServer.RegressionTests/Fixtures/recruitment.fixture.json"
+    samples=json.loads(fixture.read_bytes())
+    assert samples["origin"]=="fixture"
+    vm=LuaRuntime(unpack_returned_tuples=True)
+    scripts=assets/"assets/scripts/game"
+    for file,functions in [
+            ("dbReader/VipReader",["getFreeRaffleCdRelease","getRaffleFreeLimitById"]),
+            ("dbReader/RaffleReader",["getRecoveryType","getFreeRaffleCD","getFreeRaffleRecovery","getBaseCount","getCountdrop"]),
+            ("gamedata/RaffleData",["setRaffleInfo","getFreeTimes","getFreeLimitTimesById","getRaffleFreeTimeCD",
+                                    "getRaffleFreeRecoveryTime","getIsFree","getIsRecovery"]),
+            ("modules/raffle/RaffleProxy",["getLeftHighTimes"])]:
+        source=(scripts/(file+".lua")).read_text(encoding="utf-8-sig")
+        for name in functions:
+            vm.execute(re.search(r"^function "+name+r"\s*\(.*?^end\b",source,re.S|re.M)[0])
+    constants=(scripts/"consts/RaffleConst.lua").read_text(encoding="utf-8-sig")
+    vm.globals().RaffleConst=vm.table_from({key:int(value) for key,value in re.findall(
+        r"^(RAFFLE_\w+_ID)\s*=\s*(\d+)",constants,re.M)})
+    vm.execute(re.search(r"^local function fields\(.*?^end\b",data_source,re.M|re.S)[0].removeprefix("local "))
+    for name in ("number","recruitment"):
+        vm.execute(re.search(r"^local function "+name+r"\(.*?^end\b",projection,re.M|re.S)[0].removeprefix("local "))
+    run=vm.execute("""
+        local data={fields=fields,ids=function() return {1000} end}
+        local rows={
+            {free_raffle_cd="12",free_raffle_recovery="0",multi_raffle_number="5",base_count="1",count_drop="3|7,10|8"},
+            {free_raffle_cd="2",free_raffle_recovery="20",multi_raffle_number="10",base_count="0",count_drop="10|8~3|7"}}
+        local method="array"
+        function data.row(db,t,id,types)
+            if db=="vip" then
+                types.raffle_free_limit="array2"
+                return {raffle_free_limit="1|3,2|2",free_raffle_cd_release="3"}
+            end
+            assert(db=="raffle" and t=="raffle")
+            types.count_drop=method
+            return rows[id]
+        end
+        local projection=recruitment(data)
+        method="unknown"
+        assert(not pcall(recruitment,data))
+        method="array"
+        rows[1].count_drop="3|7,3|8"
+        assert(not pcall(recruitment,data))
+        local reader=setmetatable({},{__index=_G})
+        function reader:getRowById(id)
+            local pool=projection.pools[id]
+            if not pool then return {} end
+            local drop={}
+            for i,n in ipairs(pool.intervals) do drop[i]={n,1} end
+            return {count_drop=drop,free_raffle_cd=pool.cooldown,free_raffle_recovery=pool.recovery,base_count=pool.baseCount}
+        end
+        function reader:getValueByVipAndKey(level,key)
+            assert(level==0)
+            if key=="free_raffle_cd_release" then return projection.cooldownReduction end
+            assert(key=="raffle_free_limit")
+            return {{1,projection.pools[1].freeLimit},{2,projection.pools[2].freeLimit}}
+        end
+        g={mainData={userdata={vip=0},openSwitchData={isAlreadyOpen=function() return false end}},
+           openSwitchConst={},timeManager={},databaseManager={vipReader=reader,raffleReader=reader},
+           qualityColourConst={getColourByQualityId=function(n) return n end}}
+        lang,ccc3=function(s) return s end,function(n) return n end
+        local state=setmetatable({initCdTimer=function() end,initRecoveryTimer=function() end},{__index=_G})
+        return function(id,used,last,recovery,draws,now)
+            g.timeManager.getServerTime=function() return now end
+            state:setRaffleInfo({raffle={primary_free_num=used,senior_free_num=used,
+                primary_free_time=last,senior_free_time=last,primary_get_free_time=recovery,senior_get_free_time=recovery,
+                primary_raffle_num=draws,senior_raffle_num=draws}})
+            local free,cd,seconds=state:getIsFree(id)
+            local recovering,wait=state:getIsRecovery(id)
+            local left,_,quality=state:getLeftHighTimes(id)
+            assert(cd==(seconds>0) and recovering==(wait>0))
+            return state:getFreeTimes(id),free and 1 or 0,seconds,wait,left,quality
+        end,projection
+    """)
+    evaluate,projection=run
+    def plain(value):
+        if not hasattr(value,"items"):
+            return value
+        if len(value)>0:
+            return [plain(value[i]) for i in range(1,len(value)+1)]
+        return {k:plain(v) for k,v in value.items()}
+    assert plain(projection)==samples["recruitment"]
+    for case in samples["cases"]:
+        assert evaluate(*case[:6])==tuple(case[6:]),case
+    print("Recruitment projection and display counters:",len(samples["cases"]),"LuaJIT cases")
+
+
 def verify(apk, assets, skill_fixture=None):
     verify_stage_quotes(assets)
     verify_box_callbacks(assets)
@@ -534,6 +620,8 @@ def verify(apk, assets, skill_fixture=None):
         entries = archive.namelist()
         assert len(entries) == len(set(entries)), "Duplicate APK entries"
         assert archive.testzip() is None, "An APK member failed CRC"
+        verify_recruitment(assets,archive.read("assets/scripts/feature_catalog_export.lua").decode("utf-8-sig"),
+                           archive.read("assets/scripts/client_data.lua").decode("utf-8-sig"))
         assert "assets/scripts/ui_preview_index.lua" not in entries
         from resource_index import hud_mapping, packaged_hud, motion_digest
         from content import png, SOURCES
@@ -607,7 +695,7 @@ def verify(apk, assets, skill_fixture=None):
                 source = effect.with_suffix(ext)
                 assert archive.read(source.relative_to(assets).as_posix()) == source.read_bytes(), source.name
         print("Campaign scene effect triplets:", len(effects), "byte-matched")
-        for db in ("link_config", "copy", "copy_small", "heroLegend", "shop", "background", "picture_offset"):
+        for db in ("link_config", "copy", "copy_small", "heroLegend", "shop", "background", "picture_offset","raffle"):
             path = f"res/database/{db}.db"
             original = assets / "exported" / path
             if not original.is_file():

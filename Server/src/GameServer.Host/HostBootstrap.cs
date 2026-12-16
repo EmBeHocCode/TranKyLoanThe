@@ -7,6 +7,7 @@ using TranKyLoanThe.GameServer.Modules.Equipment;
 using TranKyLoanThe.GameServer.Modules.Formation;
 using TranKyLoanThe.GameServer.Modules.Hero;
 using TranKyLoanThe.GameServer.Modules.Inventory;
+using TranKyLoanThe.GameServer.Modules.Recruitment;
 using TranKyLoanThe.GameServer.Persistence;
 
 namespace TranKyLoanThe.GameServer.Host;
@@ -93,6 +94,8 @@ internal static class HostBootstrap
             builder.Services.AddSingleton<HeroRoster>();
             builder.Services.AddSingleton<HeroAttributes>();
             builder.Services.AddSingleton<HeroProgression>();
+            builder.Services.AddSingleton<SqliteRecruitmentReader>();
+            builder.Services.AddSingleton<RecruitmentService>();
             builder.Services.AddSingleton<HeroEvolution>();
             builder.Services.AddSingleton<FormationService>();
             builder.Services.AddSingleton<SqliteWalletReader>();

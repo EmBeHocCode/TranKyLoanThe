@@ -84,9 +84,9 @@ with closing(sqlite3.connect(players.as_uri()+"?mode=ro",uri=True)) as p:
     account=p.execute("pragma user_version").fetchone()[0]
     assets=p.execute("select version from asset_schema where id=1").fetchone()[0]
     fingerprint=player_schema_hash(p)
-    for table in ("campaign_victories","campaign_replays","campaign_daily_windows"):
+    for table in ("campaign_victories","campaign_replays","campaign_daily_windows","recruitment_counters"):
         if not p.execute("select 1 from sqlite_master where type='table' and name=?",(table,)).fetchone():
-            raise ValueError("Missing campaign migration for "+table)
+            raise ValueError("Missing player migration for "+table)
 with output.open("x",encoding="utf8") as out:
     json.dump({"accountSchema":account,"playerSchema":schema,"assetSchema":assets,
                "playerSchemaSha256":fingerprint,"catalog":heads},out,indent=2)

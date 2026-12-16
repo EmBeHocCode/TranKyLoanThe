@@ -239,3 +239,9 @@ Trong campaign_rules, StageRule nhận thêm entryCost từ stamina_cost_lose v�
 GET `/api/local-dev/v1/campaign` trả quote cho ải đã mở có winCost, trừ ải hướng dẫn. Số dư execution, lượt chưa hết hạn, sao và cấp nằm cùng snapshot SQLite. WinRemainder là phần chênh lệch còn lại sau phí ban đầu theo CopyProxy. Nếu thiếu phí ban đầu thì không suy ra phí bằng 0. Nhãn sweepLabel tuân theo BaseCopyInfoSprite. Khi không đủ một lượt, nhãn có thể vẫn khác 0. Kiểm affordable độc lập với nhãn. Mọi trường đều chỉ phục vụ hiển thị.
 
 Chưa thu trước trận. Phát trận và ghi thắng từ engine yêu cầu cả entryCost và requiredLevel. Server kiểm lại cấp, phiên bản, đội hình và lượt trong transaction trước khi trừ toàn bộ phí thắng đúng một lần. Đường kiểm thử kết quả cũ không có sơ đồ bố trận vẫn đọc catalog đời trước. Không cộng thêm entryCost. Chưa có chứng cứ về giao dịch phía server khi thua hay hủy giữa trận. Không dùng báo giá hoặc kết quả do client khai để trừ phí.
+
+## Trạng thái chiêu mộ
+
+[Migration 017](Migrations/017-recruitment-counters.sql) bổ sung recruitment_counters theo nhân vật và nhóm. GET `/api/local-dev/v1/recruitment` yêu cầu đăng nhập và nhân vật. Thiếu catalog trả 503. Thiếu bộ đếm, lệch revision hoặc thời điểm trong tương lai thì trường display là null và có mã trạng thái theo nhóm. Không có thao tác cấp lượt hoặc rút tướng. Đến hạn chỉ đưa đồng hồ về 0.
+
+Nhóm config `recruitment` lưu trong recruitment_rules. Chỉ hỗ trợ VIP 0 và ID 1, 2 của bảng raffle. Thứ tự pools không làm đổi revision. Giữ nguyên thứ tự intervals vì mốc xuất hiện trước thắng khi cùng khoảng cách. Giá trị beforeMilestone là số lần trước lần đạt mốc, 0 ứng với lần tiếp theo. DisplayQuality dùng cho hiển thị. Không dùng trường này để suy ra vật phẩm, tướng hay xác suất. File recruitment.fixture.json dưới Server/tests chỉ dùng kiểm thử. Thiếu chính sách thực thì giữ drawSupported=false.

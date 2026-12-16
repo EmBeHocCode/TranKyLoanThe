@@ -124,6 +124,7 @@ public sealed partial class OwnedAssetTests
             """);
         Reference("bag","CREATE TABLE bag(id INTEGER); INSERT INTO bag VALUES(1),(2)");
         Reference("vip","CREATE TABLE vip(id INTEGER,vip_level TEXT); INSERT INTO vip VALUES(1000,'0')");
+        Reference("raffle","CREATE TABLE raffle(id INTEGER); INSERT INTO raffle VALUES(0),(1),(2),(3),(4)");
         Reference("item_normal","""
             CREATE TABLE item_normal(id INTEGER,type TEXT);
             INSERT INTO item_normal VALUES(14336,'12'),(10010,'1'),(10012,'1'),(10014,'1'),(10015,'1');
@@ -158,6 +159,7 @@ public sealed partial class OwnedAssetTests
         File.WriteAllText(input,valid);
         target.Initialize(directory,input);
         var committed=target.Read().Revision;
+        VerifyRecruitmentImport(target,directory,input);
         VerifyBattleImport(target,directory,input);
         Assert.Equal(committed,target.Read().Revision);
         var campaign=new CampaignRules([

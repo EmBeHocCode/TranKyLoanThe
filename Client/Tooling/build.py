@@ -371,6 +371,7 @@ def asset_files(layouts, hud_paths, layout_frames):
         "database/hero_union.db",
         "database/bag.db",
         "database/vip.db",
+        "database/raffle.db",
         "database/item.db",
         "database/item_normal.db",
         "gameImage/heroBag/yishangzhen.png",

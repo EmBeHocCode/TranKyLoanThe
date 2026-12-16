@@ -25,6 +25,10 @@ class GameplayInputTests(unittest.TestCase):
             sample='{"version":"1.4.4199","origin":"authored","directUse":[],"oneClickBoxes":{},"itemSales":{}}'
             result=review(sample)
             self.assertEqual(["direct_use","item_sales"],result["heads"])
+            recruitment='{"version":"1.4.4199","origin":"authored","recruitment":{}}'
+            self.assertEqual(["recruitment"],review(recruitment)["heads"])
+            with self.assertRaises(ValueError):
+                review(recruitment.replace("authored","fixture"))
             campaign='{"version":"1.4.4199","origin":"authored","campaign":{"sweepItemId":10010}}'
             for value in ("10010","null"):
                 self.assertEqual(["campaign","campaign_sweep"],review(campaign.replace("10010",value))["heads"])

@@ -48,7 +48,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | VI.1e | Hero | PARTIAL | Nhận tướng, ghép, tiến cấp và tăng cấp bằng định mức EXP khớp chính xác trên fixture. Chưa có quy tắc thật cho EXP dư, chọn vật phẩm và tướng dư. |
 | VI.1f | Formation | PARTIAL | Đặt, thay, đổi ô và rút tướng. Trang bị thường ở lại vị trí, trả về túi khi rút. Đã kiểm HTTP/SQLite và callback riêng. |
 | VI.2a | Equipment | PARTIAL | Đồ thường loại 1–4 có kiểm node 3. Tách cấp khởi tạo theo quà và công thức ghép. Chưa xác minh cấp thực tế, phí và kết quả cường hóa. |
-| VI.2b | Recruitment | BLOCKED | Thiếu pool, quota, trọng số và quy tắc bảo đảm. |
+| VI.2b | Recruitment | PARTIAL | Catalog VIP 0 và API đọc hai nhóm đã thử. Chưa có dữ liệu duyệt cho giao dịch và phát tướng. |
 | VI.2c | Campaign | BLOCKED | Chờ cấu hình ải, battle fixture và thưởng. |
 | VI.2d | Dungeon | BLOCKED | Chờ luật từng ải, hạn mức, battle fixture và thưởng. |
 | VI.2e | Shop | NOT_STARTED | Ưu tiên sau khi có catalog và giá authoritative. |
@@ -115,7 +115,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | XII.5 | Attribute Calculator | PARTIAL | 7 chỉ số theo cấp, tiến cấp, thiên phú tướng, đồ thường và thiên phú cường hóa và tinh luyện khi mặc. LuaJIT kiểm trọng số thô và mốc thưởng. Đã thử duyên đủ nhóm, duyên theo ngưỡng và trang bị thường trong đội chính. Thiếu hệ số thật, sao, bộ đồ, danh hiệu và nguồn nâng cao. |
 | XII.6 | Equipment | PARTIAL | Mặc, tháo, thay, chuyển, báo phí và cường hóa và tinh luyện theo cấu hình riêng. Túi và đội hình dùng chung controller. Xem nguồn mảnh khi thiếu định mức. Đã thử cấp và mặc đồ từ hộp chương. Thiếu cấp nhận, giá, quy tắc tăng cấp gốc, thanh toán và EXP dư, duyên, hiệu ứng và loại đặc biệt. |
 | XII.7 | Hero Progression | PARTIAL | Tăng cấp đơn và tự động theo định mức, có thứ tự phương án thay thế đã duyệt. Thử cộng EXP dư dưới trần với grantedExp tường minh và tính lại phí cấp kế tiếp. Tiến một bậc, tra nguồn và lượt theo chủ sở hữu. Còn phí thật, EXP vượt trần, quy tắc chọn vật phẩm gốc, tướng dư và hiệu ứng. |
-| XII.8 | Recruitment | BLOCKED | Thiếu pool, trọng số, quota và quy tắc bảo đảm khi chiêu mộ. |
+| XII.8 | Recruitment | PARTIAL | Đọc lượt miễn phí, thời gian chờ và mốc hiển thị cho hai nhóm. Chưa có bộ đếm thật, phí, pool, trọng số, quy tắc bảo đảm, trả thưởng và UI. |
 | XII.9 | Battle Engine | PARTIAL | LuaJIT đối chiếu 20 ca công thức, 68 chuyển trạng thái sao, 70 tình huống cuối đợt, 16 ca khởi tạo kỹ năng, 1.024 tổ hợp chọn kỹ năng tướng, 11 sự kiện kích hoạt liên tiếp, 98 ca chọn mục tiêu, 56 lượt PvE và 72 ca nộ. Đã nối sát thương đòn trực tiếp và hút máu trong đợt PvE tổng hợp. Chưa có tổ hợp buff, thế thân và replay đầy đủ. Xem VII.4. |
 | XII.10 | Campaign và Dungeon | PARTIAL | Đối chiếu 7 ca đọc HTTP với Lua. Đã thử kết quả thắng nội bộ, kiểm đội hình, trừ lượt và thể lực, mở mốc 62 và dùng hộp. Đã kiểm EXP chủ tướng, đội quái đầu, chuẩn bị hai tướng từ DB và lưu replay một đợt trong giao dịch thắng trên fixture. Đã kiểm điều kiện hai luồng càn quét và lịch lượt ngày cho nhân vật mới có catalog. Thiếu định mức thật, nguồn trận, thua, EXP tinh anh, rơi đồ, giao dịch càn quét, reset, rương sao và phụ bản ngày. |
 | XII.11 | Mọi hệ thống khác theo FEATURE_MATRIX | PARTIAL | Đã nối menu hoạt động và nhận quà hoạt động 2 trên fixture. Theo dõi các phần còn lại theo FEATURE_MATRIX. |
@@ -610,3 +610,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - PARTIAL. Thêm alternativeCosts có thứ tự trong catalog hero_exp. Không thay đổi schema. Chặn thay ngưỡng EXP đã lưu. Client đối chiếu đúng instance, template và báo giá. Server tính lại trong transaction và từ chối tự chuyển phí. Không giả định thứ tự exp_item là thứ tự trả phí.
 - Build/Tests/20261216-195940281 đạt 107/107 .NET, 0 lỗi và cảnh báo, LuaParity đạt. Build/HudGate/hero-payments-jvm-82a1d033 thử JVM, HTTP 5155 và SQLite trên fixture qua ba lần khởi động. Ba lựa chọn sai bị từ chối, hai lần gửi cùng lệnh cho đúng một dòng cộng 20 EXP. Sau khởi động lại tướng đạt cấp 2, hai stack còn 1 và 1, FK và integrity đạt. Host thử đã dừng.
 - HeroPayments-unsigned.apk qua 6.009 CRC, 127 module, 96 layout và 72 hợp đồng widget. Một dòng bằng chứng đổi trong 3.538 ID. Chưa ký, chưa thử MSI. Còn 23 layout chờ, 3 atlas và cảnh báo Java 8. Chưa có định mức gốc. Tiếp theo đối chiếu dữ liệu có thể kiểm chứng của chiêu mộ, giữ khóa trừ phí và phát thưởng nếu chưa đủ dữ liệu.
+
+## IX.5, XII.8, A3–A5 · 17/12/2026 · Bộ đếm chiêu mộ
+
+- PARTIAL. Chỉ đọc các ID công khai trong raffle và vip. Bổ sung bản chiếu số Dev, import có revision, migration 017, GET recruitment theo chủ sở hữu. Không backfill, không rút tướng. Bộ đếm và định mức đều là fixture. Mốc hiển thị không xác định giải thưởng.
+- 3/3 test trọng tâm, 108/108 .NET và LuaParity tại Build/Tests/20261216-201005251, 0 lỗi và cảnh báo .NET. 15/15 test content. Build/HudGate/recruitment-http-56bf709a trên 5157 đã kiểm 401, 404, thiếu bộ đếm, đọc có dữ liệu và đọc lại sau restart. Bản sao V4-016 còn đủ các dòng cũ tại 5 bảng sau migration, integrity và FK đạt. Hai host thử đã dừng.
+- RecruitmentRead-unsigned.apk qua 6.010 CRC, 96 layout, 127 module, 72 hợp đồng widget và 10 ca LuaJIT dùng cùng dữ liệu với C#. 3.538 ID chỉ cập nhật operation:recruit. Còn 23 layout chờ, 3 atlas chưa đọc, Java 8. Chưa nghiệm thu native, chưa triển khai host chính. Tiếp theo kiểm bản phát hành sạch có migration 017 và khôi phục trong môi trường tách biệt.

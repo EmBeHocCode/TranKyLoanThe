@@ -844,7 +844,35 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         end, readFailed)
     end
 
-    return {open = function(slot,fromTown) load(slot, fromTown and "town" or slot ~= nil) end, dismiss = function()
+    -- CopyInfo opens FormationPanel directly. Keep its draft separate from
+    -- FormationScene and invalidate the calling snapshot after a save.
+    local function campaignLineup(parent,visible,finished)
+        if not visible() or chooser then return end
+        local requested=generation
+        local function valid() return requested==generation and visible() end
+        local function failed() if valid() then finished(false); readFailed() end end
+        host.request("beginFormationRead",{}, "()Z",function(status)
+            if not valid() then return end
+            if status~="ok" or chooser then failed(); return end
+            local snapshot,roster=decode("formationBoard"),decode("roster")
+            if syncProfile and not syncProfile() then failed(); return end
+            local heroes=configure(snapshot,roster)
+            if not heroes then failed(); return end
+            local function current(child) return valid() and child==chooser end
+            local function leave(changed)
+                if not valid() then return end
+                dismiss()
+                finished(changed)
+            end
+            local ok,child=pcall(require("scripts/battle_lineup"),host,layout,profile,snapshot,heroes,
+                current,leave,message,unavailable)
+            if not ok then failed(); return end
+            chooser=child
+            parent.root:addChild(child.root,110)
+        end,failed)
+    end
+
+    return {campaignLineup=campaignLineup,open = function(slot,fromTown) load(slot, fromTown and "town" or slot ~= nil) end, dismiss = function()
             if closeGuide() then return true end
             if chooser and chooser.back then chooser.back(); return true end
             return dismiss()

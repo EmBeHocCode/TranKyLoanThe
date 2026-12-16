@@ -30,6 +30,8 @@ public sealed record CampaignDeployment(long CharacterId,long Revision,int Chapt
     // these rules into a client DTO or reread different active heads at Bind.
     internal IReadOnlyDictionary<int,SkillDefinition>? Definitions { get; init; }
     internal PveDamageRules? Damage { get; init; }
+    public int? EntryCost { get; init; }
+    public int? WinRemainder=>WinCost-EntryCost;
 
     public long[] MainSlots()
     {
@@ -80,13 +82,15 @@ public sealed record CampaignDeployment(long CharacterId,long Revision,int Chapt
 public sealed partial class CampaignService
 {
     private static (int Index,CampaignStage Stage,StageRule Rule,int Cost,int MaxStars,int Remaining) Terms(
-        CampaignChapter chapter,int stageId,CampaignRules rules)
+        CampaignChapter chapter,int stageId,CampaignRules rules,int level)
     {
         int index=Array.FindIndex(chapter.Stages,s=>s.Id==stageId);
         if (index<0 || index>chapter.Passed || chapter.Stages[index].Open!=true)
             throw new GameFault(409,"stage_locked");
         var stage=chapter.Stages[index];
         var rule=rules.Chapters.Single(c=>c.Id==chapter.Id).Stages[index];
+        if (rule.RequiredLevel>level) throw new GameFault(409,"stage_level_locked");
+        if (stage.Quote==null) throw new GameFault(409,"stage_terms_unverified");
         if (rule.WinCost is not int cost || rule.MaxStars is not int max || stage.Remaining is not int left)
             throw new GameFault(409,"stage_terms_unverified");
         if (left<=0) throw new GameFault(409,"no_attempts");
@@ -115,7 +119,7 @@ public sealed partial class CampaignService
         if (view.Status!="ok") throw new GameFault(409,view.Status);
         var chapter=view.Chapters.SingleOrDefault(c=>c.Stages.Any(s=>s.Id==stageId))
             ?? throw new GameFault(409,"stage_locked");
-        var terms=Terms(chapter,stageId,policy!.Value.Rules);
+        var terms=Terms(chapter,stageId,policy!.Value.Rules,state.Level);
         if (terms.Cost>profile.Execution) throw new GameFault(409,"insufficient_execution");
         var battle=catalog.BattleSkills();
         if (battle?.Grid is not { } grid || battle.Value.Damage==null)
@@ -143,6 +147,6 @@ public sealed partial class CampaignService
         if (!members.Any(m=>m.Hero.IsMain)) throw new GameFault(409,"starter_required");
         return new(profile.Uid,profile.Revision,chapter.Id,stageId,policy.Value.Revision,battle.Value.Revision,
             revision,terms.Cost,terms.Remaining,members.AsReadOnly())
-            {Definitions=battle.Value.Definitions,Damage=battle.Value.Damage};
+            {Definitions=battle.Value.Definitions,Damage=battle.Value.Damage,EntryCost=terms.Rule.EntryCost};
     }
 }

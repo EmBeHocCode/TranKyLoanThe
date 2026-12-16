@@ -281,8 +281,12 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
             end
         end
         if entry[3]=="zhenrong" then
-            campaignFormation=function()
-                if locked then notify("Tính năng",locked) else click() end
+            campaignFormation=function(parent,visible,finished)
+                if locked then
+                    if finished then finished(false) end
+                    notify("Tính năng",locked)
+                elseif parent then formation.campaignLineup(parent,visible,finished)
+                else click() end
             end
         end
         local animated = icon:find("|", 1, true)
@@ -445,6 +449,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
             if assets.dismiss() then return true end
             if profileMenu.close() then return true end
             if formation.dismiss() then return true end
+            if openPanel and openPanel.dismissChapter and openPanel.dismissChapter() then return true end
             if openPanel then close(); return true end
             if closeBag() then return true end
             if moreOpen then displayMore(false); return true end

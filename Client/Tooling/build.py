@@ -43,6 +43,7 @@ LAYOUTS = (
     "UI_heroFormation_main", "UI_heroFormation_mainItem", "UI_heroFormation_choose", "UI_heroFormation_chooseItem",
     "UI_heroFormation_armChooseItem_title", "UI_heroFormation_unionLock", "UI_Bag_heroPanel", "UI_Bag_heroCell",
     "UI_Bag_ArmPanel", "UI_cuplicate_choose",
+    "UI_cuplicate_InfoPanel_common", "UI_cuplicate_InfoPanel_elite",
     "UI_gofood_intro", "UI_gofood_chose", "UI_gofood_chosecell", "UI_login_loading", "UI_Mail",
 )
 ORIGINAL_SCRIPTS = (
@@ -244,6 +245,10 @@ CONTROLLERS = (
     "game.modules.copy.copyPanel.CopyBgCell",
     "game.modules.copy.copyPanel.CopyRoadSprite",
     "game.modules.copy.copyPanel.CopyPointItem",
+    "game.modules.copy.copyInfo.CopyInfo",
+    "game.modules.copy.copyInfo.BaseCopyInfoSprite",
+    "game.modules.copy.copyInfo.NormalCopyInfoSprite",
+    "game.modules.copy.copyInfo.EliteCopyInfoSprite",
     "game.struct.copy.CopyChapterDto",
     "game.dbReader.CurrentConfigReader",
     "game.modules.copy.CopyFresherRewardPanel",
@@ -319,7 +324,17 @@ def asset_files(layouts, hud_paths, layout_frames):
         path = f"jsonUI/{name}.pb"
         yield f"res/{path}", RES_RAW / path
         parsed = json.loads((LAYOUTS_OUTPUT / (path + ".json")).read_text(encoding="utf-8"))
-        resources.update(layout_images(parsed["widgetTree"]))
+        images=set(layout_images(parsed["widgetTree"]))
+        # Two elite widgets reference the editor publish folder. The on-device
+        # adapter binds the verified frame in the loaded UI_cuplicate atlas.
+        if name=="UI_cuplicate_InfoPanel_elite":
+            published="jsonUI/publish/uiSource/cuplicate/cuplicate_bg_reward.png"
+            canonical=published.replace("/publish/", "/")
+            if published not in images or canonical not in atlas_frames:
+                raise ValueError("Unverified elite reward background")
+            images.remove(published)
+            layout_frames.setdefault(path,{})[canonical]=atlas_frames[canonical]
+        resources.update(images)
         for kind,reference in dependencies(parsed):
             ref=asset_path(reference)
             if kind not in (0,1) or not ref:

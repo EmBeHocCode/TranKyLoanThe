@@ -63,6 +63,26 @@ public sealed partial class CampaignService(SqliteCampaignReader reader, AssetCa
         });
     }
 
+    // BaseCopyInfoSprite._refreshAddTimes displays the unadjusted batch
+    // when zero runs are affordable. That label is not a purchase or a grant.
+    private static StageQuote? Quote(StageRule rule,long? execution,int? remaining,int? stars)
+    {
+        if (rule.Id==100001 || rule.WinCost is not int cost || cost<0 ||
+            rule.EntryCost<0 || rule.EntryCost>cost || rule.RequiredLevel<0) return null;
+        int? label=null;
+        bool? affordable=null;
+        if (execution is long balance && balance>=0)
+        {
+            affordable=balance>=cost;
+            if (cost>0 && remaining is >0 && stars>0)
+            {
+                long possible=balance/cost;
+                label=(int)Math.Min(10,possible==0 ? remaining.Value : Math.Min(possible,remaining.Value));
+            }
+        }
+        return new(cost,rule.EntryCost,rule.RequiredLevel,affordable,label);
+    }
+
     public static CampaignView Evaluate(CampaignSnapshot state, (string Revision, CampaignRules Rules)? policy)
     {
         CampaignView Unknown(string code) => new(state.Revision,policy?.Revision,code,state.Level,null,null,[]);
@@ -151,7 +171,8 @@ public sealed partial class CampaignService(SqliteCampaignReader reader, AssetCa
                 }
                 else if (i<done) total=null; // Missing pre-migration history is not a zero-star clear.
                 stages[i]=new(stage.Id,visible ? open : false,stage.Limit,remaining,best?.Stars,
-                    c.Kind==2 ? best?.Bits : null,stage.MaxStars);
+                    c.Kind==2 ? best?.Bits : null,stage.MaxStars,
+                    visible && open==true ? Quote(stage,state.Execution,remaining,best?.Stars) : null);
             }
             result.Add(new(c.Id,c.Kind,open,done,stages,total,c.Scores));
         }

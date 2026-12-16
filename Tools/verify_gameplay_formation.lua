@@ -445,6 +445,13 @@ do
         assert(missing:getUIByName("Label_open_level_limit").text:find("Chưa có điều kiện",1,true))
         missing.events.Button_back()
         assert(missing.root.removed and #requests==calls)
+        local origin,returned={root=widget()},nil
+        controls.campaignLineup(origin,function() return true end,function(changed) returned=changed end)
+        local child=opened.UI_lineUp_main
+        assert(child~=missing and origin.root.children[1]==child.root)
+        child.events.Button_back()
+        assert(returned==false and child.root.removed and #requests==calls+1)
+        calls=#requests
         local rules={configRevision=string.rep("c",64),cells={}}
         for i,pos in ipairs({3,6,9,2,5,8}) do
             rules.cells[i]={position=pos,requiredLevel=i<=3 and 1 or 10}
@@ -1890,7 +1897,7 @@ assert(opened.UI_activity_commonMenu.root.removed)
 -- Synthetic campaign state, compared to original controller callbacks and layouts.
 do
     local oldRow,oldIds,previousArmature,oldLang=data.row,data.ids,CCArmature.create,lang
-    lang=function(key) return ({shen_61="Finish %s",shen_60="Level %d"})[key] or oldLang(key) end
+    lang=function(key) return ({shen_61="Finish %s",shen_60="Level %d",shen_49="Sweep %d"})[key] or oldLang(key) end
     local order="1001|1002|2001"
     local gates={[21]=32,[27]=22,[126]=105,[130]=120,[136]=130,[154]=145,[200]=1}
     local expected={ [1000]=101,[1001]=102,[1002]=103,[2001]=104 }
@@ -1906,7 +1913,7 @@ do
         if kind=="current_config" then return {current_version_copy=order,copy_fresher_reward="4|10010|1"} end
         if kind=="item_normal" and id==10010 then return {name="Chapter box",quality="3"} end
         if kind=="strongh" then return {at_copy_id=bad and 0 or id==104 and 2001 or id+899,default_limit="3",
-            star_number="3",stamina_cost_win="5",normal_player_reward="21"} end
+            star_number="3",stamina_cost_win="5",stamina_cost_lose="2",level_require="1",normal_player_reward="21"} end
         assert(kind=="copy" or kind=="copy_elite")
         return {copy_type=id==2001 and 2 or 1,chapter="Chapter "..id,name="Name "..id,icon="building_hulaoguan",
             is_show=id==1000 and "0" or "1",image_name_word="1001",icon_offset="4|8",
@@ -1925,6 +1932,7 @@ do
     local projected=projection.chapters[3]
     assert(projected.scores[3]==3 and projected.stages[1].maxStars==3 and projected.stages[1].winCost==5)
     assert(projected.stages[1].normalPlayerReward==21)
+    assert(projected.stages[1].entryCost==2 and projected.stages[1].requiredLevel==1)
     assert(projection.chapters[3].requires[1]==1001 and projection.chapters[4].stages[1].limit==3)
     bad=true
     assert(not pcall(m.project))
@@ -1941,7 +1949,10 @@ do
             function() current.root:removeFromParentAndCleanup(true) end,
             function(p) return p==current and not p.root.removed end,profile,notify,
             function() notices[#notices+1]="unsupported" end,
-            function() synced=synced+1; return true end,nil,function() formations=formations+1 end)
+            function() synced=synced+1; return true end,nil,function(parent,active,done)
+                formations=formations+1
+                if parent then assert(active()); done(false) end
+            end)
         return current
     end
     local n=#requests
@@ -2030,6 +2041,8 @@ do
     assert(activeCell:getUIByName("Image_nameBg").children[1].y==210,diagnostic)
     do
         local read,keys,dir,scale,images=data.row,data.ids,CCDirector,CCScaleBy,ImageView
+        local sound=host.playEffect
+        host.playEffect=function(id) assert(id==58 or id==77) end
         local fault
         CCDirector={sharedDirector=function() return {getVisibleSize=function() return CCSizeMake(1136,640) end} end}
         CCScaleBy={create=function() return {reverse=function() return function() end end} end}
@@ -2057,7 +2070,7 @@ do
             r.id=id
             if k=="copy" then r.effect="mist,22,44" end
             if k=="strongh" then
-                r.icon_id="77"; r.name="Point "..id; r.strongh_location="88|120"
+                r.icon_id="77"; r.half_length="77"; r.name="Point "..id; r.strongh_location="88|120"
                 r.level_require=id==103 and "110" or "1"; r.combat="999"
                 if fault=="owner" then r.at_copy_id="999" end
             end
@@ -2080,7 +2093,8 @@ do
         older.stages[1].id=102
         older.stages[1].maxStars=1
         assert(not pcall(map.read,older))
-        older.stages={{id=102,open=true,stars=2,maxStars=3}}
+        older.stages={{id=102,open=true,stars=2,maxStars=3,limit=3,remaining=2,
+            quote={winCost=5,entryCost=2,winRemainder=3,affordable=true,requiredLevel=1,sweepLabel=2}}}
         local start=#requests
         local building=activeCell:getUIByName("Panel_building").children[1]
         local function tap() diagnostic=nil; press(building) end
@@ -2129,16 +2143,56 @@ do
         assert(previous:getUIByName("Panel_bg").children[3].children[1].position.x==88)
         local passed=opened.UI_cuplicate_judian
         assert(passed:getUIByName("Image_star2").visible and not passed:getUIByName("Image_star3").visible)
+        older.stages[1].quote.winRemainder=4
         press(passed:getUIByName("Panel_army").children[1])
+        assert(diagnostic:find("Entry cost mismatch") and not opened.UI_cuplicate_InfoPanel)
+        older.stages[1].quote.winRemainder=3
+        press(passed:getUIByName("Panel_army").children[1])
+        local info=assert(opened.UI_cuplicate_InfoPanel,diagnostic)
+        local page=assert(opened.UI_cuplicate_InfoPanel_common,diagnostic)
+        assert(info:getUIByName("Label_title").text=="Point 102" and info:getUIByName("Image_star2").visible,diagnostic)
+        local portrait=info:getUIByName("Image_head")
+        assert(portrait.sx==0.5 and portrait.anchor.y==125/portrait:getContentSize().height)
+        assert(page:getUIByName("Label_lessNum").text=="2/3" and page:getUIByName("Label_executionNum").text=="5")
+        assert(page:getUIByName("Button_sweep").text=="Sweep 2" and not page:getUIByName("Button_sweep2").visible)
+        previous.events.Button_next()
+        assert(not previous.root.removed)
+        page.events.Button_fight()
         assert(notices[#notices]:find("trận"))
+        page.events.Button_sweep()
+        assert(notices[#notices]=="unsupported")
+        page.events.Button_sweep1()
+        assert(formations==2)
+        press(info:getUIByName("Image_mask_bg"))
+        assert(info.root.removed)
         local count=#notices
+        page.events.Button_sweep1()
         press(head); detail.events.Button_back(); detail.events.Button_formation()
-        assert(#notices==count and formations==1 and not previous.root.removed)
+        assert(#notices==count and formations==2 and not previous.root.removed)
         previous.events.Button_next()
         assert(previous.root.removed and opened.UI_cuplicate_main~=previous,diagnostic)
         opened.UI_cuplicate_main.events.Button_back()
         assert(opened.UI_cuplicate_main.root.removed and not p.root.removed and #requests==start)
+        local elite=view.chapters[4]
+        local previousLevel=view.level
+        view.level=32
+        elite.passed=0
+        elite.stages={{id=104,open=true,remaining=0,limit=3,quote={winCost=5,affordable=false}}}
+        press(p:getUIByName("Button_elite"))
+        press(opened.UI_cuplicate_chooseItem:getUIByName("Panel_building").children[1])
+        local eliteRoad=opened.UI_cuplicate_main
+        assert(not eliteRoad.root.removed,diagnostic)
+        press(opened.UI_cuplicate_judian:getUIByName("Panel_army").children[1])
+        local eliteInfo=assert(opened.UI_cuplicate_InfoPanel_elite,diagnostic)
+        assert( eliteInfo:getUIByName("Image_24").portrait=="cuplicate_bg_reward.png")
+        assert( eliteInfo:getUIByName("Button_buyNum").visible and not eliteInfo:getUIByName("Button_sweep").visible)
+        eliteInfo.events.Button_fight()
+        assert(notices[#notices]:find("thể lực",1,true))
+        assert(p.dismissChapter() and opened.UI_cuplicate_InfoPanel.root.removed and not eliteRoad.root.removed)
+        assert(p.dismissChapter() and eliteRoad.root.removed and not p.dismissChapter() and #requests==start)
+        elite.passed,elite.stages,view.level=nil,nil,previousLevel
         older.stages=saved
+        host.playEffect=sound
         c.stages[1].stars,c.stages[1].maxStars,cjson.null=nil,nil,nil
         data.row,data.ids,CCDirector,CCScaleBy,ImageView=read,keys,dir,scale,images
     end

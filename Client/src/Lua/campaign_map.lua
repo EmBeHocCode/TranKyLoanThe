@@ -137,6 +137,12 @@ function map.read(chapter)
             local max,stars=optionalNumber(stage.maxStars),optionalNumber(stage.stars)
             assert(not max or max==p.maxStarNum,"Star rules differ")
             p.levelLimit=number(src.level_require)
+            p.enterEffectId=tonumber(src.enter_sound) or 58
+            p.infoHeroHalfPic=tonumber(src.half_length)
+            p.stage=stage
+            p.sourceCost=tonumber(src.stamina_cost_win)
+            p.sourceEntry=tonumber(src.stamina_cost_lose)
+            p.sourceLimit=tonumber(src.default_limit)
             p.icon=id(src.icon_id)
             result.pictures[p.icon]=result.pictures[p.icon] or portrait(p.icon)
             if i<=chapter.passed then
@@ -178,7 +184,9 @@ function map.render(host,layout,chapter,record,level,active,leave,message,unavai
         assetManager={loadRes=function(_,key) host.armature(key) end},
         baseJsonUI={new=function(_,name) return layout(name) end}}
     local modules=require("scripts/controller")({["game.modules.copy.CopyProxy"]=proxy,
-        ["game.modules.dialog.EnDialogProxy"]=detached,["game.modules.copy.copyPanel.CopyInfoDataController"]=detached},
+        ["game.modules.dialog.EnDialogProxy"]=detached,["game.modules.copy.copyPanel.CopyInfoDataController"]=detached,
+        ["game.modules.copy.CopyFightProxy"]=detached,["game.modules.story.EnStoryProxy"]=detached,
+        ["game.battle.fight.FightProxy"]=detached},
         {g=env,CCSize=CCSizeMake,CCRect=function(x,y,w,h)
             assert(w>=0 and h>=0,"Invalid picture crop")
             return (CCRectMake or CCRect)(x,y,w,h)
@@ -208,6 +216,33 @@ function map.render(host,layout,chapter,record,level,active,leave,message,unavai
     local background=setmetatable({_cellContainer=container(tiles)},{__index=modules("CopyBgSprite")})
     background:resetData(chapter.id)
     local gap=background:getHeight()-768
+    local popup
+    function panel.back()
+        if not active() then return end
+        if popup then popup.back() else leave() end
+    end
+    local function inspect(p)
+        if popup or not active() then return end
+        local function present(child) return active() and popup==child end
+        local function dismiss(child)
+            if present(child) then popup=nil; child.root:removeFromParentAndCleanup(true) end
+        end
+        local function render()
+            if p.infoHeroHalfPic and not model.pictures[p.infoHeroHalfPic] then
+                model.pictures[p.infoHeroHalfPic]=portrait(p.infoHeroHalfPic)
+            end
+            return require("scripts/campaign_info")(host,layout,modules,proxy,p,chapter.kind,
+                present,dismiss,message,unavailable,formation)
+        end
+        local ok,child=pcall(render)
+        if not ok then
+            host.log("Campaign stage "..p.id..": "..tostring(child))
+            message("Chưa đủ dữ liệu hoặc tài nguyên thông tin ải.")
+            return
+        end
+        panel.root:addChild(child.root,100)
+        popup=child
+    end
     local point=modules("CopyPointItem")
     local anchors={}
     env.guideManager={register=function(_,item)
@@ -232,13 +267,13 @@ function map.render(host,layout,chapter,record,level,active,leave,message,unavai
             self:_runHeadNormalAction()
             if p.stars==0 then host.armature("copy/fubenjian"); self:_addSwordArmature() end
             self._headImg:addTouchEventListener(function(_,event)
-                if not active() then return end
+                if not active() or popup then return end
                 if event==TOUCH_EVENT_BEGAN then self:_runHeadClickAction()
                 elseif event==TOUCH_EVENT_CANCELED then self:_runHeadNormalAction()
                 elseif event==TOUCH_EVENT_ENDED then
                     self:_runHeadNormalAction()
                     if level<p.levelLimit then message("Mở ở cấp "..p.levelLimit..".")
-                    else message("Chưa hỗ trợ vào trận.") end
+                    else inspect(p) end
                 end
             end)
         end
@@ -308,6 +343,8 @@ function map.render(host,layout,chapter,record,level,active,leave,message,unavai
     end
     events.Button_back=leave
     events.Button_formation=function() if active() then state:_formationBtnHandler() end end
+    local function guard(fn) return function() if active() and not popup then fn() end end end
+    for name,fn in pairs(events) do events[name]=guard(fn) end
     panel:addEvent(events)
     panel.root:setTouchEnabled(true)
     for effect in pairs(model.missing) do host.log("Missing chapter effect: "..effect) end

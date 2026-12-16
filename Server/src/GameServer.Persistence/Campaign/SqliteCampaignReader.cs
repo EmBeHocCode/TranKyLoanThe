@@ -11,6 +11,7 @@ public sealed record CampaignSnapshot(long Revision, int Level, int? Claimed, lo
     string? CatalogRevision, Dictionary<int,int> Passed, Dictionary<int,CampaignAttempts> Attempts)
 {
     public Dictionary<int,CampaignBest> Best { get; } = [];
+    public long? Execution { get; init; }
 }
 
 public sealed class SqliteCampaignReader(SqliteDatabase database, TimeProvider? clock=null)
@@ -74,8 +75,9 @@ public sealed class SqliteCampaignReader(SqliteDatabase database, TimeProvider? 
     internal static CampaignSnapshot Read(SqliteConnection db,SqliteTransaction tx,string account, TimeProvider time)
     {
         using var header=Command(db,tx,"""
-            SELECT c.id,c.revision,c.level,s.claimed_milestones,s.peak_force,s.catalog_revision
+            SELECT c.id,c.revision,c.level,s.claimed_milestones,s.peak_force,s.catalog_revision,w.balance
             FROM characters c LEFT JOIN campaign_state s ON s.character_id=c.id
+            LEFT JOIN wallet_balances w ON w.character_id=c.id AND w.currency_id='execution'
             WHERE c.account_id=$account
             """,("$account",account));
         long owner;
@@ -85,7 +87,8 @@ public sealed class SqliteCampaignReader(SqliteDatabase database, TimeProvider? 
             if (!row.Read()) throw new GameFault(404,"missing_character");
             owner=row.GetInt64(0);
             snapshot=new(row.GetInt64(1),row.GetInt32(2),row.IsDBNull(3) ? null : row.GetInt32(3),
-                row.IsDBNull(4) ? null : row.GetInt64(4),row.IsDBNull(5) ? null : row.GetString(5),[],[]);
+                row.IsDBNull(4) ? null : row.GetInt64(4),row.IsDBNull(5) ? null : row.GetString(5),[],[])
+                {Execution=row.IsDBNull(6) ? null : row.GetInt64(6)};
         }
         using var chapters=Command(db,tx,"SELECT chapter_id,passed FROM campaign_chapters WHERE character_id=$id",
             ("$id",owner));

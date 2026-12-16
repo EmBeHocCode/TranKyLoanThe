@@ -55,6 +55,11 @@ function campaign.project()
                 local max,cost=tonumber(stage.star_number),tonumber(stage.stamina_cost_win)
                 if max and max>=1 and max<=3 and max%1==0 then chapter.stages[i].maxStars=max end
                 if cost and cost>=0 and cost<=2147483647 and cost%1==0 then chapter.stages[i].winCost=cost end
+                local entry,level=tonumber(stage.stamina_cost_lose),tonumber(stage.level_require)
+                if entry and chapter.stages[i].winCost and entry>=0 and entry<=cost and entry%1==0 then
+                    chapter.stages[i].entryCost=entry
+                end
+                if level and level>=0 and level<=2147483647 and level%1==0 then chapter.stages[i].requiredLevel=level end
                 local reward=tonumber(stage.normal_player_reward)
                 if reward and reward>=0 and reward<=2147483647 and reward%1==0 then
                     chapter.stages[i].normalPlayerReward=reward
@@ -443,6 +448,11 @@ function campaign.open(host,layout,open,close,current,profile,notify,unavailable
             local tabs=setmetatable({_playTouchBeginSound=function() host.playEffect(2) end},
                 {__index=require("scripts/ui/TabButtonList")})
             local page,selected,detail,generation
+            function panel.dismissChapter()
+                if not detail then return false end
+                detail.back()
+                return true
+            end
             local dispatch=env.moduleManager.open
             local function enter(chapter,record,back,records,old)
                 if detail~=old or pending or not active() then return end
@@ -468,8 +478,25 @@ function campaign.open(host,layout,open,close,current,profile,notify,unavailable
                         local other=adjacent(id)
                         if showing() and other then enter(other,records[id],back,records,scene) end
                     end
+                    local function route(parent,visible,finish)
+                        if not showing() then return end
+                        if not formation then
+                            if finish then finish(false) end
+                            unavailable()
+                        elseif not parent then formation()
+                        else
+                            formation(parent,visible,function(changed)
+                                if not showing() or not visible() then return end
+                                finish(changed)
+                                if changed then
+                                    if sync and not sync() then close(); message("Cần tải lại hồ sơ."); return end
+                                    campaign.open(host,layout,open,close,current,profile,notify,unavailable,sync,panel,formation)
+                                end
+                            end)
+                        end
+                    end
                     local ok,result=pcall(require("scripts/campaign_map").render,host,layout,
-                        chapter,record,view.level,showing,leave,message,unavailable,adjacent,navigate,formation)
+                        chapter,record,view.level,showing,leave,message,unavailable,adjacent,navigate,route)
                     if not ok then
                         host.log("Campaign chapter "..chapter.id..": "..tostring(result))
                         message("Chưa đủ dữ liệu hoặc tài nguyên bản đồ chương.")

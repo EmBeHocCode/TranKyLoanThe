@@ -209,3 +209,11 @@ Trước khi ghi chiến thắng, server đối chiếu tướng, ô, cấp mở
 FormationProxy đọc arrangement và max_hero từ current_config. Bản chiếu Dev đặt hai chuỗi này trong lineupObservation để đối chiếu riêng. Chỉ sau khi duyệt mới đưa vào fields của bản cấu hình nhân vật được đăng ký. Mỗi phần tử arrangement là cấp mở và vị trí cách nhau bằng |, các phần tử cách nhau bằng dấu phẩy. Hiện chỉ hỗ trợ sáu vị trí của FormationPanel. Thiếu lịch thì snapshot không có bố trận khả dụng và API ghi trả arrangement_unverified. Không suy ra lịch từ battle_number_limit.
 
 GET formation/snapshot trả formation.lineup gồm configRevision và cells theo thứ tự 3, 6, 9, 2, 5, 8 của FormationData. ID tướng dạng chuỗi, ô trống là null. POST formation/lineup nhận requestId, revision hồ sơ, configRevision của bố trận và heroes là sáu ID nguyên 64 bit theo thứ tự trên, dùng 0 cho ô trống. Kiểm đúng tập tướng đã ra trận, bắt buộc nhân vật chính, không trùng và không ở ô khóa. Lưu mode battle trong formation_slots bằng giao dịch có biên nhận. Không đổi trang bị hoặc mode main. Khi thay hoặc rút tướng, bỏ vị trí của tướng cũ. Đề xuất ô trống trên Dev chưa được ghi cho đến khi quay lại và nhận phản hồi thành công.
+
+### Thông tin ải và chi phí thể lực
+
+Trong campaign_rules, StageRule nhận thêm entryCost từ stamina_cost_lose và requiredLevel từ level_require. Cả hai tùy chọn, bỏ qua khi null để giữ cách tuần tự hóa catalog cũ. Không thay schema. EntryCost phải nằm trong đoạn từ 0 tới winCost. Reader chỉ xuất quan sát hợp lệ. Cần kiểm bản nhập trước khi thay revision có tiến trình người chơi.
+
+GET `/api/local-dev/v1/campaign` trả quote cho ải đã mở có winCost, trừ ải hướng dẫn. Số dư execution, lượt chưa hết hạn, sao và cấp nằm cùng snapshot SQLite. WinRemainder là phần chênh lệch còn lại sau phí ban đầu theo CopyProxy. Nếu thiếu phí ban đầu thì không suy ra phí bằng 0. Nhãn sweepLabel tuân theo BaseCopyInfoSprite. Khi không đủ một lượt, nhãn có thể vẫn khác 0. Kiểm affordable độc lập với nhãn. Mọi trường đều chỉ phục vụ hiển thị.
+
+Chưa thu trước trận. Khi xác nhận thắng, server kiểm lại cấp nếu cấu hình có yêu cầu, kiểm phiên bản, đội hình, lượt và trừ toàn bộ phí thắng đúng một lần. Không cộng thêm entryCost. Chưa có chứng cứ về giao dịch phía server khi thua hay hủy giữa trận. Không dùng báo giá hoặc kết quả do client khai để trừ phí.

@@ -5,7 +5,9 @@ namespace TranKyLoanThe.GameServer.Protocol;
 public sealed record StageRule(int Id, int Limit, int[]? Opens=null,
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? MaxStars=null,
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? WinCost=null,
-    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? NormalPlayerReward=null);
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? NormalPlayerReward=null,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? EntryCost=null,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? RequiredLevel=null);
 public sealed record ChapterRule(int Id, int Kind, [property:JsonRequired] int Level,
     long? PeakForce, int[]? Requires, StageRule[] Stages, int[]? Opens=null,
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int[]? Scores=null);
@@ -14,8 +16,14 @@ public sealed record CampaignRules(ChapterRule[] Chapters, CampaignMilestone[]? 
 public sealed record OpponentSlot(int Position,int MonsterId,int PrototypeId,int CommonSkill,int AngrySkill);
 public sealed record StageOpponents(int StageId,int TeamId,OpponentSlot[] Members);
 public sealed record OpponentView(string CampaignRevision,string OpponentRevision,StageOpponents Team);
+// Display only. Never submit or accept this snapshot as spending authority.
+public sealed record StageQuote(int WinCost,int? EntryCost,int? RequiredLevel,bool? Affordable,int? SweepLabel)
+{
+    public int? WinRemainder=>WinCost-EntryCost;
+}
 public sealed record CampaignStage(int Id, bool? Open, int Limit, int? Remaining,
-    int? Stars=null,int? EliteBits=null,int? MaxStars=null);
+    int? Stars=null,int? EliteBits=null,int? MaxStars=null,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] StageQuote? Quote=null);
 public sealed record CampaignChapter(int Id, int Kind, bool? Open, int Passed, CampaignStage[] Stages,
     int? Stars=null,int[]? Scores=null);
 public sealed record MainHeroProgress(int Level,int Exp,int AppliedExp);

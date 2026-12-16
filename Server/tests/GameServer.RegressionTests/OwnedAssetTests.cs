@@ -161,7 +161,7 @@ public sealed partial class OwnedAssetTests
         VerifyBattleImport(target,directory,input);
         Assert.Equal(committed,target.Read().Revision);
         var campaign=new CampaignRules([
-            new(1000,1,0,null,null,[new(102,3,MaxStars:3,WinCost:6,NormalPlayerReward:7),new(101,4)],Scores:[1,4,5]),
+            new(1000,1,0,null,null,[new(102,3,MaxStars:3,WinCost:6,NormalPlayerReward:7,EntryCost:1,RequiredLevel:3),new(101,4)],Scores:[1,4,5]),
             new(1001,1,1,0,[1000],[new(103,3)]),
             new(2001,2,15,300,[1001],[new(104,2)])],[new(3,10010,1)]);
         void ImportCampaign(CampaignRules campaign)
@@ -174,6 +174,9 @@ public sealed partial class OwnedAssetTests
         VerifyOpponentImport(target,directory,input,saved.Revision,campaign);
         Assert.Equal(102,saved.Rules.Chapters[0].Stages[0].Id);
         Assert.Equal(6,saved.Rules.Chapters[0].Stages[0].WinCost);
+        Assert.Equal(1,saved.Rules.Chapters[0].Stages[0].EntryCost);
+        Assert.Equal(3,saved.Rules.Chapters[0].Stages[0].RequiredLevel);
+        Assert.Null(saved.Rules.Chapters[0].Stages[1].EntryCost);
         Assert.Equal(7,saved.Rules.Chapters[0].Stages[0].NormalPlayerReward);
         Assert.Equal([1,4,5],saved.Rules.Chapters[0].Scores!);
         Assert.Equal(committed,target.Read().Revision);
@@ -187,6 +190,10 @@ public sealed partial class OwnedAssetTests
             campaign.Chapters[0] with {Scores=[7]},
             campaign.Chapters[0] with {Scores=null,Stages=[new(102,1,MaxStars:4)]},
             campaign.Chapters[0] with {Scores=null,Stages=[new(102,1,WinCost:-1)]},
+            campaign.Chapters[0] with {Scores=null,Stages=[new(102,1,EntryCost:0)]},
+            campaign.Chapters[0] with {Scores=null,Stages=[new(102,1,WinCost:4,EntryCost:5)]},
+            campaign.Chapters[0] with {Scores=null,Stages=[new(102,1,WinCost:4,EntryCost:-1)]},
+            campaign.Chapters[0] with {Scores=null,Stages=[new(102,1,RequiredLevel:-1)]},
             campaign.Chapters[0] with {Scores=null,Stages=[new(102,1,NormalPlayerReward:-1)]},
             campaign.Chapters[0] with {Kind=2}})
             Assert.Throws<InvalidDataException>(()=>ImportCampaign(campaign with

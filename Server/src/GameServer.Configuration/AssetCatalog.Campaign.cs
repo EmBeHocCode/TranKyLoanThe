@@ -28,7 +28,9 @@ public sealed partial class AssetCatalog
                 throw new InvalidDataException("Invalid campaign chapter.");
             foreach (var stage in chapter.Stages)
                 if (stage==null || !stages.Add(stage.Id) || !available.Contains(stage.Id) || stage.Limit<1 ||
-                    stage.MaxStars is <1 or >3 || stage.WinCost<0 || stage.NormalPlayerReward<0)
+                    stage.MaxStars is <1 or >3 || stage.WinCost<0 || stage.NormalPlayerReward<0 ||
+                    stage.RequiredLevel<0 || stage.EntryCost is int entry &&
+                        (entry<0 || stage.WinCost is not int win || entry>win))
                     throw new InvalidDataException("Invalid campaign stage.");
             if (chapter.Scores is { } scores &&
                 (scores.Length is <1 or >3 || scores[0]<=0 || !scores.SequenceEqual(scores.Distinct().Order()) ||

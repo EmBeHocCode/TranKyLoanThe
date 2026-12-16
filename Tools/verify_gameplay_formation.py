@@ -11,6 +11,7 @@ from lupa.luajit21 import LuaRuntime
 
 LAYOUTS = (
     "UI_cuplicate_main", "UI_cuplicate_judian",
+    "UI_cuplicate_InfoPanel", "UI_cuplicate_InfoPanel_common", "UI_cuplicate_InfoPanel_elite",
     "UI_cuplicate_choose", "UI_cuplicate_chooseBg", "UI_cuplicate_chooseItem", "UI_cuplicate_fresherReward",
     "UI_heroFormation_main", "UI_heroFormation_mainItem", "UI_heroFormation_choose",
     "UI_heroFormation_chooseItem", "UI_heroFormation_armChooseItem_title", "UI_heroFormation_unionLock",
@@ -223,6 +224,44 @@ def verify_attribute_math(assets):
     """)
 
 
+def verify_stage_quotes(assets):
+    """Compare the same synthetic inputs used by the .NET regression against isolated original callbacks."""
+    root=assets / "assets/scripts/game/modules/copy"
+    samples=Path(__file__).resolve().parents[1]/"Server/tests/GameServer.RegressionTests/Fixtures/campaign-cost.fixture.json"
+    cases=json.loads(samples.read_bytes())["cases"]
+    vm=LuaRuntime(unpack_returned_tuples=True)
+    for file,methods in (("CopyProxy",("reduceFailedExecution","_reduceExecution")),
+                         ("copyInfo/CopyInfo",("_checkFightByNum",)),
+                         ("copyInfo/BaseCopyInfoSprite",("_refreshAddTimes",))):
+        source=(root/(file+".lua")).read_text(encoding="utf-8-sig")
+        for name in methods:
+            vm.execute(re.search(r"^function "+name+r"\(.*?^end\b",source,re.S|re.M)[0])
+    read=vm.execute("""
+        return function(cost,entry,balance,left,stars)
+            local dto={executionSpendFailed=entry,executionSpendSuccess=cost,chanllengeTimesLimit=99}
+            local paid,denied,label
+            function lang(key) return key=="shen_49" and "%d" or key end
+            local node={setVisible=function() end,setText=function() end,
+                setTitleText=function(_,value) label=tonumber(value) end}
+            proxy={getCopyLessTimes=function() return left end,getCopyStarNum=function() return stars end,
+                getExecution=function() return balance end}
+            local state={_proxy=proxy,_copyDto=dto,_reduceExecution=_reduceExecution,
+                _lessNumLbl=node,_lessNumTitleLbl=node,_sweep10Btn=node,_buyNumBtn=node,_resetBuyNumLbl=function() end}
+            g={mainData={userdata={delExecution=function(_,n) paid=n end}},
+                databaseManager={copyReader={getCopyInfoById=function() return dto end}},
+                moduleManager={open=function() denied=true end},panelNameConst={},alertSuspend={showAlert=function() end},
+                priceTypeConst={},spendManager={checkIsEnoughByInfo=function() return true,balance end}}
+            reduceFailedExecution(state)
+            _checkFightByNum(state,1)
+            _refreshAddTimes(state)
+            return paid,not denied,label
+        end
+    """)
+    for case in cases:
+        assert read(*case[:5])==(case[1],case[5],case[6]),case
+    print("Campaign entry cost, affordability and sweep labels:",len(cases),"LuaJIT cases")
+
+
 def verify_box_callbacks(assets):
     """Run the reference claim callbacks with an in-memory transport only."""
     vm = LuaRuntime()
@@ -400,6 +439,7 @@ def verify_menu(apk, assets, folder):
 
 
 def verify(apk, assets, skill_fixture=None):
+    verify_stage_quotes(assets)
     verify_box_callbacks(assets)
     verify_attribute_math(assets)
     runtime = LuaRuntime()
@@ -468,7 +508,7 @@ def verify(apk, assets, skill_fixture=None):
                      "owned_assets", "feature_catalog_export", "version", "growth_rewards", "hud_status",
                      "game/dbReader/LevelUpExpReader", "hero_evolution", "hero_attributes", "equipment_detail",
                      "equipment_refinement", "material_guide", "campaign", "ui/UIEffectUtil"]
-        lua_files.append("campaign_map")
+        lua_files.extend(["campaign_map","campaign_info"])
         backgrounds = sorted((assets / "assets/res/gameImage/copyBg").glob("*.jpg"))
         assert backgrounds
         for jpg in backgrounds:
@@ -494,6 +534,8 @@ def verify(apk, assets, skill_fixture=None):
             assert archive.read(icon) == (assets / "exported" / icon[len("assets/"):]).read_bytes()
         lua_files.extend(["content_manifest","content_assets","hero_models","hero_visuals","town_formation"])
         links=json.loads(archive.read("assets/layout-frames.json"))
+        reward=links["jsonUI/UI_cuplicate_InfoPanel_elite.pb"]["jsonUI/uiSource/cuplicate/cuplicate_bg_reward.png"]
+        assert reward["plist"]=="jsonUI/uiSourcePkg/UI_cuplicate.plist" and reward["frame"]=="cuplicate_bg_reward.png"
         import plistlib
         atlas=plistlib.loads(archive.read("assets/res/jsonUI/uiSourcePkg/heroFormation.plist"))
         assert "heroFormation_sketch.png" in atlas["frames"]

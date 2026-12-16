@@ -15,6 +15,35 @@ namespace TranKyLoanThe.GameServer.Tests.RegressionTests;
 public sealed partial class OwnedAssetTests
 {
     private static string WaveHash(string text)=>Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+
+    [Fact]
+    public void CampaignPricesUseTheOwnerSnapshotAndMatchLuaBatchLabels()
+    {
+        using var samples=JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "Fixtures","campaign-cost.fixture.json")));
+        foreach (var row in samples.RootElement.GetProperty("cases").EnumerateArray())
+        {
+            int win=row[0].GetInt32(),entry=row[1].GetInt32(),left=row[3].GetInt32(),stars=row[4].GetInt32();
+            var rules=new CampaignRules([new(1000,1,0,null,null,[new(100001,1,WinCost:5)]),
+                new(1001,1,1,null,null,[new(102,99,MaxStars:3,WinCost:win,EntryCost:entry),new(103,3,WinCost:9)]),
+                new(2001,2,50,null,null,[new(104,3,WinCost:10)])],null);
+            var state=new CampaignSnapshot(7,1,0,null,Revision,new(){{1001,stars==0 ? 0 : 1}},
+                new(){{102,new(1001,0,99-left)}}){Execution=row[2].GetInt64()};
+            if (stars>0) state.Best[102]=new(1001,stars,0,Revision);
+            var view=CampaignService.Evaluate(state,(Revision,rules));
+            Assert.Equal("ok",view.Status);
+            Assert.Null(view.Chapters[0].Stages[0].Quote);
+            Assert.Null(view.Chapters[2].Stages[0].Quote);
+            var quote=Assert.IsType<StageQuote>(view.Chapters[1].Stages[0].Quote);
+            Assert.Equal(win-entry,quote.WinRemainder);
+            Assert.Equal(row[5].GetBoolean(),quote.Affordable);
+            Assert.Equal(row[6].Deserialize<int?>(),quote.SweepLabel);
+            var unknown=CampaignService.Evaluate(state with {Execution=null},(Revision,rules));
+            Assert.Null(unknown.Chapters[1].Stages[0].Quote!.Affordable);
+            Assert.Null(unknown.Chapters[1].Stages[0].Quote!.SweepLabel);
+        }
+    }
+
     private string SeedWave(bool mapped,bool heroRules=false)
     {
         // Synthetic one-wave trial, unrelated to the actual stage templates.
@@ -49,7 +78,7 @@ public sealed partial class OwnedAssetTests
         }
         var skills=WaveHash(rules);
         var chapters=new CampaignRules([new(1000,1,0,null,null,[new(100001,1)]),
-            new(1001,1,1,null,null,[new(102,3,MaxStars:3,WinCost:5,NormalPlayerReward:0)]),
+            new(1001,1,1,null,null,[new(102,3,MaxStars:3,WinCost:5,NormalPlayerReward:0,EntryCost:2,RequiredLevel:1)]),
             new(2001,2,1,null,[1001],[new(104,3)])],null);
         var config=new SqliteDatabase(path+".catalog.sqlite3");
         using (var db=config.Open())
@@ -250,9 +279,14 @@ public sealed partial class OwnedAssetTests
                 UPDATE campaign_attempts SET passes=0 WHERE character_id=$id;
                 UPDATE wallet_balances SET balance=4 WHERE character_id=$id AND currency_id='execution';
                 """);
+            StageQuote ReadPrice()=>Service().Read(account).Chapters.Single(c=>c.Id==1001).Stages.Single().Quote!;
+            Assert.Equal(new StageQuote(5,2,1,false,null),ReadPrice());
             Reject("insufficient_execution",()=>Service().PrepareDeployment(account,102));
             Change("UPDATE wallet_balances SET balance=100 WHERE character_id=$id AND currency_id='execution'");
             var plan=Service().PrepareDeployment(account,102);
+            Assert.Equal(new StageQuote(5,2,1,true,null),ReadPrice());
+            Assert.Equal(2,plan.EntryCost);
+            Assert.Equal(3,plan.WinRemainder);
             Assert.Equal((id,receipt.Revision,1001,102,5,3),(plan.CharacterId,plan.Revision,plan.ChapterId,
                 plan.StageId,plan.WinCost,plan.Remaining));
             Assert.Equal(skills,plan.SkillRevision);

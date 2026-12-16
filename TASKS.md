@@ -646,3 +646,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - PARTIAL. Đường 42 dùng GET đã xác thực. Chuyển revision 64 bit thành chuỗi trước khi đưa qua Lua. Xóa kết quả sau một lần đọc, khi có yêu cầu mới và khi đăng xuất. Thông báo có sẵn phân biệt miễn phí, chờ, hồi lượt, hết lượt, lệch đồng hồ, đổi cấu hình và thiếu bộ đếm. Không gửi giao dịch. Không thay panel gốc.
 - RecruitmentBridge-unsigned.apk kiểm 6.014 CRC, 129 module, 96 layout và 72 hợp đồng widget. Còn cảnh báo Java 8 và ba atlas. LuaJIT thử phản hồi lỗi, lặp ID, cờ rút trái hợp đồng và thiếu dữ liệu. Java → HTTP → SQLite fixture tại Build/HudGate/recruitment-bridge-http-9538c71c cổng 5163 kiểm khách, chủ sở hữu, bận, đăng xuất, refresh, revision 9007199254740993 trước/sau restart. FK và integrity đạt. Host thử đã dừng. 2/3.538 mục cập nhật trong ma trận. Chưa chạy MSI, chưa có dữ liệu rút thật.
 - Tiếp theo kiểm vòng đời revision catalog, xác thực đầu vào chiêu mộ và bảo toàn dữ liệu qua thay đổi cấu hình.
+
+## XII.8, A3.2, A4.1 · 17/12/2026 · Kiểm tra revision chiêu mộ
+
+- PARTIAL. Kiểm đúng kiểu, tên trường, mã nguồn cấu hình và hash. Chặn kích hoạt lại bản lưu không khớp trong transaction. 4/4 test trọng tâm và 110/110 .NET, 0 lỗi/cảnh báo, parity LuaJIT tại Build/Tests/20261216-204401659. Bằng chứng cục bộ của 2 thao tác thay đổi, giữ trạng thái công khai của 3.538 ID.
+- HTTP 5165 trên bản sao fixture tại Build/HudGate/recruitment-drift-53bd5c1a trả 200, 503, 200 trước khi đổi nội dung, sau khi đổi và sau khôi phục. Fixture cũ dùng revision tổng hợp bị từ chối đúng. Java → HTTP → SQLite dùng fixture có hash thật tại recruitment-policy-jvm-4050e422 qua restart trên 5166. Không mất bản ghi cũ, FK và integrity đạt, đã dừng host thử.
+- Tiếp theo đóng gói sạch từ commit có HUD và kiểm revision. Chưa đổi schema, dữ liệu thật hoặc host chính.

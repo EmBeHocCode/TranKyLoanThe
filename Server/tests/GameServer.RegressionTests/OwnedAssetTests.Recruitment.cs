@@ -12,7 +12,7 @@ public sealed partial class OwnedAssetTests
     private static JsonElement RecruitmentFixture()=>JsonSerializer.Deserialize<JsonElement>(
         File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory,"Fixtures","recruitment.fixture.json")));
 
-    private static void VerifyRecruitmentImport(AssetCatalog target,string directory,string input)
+    private void VerifyRecruitmentImport(AssetCatalog target,string directory,string input)
     {
         void Import(RecruitmentRules rules)
         {
@@ -24,6 +24,13 @@ public sealed partial class OwnedAssetTests
         var second=rules.Pools[1];
         Import(rules);
         var revision=target.Recruitment()!.Revision;
+        var document=File.ReadAllText(input);
+        foreach (var bad in new[]{"\"vipLevel\":\"0\"","\"VipLevel\":0","\"vipLevel\":0,\"vipLevel\":0"})
+        {
+            File.WriteAllText(input,document.Replace("\"vipLevel\":0",bad));
+            Assert.Throws<InvalidDataException>(()=>target.Initialize(directory,input));
+            Assert.Equal(revision,target.Recruitment()!.Revision);
+        }
         Import(rules with {Pools=[second,first]});
         Assert.Equal(revision,target.Recruitment()!.Revision);
         foreach (var bad in new[]{rules with {VipId=0},rules with {VipLevel=null},rules with {CooldownReduction=-1},
@@ -54,6 +61,50 @@ public sealed partial class OwnedAssetTests
         }
         Import(rules);
         Assert.Equal(revision,target.Recruitment()!.Revision);
+        // Corrupt an inactive price revision in this synthetic catalog only.
+        using var db=new SqliteDatabase(path+".reviewed.sqlite3").Open();
+        using (var tx=db.BeginTransaction())
+        {
+            Execute(db,tx,"UPDATE recruitment_rules SET rules_json='{}' WHERE revision_id=$r",("$r",priceRevision));
+            tx.Commit();
+        }
+        Assert.Throws<InvalidDataException>(()=>Import(priced));
+        Assert.Equal(revision,target.Recruitment()!.Revision);
+    }
+
+    private RecruitmentPolicy InstallRecruitmentFixture(RecruitmentRules rules)
+    {
+        var bytes=JsonSerializer.SerializeToUtf8Bytes(rules);
+        var hash=Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
+        using (var config=new SqliteDatabase(path+".catalog.sqlite3").Open())
+        using (var tx=config.BeginTransaction())
+        {
+            Execute(config,tx,"""
+                INSERT INTO catalog_revisions VALUES($r,'1.4.4199','recruitment-vip0');
+                INSERT INTO recruitment_rules VALUES($r,$json);
+                INSERT INTO active_config VALUES('recruitment',$r);
+                """,("$r",hash),("$json",System.Text.Encoding.UTF8.GetString(bytes)));
+            tx.Commit();
+        }
+        return new(hash,rules);
+    }
+
+    [Fact]
+    public void RecruitmentRejectsDriftBeforeReadingAFreeDraw()
+    {
+        var rules=RecruitmentFixture().GetProperty("recruitment").Deserialize<RecruitmentRules>(JsonSerializerOptions.Web)!;
+        var policy=InstallRecruitmentFixture(rules);
+        Change($"INSERT INTO recruitment_counters VALUES($id,1,'{policy.CounterRevision}',0,0,0,0,1)");
+        var service=new RecruitmentService(new(database),catalog,new GameClock(100));
+        Assert.True(service.Read(account).Pools[0].Display!.FreeAvailable);
+        using var db=new SqliteDatabase(path+".catalog.sqlite3").Open();
+        using (var tx=db.BeginTransaction())
+        {
+            Execute(db,tx,"UPDATE recruitment_rules SET rules_json=json_set(rules_json,'$.CooldownReduction',500)");
+            tx.Commit();
+        }
+        Reject("recruitment_unverified",()=>service.Read(account));
+        Assert.Equal(1,profiles.Read(account)!.Revision);
     }
 
     [Fact]
@@ -62,16 +113,7 @@ public sealed partial class OwnedAssetTests
         var fixture=RecruitmentFixture();
         var rules=fixture.GetProperty("recruitment").Deserialize<RecruitmentRules>(JsonSerializerOptions.Web)! with {
             Costs=fixture.GetProperty("costs").Deserialize<RecruitmentCosts[]>(JsonSerializerOptions.Web)!};
-        var policy=new RecruitmentPolicy(Revision,rules);
-        using (var config=new SqliteDatabase(path+".catalog.sqlite3").Open())
-        using (var tx=config.BeginTransaction())
-        {
-            Execute(config,tx,"""
-                INSERT INTO recruitment_rules VALUES($r,$json);
-                INSERT INTO active_config VALUES('recruitment',$r);
-                """,("$r",Revision),("$json",JsonSerializer.Serialize(rules)));
-            tx.Commit();
-        }
+        var policy=InstallRecruitmentFixture(rules);
         var service=new RecruitmentService(new(database),catalog,new GameClock(100));
         Change($"INSERT INTO recruitment_counters SELECT id,2,'{policy.CounterRevision}',2,0,0,0,1 FROM characters");
         Change($"INSERT INTO recruitment_counters VALUES($id,1,'{policy.CounterRevision}',3,0,0,0,1)");
@@ -113,15 +155,7 @@ public sealed partial class OwnedAssetTests
         Reject("recruitment_unverified",()=>Service().Read(account));
         var fixture=RecruitmentFixture();
         var rules=fixture.GetProperty("recruitment").Deserialize<RecruitmentRules>(JsonSerializerOptions.Web)!;
-        using (var config=new SqliteDatabase(path+".catalog.sqlite3").Open())
-        using (var tx=config.BeginTransaction())
-        {
-            Execute(config,tx,"""
-                INSERT INTO recruitment_rules VALUES($r,$json);
-                INSERT INTO active_config VALUES('recruitment',$r);
-                """,("$r",Revision),("$json",JsonSerializer.Serialize(rules)));
-            tx.Commit();
-        }
+        var policy=InstallRecruitmentFixture(rules);
         Reject("missing_character",()=>Service().Read("missing"));
         Assert.All(Service().Read(account).Pools,p=>Assert.Equal("counter_unverified",p.Status));
         foreach (var v in fixture.GetProperty("cases").Deserialize<int[][]>()!)
@@ -131,7 +165,7 @@ public sealed partial class OwnedAssetTests
             {
                 Execute(db,tx,"""
                     INSERT OR REPLACE INTO recruitment_counters VALUES($id,$pool,$r,$used,$last,$recovery,$draws,1)
-                    """,("$id",id),("$pool",v[0]),("$r",Revision),("$used",v[1]),("$last",v[2]),("$recovery",v[3]),("$draws",v[4]));
+                    """,("$id",id),("$pool",v[0]),("$r",policy.CounterRevision),("$used",v[1]),("$last",v[2]),("$recovery",v[3]),("$draws",v[4]));
                 tx.Commit();
             }
             time.Now=v[5];

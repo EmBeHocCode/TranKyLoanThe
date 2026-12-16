@@ -30,8 +30,19 @@ public sealed partial class AssetCatalog
     private static void ImportRecruitment(SqliteConnection db,SqliteTransaction tx,string directory,JsonElement source,
         SqliteConnection normal,SqliteConnection item,HashSet<int> extraItems)
     {
-        var rules=source.Deserialize<RecruitmentRules>(new JsonSerializerOptions(JsonSerializerDefaults.Web)
-            { AllowDuplicateProperties=false,UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow });
+        RecruitmentRules? rules;
+        try
+        {
+            rules=source.Deserialize<RecruitmentRules>(new JsonSerializerOptions(JsonSerializerDefaults.Web)
+            {
+                AllowDuplicateProperties=false, UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,
+                NumberHandling=JsonNumberHandling.Strict, PropertyNameCaseInsensitive=false
+            });
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException("Invalid recruitment field or numeric type.",ex);
+        }
         using var vip=Reference(directory,"vip.db");
         using var raffle=Reference(directory,"raffle.db");
         var levels=Ids(vip,"SELECT id FROM vip WHERE id>0 AND vip_level='0'");
@@ -59,22 +70,37 @@ public sealed partial class AssetCatalog
         var bytes=JsonSerializer.SerializeToUtf8Bytes(rules with {
             Pools=rules.Pools.OrderBy(p=>p.Id).ToArray(),Costs=rules.Costs?.OrderBy(p=>p.PoolId).ToArray()});
         var revision=Convert.ToHexStringLower(SHA256.HashData(bytes));
+        var json=System.Text.Encoding.UTF8.GetString(bytes);
         Execute(db,tx,"""
             INSERT OR IGNORE INTO catalog_revisions VALUES($r,'1.4.4199','recruitment-vip0');
             INSERT OR IGNORE INTO recruitment_rules VALUES($r,$json);
+            """,("$r",revision),("$json",json));
+        using var stored=Command(db,tx,"""
+            SELECT rules_json FROM recruitment_rules r JOIN catalog_revisions c ON c.id=r.revision_id
+            WHERE c.id=$r AND c.client_build='1.4.4199' AND c.source_kind='recruitment-vip0'
+            """,("$r",revision));
+        if (stored.ExecuteScalar() as string!=json)
+            throw new InvalidDataException("Recruitment revision does not match stored rules.");
+        Execute(db,tx,"""
             INSERT INTO active_config VALUES('recruitment',$r)
               ON CONFLICT(feature) DO UPDATE SET revision_id=excluded.revision_id;
-            """,("$r",revision),("$json",System.Text.Encoding.UTF8.GetString(bytes)));
+            """,("$r",revision));
     }
 
     public RecruitmentPolicy? Recruitment()
     {
         using var db=catalog.Open();
         using var query=Command(db,null,"""
-            SELECT revision_id,rules_json FROM recruitment_rules WHERE revision_id=(
-                SELECT revision_id FROM active_config WHERE feature='recruitment')
+            SELECT c.id,r.rules_json FROM active_config a
+            JOIN catalog_revisions c ON c.id=a.revision_id
+            JOIN recruitment_rules r ON r.revision_id=c.id
+            WHERE a.feature='recruitment' AND c.client_build='1.4.4199' AND c.source_kind='recruitment-vip0'
             """);
         using var row=query.ExecuteReader();
-        return row.Read() ? new(row.GetString(0),JsonSerializer.Deserialize<RecruitmentRules>(row.GetString(1))!) : null;
+        if (!row.Read()) return null;
+        var revision=row.GetString(0);
+        var bytes=System.Text.Encoding.UTF8.GetBytes(row.GetString(1));
+        if (Convert.ToHexStringLower(SHA256.HashData(bytes))!=revision) return null;
+        return new(revision,JsonSerializer.Deserialize<RecruitmentRules>(bytes)!);
     }
 }

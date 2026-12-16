@@ -259,6 +259,7 @@ def main():
                 row["milestone2_evidence"] = (
                     "Read-only primary and senior counters and material hints. Ten timer and six cost cases using "
                     "LuaJIT and synthetic VIP 0 rules. Owner stock and conditional first multi price over HTTP after restart. "
+                    "SHA-256 drift rejected over HTTP, recovery verified after restoring fixture bytes. "
                     "No production counters, draw, payment, reward or native UI.")
             if row["id"] in {"button:4/1","button:10/1","button:10/2","unlock:83"}:
                 row["milestone2_status"]="PARTIAL"

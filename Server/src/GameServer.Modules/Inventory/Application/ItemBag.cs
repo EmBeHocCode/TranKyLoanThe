@@ -5,23 +5,36 @@ using TranKyLoanThe.GameServer.Core;
 
 namespace TranKyLoanThe.GameServer.Modules.Inventory;
 
-public sealed class ItemBag(SqliteInventoryReader reader)
+public sealed class ItemBag(SqliteInventoryReader reader,AssetCatalog? catalog=null)
 {
     public ItemBagView Read(string accountId)
     {
         var inventory = reader.Read(accountId, requireCharacter: true);
+        var policy=catalog?.DirectUse();
         var items = new List<BagStack>();
         foreach (var stack in inventory.Items)
         {
             if (ItemBagCatalog.TableFor(stack.TemplateId) is { } table)
-                items.Add(new BagStack(stack.TemplateId, stack.Quantity, table));
+            {
+                var rule=policy?.Rules.GetValueOrDefault(stack.TemplateId);
+                items.Add(new BagStack(stack.TemplateId,stack.Quantity,table,
+                    rule?.Limit(inventory.Level,stack.Quantity),rule==null ? null : rule.LimitUse==false && stack.Quantity>1));
+            }
         }
-        return new ItemBagView(items, inventory.Items.Count - items.Count, ItemBagCatalog.Revision);
+        return new ItemBagView(items, inventory.Items.Count - items.Count, ItemBagCatalog.Revision,inventory.Revision,policy?.Revision);
     }
 }
 
 public sealed class AssetInventory(SqliteAssetRepository repository, AssetCatalog catalog, ConfigCatalog? unlocks=null)
 {
+    public DirectUseResult Use(string account,UseDirectItem request)
+    {
+        if (ItemBagCatalog.TableFor(request.TemplateId)!="item_direct" || request.Count is <1 or >DirectUseRule.Maximum ||
+            request.ConfigRevision?.Length!=64) throw new GameFault(400,"invalid_direct_use");
+        var policy=catalog.DirectUse();
+        return repository.Use(account,request,policy?.Revision,policy?.Rules.GetValueOrDefault(request.TemplateId));
+    }
+
     public OwnedAssets Read(string accountId)
     {
         var current = catalog.Read();

@@ -108,6 +108,8 @@ public sealed class OwnedAssetTests
             INSERT INTO item_normal VALUES(10201,'10'),(10202,'10'),(10203,'10'),(10204,'10');
             """);
         Reference("item","""
+            CREATE TABLE item_direct(id INTEGER);
+            INSERT INTO item_direct VALUES(20001);
             CREATE TABLE item_arm(id INTEGER);
             INSERT INTO item_arm VALUES(113001);
             CREATE TABLE item_soul(id INTEGER,composit_hero_id TEXT);
@@ -293,6 +295,22 @@ public sealed class OwnedAssetTests
         withFrame[2]=withFrame[2] with { Reward=[new(35,10,1)] };
         Assert.Throws<InvalidDataException>(()=>Project(withFrame,[frame with {Id=10}]));
         Assert.Equal(reviewed.Revision,target.Growth()!.Value.Revision);
+        void ImportUse(params DirectUseRule[] directUse)
+        {
+            File.WriteAllText(input,System.Text.Json.JsonSerializer.Serialize(new {version="1.4.4199",directUse},
+                System.Text.Json.JsonSerializerOptions.Web));
+            target.Initialize(directory,input);
+        }
+        DirectUseRule direct=new(20001,1,10,false,"fixedUnrestricted",[new(2,0,2),new(4,10010,3)]);
+        ImportUse(direct);
+        var activeUse=target.DirectUse()!.Value.Revision;
+        Assert.Throws<InvalidDataException>(()=>ImportUse(direct,direct));
+        Assert.Throws<InvalidDataException>(()=>ImportUse(direct with {TemplateId=20002}));
+        Assert.Throws<InvalidDataException>(()=>ImportUse(direct with {Mode="random"}));
+        Assert.Throws<InvalidDataException>(()=>ImportUse(direct with {LimitUse=null}));
+        Assert.Throws<InvalidDataException>(()=>ImportUse(direct with {Rewards=[new(4,20001,1)]}));
+        Assert.Throws<InvalidDataException>(()=>ImportUse(direct with {MaximumLevelExclusive=1}));
+        Assert.Equal(activeUse,target.DirectUse()!.Value.Revision);
         void EvolveProjection(params EvolutionRule[] rules)
         {
             var data=new {version="1.4.4199",evolution=rules};
@@ -354,6 +372,57 @@ public sealed class OwnedAssetTests
             Assert.Throws<InvalidDataException>(()=>target.Initialize(directory,input));
             Assert.Equal(merged.Revision,target.Read().Revision);
         }
+    }
+
+    [Fact]
+    public async Task DirectUseChargesOwnedStacksOnceAndRollsBackOnOverflow()
+    {
+        var bag=new ItemBag(new SqliteInventoryReader(database),catalog);
+        rewards.Grant(id,new("test","direct","1"),new([], [new(20001,4),new(20002,2)]));
+        var view=bag.Read(account);
+        Assert.Null(view.UseRevision);
+        UseDirectItem request=new(20001,3,view.Revision,Revision,Guid.NewGuid());
+        Reject("direct_use_unverified",()=>Inventory.Use(account,request));
+        DirectUseRule[] rules=[new(20001,2,5,false,"fixedUnrestricted",[new(2,0,2),new(4,10010,3)]),
+            new(20002,1,null,true,"fixedUnrestricted",[new(1,0,1)])];
+        using (var db=new SqliteDatabase(path+".catalog.sqlite3").Open())
+        using (var tx=db.BeginTransaction())
+        {
+            Execute(db,tx,"""
+                INSERT INTO direct_use_rules VALUES($r,$rules);
+                INSERT INTO active_config VALUES('direct_use',$r);
+                """,("$r",Revision),("$rules",System.Text.Json.JsonSerializer.Serialize(rules)));
+            tx.Commit();
+        }
+        Assert.Equal(0,bag.Read(account).Items[0].UseMax);
+        Reject("direct_use_locked",()=>Inventory.Use(account,request));
+        Reject("direct_use_locked",()=>Inventory.Use(account,request with {TemplateId=20002,Count=2}));
+        Reject("item_limit",()=>Inventory.Use(other,request with {Revision=bag.Read(other).Revision}));
+        Change("UPDATE characters SET level=5 WHERE id=$id");
+        Reject("direct_use_locked",()=>Inventory.Use(account,request));
+        Change("UPDATE characters SET level=2 WHERE id=$id");
+        Assert.Equal(4,bag.Read(account).Items[0].UseMax);
+        Reject("catalog_changed",()=>Inventory.Use(account,request with {ConfigRevision=new('a',64)}));
+        Reject("invalid_direct_use",()=>Inventory.Use(account,request with {Count=0}));
+        Reject("item_limit",()=>Inventory.Use(account,request with {Count=5}));
+        Change("INSERT INTO inventory_stacks VALUES($id,10010,9223372036854775807)");
+        Reject("balance_limit",()=>Inventory.Use(account,request));
+        Assert.Equal(4,bag.Read(account).Items.Single(i=>i.TemplateId==20001).Quantity);
+        Assert.Equal(0,profiles.Read(account)!.Gold);
+        Change("UPDATE inventory_stacks SET quantity=1 WHERE character_id=$id AND item_template_id=10010");
+        var results=await Task.WhenAll(Enumerable.Range(0,4).Select(_=>Task.Run(()=>Inventory.Use(account,request))));
+        Assert.All(results,r=>Assert.Equal(new DirectUseResult(view.Revision+1,20001,3,1),r));
+        Assert.Equal(6,profiles.Read(account)!.Gold);
+        Assert.Equal(10,bag.Read(account).Items.Single(i=>i.TemplateId==10010).Quantity);
+        Reject("request_conflict",()=>Inventory.Use(account,request with {Count=1}));
+        Reject("stale_profile",()=>Inventory.Use(account,request with {RequestId=Guid.NewGuid()}));
+        var last=request with {Count=1,Revision=view.Revision+1,RequestId=Guid.NewGuid()};
+        Assert.Equal(0,Inventory.Use(account,last).Remaining);
+        Assert.DoesNotContain(bag.Read(account).Items,i=>i.TemplateId==20001);
+        Assert.Equal(8,profiles.Read(account)!.Gold);
+        using var conn=database.Open();
+        using var check=Command(conn,null,"SELECT COUNT(*) FROM economy_entries WHERE source_kind='direct_use'");
+        Assert.Equal(4L,check.ExecuteScalar());
     }
 
     [Fact]

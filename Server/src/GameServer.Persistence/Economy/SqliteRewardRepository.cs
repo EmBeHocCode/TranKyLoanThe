@@ -60,6 +60,42 @@ public sealed class SqliteRewardRepository(SqliteDatabase database)
             return false;
         }
 
+        Credit(db,tx,characterId,key,hash,balances,items);
+
+        if (assets is { Count: > 0 })
+        {
+            var request = "grant-" + Guid.NewGuid().ToString("N");
+            Execute(db,tx,"INSERT INTO asset_receipts VALUES($id,$request,$hash,'grant',$hash,$source,$now)",
+                ("$id",characterId), ("$request",request), ("$hash",hash),
+                ("$source",System.Text.Json.JsonSerializer.Serialize(origin)), ("$now",DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+            foreach (var group in assets.Where(a => a.Kind!="frame").GroupBy(a => a.Kind))
+                SqliteAssetRepository.RequireSpace(db,tx,characterId,group.Key,group.Sum(a => a.Count));
+            foreach (var asset in assets)
+            for (var i=0; i<asset.Count; i++)
+            {
+                long instance;
+                if (asset.Kind == "frame")
+                {
+                    using var grant = Command(db,tx,"INSERT OR IGNORE INTO character_head_frames VALUES($id,$frame,0)",
+                        ("$id",characterId), ("$frame",asset.TemplateId));
+                    if (grant.ExecuteNonQuery()!=1) throw new GameFault(409,"frame_already_owned");
+                    instance = asset.TemplateId;
+                }
+                else instance = SqliteAssetRepository.CreateInstance(db,tx,characterId,asset.Kind,asset.TemplateId,
+                    asset.PrototypeId,asset.InitialLevel);
+                Execute(db,tx,"INSERT INTO asset_changes VALUES($id,$key,$kind,$tid,$instance,1)",
+                    ("$id",characterId), ("$key",request), ("$kind",asset.Kind), ("$tid",asset.TemplateId), ("$instance",instance));
+            }
+        }
+        if (condition!=null || assets is {Count:>0})
+            Execute(db,tx,"UPDATE characters SET revision=revision+1 WHERE id=$id", ("$id",characterId));
+        tx.Commit();
+        return true;
+    }
+
+    internal static void Credit(SqliteConnection db,SqliteTransaction tx,long characterId,
+        (string,object?)[] key,string hash,IReadOnlyList<CurrencyCredit> balances,IReadOnlyList<ItemStack> items)
+    {
         Execute(db, tx, """
             INSERT INTO reward_grants VALUES($id,$kind,$key,$period,$hash,$now)
             """, [..key, ("$hash", hash), ("$now", DateTimeOffset.UtcNow.ToUnixTimeSeconds())]);
@@ -91,36 +127,6 @@ public sealed class SqliteRewardRepository(SqliteDatabase database)
         {
             throw new GameFault(409, "balance_limit");
         }
-
-        if (assets is { Count: > 0 })
-        {
-            var request = "grant-" + Guid.NewGuid().ToString("N");
-            Execute(db,tx,"INSERT INTO asset_receipts VALUES($id,$request,$hash,'grant',$hash,$source,$now)",
-                ("$id",characterId), ("$request",request), ("$hash",hash),
-                ("$source",System.Text.Json.JsonSerializer.Serialize(origin)), ("$now",DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
-            foreach (var group in assets.Where(a => a.Kind!="frame").GroupBy(a => a.Kind))
-                SqliteAssetRepository.RequireSpace(db,tx,characterId,group.Key,group.Sum(a => a.Count));
-            foreach (var asset in assets)
-            for (var i=0; i<asset.Count; i++)
-            {
-                long instance;
-                if (asset.Kind == "frame")
-                {
-                    using var grant = Command(db,tx,"INSERT OR IGNORE INTO character_head_frames VALUES($id,$frame,0)",
-                        ("$id",characterId), ("$frame",asset.TemplateId));
-                    if (grant.ExecuteNonQuery()!=1) throw new GameFault(409,"frame_already_owned");
-                    instance = asset.TemplateId;
-                }
-                else instance = SqliteAssetRepository.CreateInstance(db,tx,characterId,asset.Kind,asset.TemplateId,
-                    asset.PrototypeId,asset.InitialLevel);
-                Execute(db,tx,"INSERT INTO asset_changes VALUES($id,$key,$kind,$tid,$instance,1)",
-                    ("$id",characterId), ("$key",request), ("$kind",asset.Kind), ("$tid",asset.TemplateId), ("$instance",instance));
-            }
-        }
-        if (condition!=null || assets is {Count:>0})
-            Execute(db,tx,"UPDATE characters SET revision=revision+1 WHERE id=$id", ("$id",characterId));
-        tx.Commit();
-        return true;
     }
 
     private static void AppendLedger(SqliteConnection db, SqliteTransaction tx, (string, object?)[] key,

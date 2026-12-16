@@ -27,6 +27,9 @@ public class LoopbackProfileTests
         Assert.Equal(HttpStatusCode.Unauthorized,guestGrowth.StatusCode);
         using var guestCampaign=await http.GetAsync("api/local-dev/v1/campaign");
         Assert.Equal(HttpStatusCode.Unauthorized,guestCampaign.StatusCode);
+        const string history="api/local-dev/v1/campaign/victories/100206";
+        using var guestHistory=await http.GetAsync(history);
+        Assert.Equal(HttpStatusCode.Unauthorized,guestHistory.StatusCode);
         using var guestBox=await http.PostAsJsonAsync("api/local-dev/v1/campaign/claim",new {chapters=3});
         Assert.Equal(HttpStatusCode.Unauthorized,guestBox.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized,guestClaim.StatusCode);
@@ -52,6 +55,9 @@ public class LoopbackProfileTests
         Assert.Equal("campaign_unverified",campaign.GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null,campaign.GetProperty("completed").ValueKind);
         Assert.Empty(campaign.GetProperty("chapters").EnumerateArray());
+        Assert.Empty((await http.GetFromJsonAsync<JsonElement>(history)).EnumerateArray());
+        using var verdict=await http.PostAsJsonAsync(history,new {stars=3,passed=1});
+        Assert.Equal(HttpStatusCode.MethodNotAllowed,verdict.StatusCode);
         var box=new {chapters=3,revision=1,claimRevision=new string('a',64),requestId=Guid.NewGuid()};
         using var unreviewedBox=await http.PostAsJsonAsync("api/local-dev/v1/campaign/claim",box);
         Assert.Equal(HttpStatusCode.Conflict,unreviewedBox.StatusCode);

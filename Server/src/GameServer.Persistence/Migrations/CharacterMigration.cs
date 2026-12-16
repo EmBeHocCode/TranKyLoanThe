@@ -48,6 +48,7 @@ public static class CharacterMigration
         Execute(db, tx, SqlMigration.Read("011-equipment-refinement.sql"));
         Execute(db, tx, SqlMigration.Read("012-inventory-timing.sql"));
         Execute(db, tx, SqlMigration.Read("013-campaign.sql"));
+        Execute(db, tx, SqlMigration.Read("014-campaign-victories.sql"));
         tx.Commit();
     }
 }

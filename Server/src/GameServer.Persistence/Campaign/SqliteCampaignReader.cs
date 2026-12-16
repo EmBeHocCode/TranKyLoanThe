@@ -1,15 +1,38 @@
 using TranKyLoanThe.GameServer.Core;
+using TranKyLoanThe.GameServer.Protocol;
 using Microsoft.Data.Sqlite;
 using static TranKyLoanThe.GameServer.Persistence.SqliteDatabase;
 
 namespace TranKyLoanThe.GameServer.Persistence;
 
 public sealed record CampaignAttempts(int ChapterId, int Resets, int Passes);
+public sealed record CampaignBest(int ChapterId,int Stars,int Bits,string ConfigRevision);
 public sealed record CampaignSnapshot(long Revision, int Level, int? Claimed, long? PeakForce,
-    string? CatalogRevision, Dictionary<int,int> Passed, Dictionary<int,CampaignAttempts> Attempts);
+    string? CatalogRevision, Dictionary<int,int> Passed, Dictionary<int,CampaignAttempts> Attempts)
+{
+    public Dictionary<int,CampaignBest> Best { get; } = [];
+}
 
 public sealed class SqliteCampaignReader(SqliteDatabase database, TimeProvider? clock=null)
 {
+    public VictoryHistory[] History(string account,int stageId)
+    {
+        if (stageId<1) throw new GameFault(400,"invalid_stage");
+        using var db=database.Open();
+        using var query=Command(db,null,"""
+            SELECT v.battle_id,v.chapter_id,v.stage_id,v.owner_revision,v.stars,v.elite_bits,
+                   v.best_stars,v.best_bits,v.spent,v.execution_after,v.remaining,v.settled_at,v.config_revision
+            FROM characters c JOIN campaign_victories v ON v.character_id=c.id
+            WHERE c.account_id=$account AND v.stage_id=$stage ORDER BY v.owner_revision DESC LIMIT 20
+            """,("$account",account),("$stage",stageId));
+        using var rows=query.ExecuteReader();
+        var history=new List<VictoryHistory>();
+        while (rows.Read()) history.Add(new(Guid.ParseExact(rows.GetString(0),"N"),rows.GetInt32(1),rows.GetInt32(2),
+            rows.GetInt64(3),rows.GetInt32(4),rows.GetInt32(5),rows.GetInt32(6),rows.GetInt32(7),rows.GetInt32(8),
+            rows.GetInt64(9),rows.GetInt32(10),rows.GetInt64(11),rows.GetString(12)));
+        return history.ToArray();
+    }
+
     public CampaignSnapshot Read(string account)
     {
         using var db=database.Open();
@@ -47,6 +70,15 @@ public sealed class SqliteCampaignReader(SqliteDatabase database, TimeProvider? 
         using (var rows=counters.ExecuteReader())
             while (rows.Read()) snapshot.Attempts.Add(rows.GetInt32(0),
                 new(rows.GetInt32(1),rows.GetInt32(2),rows.GetInt32(3)));
+        using var best=Command(db,tx,"""
+            SELECT stage_id,chapter_id,best_stars,best_bits,config_revision
+            FROM campaign_victories v WHERE character_id=$id AND owner_revision=(
+                SELECT max(owner_revision) FROM campaign_victories
+                WHERE character_id=$id AND stage_id=v.stage_id)
+            """,("$id",owner));
+        using (var rows=best.ExecuteReader())
+            while (rows.Read()) snapshot.Best.Add(rows.GetInt32(0),new(rows.GetInt32(1),rows.GetInt32(2),
+                rows.GetInt32(3),rows.GetString(4)));
         return snapshot;
     }
 }

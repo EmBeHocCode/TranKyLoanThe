@@ -2,13 +2,22 @@ using System.Text.Json.Serialization;
 
 namespace TranKyLoanThe.GameServer.Protocol;
 
-public sealed record StageRule(int Id, int Limit, int[]? Opens=null);
+public sealed record StageRule(int Id, int Limit, int[]? Opens=null,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? MaxStars=null,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? WinCost=null);
 public sealed record ChapterRule(int Id, int Kind, [property:JsonRequired] int Level,
-    long? PeakForce, int[]? Requires, StageRule[] Stages, int[]? Opens=null);
+    long? PeakForce, int[]? Requires, StageRule[] Stages, int[]? Opens=null,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int[]? Scores=null);
 public sealed record CampaignMilestone(int Chapters, int ItemId, int Icon);
 public sealed record CampaignRules(ChapterRule[] Chapters, CampaignMilestone[]? Milestones);
-public sealed record CampaignStage(int Id, bool? Open, int Limit, int? Remaining);
-public sealed record CampaignChapter(int Id, int Kind, bool? Open, int Passed, CampaignStage[] Stages);
+public sealed record CampaignStage(int Id, bool? Open, int Limit, int? Remaining,
+    int? Stars=null,int? EliteBits=null,int? MaxStars=null);
+public sealed record CampaignChapter(int Id, int Kind, bool? Open, int Passed, CampaignStage[] Stages,
+    int? Stars=null,int[]? Scores=null);
+public sealed record VictoryReceipt(long Revision,int ChapterId,int StageId,int Passed,int BestStars,
+    int BestBits,int Remaining,long Execution);
+public sealed record VictoryHistory(Guid BattleId,int ChapterId,int StageId,long Revision,int Stars,int EliteBits,
+    int BestStars,int BestBits,int Spent,long Execution,int Remaining,long SettledAt,string ConfigRevision);
 public sealed record CampaignProgress(int Index, int Chapters, int ItemId, int Icon, int Current, int Total,
     string? ClaimRevision=null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

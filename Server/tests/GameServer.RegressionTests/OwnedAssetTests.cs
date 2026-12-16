@@ -143,7 +143,7 @@ public sealed class OwnedAssetTests
         target.Initialize(directory,input);
         var committed=target.Read().Revision;
         var campaign=new CampaignRules([
-            new(1000,1,0,null,null,[new(102,3),new(101,4)]),
+            new(1000,1,0,null,null,[new(102,3,MaxStars:3,WinCost:6),new(101,4)],Scores:[1,4,5]),
             new(1001,1,1,0,[1000],[new(103,3)]),
             new(2001,2,15,300,[1001],[new(104,2)])],[new(3,10010,1)]);
         void ImportCampaign(CampaignRules campaign)
@@ -154,12 +154,19 @@ public sealed class OwnedAssetTests
         ImportCampaign(campaign);
         var saved=target.Campaign()!.Value;
         Assert.Equal(102,saved.Rules.Chapters[0].Stages[0].Id);
+        Assert.Equal(6,saved.Rules.Chapters[0].Stages[0].WinCost);
+        Assert.Equal([1,4,5],saved.Rules.Chapters[0].Scores!);
         Assert.Equal(committed,target.Read().Revision);
         foreach (var invalid in new ChapterRule[] {
             campaign.Chapters[0] with {Requires=[1001]},
             campaign.Chapters[0] with {Stages=[new(103,3)]},
             campaign.Chapters[0] with {Opens=[999]},
             campaign.Chapters[0] with {Stages=[new(101,1,[999])]},
+            campaign.Chapters[0] with {Scores=[1,4,4]},
+            campaign.Chapters[0] with {Scores=[2,1]},
+            campaign.Chapters[0] with {Scores=[7]},
+            campaign.Chapters[0] with {Scores=null,Stages=[new(102,1,MaxStars:4)]},
+            campaign.Chapters[0] with {Scores=null,Stages=[new(102,1,WinCost:-1)]},
             campaign.Chapters[0] with {Kind=2}})
             Assert.Throws<InvalidDataException>(()=>ImportCampaign(campaign with
                 {Chapters=[invalid,..campaign.Chapters.Skip(1)]}));
@@ -1099,6 +1106,86 @@ public sealed class OwnedAssetTests
     }
 
     [Fact]
+    public async Task CampaignVictoryOwnsFormationQuotaEnergyAndBestStars()
+    {
+        var clock=new GameClock(1000);
+        CampaignService Service()=>new(new SqliteCampaignReader(database,clock),catalog,
+            new SqliteAssetRepository(database,clock),new ConfigCatalog(path+".catalog.sqlite3"));
+        var rules=new CampaignRules([
+            new(1000,1,0,null,null,[new(100001,1)]),
+            new(1001,1,1,null,null,[new(102,3,MaxStars:3,WinCost:5),new(103,1,MaxStars:3,WinCost:10)],
+                Scores:[2,4,5]),
+            new(2001,2,1,null,[1001],[new(104,3,MaxStars:3,WinCost:4)],Scores:[1,3])],null);
+        using (var db=new SqliteDatabase(path+".catalog.sqlite3").Open())
+        using (var tx=db.BeginTransaction())
+        {
+            Execute(db,tx,"""
+                INSERT INTO campaign_rules VALUES($r,$rules);
+                INSERT INTO active_config VALUES('campaign',$r);
+                """,("$r",Revision),("$rules",System.Text.Json.JsonSerializer.Serialize(rules)));
+            tx.Commit();
+        }
+        // Only quota and chapter membership are seeded. No wins, stars or stage clears.
+        Change($"""
+            UPDATE campaign_state SET catalog_revision='{Revision}' WHERE character_id=$id;
+            INSERT INTO campaign_chapters VALUES($id,1001,0),($id,2001,0);
+            INSERT INTO campaign_attempts VALUES($id,1001,102,0,0,2000),($id,1001,103,0,0,2000),
+                ($id,2001,104,0,0,2000);
+            """);
+        var service=Service();
+        long hero=Assert.Single(profiles.ReadRoster(account).Heroes).Id;
+        var board=formation.PlaceStarter(account,1,1);
+        var report=new ResolvedVictory(Guid.NewGuid(),id,board.Revision,Revision,1001,102,[hero,0,0,0,0,0],2,0);
+        VictoryReceipt Post(ResolvedVictory r)=>Service().SettleVictory(account,r,"synthetic outcome"u8);
+        Reject("battle_owner_mismatch",()=>Post(report with {CharacterId=id+1}));
+        Reject("formation_changed",()=>Post(report with {Formation=[hero,hero,0,0,0,0]}));
+        Reject("invalid_star_result",()=>Post(report with {Stars=0}));
+        Reject("invalid_star_result",()=>Post(report with {EliteBits=2}));
+        Reject("tutorial_battle_unverified",()=>Post(report with {StageId=100001}));
+        Reject("stage_locked",()=>Post(report with {StageId=103}));
+        Reject("stage_locked",()=>Post(report with {ChapterId=2001,StageId=104,Stars=0,EliteBits=1}));
+        Reject("catalog_changed",()=>Post(report with {ConfigRevision=new string('f',64)}));
+        clock.Now=2000;
+        Reject("stage_terms_unverified",()=>Post(report));
+        clock.Now=1000;
+        Change("UPDATE wallet_balances SET balance=4 WHERE character_id=$id AND currency_id='execution'");
+        Reject("insufficient_execution",()=>Post(report));
+        Assert.Empty(service.History(account,102));
+        Assert.Equal(3,service.Read(account).Chapters[1].Stages[0].Remaining);
+        Change("UPDATE wallet_balances SET balance=100 WHERE character_id=$id AND currency_id='execution'");
+        var first=await Task.WhenAll(Enumerable.Range(0,4).Select(_=>Task.Run(()=>Post(report))));
+        Assert.All(first,x=>Assert.Equal(new VictoryReceipt(3,1001,102,1,2,0,2,95),x));
+        Reject("request_conflict",()=>service.SettleVictory(account,report,"different"u8));
+        Reject("stale_profile",()=>Post(report with {BattleId=Guid.NewGuid()}));
+        var weaker=Post(report with {BattleId=Guid.NewGuid(),Revision=3,Stars=1});
+        Assert.Equal(2,weaker.BestStars);
+        Assert.Equal(1,weaker.Passed);
+        var higher=Post(report with {BattleId=Guid.NewGuid(),Revision=4,Stars=3});
+        Assert.Equal(3,higher.BestStars);
+        Assert.Equal(0,higher.Remaining);
+        Reject("no_attempts",()=>Post(report with {BattleId=Guid.NewGuid(),Revision=5}));
+        Post(report with {BattleId=Guid.NewGuid(),Revision=5,StageId=103});
+        var cleared=service.Read(account);
+        Assert.Equal(5,cleared.Chapters[1].Stars);
+        Assert.True(cleared.Chapters[2].Open);
+        var elite=report with {BattleId=Guid.NewGuid(),Revision=6,ChapterId=2001,StageId=104,Stars=0,EliteBits=5};
+        Reject("elite_progress_unverified",()=>Post(elite));
+        Reject("elite_progress_unverified",()=>Post(elite with {ConfirmedElitePassed=2}));
+        elite=elite with {ConfirmedElitePassed=1};
+        Assert.Equal(2,Post(elite).BestStars);
+        Assert.Equal(7,Post(elite with {BattleId=Guid.NewGuid(),Revision=7,EliteBits=3}).BestBits);
+        CharacterMigration.Apply(database);
+        Assert.Equal(3,Service().Read(account).Chapters[2].Stars);
+        Assert.Equal(67,profiles.Read(account)!.Execution);
+        Assert.Equal([3,1,2],Service().History(account,102).Select(r=>r.Stars));
+        Assert.Empty(service.History(other,102));
+        Assert.Equal(first[0],Post(report));
+        using var audit=database.Open();
+        using var fk=Command(audit,null,"PRAGMA foreign_key_check");
+        Assert.Null(fk.ExecuteScalar());
+    }
+
+    [Fact]
     public async Task CampaignClaimUsesOneReviewedBoxAndRollsBackAllOwnedAssets()
     {
         var clock=new GameClock(1700000000);
@@ -1108,7 +1195,7 @@ public sealed class OwnedAssetTests
             new SqliteAssetRepository(database,clock),unlocks);
         var rules=new CampaignRules([
             new(1000,1,0,null,null,[new(101,1)]),new(1001,1,1,null,null,[new(102,1)]),
-            new(1002,1,1,null,[1001],[new(100206,2)]),new(2001,2,32,null,null,[new(105,2)])],
+            new(1002,1,1,null,[1001],[new(100206,2,MaxStars:3,WinCost:5)]),new(2001,2,32,null,null,[new(105,2)])],
             [new(3,20001,1)]);
         DirectUseRule[] boxes=[
             new(20001,1,null,true,"fixedUnrestricted",[new(5,555,1,554),new(4,113001,1,InitialLevel:3),
@@ -1127,20 +1214,28 @@ public sealed class OwnedAssetTests
             tx.Commit();
         }
         var service=Service();
+        formation.PlaceStarter(account,1,1);
         var before=service.Read(account);
         Assert.Null(before.Milestone!.ClaimRevision);
         Change($"""
             UPDATE campaign_state SET catalog_revision='{Revision}' WHERE character_id=$id;
             INSERT INTO campaign_chapters VALUES($id,1000,1),($id,1001,1),($id,1002,0);
+            INSERT INTO campaign_attempts VALUES($id,1002,100206,0,0,1700001000);
             """);
         var request=new ClaimCampaign(3,before.Revision,Revision,Guid.NewGuid());
         Reject("campaign_locked",()=>service.Claim(account,request));
-        Change("UPDATE campaign_chapters SET passed=1 WHERE character_id=$id AND chapter_id=1002");
-        var unlocked=service.Read(account).Milestone!;
+        var starter=Assert.Single(profiles.ReadRoster(account).Heroes).Id;
+        var win=service.SettleVictory(account,new(Guid.NewGuid(),id,before.Revision,Revision,
+            1002,100206,[starter,0,0,0,0,0],2,0),"synthetic final stage"u8);
+        before=service.Read(account);
+        Assert.Equal(win.Revision,before.Revision);
+        Assert.Equal(3,before.Completed);
+        request=request with {Revision=win.Revision};
+        var unlocked=before.Milestone!;
         Assert.NotNull(unlocked.ClaimRevision);
         Reject("catalog_changed",()=>service.Claim(account,request));
         request=request with {ClaimRevision=unlocked.ClaimRevision!};
-        Reject("campaign_locked",()=>service.Claim(other,request));
+        Reject("campaign_locked",()=>service.Claim(other,request with {Revision=service.Read(other).Revision}));
         Reject("capacity_unverified",()=>service.Claim(account,request));
         Limits();
         Change("UPDATE character_bag_limits SET capacity=0 WHERE character_id=$id AND bag='equipment'");

@@ -97,8 +97,39 @@ case('upper physical clamp','PhysicalDamage',a={7:9000},value=100)
 case('lower spell clamp','SpellDamage',t={8:9000},value=100)
 terms=[[1.5,2],[2.25,3],[10,0]]
 fc,_=globals[b'runFc'](lua.table_from([lua.table_from(x) for x in terms]))
+star_vm=LuaRuntime(encoding=None,unpack_returned_tuples=True)
+transition=star_vm.execute(b"""
+local bits,info=...
+local bitClass
+local function class(src)
+    local env=setmetatable({module=function() end,seeall=function() end,super={ctor=function() end},
+        require=function(name) assert(name=="lib.BitArray"); return bitClass end},{__index=_G})
+    setfenv(assert(loadstring(src)),env)()
+    function env:new()
+        local o=setmetatable({},{__index=self})
+        o:ctor()
+        return o
+    end
+    return env
+end
+bitClass=class(bits)
+local dto=class(info)
+return function(elite,prior,value)
+    local o=dto:new()
+    if elite then o:resetStarNumByBitDecimal(prior) else o:resetStarNum(prior) end
+    local previous=o.starNum
+    if elite then o:addStarNumByBitDecimal(value) else o:resetStarNum(value) end
+    return previous,o.starNum,elite and o.starStatusBitArr:getDecimalValue() or 0
+end
+""",(args.assets/'lib/BitArray.lua').read_bytes(),(args.assets/'game/struct/copy/CopyInfoDto.lua').read_bytes())
+stars=[]
+for elite,maximum in [(False,3),(True,7)]:
+    for prior in range(maximum+1):
+        for value in range(1,maximum+1):
+            previous,count,bits=transition(elite,prior,value)
+            stars.append([previous,prior if elite else 0,0 if elite else value,value if elite else 0,count,bits])
 with args.output.open('x',encoding='utf8') as file:
     json.dump({'data_kind':'synthetic_inputs_original_luajit_outputs','cases':cases,
-               'power':{'terms':terms,'expected':fc}},file,indent=2)
+               'power':{'terms':terms,'expected':fc},'chapterStars':stars},file,indent=2)
     file.write('\n')
-print(f'{len(cases)+1} generated cases')
+print(f'{len(cases)+1} formula cases and {len(stars)} chapter transitions')

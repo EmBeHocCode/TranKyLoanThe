@@ -10,6 +10,21 @@ public class LuaBattleMathTests
     private static readonly RollRule Rule = new(100,100,0,10000,10000,10000);
 
     [Fact]
+    public void EveryNormalAndEliteStarTransitionMatchesLuaJit()
+    {
+        using var fixture = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory,"battle-luajit-4199.json")));
+        var rows = fixture.RootElement.GetProperty("chapterStars");
+        Assert.Equal(68, rows.GetArrayLength());
+        foreach (var row in rows.EnumerateArray())
+        {
+            var v = row.EnumerateArray().Select(n => n.GetInt32()).ToArray();
+            Assert.Equal((v[4],v[5]), ChapterStars.Merge(v[0],v[1],v[2],v[3]));
+        }
+        Assert.Throws<ArgumentException>(() => ChapterStars.Merge(2,1,0,2));
+        Assert.Throws<ArgumentException>(() => ChapterStars.Merge(1,1,1,2));
+    }
+
+    [Fact]
     public void VerifiedBranchesMatchOriginalLuaJitValuesAndRollTags()
     {
         using var fixture = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory,"battle-luajit-4199.json")));

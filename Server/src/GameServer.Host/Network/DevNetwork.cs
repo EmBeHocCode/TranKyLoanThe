@@ -36,6 +36,7 @@ internal static class DevNetwork
             or "/api/local-dev/v1/formation" or "/api/local-dev/v1/roster"
             or "/api/local-dev/v1/formation/swap"
             or "/api/local-dev/v1/wallet" or "/api/local-dev/v1/inventory"
+            || HasPositiveId(path,"/api/local-dev/v1/campaign/victories/")
             || path == slots || HasPositiveId(path, slots + "/") || HasPositiveId(path, unlocks);
     }
 

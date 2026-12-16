@@ -7,7 +7,7 @@ using TranKyLoanThe.GameServer.Protocol;
 
 namespace TranKyLoanThe.GameServer.Modules.Campaign;
 
-public sealed class CampaignService(SqliteCampaignReader reader, AssetCatalog catalog,
+public sealed partial class CampaignService(SqliteCampaignReader reader, AssetCatalog catalog,
     SqliteAssetRepository inventory, ConfigCatalog unlocks)
 {
     public CampaignView Read(string account)
@@ -102,6 +102,7 @@ public sealed class CampaignService(SqliteCampaignReader reader, AssetCatalog ca
             }
         }
         var result=new List<CampaignChapter>();
+        int knownScores=0;
         foreach (var c in rules.Chapters)
         {
             // CopyData.checkCopyChapterHasOpen uses level OR peak force, after prerequisite checks.
@@ -113,6 +114,7 @@ public sealed class CampaignService(SqliteCampaignReader reader, AssetCatalog ca
                 else if (c.PeakForce is >0) open=state.PeakForce is null ? null : state.PeakForce>=c.PeakForce;
             }
             int done=passed.GetValueOrDefault(c.Id);
+            int? total=0;
             var stages=new CampaignStage[c.Stages.Length];
             for (int i=0;i<stages.Length;i++)
             {
@@ -127,11 +129,23 @@ public sealed class CampaignService(SqliteCampaignReader reader, AssetCatalog ca
                 }
                 // pass_strongh grants visibility through the first unpassed stage.
                 bool visible=passed.ContainsKey(c.Id) && i<=done || stageLinks.Contains(stage.Id);
-                stages[i]=new(stage.Id,visible ? open : false,stage.Limit,remaining);
+                state.Best.TryGetValue(stage.Id,out var best);
+                if (best!=null)
+                {
+                    if (best.ChapterId!=c.Id || best.ConfigRevision!=source.Revision ||
+                        stage.MaxStars==null || best.Stars>stage.MaxStars || i>=done ||
+                        (c.Kind==1 ? best.Bits!=0 : best.Stars!=System.Numerics.BitOperations.PopCount((uint)best.Bits)))
+                        return Unknown("progress_mismatch");
+                    knownScores++;
+                    total+=best.Stars;
+                }
+                else if (i<done) total=null; // Missing pre-migration history is not a zero-star clear.
+                stages[i]=new(stage.Id,visible ? open : false,stage.Limit,remaining,best?.Stars,
+                    c.Kind==2 ? best?.Bits : null,stage.MaxStars);
             }
-            result.Add(new(c.Id,c.Kind,open,done,stages));
+            result.Add(new(c.Id,c.Kind,open,done,stages,total,c.Scores));
         }
-        if (result.Sum(c=>c.Stages.Count(s=>s.Remaining.HasValue))!=state.Attempts.Count)
+        if (knownScores!=state.Best.Count || result.Sum(c=>c.Stages.Count(s=>s.Remaining.HasValue))!=state.Attempts.Count)
             return Unknown("progress_mismatch");
         return new(state.Revision,source.Revision,"ok",state.Level,completed,milestone,result.ToArray());
     }

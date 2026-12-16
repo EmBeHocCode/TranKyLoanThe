@@ -27,8 +27,13 @@ public sealed partial class AssetCatalog
                 !(chapter.Kind==1 ? ordinary : special).Contains(chapter.Id))
                 throw new InvalidDataException("Invalid campaign chapter.");
             foreach (var stage in chapter.Stages)
-                if (stage==null || !stages.Add(stage.Id) || !available.Contains(stage.Id) || stage.Limit<1)
+                if (stage==null || !stages.Add(stage.Id) || !available.Contains(stage.Id) || stage.Limit<1 ||
+                    stage.MaxStars is <1 or >3 || stage.WinCost<0)
                     throw new InvalidDataException("Invalid campaign stage.");
+            if (chapter.Scores is { } scores &&
+                (scores.Length is <1 or >3 || scores[0]<=0 || !scores.SequenceEqual(scores.Distinct().Order()) ||
+                    scores[^1]>chapter.Stages.Sum(s=>s.MaxStars??3)))
+                throw new InvalidDataException("Invalid chapter score thresholds.");
         }
         if (!chapters.IsSupersetOf([1000,1001,2001]))
             throw new InvalidDataException("Missing initial campaign chapters.");

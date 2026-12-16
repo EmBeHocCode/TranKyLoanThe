@@ -67,3 +67,7 @@ Reader chỉ chiếu các hộp được tham chiếu trong hai biến thể qu�
 - inventory_lots giữ chủ sở hữu, mẫu, số lượng, thời điểm nhận và hạn tuyệt đối theo giây Unix, liên kết reward_grants. Lô hết số lượng vẫn giữ lịch sử. Nguồn cấp hiện có gồm quà tăng cấp và sản phẩm ghép cần delayDays. Không gộp với inventory_stacks hay tự đặt ngày cho stack cũ.
 - GET inventory/bag trả level, serverTime, lotId, acquiredAt, expireTime, unlockAt, dailyLimit, dailyRemaining và useBlock. POST inventory/use chọn đúng lotId nếu có. SQLite ghi trừ đúng lô, asset_changes, biên nhận và thưởng cùng transaction. Giờ lấy từ server. Chặn khi expireTime nhỏ hơn giờ hiện tại. Không suy ra hạn từ trường time hiển thị.
 - item_daily_uses tính một lượt mỗi biên nhận dùng đơn với dailyLimit và limitUse=true, cộng theo nhân vật và mẫu, đổi ngày lúc 00 giờ UTC+8. Chưa xác minh cách tính cho batch hoặc choice nên từ chối hai kết hợp đó khi nạp config. Không xóa lượt ngày cũ. Các trường mới không có giá trị được bỏ khỏi dấu nhận diện yêu cầu cũ.
+
+### Kho nguyên liệu trên V4 đến 012
+
+GET `/api/local-dev/v1/roster/materials?heroId=…` đọc một snapshot SQLite theo nhân vật sở hữu tướng. `owned` là tổng đang giữ, `held` là phần đủ điều kiện tiêu hao. Hai trường là chuỗi số nguyên. Tướng chính, tướng mục tiêu, tướng ra trận, đã đầu tư hoặc mặc đồ không được dùng làm nguyên liệu. Vật phẩm theo lô chỉ được tính vào tổng sở hữu cho đến khi xác minh thứ tự tiêu hao. API không cấp quyền chi, không thay đổi số dư và không yêu cầu migration mới. Khi ghi vẫn kiểm lại điều kiện trong transaction.

@@ -10,9 +10,9 @@
 
 ## Đọc FEATURE_MATRIX
 
-Client gameplay ngày 16/12/2026 đóng gói 67 module Lua nguyên vẹn trong môi trường riêng. Dùng các bảng sự kiện gốc, TabButtonList và thứ tự ô của HeroConst. Các callback đã nối dùng HTTP/JSON. Proxy mạng gốc không được khởi tạo. Những phương thức phụ thuộc backend chưa có trả thông báo chưa hỗ trợ.
+Client gameplay ngày 16/12/2026 đóng gói 73 module Lua nguyên vẹn trong môi trường riêng. Dùng các bảng sự kiện gốc, TabButtonList và thứ tự ô của HeroConst. Các callback đã nối dùng HTTP/JSON. Proxy mạng gốc không được khởi tạo. Những phương thức phụ thuộc backend chưa có trả thông báo chưa hỗ trợ.
 
-APK gameplay có 73 layout khớp byte. Chỉ mục tĩnh ghi 53 đã khớp phụ thuộc và 20 còn vướng. LuaJIT chạy widget mô phỏng và kiểm tên trên 45 layout. Nền Túi, Đội hình, Tướng, Trang bị, hiệu ứng nhân vật và atlas HUD vẫn cần thử Cocos. Xem [ma trận](../FEATURE_MATRIX.csv) và [checkpoint](../TASKS.md).
+APK gameplay có 75 layout khớp byte. Chỉ mục tĩnh ghi 55 đã khớp phụ thuộc và 20 còn vướng. LuaJIT chạy widget mô phỏng và kiểm tên trên 47 layout. Nền Túi, Đội hình, Tướng, Trang bị, hiệu ứng nhân vật và atlas HUD vẫn cần thử Cocos. Xem [ma trận](../FEATURE_MATRIX.csv) và [checkpoint](../TASKS.md).
 
 Bản gameplay `Build/ChoiceV4/Gameplay-V4-choice-audio-unsigned.apk` dùng menu nhóm 2 và callback ô quà tăng cấp. Hai tham chiếu cần kiểm ở Cocos gồm nền `big_bg_gongnengdi.jpg` bọc FE và ảnh `public_big_dengjilibao.png` chỉ có biến thể PVR.CCZ. Chưa kiểm hiển thị icon, tooltip hay chuyển tab trên máy. Chặn nhận khi thiếu bản chiếu đã duyệt hoặc thời điểm mở server.
 
@@ -50,3 +50,5 @@ python Tools/project_ui_readiness.py Reports/FEATURE_MATRIX.csv Build/Phase4Next
 Sau khi kiểm tra mã duy nhất, số dòng và kết quả test, cập nhật bản đầy đủ trong Reports và bản công khai tại root. Chỉ đưa bản công khai lên Git. `NOT_ASSESSED` trong cột milestone2_status chỉ ra mã chưa có kết luận riêng ở mốc này. Trạng thái nghiệm thu I–XIV theo TASKS.md.
 
 BagItemCell.selected chọn đường dùng đơn, dùng nhiều hoặc mở hộp chọn. Adapter gọi HTTP cục bộ, chỉ chạy callback thành công sau khi server xác nhận. Dùng lại BagItemProxy.checkIsExpire, LessTimeLabelAdapter và TimeUtil. Đồng hồ trên nhãn để hiển thị, quyết định giao dịch thuộc server. LuaJIT đã thử nhãn và mã lô vượt giới hạn số nguyên chính xác của Lua. Chưa thử nhịp đồng hồ, đóng mở panel và âm thanh trên Cocos thật. directObservations chỉ ghi nhận điều kiện của vật phẩm được mốc thưởng tham chiếu, không tự bật quyền phát quà.
+
+BagGuidePanel dùng chung cho ô EXP và tiến cấp. Lua đọc link, strongh_link và hero_legend_link qua reader của client. Có thể xem số sở hữu khi server thiếu định mức. Chỉ chuyển sang đích đã nối và đủ điều kiện. Chưa xác minh số lượt đánh, càn quét và reset. 115 icon nguồn đã đối chiếu. Kiểm thử widget mô phỏng chưa xác nhận hiển thị native.

@@ -84,7 +84,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | IX.2 | Tách Lua, Android, cấu hình bảo mật mạng, tooling và resource refs | COMPLETED | `Client/src`, `Client/Config`, `Client/Tooling`, manifest Resources. |
 | IX.3 | Địa chỉ server tập trung, localhost/LAN | COMPLETED | BuildClient đọc URL tập trung. Gameplay có loopback/LAN. Bản preview dùng package riêng và bỏ quyền INTERNET. |
 | IX.4 | HUD, menu, panel và màn hình đã có | COMPLETED | Cây Dev 03 được chuyển nguyên. APK baseline khớp payload và phần đổi tên giữ panel UI_head_changeName. |
-| IX.5 | Hoàn thiện toàn bộ giao diện client gốc được phép tái sử dụng | PARTIAL | APK gameplay giữ 67 module Lua và 73 layout khớp byte. LuaJIT kiểm widget trên 45 layout. Còn 20/73 vướng phụ thuộc tĩnh và 1.015/3.915 trong kho nền. Chưa kiểm native Cocos. |
+| IX.5 | Hoàn thiện toàn bộ giao diện client gốc được phép tái sử dụng | PARTIAL | APK gameplay giữ 73 module Lua và 75 layout khớp byte. LuaJIT kiểm widget trên 47 layout. Còn 20/75 vướng phụ thuộc tĩnh và 1.015/3.915 trong kho nền. Chưa kiểm native Cocos. |
 | X.1 | BuildServer và RunServer | COMPLETED | Release, host fixture và log tách. |
 | X.2 | StopServer | COMPLETED | Đã kiểm tra quyền sở hữu PID và thực thi thành công khi restart fixture. |
 | X.3 | RunTests | COMPLETED | 18 test và 20 ca LuaJIT chạy qua một lệnh. |
@@ -114,7 +114,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | XII.4 | Formation nhiều vị trí | PARTIAL | 6 ô chính, đặt, thay, đổi vị trí, rút từ cấp 30, chuyển đồ giữa tướng và trả đồ cũ về túi. Đã thử đưa tướng từ hộp vào ô 2. Còn kéo thả, ô phụ, duyên, hiệu ứng và MSI. |
 | XII.5 | Attribute Calculator | PARTIAL | 7 chỉ số theo cấp, tiến cấp, thiên phú tướng, đồ thường và thiên phú cường hóa và tinh luyện khi mặc. LuaJIT kiểm trọng số thô và mốc thưởng. Thiếu hệ số thật, sao, duyên, bộ đồ, danh hiệu và nguồn nâng cao. |
 | XII.6 | Equipment | PARTIAL | Mặc, tháo, thay, chuyển, báo phí và cường hóa và tinh luyện theo cấu hình riêng. Túi và đội hình dùng chung controller. Thiếu cấp nhận, giá, quy tắc tăng cấp gốc, thanh toán và EXP dư, duyên, hiệu ứng và loại đặc biệt. |
-| XII.7 | Hero Progression | PARTIAL | Tăng một cấp và tự động với định mức khớp đúng EXP trên fixture. Tiến một bậc có kiểm chứng riêng. Thiếu giá thật, xử lý EXP dư, tự chọn vật phẩm, tướng dư và hiệu ứng. |
+| XII.7 | Hero Progression | PARTIAL | Tăng một cấp và tự động với định mức khớp đúng EXP trên fixture. Tiến một bậc có kiểm chứng riêng. Đọc kho và mở nguồn từ ô nguyên liệu ngay cả khi chưa có định mức. Tách số sở hữu và số dùng được. Thiếu giá thật, xử lý EXP dư, tự chọn vật phẩm, tướng dư và hiệu ứng. |
 | XII.8 | Recruitment | BLOCKED | Thiếu pool, trọng số, quota và quy tắc bảo đảm khi chiêu mộ. |
 | XII.9 | Battle Engine | BLOCKED | Các công thức đã port. Phần nguyên trận thiếu fixture và bảng kể tại VII.4. |
 | XII.10 | Campaign và Dungeon | BLOCKED | Phụ thuộc battle, cấu hình ải, phần thưởng và số lượt. |
@@ -247,3 +247,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - Release 47/47 tại Build/Tests/20261216-085619310. HTTP hai chủ sở hữu, restart giữ 4 lô và 2 lượt. JVM thử trao thưởng, dùng theo lô, nhận tướng, xếp đội, cường hóa và tinh luyện trên fixture. Migration và phục hồi bản sao V4 011 giữ 27 bảng cũ, 77 dòng, FK và integrity đạt.
 - 3.348 mục CRC. LuaJIT kiểm BagItemCell.selected, đếm ngược, đổi ngày và 9 trường hợp loại tướng nguyên liệu. Cập nhật bằng chứng 5 dòng ma trận nội bộ. Bản công khai giữ nguyên trạng thái 3.538 dòng. Chưa ký, chưa chạy MSI, chưa triển khai.
 - Tiếp theo đối chiếu link, strongh_link và hero_legend_link trong BagGuidePanel để nối nguồn nguyên liệu thật với HeroProgressUIAdapter. Cần dữ liệu hợp lệ về quà, chi phí, thứ tự chọn tướng dư và EXP dư. Chờ quyền MSI, ký và backup mới trước khi triển khai.
+
+## Checkpoint IX.5 và XII.2–7 · 16/12/2026 · Nguồn nguyên liệu
+
+- Server 2fec2eb, client a734bb8. Build/GuideV4, V4 đến 012. SHA-256 rút gọn Host 2a8afe6f0dd8, Modules a497797ddbac, Persistence 6fd6c6b51c9e, Protocol 92178b1b9261, Configuration 38bbc545ecc7. Gameplay-V4-guide-stock-unsigned.apk 41307d0f6324. Revision thử function_node 8f6463dda027, growth fec175618038, evolution 83f1faaab87a, hero_exp cab127194771.
+- Release 48/48 tại Build/Tests/20261216-091628299. JVM → HTTP → SQLite trên fixture. Không có định mức vẫn đọc được 2 tướng, 1 đủ điều kiện, 3 vật phẩm theo lô, 0 đủ điều kiện. Không ghi giao dịch. Có định mức trừ 1 tướng và 3 vật phẩm, gửi lại và restart giữ đúng số dư. FK và integrity đạt.
+- 3.479 mục CRC, 55/75 layout khớp tĩnh. LuaJIT kiểm callback từ ô nguyên liệu và đường sang túi. Chưa kiểm native, chưa ký, chưa triển khai. Còn điều kiện ải, lượt đánh, giá và nguồn cấp thật. Cần quyền MSI, backup mới và rollback trước khi triển khai.

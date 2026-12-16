@@ -8,6 +8,7 @@ namespace TranKyLoanThe.GameServer.Configuration;
 
 public sealed record FormationSlotRule(int Slot, int MinLevel);
 public sealed record FormationSchedule(string Revision, IReadOnlyList<FormationSlotRule> Slots);
+public sealed record BattlePositionPolicy(string Revision, IReadOnlyDictionary<int,int> Levels);
 
 public sealed class FormationPolicyCatalog(SqliteDatabase catalog)
 {
@@ -20,6 +21,34 @@ public sealed class FormationPolicyCatalog(SqliteDatabase catalog)
         if (configPath is not null)
         {
             var fields = CurrentConfigRecord.ReadFields(configPath);
+            if (fields.TryGetProperty("arrangement",out var deployment))
+            {
+                // FormationProxy.initAttrConfig uses arrangement, not battle_number_limit.
+                // The supported panel has six cells. Other capacities need separate rules.
+                if (!fields.TryGetProperty("max_hero",out var cap) || cap.GetString()!="6")
+                    throw new InvalidDataException("Expected six combatants for FormationPanel.");
+                var positions=new SortedDictionary<int,int>();
+                foreach (var item in (deployment.GetString()??"").Split(','))
+                {
+                    var pair=item.Split('|');
+                    if (pair.Length!=2 ||
+                        !int.TryParse(pair[0],NumberStyles.None,CultureInfo.InvariantCulture,out var level) || level<1 ||
+                        !int.TryParse(pair[1],NumberStyles.None,CultureInfo.InvariantCulture,out var pos) ||
+                        !positions.TryAdd(pos,level)) throw new InvalidDataException("Invalid arrangement entry.");
+                }
+                if (!positions.Keys.SequenceEqual(new[]{2,3,5,6,8,9}))
+                    throw new InvalidDataException("Incomplete battle position schedule.");
+                var hash=Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { positions })));
+                Execute(db,tx,"INSERT OR IGNORE INTO catalog_revisions VALUES($id,'1.4.4199','current_config-1-arrangement')",("$id",hash));
+                foreach (var (pos,level) in positions)
+                    Execute(db,tx,"INSERT OR IGNORE INTO battle_position_rules VALUES($id,$pos,$level)",
+                        ("$id",hash),("$pos",pos),("$level",level));
+                Execute(db,tx,"""
+                    INSERT INTO active_config VALUES('battle_positions',$id)
+                    ON CONFLICT(feature) DO UPDATE SET revision_id=excluded.revision_id
+                    """,("$id",hash));
+            }
+            else Execute(db,tx,"DELETE FROM active_config WHERE feature='battle_positions'");
             if (fields.TryGetProperty("discharge_level_limit", out var discharge))
             {
                 if (!int.TryParse(discharge.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var level)
@@ -70,6 +99,28 @@ public sealed class FormationPolicyCatalog(SqliteDatabase catalog)
             """);
         using var result = query.ExecuteReader();
         return result.Read() ? (result.GetString(0), result.GetInt32(1)) : null;
+    }
+
+    public BattlePositionPolicy? BattlePositions()
+    {
+        using var db=catalog.Open();
+        using var query=Command(db,null,"""
+            SELECT r.revision_id,r.position,r.min_level FROM active_config a
+            JOIN battle_position_rules r ON r.revision_id=a.revision_id
+            WHERE a.feature='battle_positions' ORDER BY r.position
+            """);
+        using var rows=query.ExecuteReader();
+        string? revision=null;
+        var positions=new SortedDictionary<int,int>();
+        while (rows.Read())
+        {
+            revision??=rows.GetString(0);
+            positions.Add(rows.GetInt32(1),rows.GetInt32(2));
+        }
+        if (revision==null) return null;
+        if (positions.Count!=6 || revision!=Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { positions }))))
+            throw new InvalidDataException("Inconsistent battle position catalog.");
+        return new(revision,positions);
     }
 
     public FormationSchedule? Read()

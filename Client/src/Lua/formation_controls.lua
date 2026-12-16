@@ -90,6 +90,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
     local detail
     local load, render
     local function chooseHero(snapshot, slot, hero)
+        if host.loading and host.loading.busy and host.loading.busy() then return end
         local current = board
         local activeChooser = chooser
         local request={}
@@ -782,11 +783,24 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         slots:getUIByName("Image_red"):setVisible(false)
         slots:addEvent(callbacks)
         panel:getUIByName("ListView_hero"):pushBackCustomItem(slots.root)
-        panel:addEvent({Button_exit = closePanel, Button_lineUp = function()
-            if not chooser then
-                message("Bố trận và trận pháp chưa có phần xử lý trên máy chủ cục bộ.")
+        panel:addEvent({Button_exit = function() if not chooser then closePanel() end end, Button_lineUp = function()
+            if board~=panel or chooser then return end
+            local function current(child) return board==panel and chooser==child end
+            local function leave(reload)
+                dismiss()
+                if reload then load(selected,false) end
             end
+            local ok,child=pcall(require("scripts/battle_lineup"),host,layout,profile,snapshot,heroes,
+                current,leave,message,unavailable)
+            if not ok then
+                if host.log then host.log("Lineup: "..tostring(child)) end
+                message("Không đọc được bố trận. Hãy tải lại đội hình.")
+                return
+            end
+            chooser=child
+            panel.root:addChild(child.root,20)
         end})
+        panel:addTouchBeginSoundMap(controller("FormationScene").createTabSound())
         if enterSlot and selected and selected > 1 then
             local slot = snapshot.slots[selected]
             if slot and slot.unlocked and enterSlot=="town" and heroes[slot.heroId] then
@@ -830,7 +844,11 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         end, readFailed)
     end
 
-    return {open = function(slot,fromTown) load(slot, fromTown and "town" or slot ~= nil) end, dismiss = function() return closeGuide() or dismiss() end, reset = reset,
+    return {open = function(slot,fromTown) load(slot, fromTown and "town" or slot ~= nil) end, dismiss = function()
+            if closeGuide() then return true end
+            if chooser and chooser.back then chooser.back(); return true end
+            return dismiss()
+        end, reset = reset,
         inspect = function(parent,hero,refreshRoster)
             local name, _, _, _, qualification = describeHero(hero,profile,avatarPath)
             detail(parent,{id=hero.id,name=name,level=hero.level,isMain=hero.isMain,qualification=qualification,

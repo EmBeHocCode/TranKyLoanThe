@@ -150,6 +150,14 @@ def layout_images(widget):
 # Complete, locally supplied controllers. Only register modules with reviewed
 # entry points. The build never follows arbitrary network/SDK dependencies.
 CONTROLLERS = (
+    "game.modules.formation.FormationPanel",
+    "game.modules.formation.FormationSlot",
+    "game.modules.formation.FormationSlotLock",
+    "game.modules.formation.FormationItem",
+    "game.modules.formation.DragFormationItem",
+    "game.modules.formation.FormationProxy",
+    "game.gamedata.FormationData",
+    "game.manager.DragManager",
     "game.modules.heroFormation.HeroChoosePanel",
     "game.modules.heroFormation.component.HeroChooseItem",
     "game.modules.heroFormation.HeroDetailPanel",

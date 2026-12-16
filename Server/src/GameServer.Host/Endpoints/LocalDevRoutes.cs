@@ -53,6 +53,8 @@ internal static class LocalDevRoutes
             var snapshot = store.ReadSnapshot(UserId(user));
             return Results.Ok(snapshot with { Profile = ForClient(snapshot.Profile) });
         });
+        api.MapPost("/formation/lineup", (SaveBattleLineup request, ClaimsPrincipal user, FormationService store) =>
+            Results.Ok(store.Arrange(UserId(user),request)));
         api.MapPost("/formation/remove", (RemoveFromFormation request, ClaimsPrincipal user, FormationService store) =>
             Results.Ok(store.Remove(UserId(user),request)));
         api.MapGet("/inventory/owned", (ClaimsPrincipal user, AssetInventory store) =>

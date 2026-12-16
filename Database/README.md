@@ -195,3 +195,9 @@ API roster và formation/snapshot trả `evaluatedUnionIds` và `activeUnionIds`
 Snapshot trả configRevision của lịch mở sáu ô. Java chuyển giá trị này vào yêu cầu đặt hoặc đổi ô. Client cũ có thể bỏ trường này, khi đó server vẫn kiểm lịch hiện hành. Khi lịch thay đổi hãy đọc lại snapshot.
 
 Trong asset_receipts, khóa formation-<revision trước ghi> thuộc từng nhân vật. Một revision chỉ có thể thực hiện một lần thay đổi. Kiểm loại lệnh, nội dung, lịch và ô hiện tại trước khi chấp nhận retry ngay sau ghi. Biên nhận ghi cùng transaction với đổi ô, liên kết trang bị và revision. Trường hợp mất biên nhận của bản cũ hoặc có thay đổi khác sau đó phải đọc lại snapshot. Đặt cùng tướng ở cùng ô với revision hiện tại và không yêu cầu thay ai giữ nguyên dữ liệu.
+
+### Bố trận chiến đấu
+
+FormationProxy đọc arrangement và max_hero từ current_config. Bản chiếu Dev đặt hai chuỗi này trong lineupObservation để đối chiếu riêng. Chỉ sau khi duyệt mới đưa vào fields của bản cấu hình nhân vật được đăng ký. Mỗi phần tử arrangement là cấp mở và vị trí cách nhau bằng |, các phần tử cách nhau bằng dấu phẩy. Hiện chỉ hỗ trợ sáu vị trí của FormationPanel. Thiếu lịch thì snapshot không có bố trận khả dụng và API ghi trả arrangement_unverified. Không suy ra lịch từ battle_number_limit.
+
+GET formation/snapshot trả formation.lineup gồm configRevision và cells theo thứ tự 3, 6, 9, 2, 5, 8 của FormationData. ID tướng dạng chuỗi, ô trống là null. POST formation/lineup nhận requestId, revision hồ sơ, configRevision của bố trận và heroes là sáu ID nguyên 64 bit theo thứ tự trên, dùng 0 cho ô trống. Kiểm đúng tập tướng đã ra trận, bắt buộc nhân vật chính, không trùng và không ở ô khóa. Lưu mode battle trong formation_slots bằng giao dịch có biên nhận. Không đổi trang bị hoặc mode main. Khi thay hoặc rút tướng, bỏ vị trí của tướng cũ. Đề xuất ô trống trên Dev chưa được ghi cho đến khi quay lại và nhận phản hồi thành công.

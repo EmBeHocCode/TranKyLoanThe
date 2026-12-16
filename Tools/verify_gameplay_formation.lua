@@ -274,9 +274,10 @@ local host = {
     end,
 }
 local controls
+local boardProfile={uname="Local",level=2}
 controls = require("scripts/formation_controls")(host,
     function(name) controls.reset(); return layout(name) end,
-    layout, function() controls.reset() end, {uname = "Local"}, "avatar.png",
+    layout, function() controls.reset() end, boardProfile, "avatar.png",
     function(_, message) notices[#notices + 1] = message end,
     function() unavailable = true end)
 
@@ -422,6 +423,96 @@ do
     assert(#scroll==5 and current().gesture.currentPosition==6)
     swipe(10)
     assert(not controls.dismiss() and #requests==calls)
+    do
+        local scene=opened.UI_heroFormation_main
+        local savedSound=host.playEffect
+        host.playEffect=function(id) assert(id==60 or id==61) end
+        host.log=function(text) error(text) end
+        local function show()
+            local previous=opened.UI_lineUp_main
+            scene.events.Button_lineUp()
+            assert(opened.UI_lineUp_main~=previous,notices[#notices])
+            return opened.UI_lineUp_main
+        end
+        local missing=show()
+        assert(missing:getUIByName("Label_open_level_limit").text:find("Chưa có điều kiện",1,true))
+        missing.events.Button_back()
+        assert(missing.root.removed and #requests==calls)
+        local rules={configRevision=string.rep("c",64),cells={}}
+        for i,pos in ipairs({3,6,9,2,5,8}) do
+            rules.cells[i]={position=pos,requiredLevel=i<=3 and 1 or 10}
+        end
+        payload.formationBoard.lineup=rules
+        local ui=show()
+        local function frame(pos) return ui:getUIByName("Panel_frame"..pos) end
+        assert(ui:getUIByName("Label_open_level_limit").text:find("đề xuất",1,true))
+        assert(#frame(3).children==1 and #frame(6).children==1 and #frame(9).children==0)
+        assert(#frame(2).children==1 and not ui:getUIByName("Image_frame2").visible)
+        local function move(from,to)
+            local n=frame(from).children[#frame(from).children]
+            function n:getParent() return frame(from) end
+            function n:getTouchStartPos() return ccp(0,0) end
+            function n:convertToNodeSpace(p) return p end
+            function n:convertToWorldSpace() return ccp(200*from,0) end
+            function n:getTouchMovePos() return ccp(200*to,0) end
+            function ui.root:convertToNodeSpace(p) return p end
+            for _,pos in ipairs({3,6,9,2,5,8}) do
+                frame(pos).convertToWorldSpace=function() return ccp(200*pos,0) end
+            end
+            n.click(n,0)
+            local floating=ui.root.children[#ui.root.children].children[1]
+            assert(floating.children[1].opacity==170 and floating.sx==1.15*1.1)
+            n.click(n,1)
+            assert(ui:getUIByName("Image_frame"..to).visible==(to>2 and to%3==0))
+            n.click(n,2)
+        end
+        move(3,2)
+        move(3,6)
+        move(6,9)
+        assert(#requests==calls)
+        local handler=host.request
+        local done
+        host.request=function(method,args,_,finish)
+            assert(method=="beginArrange" and not done)
+            assert(args[1]==first..",0,1,0,0,0" and args[2]=="42" and args[3]==rules.configRevision)
+            done=finish
+        end
+        local prevLoading=host.loading
+        host.loading={busy=function() return true end}
+        ui.events.Button_back()
+        assert(not done and not ui.root.removed)
+        host.loading=prevLoading
+        assert(controls.dismiss())
+        ui.events.Button_back()
+        assert(done and not ui.root.removed)
+        host.request=handler
+        rules.cells[1].heroId,rules.cells[3].heroId=first,"1"
+        done("ok")
+        assert(ui.root.removed and requests[#requests][1]=="beginFormationRead")
+        scene=opened.UI_heroFormation_main
+        local prior=#requests
+        ui=show()
+        assert(not ui:getUIByName("Label_open_level_limit").visible)
+        assert(#frame(3).children==1 and #frame(6).children==0 and #frame(9).children==1)
+        done("ok")
+        ui.events.Button_back()
+        assert(ui.root.removed and prior==#requests)
+        local beforeRow=data.row
+        boardProfile.levelUnlocks={level=2,revision=require("scripts/content_manifest").unlockRevision,open={110}}
+        data.row=function(db,...)
+            if db=="function_node" then return {require_lv="2"} end
+            return beforeRow(db,...)
+        end
+        ui=show()
+        assert(ui:getUIByName("Panel_book").visible and not ui:getUIByName("Image_bg").visible)
+        ui.events.Button_equip()
+        assert(#requests==prior)
+        ui.events.Button_back()
+        boardProfile.levelUnlocks=nil
+        data.row=beforeRow
+        host.playEffect,host.log=savedSound,nil
+        payload.formationBoard.lineup=nil
+    end
     controls.reset()
     package.loaded["scripts/ui/UIEffectUtil"]=oldEffects
     host.playEffect,host.armature=oldSound,oldLoad
@@ -2039,11 +2130,13 @@ data.row=function(_,kind,id)
         show_base_attr="1|4|5|9",base_attrs="1|100,4|15",grow_attrs="1|2.5",progress_attrs="1|4.25",
         hero_upgrade_base="1|1",gift_ids=id==500 and "1|1001" or "invalid",union_arm_id="1|21",union_hero_id="22|23",
         composite_after="10010",composite_number="4",exp_item="10010|10012|10014|10015",current_version_lv_limit="7",
+        arrangement="1|3,1|6,10|9,11|2,12|5,13|8",max_hero="6",
         bag_inputLimit="5",activity_decollate_time="20260501000000",hero_lv_factor="10000|0|30",exp_1="20",hero_provide_exp="7",private_field="omitted"}
 end
 marker=token
 project(nil,"fixture/")
 assert(renamed and written=="encoded" and encoded.version=="1.4.4199" and #encoded.fragments==262)
+assert(encoded.lineupObservation.arrangement=="1|3,1|6,10|9,11|2,12|5,13|8" and encoded.lineupObservation.max_hero=="6")
 assert(not encoded.token and not encoded.fragments[1].private_field and encoded.fragments[1].prototypeId==501)
 assert(encoded.levels.itemExp["10010"]==7 and encoded.levels.curves["1"][2]==20)
 assert(encoded.levels.playerLevelLimit==7)

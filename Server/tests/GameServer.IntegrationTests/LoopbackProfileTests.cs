@@ -161,6 +161,11 @@ public class LoopbackProfileTests
         var board = snapshot.GetProperty("formation");
         Assert.Equal(schedule,snapshot.GetProperty("configRevision").GetString());
         Assert.Equal(schedule,board.GetProperty("configRevision").GetString());
+        Assert.Equal(JsonValueKind.Null,board.GetProperty("lineup").ValueKind);
+        using var unavailable=await http.PostAsJsonAsync("api/local-dev/v1/formation/lineup",
+            new {requestId=Guid.NewGuid(),revision=2,configRevision=schedule,heroes=new long[]{1,0,0,0,0,0}});
+        Assert.Equal(HttpStatusCode.ServiceUnavailable,unavailable.StatusCode);
+        Assert.Equal("arrangement_unverified",(await unavailable.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
         Assert.Equal(2, board.GetProperty("revision").GetInt64());
         Assert.Equal(6, board.GetProperty("slots").GetArrayLength());
         Assert.Equal(30,board.GetProperty("dischargeLevel").GetInt32());

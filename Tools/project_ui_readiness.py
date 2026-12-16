@@ -29,6 +29,8 @@ FORMATION_LAYOUTS = (
 BOND_LAYOUTS = ("UI_heroFormation_hero3_list_cell","UI_heroFormation_hero_union",
                 "UI_heroFormation_unionPop","UI_heroFormation_unionItem","UI_heroFormation_union_group")
 GAMEPLAY_FORMATION = {
+    "panel:formationPanel": "FormationPanel and FormationSlot drag, swap, vacancy, locks, back, and re-open tested in LuaJIT. JVM stored battle cells separately on fixture policy. Original arrangement, book logic and native rendering pending.",
+    "module:main/formation": "Separate main roster and deployment. Server checks all six cells, ownership, schedule, revision and receipt. Synthetic deployment schedule only.",
     "scene:formationScene": "FormationScene list scrolling and FormationDetailView gesture handlers tested with LuaJIT. Empty slot uses the packed sketch. Verified 14 effect calls and frame 55 touch gate with a test scheduler. No team mutation on swipe. Native playback pending.",
     "operation:formation-read": "One SQLite snapshot for profile, six slots and roster. JVM verified a prototype and a conditional union on placement and restart using fixture rows.",
     "operation:formation-place": "JVM checked owner and schedule revision, placement and restart. SQLite rejected different previous hero on retry, rolled back gear on receipt failure and serialized four concurrent replacement calls.",
@@ -85,6 +87,8 @@ GAMEPLAY_SLICES = {
 ARM_DETAIL = ("UI_armAndTreasure_main", "UI_armAndTreasure_mainItem", "UI_Tips_ArmStrengthCell",
               "UI_Tips_ArmDesCell", "UI_armAndTreasure_strength", "UI_armAtt_cell", "UI_armAndTreasure_strength_0")
 LINKS = {
+    "panel:formationPanel": ("UI_lineUp_main","UI_lineUp_lock"),
+    "module:main/formation": ("UI_lineUp_main","UI_lineUp_lock"),
     "scene:formationScene": ("UI_heroFormation_hero3","UI_heroDetail_main",*BOND_LAYOUTS),
     "panel:formationHeroUnion": BOND_LAYOUTS,
     "panel:heroConditionUnionPanel": ("UI_heroFormation_union_group",),
@@ -175,7 +179,7 @@ def mapped_state(row, matches, names, packaged):
                    "panel:bagFragmentCompose", "panel:armSelect", "panel:armExtMain", "panel:spendGoldPanel",
                    "panel:bagSoulPanel", "panel:bagArmPanel", "scope:base/bag", "panel:bagItemPanel",
                    "panel:bagFragmentSellPanel", "panel:bagSellChoosePanel", "panel:bagItemOneClickTipsPanel", "panel:formationHeroUnion",
-                   "panel:heroConditionUnionPanel", "panel:formationHeroChoose",
+                   "panel:heroConditionUnionPanel", "panel:formationHeroChoose", "panel:formationPanel", "module:main/formation",
                    "panel:baseItemBatchUsePanel", "panel:bagItemChoosePanel", "panel:changeHeadFramePanel", "operation:avatar-frame", "operation:item-use"}:
             logic = "FIXTURE_VERIFIED_PARTIAL"
         integrated = "CLIENT_AND_API_TESTED_SEPARATELY" if count else "SERVER_ONLY"
@@ -234,7 +238,7 @@ def main():
         writer.writeheader()
         for row in features:
             names = set(re.findall(r"(?i)\bui_[\w-]+", row.get("layout", "")))
-            if row["id"] in GAMEPLAY_FORMATION:
+            if row["id"] in GAMEPLAY_FORMATION and row["id"] not in {"panel:formationPanel","module:main/formation"}:
                 names = set(FORMATION_LAYOUTS)
             names.update(LINKS.get(row["id"], ()))
             if row["id"] in GAMEPLAY_SLICES:

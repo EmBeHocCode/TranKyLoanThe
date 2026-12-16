@@ -28,6 +28,7 @@ public sealed record HeroEntry(long Id, int TemplateId, int Level, bool IsMain, 
     public int EvolveStep { get; init; }
     [JsonIgnore] public int Star { get; init; }
     [JsonIgnore] public long OwnerRevision { get; init; }
+    [JsonIgnore] public int? BattlePosition { get; init; }
     [JsonIgnore] public List<WornArm> Arms { get; } = [];
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public HeroAttributeView? Attributes { get; init; }

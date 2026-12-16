@@ -19,6 +19,19 @@ local function number(value)
     return n
 end
 
+local function placement(data)
+    local config=data.row("current_config","current_config",1)
+    local expected={[2]=true,[3]=true,[5]=true,[6]=true,[8]=true,[9]=true}
+    assert(number(config.max_hero)==6)
+    for _,entry in ipairs(data.fields(config.arrangement,",")) do
+        local level,pos=entry:match("^(%d+)|(%d+)$")
+        assert(number(level) and expected[number(pos)])
+        expected[number(pos)]=nil
+    end
+    assert(not next(expected))
+    return {arrangement=config.arrangement,max_hero=config.max_hero}
+end
+
 local function levels(data)
     local config = data.row("current_config", "current_config", 1)
     local function list(value, size)
@@ -253,6 +266,8 @@ local function project(folder)
     local data = require("scripts/client_data")
     local result = {version=require("scripts/version").script}
     assert(result.version == "1.4.4199")
+    local found,fields=pcall(placement,data)
+    if found then result.lineupObservation=fields else result.lineupUnavailable=true end
     local skillJson,missing,damage=selected(folder,nonce,"battle_skills",data)
     if damage==false then result.battleDamageUnavailable=true
     elseif damage then result.battleDamage=damage end

@@ -2060,6 +2060,69 @@ public sealed partial class OwnedAssetTests
     }
 
     [Fact]
+    public void BattleCellsHaveIndependentGatesAndDoNotMoveEquipmentOrMainSlots()
+    {
+        Limits();
+        var config=new FormationPolicyCatalog(new SqliteDatabase(path+".catalog.sqlite3"));
+        Assert.Null(formation.ReadSnapshot(account).Formation.Lineup);
+        var input=path+".placement.json";
+        // Synthetic gates only. The reference current_config projection is incomplete.
+        const string schedule="1|3,1|6,10|9,11|2,12|5,13|8";
+        var json=File.ReadAllText(path+".json").Replace("\"fields\":{",
+            "\"fields\":{\"arrangement\":\""+schedule+"\",\"max_hero\":\"6\",");
+        File.WriteAllText(input,json);
+        config.Initialize(input);
+        var rule=config.BattlePositions()!;
+        foreach (var bad in new[]{"1|3","1|3,1|6,10|9,11|2,12|5,13|5","1|3,1|6,10|9,11|2,12|5,13|7"})
+        {
+            File.WriteAllText(input,json.Replace(schedule,bad));
+            Assert.Throws<InvalidDataException>(()=>config.Initialize(input));
+            Assert.Equal(rule.Revision,config.BattlePositions()!.Revision);
+        }
+        var main=profiles.ReadRoster(account).Heroes.Single().Id;
+        var foreign=profiles.ReadRoster(other).Heroes.Single().Id;
+        var first=new SaveBattleLineup(Guid.NewGuid(),1,rule.Revision,[main,0,0,0,0,0]);
+        Reject("starter_required",()=>formation.Arrange(account,first));
+        var deployed=formation.PlaceStarter(account,1,1);
+        rewards.Grant(id,new("fixture","lineup","1"),new([],[],[new("hero",101,1,123),
+            new("hero",102,1,124),new("equipment",113001,1)]));
+        var bench=profiles.ReadRoster(account).Heroes.Where(h=>!h.IsMain).ToArray();
+        var hero=bench[0].Id;
+        var afterGrant=formation.ReadMainSlots(account);
+        Assert.Equal(deployed.Revision+1,afterGrant.Revision);
+        var board=formation.PlaceHero(account,2,hero,afterGrant.Revision);
+        Change($"UPDATE equipment_instances SET hero_id={hero},position=1 WHERE character_id=$id");
+        var arm=Inventory.Read(account).Equipment.Single();
+        var command=first with {Revision=board.Revision,Heroes=[hero,main,0,0,0,0]};
+        Reject("catalog_changed",()=>formation.Arrange(account,command with { ConfigRevision=Revision }));
+        Reject("slot_locked",()=>formation.Arrange(account,command with { Heroes=[hero,0,main,0,0,0] }));
+        Reject("invalid_lineup",()=>formation.Arrange(account,command with { Heroes=[hero,main] }));
+        foreach (long wrong in new[]{0,hero,foreign,bench[1].Id})
+            Reject("formation_changed",()=>formation.Arrange(account,command with { Heroes=[hero,wrong,0,0,0,0] }));
+        var saved=formation.Arrange(account,command);
+        Assert.Equal(board.Revision+1,saved.Revision);
+        Assert.Equal(saved,formation.Arrange(account,command));
+        Reject("request_conflict",()=>formation.Arrange(account,command with { Heroes=[main,hero,0,0,0,0] }));
+        Reject("stale_profile",()=>formation.Arrange(account,command with { RequestId=Guid.NewGuid() }));
+        CharacterMigration.Apply(database);
+        var restarted=new FormationService(new SqliteCharacterRepository(new SqliteDatabase(path)),config,new SqliteAssetRepository(database));
+        var read=restarted.ReadSnapshot(account).Formation;
+        Assert.Equal(board.Slots.ToArray(),read.Slots.ToArray());
+        Assert.Equal(arm,Inventory.Read(account).Equipment.Single());
+        Assert.Equal([3,6,9,2,5,8],read.Lineup!.Cells.Select(c=>c.Position));
+        Assert.Equal([hero.ToString(),main.ToString(),null,null,null,null],read.Lineup.Cells.Select(c=>c.HeroId));
+        Assert.All(restarted.ReadSnapshot(other).Formation.Lineup!.Cells,cell=>Assert.Null(cell.HeroId));
+        var replaced=restarted.PlaceHero(account,2,bench[1].Id,saved.Revision,hero);
+        Assert.Null(restarted.ReadSnapshot(account).Formation.Lineup!.Cells[0].HeroId);
+        Change("UPDATE characters SET level=30 WHERE id=$id");
+        var next=restarted.Arrange(account,command with {RequestId=Guid.NewGuid(),Revision=replaced.Revision,
+            Heroes=[0,main,0,bench[1].Id,0,0]});
+        restarted.Remove(account,new(2,bench[1].Id,next.Revision,Guid.NewGuid()));
+        Assert.Equal([main.ToString()],restarted.ReadSnapshot(account).Formation.Lineup!.Cells
+            .Select(c=>c.HeroId).Where(h=>h!=null));
+    }
+
+    [Fact]
     public async Task ReplacementReceiptIsAtomicWithSlotsAndEquipment()
     {
         Limits();

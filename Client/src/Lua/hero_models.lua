@@ -43,14 +43,14 @@ function models.create(host,record,mainId)
         if not available.models[name] then return end
         host.armature("hero/"..name)
         local actor=CCArmature:create(name)
-        if actor then return anchoredNpc(actor,record.is_scale) end
+        if actor then return anchoredNpc(actor,record.is_scale),actor end
     end
-    local ok,node=pcall(load)
+    local ok,node,armature=pcall(load)
     if not ok then
         if host.log then host.log("Hero animation unavailable") end
         return
     end
-    return node
+    return node,armature
 end
 
 function models.badges(controller,panel,record)

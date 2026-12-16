@@ -9,6 +9,19 @@ namespace TranKyLoanThe.GameServer.Modules.Formation;
 public sealed class FormationService(SqliteCharacterRepository repository, FormationPolicyCatalog? catalog = null,
     SqliteAssetRepository? assets = null, HeroAttributes? attributes = null)
 {
+    // FormationData.attack_sep_list, also used by FormationPanel. This is
+    // display/serialization order, not a decision about combat initiative.
+    private static readonly int[] BattleCells=[3,6,9,2,5,8];
+
+    public LineupReceipt Arrange(string accountId,SaveBattleLineup request)
+    {
+        if (request.Heroes is not {Length:6} || request.Heroes.Any(id=>id<0) || request.ConfigRevision is not {Length:64})
+            throw new GameFault(400,"invalid_lineup");
+        var rules=catalog?.BattlePositions();
+        return (assets??throw new GameFault(503,"assets_unavailable")).Arrange(accountId,request,rules?.Revision,
+            rules==null ? [] : BattleCells.Select(p=>(p,rules.Levels[p])).ToArray());
+    }
+
     public RemovalResult Remove(string accountId, RemoveFromFormation request)
     {
         if (request.Slot is < 2 or > 6 || request.HeroId < 1) throw new GameFault(400,"slot_unavailable");
@@ -40,8 +53,15 @@ public sealed class FormationService(SqliteCharacterRepository repository, Forma
         roster=attributes?.Apply(roster) ?? roster;
         var positions = roster.Heroes.Where(hero => hero.Slot.HasValue)
             .ToDictionary(hero => hero.Slot!.Value, hero => hero.Id);
-        return new FormationSnapshot(profile, roster, Board(schedule,new(profile.Revision,profile.Level,positions)),
-            schedule.Revision);
+        var board=Board(schedule,new(profile.Revision,profile.Level,positions));
+        if (catalog?.BattlePositions() is { } rules)
+        {
+            var saved=roster.Heroes.Where(h=>h.Slot!=null && h.BattlePosition!=null)
+                .ToDictionary(h=>h.BattlePosition!.Value,h=>h.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            board=board with { Lineup=new(rules.Revision,BattleCells.Select(p=>
+                new BattleCell(p,rules.Levels[p],saved.GetValueOrDefault(p))).ToArray()) };
+        }
+        return new FormationSnapshot(profile, roster, board,schedule.Revision);
     }
 
     public MainFormationView PlaceHero(string accountId, int slot, long heroId, long revision,

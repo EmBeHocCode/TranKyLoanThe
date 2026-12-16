@@ -109,6 +109,10 @@ public final class LoginActivity extends Cocos2dxActivity {
         return server.formationBoard();
     }
 
+    public static boolean beginArrange(String heroes, String revision, String schedule) {
+        return server.arrange(heroes,revision,schedule);
+    }
+
     public static boolean beginPlaceHero(int slot, String heroId, String revision, String expectedHero) {
         return server.placeHero(slot, heroId, revision, expectedHero);
     }

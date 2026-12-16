@@ -383,6 +383,8 @@ public sealed partial class SqliteAssetRepository(SqliteDatabase database,TimePr
                         SELECT 1 FROM hero_instances WHERE id=$hero AND character_id=$id AND is_main=0)
                     """, ("$id",id), ("$hero",request.HeroId), ("$slot",request.Slot));
                 if (remove.ExecuteNonQuery()!=1) throw new GameFault(409,"formation_changed");
+                Execute(db,tx,"DELETE FROM formation_slots WHERE character_id=$id AND mode='battle' AND hero_instance_id=$hero",
+                    ("$id",id),("$hero",request.HeroId));
                 using var gear = Command(db,tx,"""
                     SELECT count(*),max(position) FROM equipment_instances WHERE character_id=$id AND hero_id=$hero
                     """, ("$id",id), ("$hero",request.HeroId));

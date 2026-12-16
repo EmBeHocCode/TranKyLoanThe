@@ -433,6 +433,17 @@ final class LocalServer {
         if (!snapshot.isNull("configRevision")) input.put("configRevision", snapshot.getString("configRevision"));
     }
 
+    synchronized boolean arrange(String cells, String revision, String schedule) {
+        String session=bearer;
+        if (session==null || cells==null || !cells.matches("[0-9]{1,19}(,[0-9]{1,19}){5}")) return false;
+        return begin(() -> {
+            JSONArray heroes=new JSONArray();
+            for (String id: cells.split(",")) heroes.put(Long.parseLong(id));
+            return mutate(session,FORMATION+"/lineup",new JSONObject().put("heroes",heroes)
+                .put("revision",Long.parseLong(revision)).put("configRevision",schedule));
+        });
+    }
+
     synchronized boolean placeHero(int slot, String heroId, String revision, String expectedHero) {
         String session = bearer;
         String board = formation;

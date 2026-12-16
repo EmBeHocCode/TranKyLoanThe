@@ -110,6 +110,8 @@ public sealed partial class SqliteCharacterRepository
                 """, ("$hero", expectedHeroId.Value), ("$id", profile.Uid));
             if (displaced.ExecuteScalar() is null) throw new GameFault(409, "formation_changed");
             RebindGear(db,tx,profile.Uid,expectedHeroId.Value,heroId,swap:false);
+            Execute(db,tx,"DELETE FROM formation_slots WHERE character_id=$id AND mode='battle' AND hero_instance_id=$old",
+                ("$id",profile.Uid),("$old",expectedHeroId.Value));
         }
         using var duplicate = Command(db,tx,"""
             SELECT 1 FROM formation_slots f

@@ -17,6 +17,7 @@ internal static class DevNetwork
     {
         const string unlocks = "/api/local-dev/v1/config/unlocks/";
         const string slots = "/api/local-dev/v1/formation/slots";
+        const string replay = "/api/local-dev/v1/campaign/replays/";
         return path is "/health" or "/api/accounts" or "/api/sessions" or "/api/sessions/current"
             or "/api/local-dev/v1/profile" or "/api/local-dev/v1/profile/name"
             or "/api/local-dev/v1/profile/head-frame" or "/api/local-dev/v1/inventory/bag"
@@ -36,6 +37,8 @@ internal static class DevNetwork
             or "/api/local-dev/v1/formation" or "/api/local-dev/v1/roster"
             or "/api/local-dev/v1/formation/swap"
             or "/api/local-dev/v1/wallet" or "/api/local-dev/v1/inventory"
+            || (path?.Length==replay.Length+36 && path.StartsWith(replay,StringComparison.Ordinal)
+                && Guid.TryParseExact(path.AsSpan(replay.Length),"D",out var battle) && battle!=Guid.Empty)
             || HasPositiveId(path,"/api/local-dev/v1/campaign/victories/")
             || HasPositiveId(path,"/api/local-dev/v1/campaign/opponents/")
             || path == slots || HasPositiveId(path, slots + "/") || HasPositiveId(path, unlocks);

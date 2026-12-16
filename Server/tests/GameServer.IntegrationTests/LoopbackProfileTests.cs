@@ -31,6 +31,9 @@ public class LoopbackProfileTests
         const string opponents="api/local-dev/v1/campaign/opponents/100206";
         using var guestTeam=await http.GetAsync(opponents);
         Assert.Equal(HttpStatusCode.Unauthorized,guestTeam.StatusCode);
+        string replay="api/local-dev/v1/campaign/replays/"+Guid.NewGuid();
+        using var guestReplay=await http.GetAsync(replay);
+        Assert.Equal(HttpStatusCode.Unauthorized,guestReplay.StatusCode);
         using var guestHistory=await http.GetAsync(history);
         Assert.Equal(HttpStatusCode.Unauthorized,guestHistory.StatusCode);
         using var guestBox=await http.PostAsJsonAsync("api/local-dev/v1/campaign/claim",new {chapters=3});
@@ -63,6 +66,11 @@ public class LoopbackProfileTests
         Assert.Equal(JsonValueKind.Null,campaign.GetProperty("completed").ValueKind);
         Assert.Empty(campaign.GetProperty("chapters").EnumerateArray());
         Assert.Empty((await http.GetFromJsonAsync<JsonElement>(history)).EnumerateArray());
+        using var noRecording=await http.GetAsync(replay);
+        Assert.Equal(HttpStatusCode.NotFound,noRecording.StatusCode);
+        Assert.Equal("replay_unavailable",(await noRecording.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+        using var submitted=await http.PostAsJsonAsync(replay,new {result=50});
+        Assert.Equal(HttpStatusCode.MethodNotAllowed,submitted.StatusCode);
         using var verdict=await http.PostAsJsonAsync(history,new {stars=3,passed=1});
         Assert.Equal(HttpStatusCode.MethodNotAllowed,verdict.StatusCode);
         var box=new {chapters=3,revision=1,claimRevision=new string('a',64),requestId=Guid.NewGuid()};

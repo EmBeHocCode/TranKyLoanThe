@@ -148,6 +148,12 @@ Hiện chỉ nhận bản chiếu số đã rà soát cho `effectTrigger=0`. Cá
 
 BuffImmunity nhận trạng thái miễn nhiễm có sẵn theo type, specialImmune, ID hiệu ứng, ID buff và danh sách bẩm sinh. Khi truyền null, bên gọi phải đã xét miễn nhiễm. Chưa xử lý tiêu hao lượt miễn nhiễm, biểu thức động, kích hoạt theo sự kiện, điều kiện xóa khác hoặc thay đổi thuộc tính. Không dùng dữ liệu thử để bật giao dịch thật.
 
+### Phát lại một đợt PvE trực tiếp
+
+[Migration 015](Migrations/015-campaign-replays.sql) bổ sung bảng tùy chọn theo battle_id, không tạo lại báo cáo từ số sao cũ. Bản ghi do server tự tính gồm đầu vào, seed, revision kỹ năng, biến động từng lượt và chuỗi RNG. Ghi cùng transaction thắng ải. Digest gắn với ID trận và trạng thái cuối. Cần sao lưu cả hai DB, bao gồm các revision kỹ năng cũ.
+
+Lịch sử trả thêm hasReplay để chỉ sự hiện diện của bản ghi. GET /api/local-dev/v1/campaign/replays/{battleId} nhận UUID dạng D và chỉ trả lượt đã tái tính khớp cho chính chủ. Trả 404 nếu không có bản ghi của tài khoản, 409 nếu digest hoặc kết quả tái tính sai. Không gửi seed, dữ liệu gốc của đơn vị hoặc cấu hình nội bộ. Không có API nhận phán quyết hay cấp thưởng từ replay. Đầu vào trận và sao hiện chỉ thử bằng dữ liệu tổng hợp.
+
 ### Hệ số PvE cho kỹ năng trực tiếp
 
 Trong bản Dev có `-SkillReader`, yêu cầu đọc kỹ năng trực tiếp có thể trả thêm `attack` và nhóm `battleDamage` từ hàng 1 của `fightBaseData.battle_config`. Chỉ giữ nhóm này cùng `version`, `battleSkills` và `battleBuffs` tương ứng sau khi xác minh nguồn. Nếu có `battleDamageUnavailable`, không dùng giá trị mặc định. Giữ nguyên revision cũ.

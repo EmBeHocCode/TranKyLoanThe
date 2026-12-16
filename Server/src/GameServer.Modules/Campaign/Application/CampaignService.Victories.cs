@@ -19,6 +19,56 @@ public sealed partial class CampaignService
     // Server battle integration only. No HTTP endpoint accepts a client verdict,
     // replay, stars or pass count. The arena prototype is not a report producer.
     public VictoryReceipt SettleVictory(string account,ResolvedVictory result,CampaignEnd end,ReadOnlySpan<byte> report)
+        =>Settle(account,result,end,report,false);
+
+    private static string Digest(ReadOnlySpan<byte> report,ReadOnlySpan<byte> boundary,Guid? battle)
+    {
+        using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        if (battle.HasValue) hash.AppendData(battle.Value.ToByteArray());
+        hash.AppendData(SHA256.HashData(report));
+        hash.AppendData(boundary);
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
+    }
+
+    // Trusted server inputs only. The upstream stage, team and star rules
+    // still need verification before this can be used for live gameplay.
+    public VictoryReceipt SimulateVictory(string account,ResolvedVictory result,WaveStart start,
+        string skillRevision,IReadOnlyDictionary<int,long> instances)
+    {
+        if (start.Wave!=1 || start.MoreWaves || start.Seeds is not {Length:1} ||
+            start.Fighters==null || start.Fighters.Any(f=>f==null) || result.Formation is not {Length:6})
+            throw new GameFault(409,"unsupported_wave");
+        var allies=start.Fighters.Where(f=>!f.Enemy).Select(f=>f.Id).ToArray();
+        if (instances.Count!=allies.Length || allies.Any(k=>!instances.ContainsKey(k)) ||
+            instances.Values.Distinct().Count()!=allies.Length ||
+            !instances.Values.Order().SequenceEqual(result.Formation.Where(id=>id>0).Order()))
+            throw new GameFault(409,"formation_changed");
+        var engine=new DirectWaveReplay(catalog);
+        var report=engine.Run(start,skillRevision);
+        var actual=engine.Reproduce(report);
+        if (actual.Result!=FightConclusion.Win) throw new GameFault(409,"battle_lost");
+        var survivors=actual.Turns[^1].After.Where(r=>!r.Dead && instances.ContainsKey(r.Id))
+            .Select(r=>instances[r.Id]).ToArray();
+        var end=new CampaignEnd(survivors,0,0,actual.Round,start.Limit,false,false,0,0);
+        return Settle(account,result,end,report,true);
+    }
+
+    public CampaignReplay Replay(string account,Guid battle)
+    {
+        var saved=reader.Replay(account,battle);
+        if (Digest(saved.Recording,saved.Boundary,battle)!=saved.Digest)
+            throw new GameFault(409,"replay_invalid");
+        try
+        {
+            var replay=new DirectWaveReplay(catalog).Reproduce(saved.Recording);
+            if (replay.Result!=FightConclusion.Win) throw new GameFault(409,"replay_invalid");
+            return new CampaignReplay(battle,saved.Stage,replay.Round,replay.Turns);
+        }
+        catch (Exception e) when (e is InvalidDataException or ArgumentException or JsonException or NotSupportedException)
+        { throw new GameFault(409,"replay_unverified"); }
+    }
+
+    private VictoryReceipt Settle(string account,ResolvedVictory result,CampaignEnd end,ReadOnlySpan<byte> report,bool archive)
     {
         if (report.IsEmpty || result.CharacterId<1 || result.StageId<1 || result.ChapterId<1 ||
             result.ConfigRevision?.Length!=64 || result.Formation is not {Length:6} ||
@@ -39,10 +89,8 @@ public sealed partial class CampaignService
         catch (ArgumentOutOfRangeException) { throw new GameFault(409,"invalid_wave"); }
         if (verdict!=FightConclusion.Win)
             throw new GameFault(409,verdict==FightConclusion.Loss ? "battle_lost" : "battle_not_finished");
-        using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        hash.AppendData(SHA256.HashData(report));
-        hash.AppendData(JsonSerializer.SerializeToUtf8Bytes(end));
-        string digest=Convert.ToHexStringLower(hash.GetHashAndReset());
+        var boundary=JsonSerializer.SerializeToUtf8Bytes(end);
+        string digest=Digest(report,boundary,archive ? result.BattleId : null);
         var levels=result.LevelRevision==null ? null : catalog.Levels();
         return inventory.SettleVictory(account,result,digest,(state,template,exp)=>
         {
@@ -84,6 +132,6 @@ public sealed partial class CampaignService
                 progress=HeroProgression.CampaignExp(levels.Rules,template,state.Level,exp,reward);
             }
             return new VictoryUpdate(passed,best.Stars,best.Bits,cost,left-1,progress);
-        });
+        },archive ? (report.ToArray(),boundary) : null);
     }
 }

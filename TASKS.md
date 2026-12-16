@@ -69,7 +69,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | VII.2c | TurnSystem/Random/Simulation | PARTIAL | Đối chiếu 7.168 lần sinh số với lib.RandomSeed. RNG dùng chung khi chọn mục tiêu, xét kích hoạt và đánh trúng. Khớp 48 đợt thử, 46 đợt có chọn đích và 36 đợt C# tự tính phản ứng với LuaJIT. Chưa có trace trận thật. |
 | VII.2d | Reports/Replay | PARTIAL | Lưu mã trận, SHA-256, sao và chi phí cho kết quả thắng do server cấp. API chỉ đọc lịch sử của chủ sở hữu. Chưa có nguồn chiến báo thật, xác thực hoặc phát lại. |
 | VII.3 | Bảo toàn thứ tự tính, làm tròn, RNG và chạy lại 20 ca LuaJIT | COMPLETED | Script `RunTests.ps1 -LuaParity` tái tạo JSON và chạy BattleTests đạt. |
-| VII.4 | Kiểm thử nguyên trận và replay | BLOCKED | 68 chuyển trạng thái sao đã đối chiếu LuaJIT. Kiểm nguyên trận vẫn thiếu config, snapshot, trace RNG và chiến báo chuẩn cùng revision. |
+| VII.4 | Kiểm thử nguyên trận và replay | PARTIAL | Đợt PvE trực tiếp đã tái tính đúng từ seed và revision cũ. Lưu, rollback và đọc lại theo chủ sở hữu qua HTTP trên fixture. Kiểm nguyên trận gốc vẫn thiếu config, snapshot, trace RNG và chiến báo chuẩn cùng revision. |
 | VIII.1 | Tách SQLite player và config, giữ cả ba file hiện có | COMPLETED | Hai SQLite tách file, host mới đang dùng DB người chơi V3. Bản Phase 2 giữ nguyên. |
 | VIII.2 | Schema, migration và seed có nguồn chạy thực | COMPLETED | SQL trong `Database` nhúng vào assembly và chạy trong transaction. |
 | VIII.3 | Repository, transaction, backup và fixture cô lập | COMPLETED | Persistence, SQLite Backup API, môi trường Testing và regression. |
@@ -117,7 +117,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | XII.7 | Hero Progression | PARTIAL | Tăng cấp đơn và tự động theo định mức. Thử cộng EXP dư dưới trần với grantedExp tường minh và tính lại phí cấp kế tiếp. Tiến một bậc, tra nguồn và lượt theo chủ sở hữu. Còn phí thật, EXP vượt trần, tự chọn vật phẩm, tướng dư và hiệu ứng. |
 | XII.8 | Recruitment | BLOCKED | Thiếu pool, trọng số, quota và quy tắc bảo đảm khi chiêu mộ. |
 | XII.9 | Battle Engine | PARTIAL | LuaJIT đối chiếu 20 ca công thức, 68 chuyển trạng thái sao, 70 tình huống cuối đợt, 16 ca khởi tạo kỹ năng, 11 sự kiện kích hoạt liên tiếp, 98 ca chọn mục tiêu, 56 lượt PvE và 72 ca nộ. Đã nối sát thương đòn trực tiếp và hút máu trong đợt PvE tổng hợp. Chưa có tổ hợp buff, thế thân và replay đầy đủ. Xem VII.4. |
-| XII.10 | Campaign và Dungeon | PARTIAL | Đối chiếu 7 ca đọc HTTP với Lua. Đã thử kết quả thắng nội bộ, kiểm đội hình, trừ lượt và thể lực, mở mốc 62 và dùng hộp. Đã kiểm EXP chủ tướng và đọc đội quái đầu theo ải trên fixture. Thiếu định mức thật, nguồn trận, thua, EXP tinh anh, rơi đồ, càn quét, reset, rương sao và phụ bản ngày. |
+| XII.10 | Campaign và Dungeon | PARTIAL | Đối chiếu 7 ca đọc HTTP với Lua. Đã thử kết quả thắng nội bộ, kiểm đội hình, trừ lượt và thể lực, mở mốc 62 và dùng hộp. Đã kiểm EXP chủ tướng, đội quái đầu và lưu replay một đợt trong giao dịch thắng trên fixture. Thiếu định mức thật, nguồn trận, thua, EXP tinh anh, rơi đồ, càn quét, reset, rương sao và phụ bản ngày. |
 | XII.11 | Mọi hệ thống khác theo FEATURE_MATRIX | PARTIAL | Đã nối menu hoạt động và nhận quà hoạt động 2 trên fixture. Theo dõi các phần còn lại theo FEATURE_MATRIX. |
 | XII.12 | Code mới trong cấu trúc mới, config hợp lệ và không đoán luật | PARTIAL | Đổi tên, đội hình và preview phát triển trong cấu trúc đã nghiệm thu. Nguồn phí, gate và luồng đổi chỗ theo Lua/reader có bằng chứng. |
 | XII.13 | Tích hợp client/server/database từng tính năng | PARTIAL | Luồng baseline có MSI. Phần gameplay mới test HTTP/SQLite ở Windows, UI preview thử LuaJIT mô phỏng và APK. MSI đang tạm dừng theo yêu cầu. |
@@ -433,3 +433,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - PARTIAL. Reader Dev chiếu cờ kỹ năng và hệ số battle_config số 1. SQLite giữ revision cũ khi nhóm mới lỗi, kiểm 8 ca từ chối và thay hệ số hợp lệ. Chế độ tự tính của PveWave không nhận HP từ bên ngoài. Có so sánh thuộc tính theo cặp, đích chính và phụ, sát thương, hút máu, nộ và đòn dùng lại sát thương trước.
 - LuaJIT khớp 384 phản ứng trên 6 kênh và 36 đợt tự tính trên kênh 1, 2, 6 với dữ liệu tổng hợp. Build/Tests/20261216-134935985 đạt 85/85, .NET sạch, đã dừng host thử 5107. Gameplay-damagerules-unsigned qua 3.866 CRC, 78 layout, 53 hợp đồng widget. Ma trận 3.538 dòng đổi 3 bằng chứng nội bộ, trạng thái công khai giữ nguyên.
 - Tiếp theo kiểm tra phát lại đợt tự tính theo revision và seed. Chưa có dữ liệu thật để quyết toán, hồi sinh, thế thân và kỹ năng phức tạp. CONFIG-01, APK-01, MSI-01 và HOST-01 giữ nguyên.
+
+## VII.4, XII.9–10 và A3 · 16/12/2026 · Phát lại PvE nội bộ
+
+- PARTIAL. Máy chủ tính lại từng lượt từ seed và đúng revision kỹ năng, đối chiếu toàn bộ byte. V4-015 lưu replay cùng lượt thắng trong một transaction. Ba yêu cầu đồng thời chỉ trừ một lượt. Khi ép lỗi ghi replay, thể lực và tiến độ không đổi. Không nhận kết quả qua HTTP.
+- Build/Tests/20261216-140017114 đạt 86/86, build .NET sạch. Trên DB thử replay-http-015b, API lịch sử và replay trả 200 cho chủ, 404 cho tài khoản khác. Đã so 3 lượt, sát thương và loại trường nội bộ, kiểm integrity và FK. Đã dừng 5107 và 5119. Ba bằng chứng trong ma trận đổi, trạng thái UI giữ nguyên.
+- Tiếp theo kiểm gói sạch và backup/restore có V4-015. Chưa có nguồn vào và quy tắc sao thật, replay nhiều đợt hoặc trình phát Cocos. CONFIG-01, APK-01, MSI-01, HOST-01 giữ nguyên.

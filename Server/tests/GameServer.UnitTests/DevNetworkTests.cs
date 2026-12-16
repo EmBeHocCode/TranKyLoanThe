@@ -25,6 +25,12 @@ public class DevNetworkTests
         Assert.False(DevNetwork.IsAllowedPeer(IPAddress.Parse("203.0.113.1"),true,true));
         Assert.True(DevNetwork.IsAllowedRoute("/api/local-dev/v1/config/unlocks/106"));
         Assert.False(DevNetwork.IsAllowedRoute("/api/local-dev/v1/config/unlocks/106/cart"));
+        const string route="/api/local-dev/v1/campaign/replays/";
+        var battle=Guid.NewGuid();
+        Assert.True(DevNetwork.IsAllowedRoute(route+battle));
+        Assert.False(DevNetwork.IsAllowedRoute(route+Guid.Empty));
+        Assert.False(DevNetwork.IsAllowedRoute(route+battle+"/events"));
+        Assert.False(DevNetwork.IsAllowedRoute(route+battle.ToString("N")));
         Assert.False(DevNetwork.IsAllowedRoute("/api/rooms"));
     }
 }

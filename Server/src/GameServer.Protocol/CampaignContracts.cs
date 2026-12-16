@@ -23,7 +23,8 @@ public sealed record VictoryReceipt(long Revision,int ChapterId,int StageId,int 
     int BestBits,int Remaining,long Execution,MainHeroProgress? Progress=null);
 public sealed record VictoryHistory(Guid BattleId,int ChapterId,int StageId,long Revision,int Stars,int EliteBits,
     int BestStars,int BestBits,int Spent,long Execution,int Remaining,long SettledAt,string ConfigRevision,
-    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] MainHeroProgress? Progress=null);
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] MainHeroProgress? Progress=null,
+    bool HasReplay=false);
 public sealed record CampaignProgress(int Index, int Chapters, int ItemId, int Icon, int Current, int Total,
     string? ClaimRevision=null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -31,3 +32,10 @@ public sealed record ClaimCampaign(int Chapters, long Revision, string ClaimRevi
 public sealed record CampaignReceipt(long Revision, int Chapters, int ItemId);
 public sealed record CampaignView(long Revision, string? ConfigRevision, string Status, int Level,
     int? Completed, CampaignProgress? Milestone, CampaignChapter[] Chapters);
+
+// Local playback data. The server retains its RNG, stats and catalog inputs.
+public sealed record ReplayState(int Id,double Hp,double Power,bool Dead);
+public sealed record ReplayHit(int Id,int Flags,double Damage,double Cure,double Applied,double Gain,double Drain,double KillPower);
+public sealed record ReplayTurn(int Round,int Actor,int Skill,int Index,bool Fired,double CostDelta,double Gain,
+    double Drain,ReplayHit[] Hits,int DrawCount,ReplayState[] After);
+public sealed record CampaignReplay(Guid BattleId,int StageId,int Round,ReplayTurn[] Turns);

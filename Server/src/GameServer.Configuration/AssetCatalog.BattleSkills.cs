@@ -138,16 +138,19 @@ public sealed partial class AssetCatalog
     }
 
     public (string Revision,IReadOnlyDictionary<int,SkillDefinition> Definitions,IReadOnlyDictionary<int,BuffRule> Buffs,
-        PveDamageRules? Damage)? BattleSkills()
+        PveDamageRules? Damage)? BattleSkills(string? revision=null)
     {
         using var db=catalog.Open();
         using var query=Command(db,null,"""
             SELECT revision_id,rules_json FROM battle_skill_rules
-            WHERE revision_id=(SELECT revision_id FROM active_config WHERE feature='battle_skills')
-            """);
+            WHERE revision_id=COALESCE($revision,(SELECT revision_id FROM active_config WHERE feature='battle_skills'))
+            """,("$revision",(object?)revision??DBNull.Value));
         using var row=query.ExecuteReader();
         if (!row.Read()) return null;
+        var bytes=System.Text.Encoding.UTF8.GetBytes(row.GetString(1));
+        var actual=Convert.ToHexStringLower(SHA256.HashData(bytes));
+        if (actual!=row.GetString(0)) throw new InvalidDataException("Battle skill revision does not match stored rules.");
         var values=ReadBattleRules(row.GetString(1));
-        return (row.GetString(0),values.Skills.ToDictionary(rule=>rule.Id),values.Buffs.ToDictionary(rule=>rule.Id),values.Damage);
+        return (actual,values.Skills.ToDictionary(rule=>rule.Id),values.Buffs.ToDictionary(rule=>rule.Id),values.Damage);
     }
 }

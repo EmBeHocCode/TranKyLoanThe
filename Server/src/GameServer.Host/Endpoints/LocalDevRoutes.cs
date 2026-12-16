@@ -21,6 +21,8 @@ internal static class LocalDevRoutes
             Results.Ok(service.Read(UserId(user))));
         api.MapGet("/campaign/opponents/{stageId:int}", (int stageId,ClaimsPrincipal user, CampaignService service) =>
             Results.Ok(service.Opponents(UserId(user),stageId)));
+        api.MapGet("/campaign/replays/{battleId:guid}", (Guid battleId,ClaimsPrincipal user,CampaignService service) =>
+            Results.Ok(service.Replay(UserId(user),battleId)));
         api.MapGet("/campaign/victories/{stageId:int}", (int stageId,ClaimsPrincipal user, CampaignService service) =>
             Results.Ok(service.History(UserId(user),stageId)));
         api.MapPost("/campaign/claim", (ClaimCampaign request, ClaimsPrincipal user, CampaignService service) =>

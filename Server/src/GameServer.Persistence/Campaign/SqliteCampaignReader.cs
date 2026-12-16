@@ -15,6 +15,20 @@ public sealed record CampaignSnapshot(long Revision, int Level, int? Claimed, lo
 
 public sealed class SqliteCampaignReader(SqliteDatabase database, TimeProvider? clock=null)
 {
+    public (int Stage,string Digest,byte[] Recording,byte[] Boundary) Replay(string account,Guid battle)
+    {
+        using var db=database.Open();
+        using var query=Command(db,null,"""
+            SELECT v.stage_id,v.report_hash,r.recording,r.boundary
+            FROM characters c JOIN campaign_victories v ON v.character_id=c.id
+            JOIN campaign_replays r ON r.battle_id=v.battle_id
+            WHERE c.account_id=$owner AND v.battle_id=$battle
+            """,("$owner",account),("$battle",battle.ToString("N")));
+        using var row=query.ExecuteReader();
+        if (!row.Read()) throw new GameFault(404,"replay_unavailable");
+        return (row.GetInt32(0),row.GetString(1),(byte[])row[2],(byte[])row[3]);
+    }
+
     public VictoryHistory[] History(string account,int stageId)
     {
         if (stageId<1) throw new GameFault(400,"invalid_stage");
@@ -22,7 +36,7 @@ public sealed class SqliteCampaignReader(SqliteDatabase database, TimeProvider? 
         using var query=Command(db,null,"""
             SELECT v.battle_id,v.chapter_id,v.stage_id,v.owner_revision,v.stars,v.elite_bits,
                    v.best_stars,v.best_bits,v.spent,v.execution_after,v.remaining,v.settled_at,v.config_revision,
-                   r.result_json
+                   r.result_json,EXISTS(SELECT 1 FROM campaign_replays p WHERE p.battle_id=v.battle_id)
             FROM characters c JOIN campaign_victories v ON v.character_id=c.id
             LEFT JOIN asset_receipts r ON r.character_id=v.character_id AND r.request_id=v.battle_id
                 AND r.operation='campaign_victory' AND r.config_revision=v.config_revision
@@ -33,7 +47,8 @@ public sealed class SqliteCampaignReader(SqliteDatabase database, TimeProvider? 
         while (rows.Read()) history.Add(new(Guid.ParseExact(rows.GetString(0),"N"),rows.GetInt32(1),rows.GetInt32(2),
             rows.GetInt64(3),rows.GetInt32(4),rows.GetInt32(5),rows.GetInt32(6),rows.GetInt32(7),rows.GetInt32(8),
             rows.GetInt64(9),rows.GetInt32(10),rows.GetInt64(11),rows.GetString(12),
-            rows.IsDBNull(13) ? null : System.Text.Json.JsonSerializer.Deserialize<VictoryReceipt>(rows.GetString(13))?.Progress));
+            rows.IsDBNull(13) ? null : System.Text.Json.JsonSerializer.Deserialize<VictoryReceipt>(rows.GetString(13))?.Progress,
+            rows.GetBoolean(14)));
         return history.ToArray();
     }
 

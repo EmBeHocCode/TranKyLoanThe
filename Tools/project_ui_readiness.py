@@ -234,7 +234,8 @@ def main():
                     "128 two-round traces for energy effects 139/141. 48 ordinary waves with synthetic targets and "
                     "HP deltas. 46 further waves select targets from current HP, rage, mirrored grid and wave RNG. "
                     "36 further waves use UnitCalculator, getSkillData, endAttck and handleFinalBuffer to check "
-                    "ordered hits, ability bonuses, deaths, HP, drain, rage, result and RNG. No live teams or substitutes.")
+                    "ordered hits, ability bonuses, deaths, HP, drain, rage, result and RNG. Direct replay checks seed, "
+                    "turns and archived rules. No live teams or substitutes.")
             if row["id"] == "scope:shared/game/battle/buffs":
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (
@@ -254,7 +255,7 @@ def main():
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (
                     "RandomSeed only: 7168 LuaJIT draws checked with seven synthetic wave seeds. "
-                    "Target, trigger and hit share a stream. No full battle replay.")
+                    "Target, trigger and hit share a stream. Direct wave playback verifies all draws against the recorded seed.")
             if row["id"] == "scope:shared/game/battle/unit":
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (
@@ -265,7 +266,9 @@ def main():
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (
                     "Server terminal wave appraisal verified on 70 LuaJIT cases. Atomic attempts, stamina, stars and owner history. "
-                    "42 LuaJIT player EXP cases, cap and retry verified. No client verdict endpoint, battle producer, replay validation, drops or loss settlement.")
+                    "42 LuaJIT player EXP cases, cap and retry verified. One direct synthetic wave persisted with the receipt, "
+                    "recomputed using its historical skill catalog and read by the owner over HTTP. No live wave inputs, "
+                    "client verdict endpoint, native playback, drops or loss settlement.")
             matches = [layout for key in sorted(names) for layout in by_name[key]]
             axes = mapped_state(row, matches, names, packaged)
             for axis in counts:

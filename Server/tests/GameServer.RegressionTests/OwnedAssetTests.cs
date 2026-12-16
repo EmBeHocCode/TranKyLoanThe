@@ -15,7 +15,7 @@ using static TranKyLoanThe.GameServer.Persistence.SqliteDatabase;
 namespace TranKyLoanThe.GameServer.Tests.RegressionTests;
 
 // Synthetic prices, templates, entitlements and capacities. No production seed.
-public sealed class OwnedAssetTests
+public sealed partial class OwnedAssetTests
 {
     private readonly string path = Path.Combine(Environment.GetEnvironmentVariable("TRANKY_TEST_ARTIFACTS")
         ?? Path.GetTempPath(), $"assets-{Guid.NewGuid():N}.sqlite3");
@@ -1195,7 +1195,7 @@ public sealed class OwnedAssetTests
         Assert.Equal(displayed.OpponentRevision,service.Opponents(account,102).OpponentRevision);
     }
 
-    private static void VerifyBattleImport(AssetCatalog target,string directory,string input)
+    private void VerifyBattleImport(AssetCatalog target,string directory,string input)
     {
         void ImportSkills(string rows)
         {
@@ -1408,8 +1408,57 @@ public sealed class OwnedAssetTests
             Assert.Throws<InvalidDataException>(()=>ImportDamage(bad));
             Assert.Equal(combat.Revision,target.BattleSkills()!.Value.Revision);
         }
-        ImportDamage(document.Replace("7100,4600","7200,4600"));
-        Assert.NotEqual(combat.Revision,target.BattleSkills()!.Value.Revision);
+        VerifyDirectReplay(target,combat.Revision,()=>ImportDamage(document.Replace("7100,4600","7200,4600")));
+    }
+
+    private void VerifyDirectReplay(AssetCatalog target,string revision,Action activateNext)
+    {
+        var service=new DirectWaveReplay(target);
+        WaveFighter Member(int id,bool enemy)=>new(id,6,enemy,100,100,0,100,1,id,false,
+            10000,100,0,0,0,0,new(){[7]=50,[35]=15},new WaveSkill(12,1),null);
+        var start=new WaveStart(1,3,false,true,[7,55],2,[Member(1,false),Member(2,true)]);
+        var bytes=service.Run(start,revision);
+        Assert.Equal(bytes,service.Run(start,revision));
+        var hash=System.Security.Cryptography.SHA256.HashData(bytes);
+        service.Verify(bytes,hash);
+        var text=System.Text.Encoding.UTF8.GetString(bytes);
+        using var doc=System.Text.Json.JsonDocument.Parse(bytes);
+        var root=doc.RootElement;
+        Assert.Equal(FightConclusion.Win,root.GetProperty("result").GetInt32());
+        Assert.Equal(3,root.GetProperty("turns").GetArrayLength());
+        Assert.Equal(71,root.GetProperty("turns")[0].GetProperty("hits")[0].GetProperty("damage").GetDouble());
+        Assert.Equal("R_8",root.GetProperty("draws")[0].GetProperty("tag").GetString());
+        Assert.Throws<InvalidDataException>(()=>service.Run(start with {Wave=3},revision));
+        Assert.Throws<InvalidDataException>(()=>service.Run(start with {
+            Fighters=[Member(1,false) with {Angry=new WaveSkill(11,1)},Member(2,true)]},revision));
+        activateNext();
+        var next=target.BattleSkills()!.Value.Revision;
+        Assert.NotEqual(revision,next);
+        Assert.Throws<InvalidDataException>(()=>service.Run(start,revision));
+        var newer=service.Run(start,next);
+        Assert.Contains("\"damage\":72",System.Text.Encoding.UTF8.GetString(newer));
+        Assert.Throws<InvalidDataException>(()=>service.Verify(newer,hash));
+
+        var database=new SqliteDatabase(path+".reviewed.sqlite3");
+        var reopened=new DirectWaveReplay(new AssetCatalog(database));
+        reopened.Verify(bytes,hash);
+        foreach (string changed in new[]{text.Replace("\"result\":50","\"result\":10"),
+            text.Replace("\"damage\":71","\"damage\":70"),text.Replace("R_8","R_9"),
+            text.Replace("\"seeds\":[7,55]","\"seeds\":[7,56]"),text.Replace(revision,next),
+            text.Replace(revision,new string('0',64)),text.Replace("direct-pve-1","direct-pve-2"),
+            text.Replace("\"result\":50","\"result\":50,\"result\":50")})
+        {
+            Assert.NotEqual(text,changed);
+            var modified=System.Text.Encoding.UTF8.GetBytes(changed);
+            var checksum=System.Security.Cryptography.SHA256.HashData(modified);
+            Assert.Throws<InvalidDataException>(()=>reopened.Verify(modified,checksum));
+        }
+        using var db=database.Open();
+        using var tx=db.BeginTransaction();
+        Execute(db,tx,"UPDATE battle_skill_rules SET rules_json='[]' WHERE revision_id=$r",("$r",revision));
+        tx.Commit();
+        Assert.Throws<InvalidDataException>(()=>reopened.Verify(bytes,hash));
+        Assert.Equal(next,target.BattleSkills()!.Value.Revision);
     }
 
     private void VerifyContentImport(string directory)
@@ -1660,6 +1709,8 @@ public sealed class OwnedAssetTests
         Assert.Equal([3,1,2],Service().History(account,102).Select(r=>r.Stars));
         Assert.Empty(service.History(other,102));
         Assert.Equal(first[0],Post(report));
+        Assert.All(Service().History(account,102),entry=>Assert.False(entry.HasReplay));
+        Reject("replay_unavailable",()=>Service().Replay(account,report.BattleId));
         using var audit=database.Open();
         using var fk=Command(audit,null,"PRAGMA foreign_key_check");
         Assert.Null(fk.ExecuteScalar());

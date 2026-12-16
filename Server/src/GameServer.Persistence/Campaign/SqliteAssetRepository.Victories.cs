@@ -17,7 +17,7 @@ public sealed record VictoryUpdate(int Passed,int BestStars,int BestBits,int Cos
 public sealed partial class SqliteAssetRepository
 {
     public VictoryReceipt SettleVictory(string account,ResolvedVictory result,string digest,
-        Func<CampaignSnapshot,int,long,VictoryUpdate> evaluate) =>
+        Func<CampaignSnapshot,int,long,VictoryUpdate> evaluate,(byte[] Recording,byte[] Boundary)? replay=null) =>
         Write<VictoryReceipt>(account,result.BattleId,result.Revision,"campaign_victory",
             JsonSerializer.Serialize(new {result,digest}),result.ConfigRevision,(db,tx,id,_)=>
             {
@@ -78,6 +78,9 @@ public sealed partial class SqliteAssetRepository
                     ("$stars",result.EliteBits==0 ? result.Stars : ChapterStars.Count(result.EliteBits)),
                     ("$bits",result.EliteBits),("$best",change.BestStars),("$combined",change.BestBits),
                     ("$cost",change.Cost),("$balance",balance),("$left",change.Remaining),("$now",now));
+                if (replay is { } archive)
+                    Execute(db,tx,"INSERT INTO campaign_replays VALUES($key,$recording,$boundary)",
+                        ("$key",key),("$recording",archive.Recording),("$boundary",archive.Boundary));
                 return new(result.Revision+1,result.ChapterId,result.StageId,change.Passed,
                     change.BestStars,change.BestBits,change.Remaining,balance,change.Progress);
             });

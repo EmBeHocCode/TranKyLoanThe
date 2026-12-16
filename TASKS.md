@@ -541,3 +541,8 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - PARTIAL. HeroAttackTemplate đối chiếu getCommonSkill và getAngrySkill. Reader giới hạn theo ID yêu cầu, chỉ xuất quan sát. Nhóm battleHeroes dùng chung revision kỹ năng, kiểm loại, prototype và liên kết giữa catalog. Bind và thanh toán đòi trạng thái server khi kích hoạt nhóm. Kiểm thay kỹ năng trước khi trừ lượt và giữ biên nhận khi thử lại.
 - Build/Tests/20261216-183052457 qua 97/97 và LuaParity, trong đó 1.024 tổ hợp trạng thái tổng hợp khớp LuaJIT. Python kiểm nhóm phụ thuộc. HeroChoice-unsigned.apk bật SkillReader, qua 5.880 CRC, 112 controller, 90 layout, 66 hợp đồng widget. Còn cảnh báo Java 8, 22 layout chưa khớp phụ thuộc và 131 nhóm mô hình chờ. Cập nhật bằng chứng kỹ năng, giữ nguyên 3.538 ID. Đã dừng host thử 5141.
 - Chưa nghiệm thu đọc native, nguồn trạng thái tướng hoặc trận thật. Tiếp theo kiểm liên kết kỹ năng với các điều kiện thực thi đòn đánh trước khi phát trận. Không triển khai MSI hoặc 5104.
+
+## XII.9–10 · 17/12/2026 · Kiểm tra trước trận
+
+- PARTIAL. Bind kiểm cả hai phe bằng cùng phần khởi tạo của engine, giữ bản sao seed và chỉ số, chưa rút RNG hay ghi DB. Tách lỗi sai loại, ID không có trong catalog, kỹ năng con, buff, hồi sinh, thiếu sát thương và bộ chọn mục tiêu. Các hiệu ứng này chưa được coi là đã hỗ trợ.
+- Build/Tests/20261216-183605167 qua 97/97, .NET sạch. Thử sửa seed và chỉ số đầu vào sau khi khóa đội, thiếu kỹ năng đối phương, sai HP và nhiều đợt. Host 5142 đã dừng. Một dòng bằng chứng cục bộ đổi. Tiếp theo kiểm chuỗi background và route CopyPanel trong client chính.

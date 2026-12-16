@@ -263,6 +263,7 @@ def main():
                     "and direct selectors checked in the Dev reader and SQLite. Numeric attack flags and battle_config "
                     "row 1 tested with synthetic data. Common and angry selection match 1024 HeroInfo LuaJIT combinations. "
                     "Dev reader projects linked templates. Server checks attack type, prototype and state before charging. "
+                    "Dispatch validates both sides before RNG, including unsupported children, buffs and revival. "
                     "No live definitions, player override sources or script evaluation.")
             if row["id"] == "scope:shared/game/battle/fight":
                 row["milestone2_status"] = "PARTIAL"

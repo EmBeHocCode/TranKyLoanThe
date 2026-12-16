@@ -31,12 +31,17 @@ public sealed partial class OwnedAssetTests
         {
             var doc=JsonNode.Parse(rules)!;
             var list=doc["skills"]!.AsArray();
-            foreach (int skill in new[]{11,13,14})
+            foreach (int skill in new[]{11,13,14,15,16,17,18,19})
             {
                 var extra=list[0]!.DeepClone();
                 extra["id"]=skill;
                 extra["type"]=1;
                 extra["rageCost"]=100;
+                if (skill==15) extra["children"]=new JsonArray(12);
+                if (skill==16) extra["before"]=new JsonArray(41);
+                if (skill==17) extra["attack"]=null;
+                if (skill==18) extra["target"]=null;
+                if (skill==19) extra["channel"]=4;
                 list.Add(extra);
             }
             doc["heroes"]=JsonNode.Parse("""[{"templateId":1,"prototypeId":1,"common":12,"angry":11}]""");
@@ -91,7 +96,27 @@ public sealed partial class OwnedAssetTests
         var map=new Dictionary<int,long>{{40,main}};
         Reject("hero_skill_state_unverified",()=>plan.Bind(input,map));
         var state=new Dictionary<long,HeroSkillState>{{main,new(false,false,false,null,null,13,14)}};
+        Reject("invalid_hero_skill_state",()=>plan.Bind(input,map,
+            new Dictionary<long,HeroSkillState>{{main,new(false,false,false,null,null,null,0)}}));
+        Reject("battle_skill_unverified",()=>plan.Bind(input,map,
+            new Dictionary<long,HeroSkillState>{{main,new(false,false,false,null,null,null,9000)}}));
+        Reject("battle_skill_type_mismatch",()=>plan.Bind(input,map,
+            new Dictionary<long,HeroSkillState>{{main,new(false,false,false,null,null,null,12)}}));
+        foreach (var (skill,reason) in new[]{(15,"battle_child_skill_unsupported"),(16,"battle_skill_buffs_unsupported"),
+            (17,"battle_attack_unverified"),(18,"battle_target_unverified"),(19,"battle_revival_unsupported")})
+            Reject(reason,()=>plan.Bind(input,map,new Dictionary<long,HeroSkillState>{
+                {main,new(false,false,false,null,null,null,skill)}}));
+        Reject("battle_skill_unverified",()=>plan.Bind(input with {Fighters=[
+            input.Fighters[0] with {Common=new WaveSkill(9999,1)},input.Fighters[1]]},map,state));
+        Reject("unsupported_wave",()=>plan.Bind(input with {MoreWaves=true},map,state));
+        Reject("invalid_wave",()=>plan.Bind(input with {Fighters=[
+            input.Fighters[0] with {Hp=110},input.Fighters[1]]},map,state));
         var wave=plan.Bind(input,map,state);
+        input.Fighters[0].Stats[9]=100000;
+        input.Seeds[0]=1;
+        Assert.Equal(345u,wave.Seeds[0]);
+        Assert.Empty(wave.Fighters[0].Stats);
+        input.Fighters[0].Stats.Clear();
         Assert.Equal(new WaveSkill(14,1),wave.Fighters[1].Angry);
         var result=new ResolvedVictory(Guid.NewGuid(),plan.CharacterId,plan.Revision,plan.CampaignRevision,
             plan.ChapterId,plan.StageId,plan.MainSlots(),2,0,DeploymentRevision:plan.DeploymentRevision);
@@ -246,7 +271,8 @@ public sealed partial class OwnedAssetTests
             Assert.Equal(3,misplaced.Fighters[0].Position);
             Assert.Equal(6,start.Fighters[0].Position);
             Assert.True(start.Fighters[0].Protagonist);
-            Assert.Same(misplaced.Fighters[1],start.Fighters[1]);
+            Assert.Equal(misplaced.Fighters[1].Id,start.Fighters[1].Id);
+            Assert.NotSame(misplaced.Fighters[1].Stats,start.Fighters[1].Stats);
         }
         else
         {

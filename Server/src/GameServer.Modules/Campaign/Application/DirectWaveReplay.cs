@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using TranKyLoanThe.GameServer.Battle;
 using TranKyLoanThe.GameServer.Configuration;
+using TranKyLoanThe.GameServer.Core;
 using TranKyLoanThe.GameServer.Protocol;
 
 namespace TranKyLoanThe.GameServer.Modules.Campaign;
@@ -78,8 +79,21 @@ public sealed class DirectWaveReplay(AssetCatalog catalog)
         return (saved.Round,saved.Result,saved.Turns,positions,old.Grid!=null);
     }
 
-    private static byte[] Simulate(WaveStart start,string revision,IReadOnlyDictionary<int,SkillDefinition> definitions,
-        PveDamageRules? damage)
+    // Dispatch uses the same construction as verification. Do not call Next(),
+    // draw RNG, apply skill costs or persist anything during this check.
+    internal static void ValidateDispatch(WaveStart start,IReadOnlyDictionary<int,SkillDefinition> definitions,
+        PveDamageRules damage)
+    {
+        if (start.Wave!=1 || start.MoreWaves || start.Seeds is not {Length:1})
+            throw new GameFault(409,"unsupported_wave");
+        try { Prepare(start,definitions,damage,true); }
+        catch (NotSupportedException) { throw new GameFault(409,"unsupported_wave"); }
+        catch (Exception e) when (e is InvalidDataException or ArgumentException)
+        { throw new GameFault(409,"invalid_wave"); }
+    }
+
+    private static (PveWave Wave,RoleHealth[] Roles,BattleRandom Random) Prepare(WaveStart start,
+        IReadOnlyDictionary<int,SkillDefinition> definitions,PveDamageRules? damage,bool dispatch)
     {
         if (damage==null || start.Fighters is not {Length:>=2 and <=50} || start.Seeds==null ||
             start.Wave<1 || start.Wave>start.Seeds.Length || start.Limit<1)
@@ -87,10 +101,19 @@ public sealed class DirectWaveReplay(AssetCatalog catalog)
         var teams=new[]{new TeamShield(0),new TeamShield(0)};
         SkillInput Input(WaveSkill s,int type)
         {
-            if (s==null || s.Level<1 || !definitions.TryGetValue(s.Id,out var def) || def.Type!=type ||
-                def.Children.Length>0 || def.Before.Length>0 || def.After.Length>0 || def.Attack==null || def.Target==null)
-                throw new InvalidDataException("Expected a supported direct skill of the requested type.");
-            return new SkillInput{Id=s.Id,Level=s.Level};
+            string? issue=s==null || s.Level<1 || !definitions.TryGetValue(s.Id,out var def) ? "battle_skill_unverified" :
+                def.Type!=type ? "battle_skill_type_mismatch" :
+                def.Children.Length>0 ? "battle_child_skill_unsupported" :
+                def.Before.Length>0 || def.After.Length>0 ? "battle_skill_buffs_unsupported" :
+                def.Attack==null ? "battle_attack_unverified" :
+                def.Target==null ? "battle_target_unverified" :
+                def.Channel==4 ? "battle_revival_unsupported" : null;
+            if (issue!=null)
+            {
+                if (dispatch) throw new GameFault(409,issue);
+                throw new InvalidDataException(issue);
+            }
+            return new SkillInput{Id=s!.Id,Level=s.Level};
         }
         RoleHealth Create(WaveFighter f)
         {
@@ -109,6 +132,13 @@ public sealed class DirectWaveReplay(AssetCatalog catalog)
         var roles=start.Fighters.Select(Create).ToArray();
         var random=new BattleRandom(start.Seeds,start.Wave);
         var wave=new PveWave(roles,start.AttackTurn,start.Limit,start.MoreWaves,start.AutoAttack,random,damage);
+        return (wave,roles,random);
+    }
+
+    private static byte[] Simulate(WaveStart start,string revision,IReadOnlyDictionary<int,SkillDefinition> definitions,
+        PveDamageRules? damage)
+    {
+        var (wave,roles,random)=Prepare(start,definitions,damage,false);
         var turns=new List<ReplayTurn>();
         while (wave.Next() is { } action)
         {

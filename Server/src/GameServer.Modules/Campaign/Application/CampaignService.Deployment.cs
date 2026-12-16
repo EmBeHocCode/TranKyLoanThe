@@ -16,7 +16,9 @@ public sealed record DeployedHero(HeroEntry Hero,int Cell,int Position,HeroAttac
     {
         if (template.PrototypeId!=prototype) throw new GameFault(409,"hero_prototype_changed");
         if (state==null) throw new GameFault(409,"hero_skill_state_unverified");
-        var selection=template.Select(main,state);
+        (int Common,int Angry,int Level) selection;
+        try { selection=template.Select(main,state); }
+        catch (ArgumentException) { throw new GameFault(409,"invalid_hero_skill_state"); }
         return (new(selection.Common,selection.Level),new(selection.Angry,selection.Level));
     }
 }
@@ -24,6 +26,11 @@ public sealed record CampaignDeployment(long CharacterId,long Revision,int Chapt
     string CampaignRevision,string SkillRevision,string DeploymentRevision,int WinCost,int Remaining,
     IReadOnlyList<DeployedHero> Heroes)
 {
+    // These belong to the revision used to place the fighters. Never serialize
+    // these rules into a client DTO or reread different active heads at Bind.
+    internal IReadOnlyDictionary<int,SkillDefinition>? Definitions { get; init; }
+    internal PveDamageRules? Damage { get; init; }
+
     public long[] MainSlots()
     {
         var slots=new long[6];
@@ -38,12 +45,16 @@ public sealed record CampaignDeployment(long CharacterId,long Revision,int Chapt
     {
         var byInstance=Heroes.ToDictionary(h=>h.Hero.Id);
         if (wave.Fighters==null || instances.Count!=Heroes.Count) throw new GameFault(409,"formation_changed");
+        if (wave.Seeds==null || wave.Fighters.Length is <2 or >50) throw new GameFault(409,"invalid_wave");
+        if (Damage==null || Definitions==null) throw new GameFault(409,"battle_catalog_unverified");
         var fighters=new WaveFighter[wave.Fighters.Length];
         var actors=new HashSet<int>();
         for (int i=0;i<fighters.Length;i++)
         {
             var fighter=wave.Fighters[i];
-            if (fighter==null || fighter.Id<=0 || !actors.Add(fighter.Id)) throw new GameFault(409,"invalid_wave");
+            if (fighter==null || fighter.Stats==null || fighter.Id<=0 || !actors.Add(fighter.Id))
+                throw new GameFault(409,"invalid_wave");
+            fighter=fighter with { Stats=new(fighter.Stats) };
             if (fighter.Enemy)
             {
                 fighters[i]=fighter;
@@ -60,7 +71,9 @@ public sealed record CampaignDeployment(long CharacterId,long Revision,int Chapt
             }
         }
         if (byInstance.Count!=0) throw new GameFault(409,"formation_changed");
-        return wave with {Fighters=fighters};
+        var bound=wave with {Fighters=fighters,Seeds=wave.Seeds.ToArray()};
+        DirectWaveReplay.ValidateDispatch(bound,Definitions,Damage);
+        return bound;
     }
 }
 
@@ -129,6 +142,7 @@ public sealed partial class CampaignService
         }
         if (!members.Any(m=>m.Hero.IsMain)) throw new GameFault(409,"starter_required");
         return new(profile.Uid,profile.Revision,chapter.Id,stageId,policy.Value.Revision,battle.Value.Revision,
-            revision,terms.Cost,terms.Remaining,members.AsReadOnly());
+            revision,terms.Cost,terms.Remaining,members.AsReadOnly())
+            {Definitions=battle.Value.Definitions,Damage=battle.Value.Damage};
     }
 }

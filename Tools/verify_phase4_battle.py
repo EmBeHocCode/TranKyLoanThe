@@ -693,12 +693,63 @@ for weights in ([],[10000],[4000,6000],[3333,3333,3334],[0,5000,5000],[2500,7500
         traces=[phase_trace(total,health_vm.table_from(weights),server,simple).decode('ascii')
                 for server,simple in [(True,False),(False,True),(False,False)]]
         phase_cases.append([weights,total,*traces])
+health_vm.execute(slices('battle/fight/FightRole',['initStateLimit','changeStateLimit','checkStateLimit',
+    'checkBuffStates','getLeftGildEnergy','getHasGildedIgnore']))
+health_vm.execute(slices('battle/fight/FightOperateLogic',['resetHeroTrigerCurRound']))
+health_vm.execute(slices('battle/buffs/manualBuffs/BuffGildedEnergy',['runBuff','removeBuff']))
+energy_trace=health_vm.execute(b"""
+IS_SERVER=true
+local function noop() end
+super={runBuff=function() return true end,removeBuff=noop}
+local function wrap(t) return setmetatable(t,{__index=_G}) end
+return function(limit,ignore,damage,stack)
+    local function role(id)
+        return wrap({health=1000,hp_base=1000,hid=id,teamId=1,isEnemy=false,damageLimit={},cureLimit={},
+            showDeclareCharacter=noop,beAttack=noop,_invalidateAttrsCache=noop,updataProgressBar=noop,
+            numOfBeDamage=0,numOfDamage=0,numOfCure=0,numshields={},is_gilded_limit_arr={},
+            buffStates={is_gilded_limit=0,is_gilded_super_ignore=0},curGildedEnergy=100,
+            maxGildedEnergy=100,changeGildedEnergyArr={}})
+    end
+    local hero,attacker=role(1),role(2)
+    hero:initStateLimit()
+    FightTeamAttrManager=wrap({_ownTeamAttrs={},updateAllTeamEffect=noop})
+    _FIGHTLOGIC=wrap({round=1,hasGildTable={{hero},{}},heroHealthPercentInfo={{1000,1000}}})
+    local function add(target,id,state,value)
+        local buff=wrap({key_id=id,RunNum=1,hero=target,buffData={effect_state=state},
+            getEffectData=function() return value end})
+        assert(buff:runBuff())
+        return buff
+    end
+    add(hero,1,139,limit)
+    if ignore>=0 then add(attacker,1,141,ignore) end
+    local extra,other
+    if stack==1 then extra=add(hero,2,139,1500); other=add(attacker,2,141,2500) end
+    local result={}
+    for i,d in ipairs({-damage,-15,-11,-20,-31}) do
+        if i==3 then
+            _FIGHTLOGIC.round=2
+            _FIGHTLOGIC:resetHeroTrigerCurRound()
+            if extra then extra:removeBuff(); other:removeBuff() end
+        end
+        local skill={record={id=i<4 and 11 or 12}}
+        _FIGHTLOGIC:resetHeroTrigerCurSkill(attacker)
+        local delta=hero:changeHealth(d,false,false,attacker,nil,true,false,skill)
+        result[i]=table.concat({delta,hero.health,hero.curGildedEnergy,hero.changeGildedEnergyArr[_FIGHTLOGIC.round] or 0,
+            hero.hasTrigerGild and 1 or 0,hero.stateLimit.is_hasTrigerGildRound},':')
+    end
+    return table.concat(result,',')
+end
+""")
+energy_cases=[[cap,ignore,hit,stack,energy_trace(cap,ignore,hit,stack).decode('ascii')]
+              for cap in (0,2500,3333,10000) for ignore in (-1,0,5000,15000)
+              for hit in (10,25,70,180) for stack in (0,1)]
 with args.output.open('x',encoding='utf8') as file:
     json.dump({'data_kind':'synthetic_inputs_original_luajit_outputs','cases':cases,
                'power':{'terms':terms,'expected':fc},'chapterStars':stars,'endings':endings,
                'playerProgress':progress,'skillSetup':skills,'triggerEvents':triggers,'targetSelection':targets,
                'randomStreams':streams,'buffStates':buffs,'buffTiming':timings,'buffStack':stacks,
-               'pveRounds':turns,'rageChanges':powers,'healthChanges':health_cases,'phases':phase_cases},file,indent=2)
+               'pveRounds':turns,'rageChanges':powers,'healthChanges':health_cases,'phases':phase_cases,
+               'gildedEnergy':energy_cases},file,indent=2)
     file.write('\n')
 print(f'{len(cases)+1} formula cases, {len(stars)} chapter transitions, {len(endings)} endings, {len(progress)} player EXP cases')
 print(f'{len(skills)} skill initialization cases with synthetic rows')
@@ -712,3 +763,4 @@ print(f'{len(turns)} PvE dispatch traces with synthetic roles')
 print(f'{len(powers)} rage cast and power changes with synthetic roles')
 print(f'{len(health_cases)} health, shield and lethal traces with synthetic roles')
 print(f'{len(phase_cases)} server, simple and multi-phase client comparisons')
+print(f'{len(energy_cases)} two-round energy and bypass traces')

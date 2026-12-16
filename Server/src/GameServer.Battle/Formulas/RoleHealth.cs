@@ -37,15 +37,13 @@ namespace TranKyLoanThe.GameServer.Battle
         private readonly LinkedList<double> shields=new LinkedList<double>();
         private readonly TeamShield team;
         private readonly RoundRole role;
-        private int? lastCaster;
-        private bool broken;
         public double Current { get; private set; }
         public double Maximum { get; }
         public double DamageReceived { get; private set; }
         public double DamageDealt { get; private set; }
         public double HealingDone { get; private set; }
-        public double Energy { get; private set; }
-        public double EnergyMaximum { get; }
+        public GildedEnergy Gild { get; }
+        public double Energy=>Gild.Current;
         public IReadOnlyCollection<double> Shields=>new List<double>(shields);
         public HealthState State { get; set; }
         public double? DamageLimit { get; set; }
@@ -53,15 +51,13 @@ namespace TranKyLoanThe.GameServer.Battle
 
         public RoleHealth(RoundRole role,TeamShield team,double hp,double maxHp,double energy,double maxEnergy)
         {
-            if (!double.IsFinite(hp) || !double.IsFinite(maxHp) || !double.IsFinite(energy) ||
-                !double.IsFinite(maxEnergy) || maxHp<=0 || hp<0 || hp>maxHp || energy<0 || energy>maxEnergy)
-                throw new ArgumentException("Invalid health or energy snapshot.");
+            if (!double.IsFinite(hp) || !double.IsFinite(maxHp) || maxHp<=0 || hp<0 || hp>maxHp)
+                throw new ArgumentException("Invalid health snapshot.");
             this.role=role??throw new ArgumentNullException(nameof(role));
             this.team=team??throw new ArgumentNullException(nameof(team));
             Current=hp;
             Maximum=maxHp;
-            Energy=energy;
-            EnergyMaximum=maxEnergy;
+            Gild=new GildedEnergy(energy,maxEnergy);
         }
 
         public void AddShield(double amount)
@@ -72,14 +68,9 @@ namespace TranKyLoanThe.GameServer.Battle
 
         // Called for all active roles at resetHeroTrigerCurSkill, including
         // those that were not hit by the previous attack.
-        public void BeginActiveSkill(int caster)
-        {
-            if (caster<=0) throw new ArgumentOutOfRangeException(nameof(caster));
-            if (lastCaster!=caster) broken=false;
-            lastCaster=caster;
-        }
+        public void BeginActiveSkill(int caster)=>Gild.BeginActiveSkill(caster);
 
-        private double Absorb(double delta)
+        private double Absorb(double delta,RoleHealth? source)
         {
             delta=team.Absorb(delta);
             if (!Has(HealthState.IgnorePersonalShield))
@@ -92,26 +83,19 @@ namespace TranKyLoanThe.GameServer.Battle
                     delta=0;
                 }
             }
-            // Only the unrestricted gilded energy rule is supported.
-            if (EnergyMaximum<=0) return delta;
-            if (delta<0 && Energy>0)
-            {
-                if (-delta>Energy) broken=true;
-                Energy=Math.Max(0,Energy+delta);
-                return 0;
-            }
-            return delta<0 && broken ? 0 : Math.Truncate(delta);
+            return Gild.Absorb(delta,source?.Gild);
         }
 
         private bool Has(HealthState flag)=>(State&flag)!=0;
 
         public (double Reported,double Applied,bool Lethal) Change(double delta,RoleHealth? source,
-            bool ignoreSuper,bool jumpSuperCheck,Action<RoleHealth>? beforeDeath=null)
+            bool ignoreSuper,bool jumpSuperCheck,Action<RoleHealth>? beforeDeath=null,int? skillId=null)
         {
             static bool Invalid(double? x)=>x.HasValue && (x.Value<0 || !double.IsFinite(x.Value));
             if (!double.IsFinite(delta) || Invalid(DamageLimit) || Invalid(HealLimit))
                 throw new ArgumentException("Invalid change or cap.");
             if (role.Dead) throw new InvalidOperationException("Revival requires a separate effect.");
+            Gild.ObserveHit(skillId);
             if (delta<0 && DamageLimit is double damage) delta=Math.Max(delta,-damage);
             if (delta>0 && HealLimit is double heal) delta=Math.Min(delta,heal);
             bool bypass=source!=null && ignoreSuper && !jumpSuperCheck;
@@ -128,7 +112,7 @@ namespace TranKyLoanThe.GameServer.Battle
             }
             else if (source!=null) source.HealingDone+=delta;
 
-            delta=Absorb(delta);
+            delta=Absorb(delta,source);
             double reported=delta;
             bool lethal=delta<0 && Current+delta<=0;
             if (lethal) beforeDeath?.Invoke(this);

@@ -409,3 +409,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - PARTIAL. RoleHealth xử lý giới hạn sát thương và hồi máu, đảo chiều, trạng thái cấm, khiên chung, khiên cá nhân theo thứ tự, năng lượng không giới hạn theo vòng, sự kiện trước khi bị hạ và giữ 1 HP. Tách lượng ghi vào thống kê, giá trị trả về và HP thực thay đổi. Kiểm vai trò đã bị hạ bỏ lượt qua PveRoundQueue.
 - 158 chuỗi tổng hợp khớp LuaJIT. Thêm 42 ca phân biệt server xử lý một lần, trình bày đơn giản và nhiều đợt có phần dư. Build/Tests/20261216-131920745 đạt 75/75, 0 lỗi và 0 cảnh báo .NET. Tái tạo 3.538 dòng, chỉ bằng chứng fight thay đổi. Không nâng trạng thái UI hoặc tích hợp.
 - Tiếp theo kiểm quy tắc giới hạn năng lượng theo vòng và hiệu ứng bỏ qua, sau đó nối chuyển trạng thái giữa các lượt. Chưa kiểm thế thân, hồi sinh, trận đầy đủ và replay. CONFIG-01, APK-01, MSI-01 và HOST-01 còn hiệu lực.
+
+## VII.2b và XII.9 · 16/12/2026 · Năng lượng theo vòng
+
+- PARTIAL. GildedEnergy nối RoleHealth với hiệu ứng 139 và 141 dạng số, mỗi bản ghi chạy một lần. Phân biệt đổi vòng, đổi người đánh và đổi ID kỹ năng. Kiểm cộng dồn, gỡ hiệu ứng, hạn mức 100 lần và lượng xuyên bảo vệ. Lua có thể trả năng lượng âm do cộng chi phí hai lần ở nhánh vượt ngưỡng. Giữ hành vi đã đo trong mô hình thử, không suy ra định mức thật.
+- 128 chuỗi LuaJIT tổng hợp, mỗi chuỗi 5 đòn qua 2 vòng. Build/Tests/20261216-132248381 đạt 77/77, 0 lỗi và 0 cảnh báo .NET. Đối chiếu 3.538 dòng, chỉ bằng chứng fight thay đổi. Chưa có ánh xạ hiệu ứng 140 vào luồng sát thương.
+- Tiếp theo nối mô hình lượt, HP và kết thúc đợt trên cùng một tập vai trò, kiểm thứ tự sự kiện khi tướng bị hạ. Chưa xác nhận trận chuẩn hoặc replay. Giữ CONFIG-01, APK-01, MSI-01 và HOST-01.

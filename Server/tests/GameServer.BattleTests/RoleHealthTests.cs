@@ -58,6 +58,62 @@ public class RoleHealthTests
     }
 
     [Fact]
+    public void EnergyThresholdAndBypassMatchTwoRoundsOfLua()
+    {
+        using var fixture=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory,"battle-luajit-4199.json")));
+        var cases=fixture.RootElement.GetProperty("gildedEnergy");
+        Assert.Equal(128,cases.GetArrayLength());
+        foreach (var row in cases.EnumerateArray())
+        {
+            var hero=new RoleHealth(Role(1,false),new TeamShield(0),1000,1000,100,100);
+            var attacker=new RoleHealth(Role(2,true),new TeamShield(0),1000,1000,100,100);
+            var limit=hero.Gild;
+            limit.Add(1,139,row[0].GetInt32());
+            if (row[1].GetInt32()>=0) attacker.Gild.Add(1,141,row[1].GetInt32());
+            bool stack=row[3].GetInt32()==1;
+            if (stack) { limit.Add(2,139,1500); attacker.Gild.Add(2,141,2500); }
+            var trace=new List<string>();
+            foreach (int amount in new[]{row[2].GetInt32(),15,11,20,31})
+            {
+                if (trace.Count==2)
+                {
+                    limit.BeginRound(2);
+                    if (stack) { Assert.True(limit.Remove(2)); Assert.True(attacker.Gild.Remove(2)); }
+                }
+                hero.BeginActiveSkill(2);
+                var hit=hero.Change(-amount,attacker,false,false,skillId:trace.Count<3 ? 11 : 12);
+                double[] values=[hit.Reported,hero.Current,hero.Energy,limit.RoundUsage,
+                    limit.Protected ? 1 : 0,limit.RemainingTriggers];
+                trace.Add(string.Join(":",values.Select(n=>n.ToString(CultureInfo.InvariantCulture))));
+            }
+            Assert.Equal(row[4].GetString(),string.Join(",",trace));
+        }
+    }
+
+    [Fact]
+    public void EnergyTriggerBudgetIsPerRoleAndDoesNotResetAtRoundBoundary()
+    {
+        var hero=new RoleHealth(Role(1,false),new TeamShield(0),100,100,50,50);
+        var energy=hero.Gild;
+        energy.Add(1,139,0);
+        Assert.Throws<ArgumentException>(()=>energy.Add(1,139,2500));
+        Assert.Throws<ArgumentException>(()=>energy.Add(2,140,10000));
+        Assert.Throws<ArgumentOutOfRangeException>(()=>energy.BeginRound(1));
+        for (int round=1;round<=101;round++)
+        {
+            if (round>1) energy.BeginRound(round);
+            hero.BeginActiveSkill(2);
+            hero.Change(-10,null,false,false,skillId:round);
+            Assert.Equal(Math.Max(100-round,0),energy.RemainingTriggers);
+            Assert.Equal(round<=100 ? 50 : 40,energy.Current);
+        }
+        Assert.True(energy.Remove(1));
+        Assert.False(energy.Remove(1));
+        Assert.Throws<ArgumentOutOfRangeException>(()=>hero.Change(-10,null,false,false,skillId:0));
+        Assert.Equal(40,energy.Current);
+    }
+
+    [Fact]
     public void ServerAppliesOneChangeAndClientKeepsLastPhaseRemainder()
     {
         using var fixture=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory,"battle-luajit-4199.json")));

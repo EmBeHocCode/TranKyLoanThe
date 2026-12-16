@@ -195,6 +195,9 @@ def mapped_state(row, matches, names, packaged):
                "scope:shared/game/manager", "scope:shared/game/struct/copy"}:
         logic = "FIXTURE_VERIFIED_PARTIAL"
         integrated = "SERVER_ONLY"
+    if key in {"button:4/1","button:10/1"}:
+        logic = "FIXTURE_VERIFIED_PARTIAL"
+        integrated = "CLIENT_AND_API_TESTED_SEPARATELY"
     if key == "scope:shared/game/dbReader":
         logic = "FIXTURE_VERIFIED_PARTIAL"
         integrated = "NOT_VERIFIED"
@@ -263,6 +266,11 @@ def main():
                     "Gameplay APK uses FuncMenu and FuncMenuProxy. Verified group 4 and 10 selectors with "
                     "loopback unlock snapshots. LuaJIT widgets cover direct entry at 49, submenu at 50, "
                     "node 83 refresh, stale taps, outside dismissal and Back. No draw or native acceptance.")
+            if row["id"] in {"button:4/1","button:10/1"}:
+                row["milestone2_evidence"]+=(
+                    " Route 42 displays read-only counter status via an existing notice. Java to HTTP to SQLite "
+                    "fixture verified across restart, one-shot response, busy guard, refresh and logout. "
+                    "LuaJIT tested separately. No payment, draw or grant.")
             if row["id"]=="panel:raffleMainPanel":
                 row["milestone2_status"]="PARTIAL"
                 row["milestone2_evidence"]=(

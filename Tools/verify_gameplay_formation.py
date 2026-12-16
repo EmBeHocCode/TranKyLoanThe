@@ -730,7 +730,7 @@ def verify(apk, assets, skill_fixture=None):
             layout_names[name] = runtime.table_from({widget: True for widget in names(metadata["widgetTree"])})
         lua_files = ["formation_controls", "formation_candidates", "formation_unions", "battle_lineup", "union_icons", "hero_view", "hero_portraits", "controller", "lobby_controls", "lobby_menu",
                      "item_bag", "item_sales", "item_boxes", "item_choice", "reward_icon", "profile_frames", "ui/TabButtonList", "client_data",
-                     "owned_assets", "feature_catalog_export", "version", "growth_rewards", "hud_status",
+                     "owned_assets", "feature_catalog_export", "version", "growth_rewards", "hud_status", "recruitment",
                      "game/dbReader/LevelUpExpReader", "hero_evolution", "hero_attributes", "equipment_detail",
                      "equipment_refinement", "material_guide", "campaign", "ui/UIEffectUtil"]
         lua_files.extend(["campaign_map","campaign_info"])

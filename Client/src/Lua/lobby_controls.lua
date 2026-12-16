@@ -378,9 +378,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         return widget
     end
 
-    feature.jiuguan = function()
-        notify("Chiêu mộ", "Chưa hỗ trợ rút tướng. Không trừ vật phẩm hoặc lượt chiêu mộ.")
-    end
+    feature.jiuguan = require("scripts/recruitment")(host,notify)
     feature.hongjiang = function()
         notify("Rút tướng đỏ", "Chưa hỗ trợ rút tướng đỏ.")
     end

@@ -42,6 +42,7 @@ final class LocalServer {
     private static final String REINFORCEMENT="/api/local-dev/v1/equipment/reinforcement";
     private String growth;
     private String campaign;
+    private String recruitment;
 
     synchronized boolean authenticate(String username, String password, boolean register) {
         return begin(() -> {
@@ -230,6 +231,32 @@ final class LocalServer {
     }
     synchronized String growthResult() { return growth; }
     synchronized String campaignProgress() { return campaign; }
+    synchronized String takeRecruitment() {
+        String snapshot=recruitment;
+        recruitment=null;
+        return snapshot;
+    }
+
+    synchronized boolean readRecruitment() {
+        String session=bearer;
+        if (session==null || pending!=null) return false;
+        return begin(() -> {
+            JSONObject view=request("GET","/api/local-dev/v1/recruitment",session,null);
+            JSONArray pools=view.getJSONArray("pools");
+            if (!Boolean.FALSE.equals(view.get("drawSupported")) || pools.length()!=2
+                    || !view.getString("configRevision").matches("[0-9a-f]{64}"))
+                throw new RequestFailure("recruitment_unverified");
+            view.put("revision",Long.toString(view.getLong("revision")));
+            for (int i=0;i<pools.length();i++) {
+                JSONObject pool=pools.getJSONObject(i);
+                if (!pool.isNull("counterRevision"))
+                    pool.put("counterRevision",Long.toString(pool.getLong("counterRevision")));
+            }
+            Result result=new Result("ok",null,null);
+            result.recruitment=view.toString();
+            return result;
+        });
+    }
     synchronized boolean claimCampaign(int chapters, String revision, String claimRevision) {
         String session=bearer;
         if (session==null || chapters<=2 || claimRevision==null || claimRevision.length()!=64) return false;
@@ -503,6 +530,7 @@ final class LocalServer {
 
     private boolean begin(Work action) {
         if (pending != null) return false;
+        recruitment=null;
         pending = worker.submit(() -> {
             try {
                 return action.run();
@@ -546,6 +574,7 @@ final class LocalServer {
             if (result.level != null) level = result.level;
             if (result.growth != null) growth = result.growth;
             if (result.campaign != null) campaign = result.campaign;
+            recruitment=result.recruitment;
             if (result.evolution != null) evolution = result.evolution;
             if (result.reinforcement != null) reinforcement = result.reinforcement;
             if (result.refinement != null) refinement = result.refinement;
@@ -575,6 +604,7 @@ final class LocalServer {
         reinforcement = null;
         refinement = null;
         if (pending != null) pending.cancel(true);
+        recruitment=null;
         pending = null;
         if (ending != null) {
             worker.submit(() -> {
@@ -696,6 +726,7 @@ final class LocalServer {
         String level;
         String growth;
         String campaign;
+        String recruitment;
         String evolution;
         String reinforcement;
         String refinement;

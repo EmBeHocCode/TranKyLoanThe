@@ -1110,6 +1110,7 @@ do
         return function() end
     end}
     data.row=function(db,kind,id)
+        if db=="raffle" then return {name="Pool "..id} end
         if db=="function_node" and id==83 then return {require_lv="50"} end
         if db=="function_button" and id==4 then
             return {button_number="1",button_1="function_card2.png,42,chouka,0,34,20|40,50"}
@@ -1136,8 +1137,11 @@ do
         error("missing draw button")
     end
     local n=#bar
+    failure="recruitment_unverified"
     tap(draw())
-    assert(#bar==n and notices[#notices]:find("Không trừ",1,true))
+    assert(#bar==n and notices[#notices]:find("Chưa xác minh cấu hình",1,true))
+    assert(#requests==count+1 and requests[#requests][1]=="beginRecruitmentRead")
+    failure=nil
     p.level,p.levelUnlocks.level=50,50
     opts.refresh()
     tap(draw())
@@ -1166,9 +1170,42 @@ do
     tap(draw())
     tap(draw())
     assert(bar[#bar].removed)
+    local one={poolId=1,status="read_only",counterRevision="9007199254740993",
+        display={freeRemaining=2,cooldownLeft=0,recoveryLeft=0,freeAvailable=true}}
+    local two={poolId=2,status="counter_unverified"}
+    payload.takeRecruitment={revision="45",configRevision=string.rep("c",64),
+        drawSupported=false,pools={two,one}}
     tap(draw())
     tap(bar[#bar].children[1])
-    assert(bar[#bar].removed and notices[#notices]:find("Không trừ",1,true) and #requests==count)
+    assert(bar[#bar].removed and notices[#notices]=="Pool 1: 2 lượt miễn phí\nPool 2: chưa có bộ đếm")
+    local function read(text)
+        tap(draw())
+        tap(bar[#bar].children[1])
+        assert(notices[#notices]:find(text,1,true),notices[#notices])
+    end
+    one.display.freeAvailable=false
+    read("Không đọc được")
+    one.display.cooldownLeft=9
+    two.status="clock_mismatch"
+    read("chờ 9 giây\nPool 2: sai thời gian")
+    one.display.freeRemaining,one.display.recoveryLeft=0,13
+    two.status="catalog_changed"
+    read("hồi sau 13 giây\nPool 2: cấu hình đã đổi")
+    one.display.recoveryLeft=0
+    read("hết lượt miễn phí")
+    two.poolId=1
+    read("Không đọc được")
+    two.poolId=2
+    payload.takeRecruitment.drawSupported=true
+    read("Không đọc được")
+    failure="invalid_session"
+    read("Phiên đã hết hạn")
+    failure="server_unavailable"
+    read("Không đọc được")
+    failure,payload.takeRecruitment=nil,nil
+    for i=count+1,#requests do
+        assert(requests[i][1]=="beginRecruitmentRead" and #requests[i][2]==0 and requests[i][3]=="()Z")
+    end
     data.row,CCScaleBy=previous,oldScale
     opened.UI_main_bottom=menu
 end

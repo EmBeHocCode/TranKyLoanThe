@@ -128,8 +128,38 @@ for elite,maximum in [(False,3),(True,7)]:
         for value in range(1,maximum+1):
             previous,count,bits=transition(elite,prior,value)
             stars.append([previous,prior if elite else 0,0 if elite else value,value if elite else 0,count,bits])
+# Compare actual 4199 control flow with a synthetic active-role snapshot.
+fight_vm=LuaRuntime(encoding=None)
+logic=(args.assets/'game/battle/fight/FightOperateLogic.lua').read_bytes()
+for fn in (b'isBattleOver',b'isFightOver',b'getFightResultData'):
+    fight_vm.execute(re.search(rb'^function '+fn+rb'\(.*?^end\b',logic,re.M|re.S)[0])
+conclude=fight_vm.execute(b"""
+IS_SERVER=true
+local function noop() end
+FightUtils={fightLog=noop,fightTagLog=noop}
+FightReportCreater={getReport=function() return {} end}
+return function(h,e,c,r,limit,boundary,more,kind,param,pvp,turn)
+    local s={heroTable={},enemyTable={},roleArray={},round=r,round_limit=limit,currentEnemyID=1,
+        teamArrayData={arrTeam2={[2]=more==1 and {} or nil},ret={atkTurn=turn}},
+        fightConditionInfo={kind,param},undataTeamHeroAndEnemy=noop,getStatisticalDataInfo=noop,
+        proxy={_isPVP=pvp==1,setStatisticalDataInfo=noop}}
+    for i=1,h+c do s.heroTable[i]={health=1,hp_base=100,isMilitaryCounsellor=i>h} end
+    for i=1,e do s.enemyTable[i]={} end
+    if not isBattleOver(s,boundary==1) then return 0 end
+    if not isFightOver(s) then return 1 end
+    return getFightResultData(s).fightReport.appraisal
+end
+""")
+endings=[]
+for kind,param in [(0,0),(1,10),(2,10),(3,2),(4,5000)]:
+    for h,e,c,r,boundary,more in [(1,1,0,2,0,0),(1,0,0,3,0,0),(0,1,0,3,0,0),
+        (0,0,0,3,0,0),(1,0,0,3,0,1),(1,0,1,3,0,1),(0,1,1,3,0,1),
+        (2,0,0,3,0,1),(2,0,0,3,0,0),(1,1,0,10,0,0),(1,1,0,10,1,0),(1,0,0,10,0,1)]:
+        for pvp,turn in ([(0,1),(1,1),(1,2)] if r==10 and boundary else [(0,1)]):
+            row=[h,e,c,r,10,boundary,more,kind,param,pvp,turn]
+            endings.append([*row,conclude(*row)])
 with args.output.open('x',encoding='utf8') as file:
     json.dump({'data_kind':'synthetic_inputs_original_luajit_outputs','cases':cases,
-               'power':{'terms':terms,'expected':fc},'chapterStars':stars},file,indent=2)
+               'power':{'terms':terms,'expected':fc},'chapterStars':stars,'endings':endings},file,indent=2)
     file.write('\n')
-print(f'{len(cases)+1} formula cases and {len(stars)} chapter transitions')
+print(f'{len(cases)+1} formula cases, {len(stars)} chapter transitions, {len(endings)} endings')

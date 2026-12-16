@@ -1149,7 +1149,18 @@ public sealed class OwnedAssetTests
         long hero=Assert.Single(profiles.ReadRoster(account).Heroes).Id;
         var board=formation.PlaceStarter(account,1,1);
         var report=new ResolvedVictory(Guid.NewGuid(),id,board.Revision,Revision,1001,102,[hero,0,0,0,0,0],2,0);
-        VictoryReceipt Post(ResolvedVictory r)=>Service().SettleVictory(account,r,"synthetic outcome"u8);
+        var terminal=new CampaignEnd([hero],0,0,3,10,false,false,0,0);
+        VictoryReceipt Post(ResolvedVictory r)=>Service().SettleVictory(account,r,terminal,"synthetic outcome"u8);
+        void Check(string reason,CampaignEnd end)=>Reject(reason,()=>service.SettleVictory(account,report,end,"synthetic outcome"u8));
+        Check("battle_lost",terminal with {ActiveHeroes=[],ActiveEnemies=1});
+        Check("battle_lost",terminal with {ActiveEnemies=1,Round=10,NewRound=true});
+        Check("battle_not_finished",terminal with {HasNextWave=true});
+        Check("battle_not_finished",terminal with {ActiveEnemies=1});
+        Check("invalid_wave",terminal with {Condition=2,Parameter=1});
+        Check("invalid_active_roles",terminal with {ActiveHeroes=[hero,hero]});
+        Check("invalid_active_roles",terminal with {ActiveHeroes=[hero+1]});
+        Check("hp_condition_unverified",terminal with {Condition=4,Parameter=5000});
+        Assert.Empty(service.History(account,102));
         Reject("battle_owner_mismatch",()=>Post(report with {CharacterId=id+1}));
         Reject("formation_changed",()=>Post(report with {Formation=[hero,hero,0,0,0,0]}));
         Reject("invalid_star_result",()=>Post(report with {Stars=0}));
@@ -1168,7 +1179,8 @@ public sealed class OwnedAssetTests
         Change("UPDATE wallet_balances SET balance=100 WHERE character_id=$id AND currency_id='execution'");
         var first=await Task.WhenAll(Enumerable.Range(0,4).Select(_=>Task.Run(()=>Post(report))));
         Assert.All(first,x=>Assert.Equal(new VictoryReceipt(3,1001,102,1,2,0,2,95),x));
-        Reject("request_conflict",()=>service.SettleVictory(account,report,"different"u8));
+        Reject("request_conflict",()=>service.SettleVictory(account,report,terminal,"different"u8));
+        Check("request_conflict",terminal with {Round=4});
         Reject("stale_profile",()=>Post(report with {BattleId=Guid.NewGuid()}));
         var weaker=Post(report with {BattleId=Guid.NewGuid(),Revision=3,Stars=1});
         Assert.Equal(2,weaker.BestStars);
@@ -1239,7 +1251,7 @@ public sealed class OwnedAssetTests
         Reject("campaign_locked",()=>service.Claim(account,request));
         var starter=Assert.Single(profiles.ReadRoster(account).Heroes).Id;
         var win=service.SettleVictory(account,new(Guid.NewGuid(),id,before.Revision,Revision,
-            1002,100206,[starter,0,0,0,0,0],2,0),"synthetic final stage"u8);
+            1002,100206,[starter,0,0,0,0,0],2,0),new([starter],1,0,5,5,true,false,2,5),"synthetic final stage"u8);
         before=service.Read(account);
         Assert.Equal(win.Revision,before.Revision);
         Assert.Equal(3,before.Completed);

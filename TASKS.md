@@ -116,7 +116,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | XII.6 | Equipment | PARTIAL | Mặc, tháo, thay, chuyển, báo phí và cường hóa và tinh luyện theo cấu hình riêng. Túi và đội hình dùng chung controller. Xem nguồn mảnh khi thiếu định mức. Đã thử cấp và mặc đồ từ hộp chương. Thiếu cấp nhận, giá, quy tắc tăng cấp gốc, thanh toán và EXP dư, duyên, hiệu ứng và loại đặc biệt. |
 | XII.7 | Hero Progression | PARTIAL | Tăng cấp đơn và tự động theo định mức. Thử cộng EXP dư dưới trần với grantedExp tường minh và tính lại phí cấp kế tiếp. Tiến một bậc, tra nguồn và lượt theo chủ sở hữu. Còn phí thật, EXP vượt trần, tự chọn vật phẩm, tướng dư và hiệu ứng. |
 | XII.8 | Recruitment | BLOCKED | Thiếu pool, trọng số, quota và quy tắc bảo đảm khi chiêu mộ. |
-| XII.9 | Battle Engine | PARTIAL | Đối chiếu 20 ca công thức và 68 chuyển trạng thái sao bằng LuaJIT. C# nhận kết quả nội bộ, chưa xác định người thắng, dựng lượt hay kiểm replay. Xem VII.4. |
+| XII.9 | Battle Engine | PARTIAL | Đối chiếu 20 ca công thức và 68 chuyển trạng thái sao bằng LuaJIT. Đã đối chiếu thêm 70 tình huống kết thúc đợt và xét thắng thua. Chưa tự sinh trạng thái trận, dựng lượt hay kiểm replay. Xem VII.4. |
 | XII.10 | Campaign và Dungeon | PARTIAL | Đối chiếu 7 ca đọc HTTP với Lua. Đã thử kết quả thắng nội bộ, kiểm đội hình, trừ lượt và thể lực, mở mốc 62 và dùng hộp. Thiếu định mức thật, nguồn trận, thua, EXP trận, rơi đồ, càn quét, reset, rương sao và phụ bản ngày. |
 | XII.11 | Mọi hệ thống khác theo FEATURE_MATRIX | PARTIAL | Đã nối menu hoạt động và nhận quà hoạt động 2 trên fixture. Theo dõi các phần còn lại theo FEATURE_MATRIX. |
 | XII.12 | Code mới trong cấu trúc mới, config hợp lệ và không đoán luật | PARTIAL | Đổi tên, đội hình và preview phát triển trong cấu trúc đã nghiệm thu. Nguồn phí, gate và luồng đổi chỗ theo Lua/reader có bằng chứng. |
@@ -285,3 +285,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - Fixture đặt sẵn cấp 7, hai chương đầu và lượt. Server nhận kết quả tổng hợp ải 100206. Java → HTTP → SQLite nhận hộp, đặt tướng ô 2, mặc đồ, tăng hai cấp với 22 + 14 EXP. Gửi lại không trừ thêm. Sau restart giữ 33 bảng, 44 dòng, FK và integrity đạt.
 - Build/VictoryV4/Gameplay-V4-carry-unsigned.apk SHA-256 743f1d4c7f6b2a9dfd1a47f317e08e6f0c5c9e71df2334223b5b84107ca06f65. Tiền tố SHA-256 Host 75f74635b5b3c6a6, Modules a1e8aeb2e3346263, Persistence 0c56cd6e671c8cb5. Revision thử campaign d94cc726cbd0, direct_use 962291820e3a, hero_exp d7ccc09b3b73.
 - Tiếp theo đối chiếu nguồn đầu vào và kết quả của doBattle, quy tắc cấp lượt, phí và phần thưởng qua reader được phép. Chưa ký APK, chạy MSI hay triển khai. Cần backup và thử rollback trên bản sao DB vận hành trước cutover.
+
+## Kết thúc đợt chiến đấu · 16/12/2026
+
+- Build/ConclusionV4 đạt 3 BattleTests và 3 regression Campaign. Bộ xét kết quả dùng vai trò đang hoạt động, loại quân sư khi xét thắng. Server chặn trận chưa kết thúc, thua, sai đội hình và điều kiện HP loại 4 vì Lua 1.4.4199 để mẫu số bằng 0. Chưa có mô phỏng nguyên trận. Tiếp tục phần định mức EXP nhân vật và nguồn snapshot.

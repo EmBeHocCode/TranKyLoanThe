@@ -209,7 +209,7 @@ def main():
             if row["id"] == "operation:copy-pass":
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (
-                    "Internal resolved victory only. Atomic attempts, stamina, stars and owner history. "
+                    "Server terminal wave appraisal verified on 70 LuaJIT cases. Atomic attempts, stamina, stars and owner history. "
                     "No client verdict endpoint, battle producer, replay validation, XP, drops or loss settlement.")
             matches = [layout for key in sorted(names) for layout in by_name[key]]
             axes = mapped_state(row, matches, names, packaged)

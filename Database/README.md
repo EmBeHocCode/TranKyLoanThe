@@ -90,6 +90,6 @@ Dùng lại schema 013. Một transaction kiểm chủ sở hữu, tăng chỉ s
 
 ### Kết quả thắng do server cấp
 
-[Migration 014](Migrations/014-campaign-victories.sql) thêm campaign_victories vào V4. Không suy ra sao từ số ải đã qua. Trong một transaction, kiểm chủ sở hữu, revision, sáu ô đội hình, điều kiện mở, lượt còn hạn và thể lực trước khi cập nhật tiến độ và ghi biên nhận. Phí thắng chỉ áp dụng khi chưa thu phí trước trận. Tinh anh cần xác nhận riêng số ải đã qua. Bản ghi chỉ giữ SHA-256 của chiến báo, không dùng hash để xác thực thắng thua.
+[Migration 014](Migrations/014-campaign-victories.sql) thêm campaign_victories vào V4. Không suy ra sao từ số ải đã qua. Trong một transaction, kiểm chủ sở hữu, revision, sáu ô đội hình, điều kiện mở, lượt còn hạn và thể lực trước khi cập nhật tiến độ và ghi biên nhận. Phí thắng chỉ áp dụng khi chưa thu phí trước trận. Tinh anh cần xác nhận riêng số ải đã qua. Giao dịch mới băm SHA-256 của digest chiến báo kèm trạng thái cuối đợt, không dùng hash để xác thực thắng thua.
 
 GET `/api/local-dev/v1/campaign/victories/{stageId}` trả tối đa 20 kết quả của nhân vật hiện tại. Không nhận kết quả từ client. Chưa có nguồn kết quả trận thật. Bản thử dùng dữ liệu tổng hợp và khôi phục bằng bản sao trước migration.

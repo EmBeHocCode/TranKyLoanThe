@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.Json;
 using TranKyLoanThe.GameServer.Battle;
 using TranKyLoanThe.GameServer.Core;
 using TranKyLoanThe.GameServer.Persistence;
@@ -6,13 +7,17 @@ using TranKyLoanThe.GameServer.Protocol;
 
 namespace TranKyLoanThe.GameServer.Modules.Campaign;
 
+// Server simulation state at a wave boundary. Not an HTTP input.
+public sealed record CampaignEnd(long[] ActiveHeroes,int ActiveEnemies,int AlliedCounsellors,
+    int Round,int Limit,bool NewRound,bool HasNextWave,int Condition,int Parameter);
+
 public sealed partial class CampaignService
 {
     public VictoryHistory[] History(string account,int stageId) => reader.History(account,stageId);
 
     // Server battle integration only. No HTTP endpoint accepts a client verdict,
     // replay, stars or pass count. The arena prototype is not a report producer.
-    public VictoryReceipt SettleVictory(string account,ResolvedVictory result,ReadOnlySpan<byte> report)
+    public VictoryReceipt SettleVictory(string account,ResolvedVictory result,CampaignEnd end,ReadOnlySpan<byte> report)
     {
         if (report.IsEmpty || result.CharacterId<1 || result.StageId<1 || result.ChapterId<1 ||
             result.ConfigRevision?.Length!=64 || result.Formation is not {Length:6} ||
@@ -20,7 +25,23 @@ public sealed partial class CampaignService
             throw new GameFault(400,"invalid_battle_result");
         if (result.StageId==100001) throw new GameFault(409,"tutorial_battle_unverified");
         var policy=catalog.Campaign();
-        string digest=Convert.ToHexStringLower(SHA256.HashData(report));
+        if (end.ActiveHeroes==null || end.ActiveHeroes.Any(id=>id<=0 || !result.Formation.Contains(id)) ||
+            end.ActiveHeroes.Distinct().Count()!=end.ActiveHeroes.Length)
+            throw new GameFault(409,"invalid_active_roles");
+        if (end.Condition==4) throw new GameFault(409,"hp_condition_unverified");
+        int verdict;
+        try
+        {
+            verdict=FightConclusion.Evaluate(end.ActiveHeroes.Length,end.ActiveEnemies,end.AlliedCounsellors,
+                end.Round,end.Limit,end.NewRound,end.HasNextWave,end.Condition,end.Parameter,false,0);
+        }
+        catch (ArgumentOutOfRangeException) { throw new GameFault(409,"invalid_wave"); }
+        if (verdict!=FightConclusion.Win)
+            throw new GameFault(409,verdict==FightConclusion.Loss ? "battle_lost" : "battle_not_finished");
+        using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(SHA256.HashData(report));
+        hash.AppendData(JsonSerializer.SerializeToUtf8Bytes(end));
+        string digest=Convert.ToHexStringLower(hash.GetHashAndReset());
         return inventory.SettleVictory(account,result,digest,state=>
         {
             var view=Evaluate(state,policy);

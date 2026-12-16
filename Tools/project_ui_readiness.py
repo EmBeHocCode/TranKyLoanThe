@@ -50,7 +50,7 @@ GAMEPLAY_SLICES = {
     **GROWTH_SLICES,
     "operation:avatar-frame": "Type 35 activity grants, equip, reset and recycle_item on duplicates. Synthetic tiers only. VIP and Top King pending.",
     "panel:changeHeadFramePanel": "Entitlement, selection and Lua callbacks tested. JVM verified frame after reward. Native render pending.",
-    "panel:bagItemPanel": "Fixed, batch, choice, timer and fragment guide callbacks tested. Stale fragment revision refreshes the bag. Sale and native UI pending.",
+    "panel:bagItemPanel": "Fixed, batch, choice, timer and fragment guide callbacks tested. Versioned fixture item resolved through native row adapter. Sale and MSI-01 pending.",
     "panel:baseItemBatchUsePanel": "Original batch callbacks and edit box wired. Cancel, bounds, replay, overflow and restart tested with synthetic rules. Native keyboard pending.",
     "panel:bagItemChoosePanel": "Original panel and cell selection, quantity input and zero-based callback tested in LuaJIT. Mismatched options are view only. Real choices and native render pending.",
     "operation:item-use": "Fixture JVM and HTTP verified one fixed box with hero, equipment, fragments, gold and a delayed child. Loop and missing target rejected. Choice order, daily single use and expiry tested. Daily batch and random drops unknown.",
@@ -67,8 +67,8 @@ GAMEPLAY_SLICES = {
     "panel:armExtMain": "Baseline tab dispatch, class, quality, refinement EXP, hold and cancel, single and ten callbacks tested in LuaJIT. Equipment transactions tested via JVM. Wash and runes pending.",
     "operation:formation-remove": "Level 30, receipt, automatic standard gear return and full-bag rollback.",
     "operation:item-craft": "Exact set count, owner bag space, stale requests, replay and delayed outputs tested with synthetic recipes. Original quantities pending.",
-    "operation:equipment": "Grant and recipe levels, transfers, reinforcement and separate refinement EXP. Synthetic materials, node 22, red cap, retry, rollback and relogin. Actual costs and positive VIP pending.",
-    "operation:hero-level": "Exact payments and explicit EXP delta below cap. JVM, HTTP and SQLite verified 22 + 14, duplicate retries, slot 2 and restart. Original billing and cap policy unknown.",
+    "operation:equipment": "Grant and recipe levels, transfers, reinforcement, refinement and rollback. Config-defined fixture gear equipped on slot 2 through JVM and HTTP. CONFIG-01 and MSI-01 pending.",
+    "operation:hero-level": "Exact payments and explicit EXP carry below cap. New template via manifest, JVM, HTTP and SQLite verified 22 + 14, retry and restart. CONFIG-01 and MSI-01 pending.",
 }
 ARM_DETAIL = ("UI_armAndTreasure_main", "UI_armAndTreasure_mainItem", "UI_Tips_ArmStrengthCell",
               "UI_Tips_ArmDesCell", "UI_armAndTreasure_strength", "UI_armAtt_cell", "UI_armAndTreasure_strength_0")

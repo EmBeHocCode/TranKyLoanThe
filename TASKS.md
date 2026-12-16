@@ -294,16 +294,24 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 
 | Mục | Trạng thái | Điều kiện nghiệm thu |
 |---|---|---|
-| A1.1 | IN_PROGRESS | Tách Client, Server, Resources, Config, Database, Runtime, Release, Tools, Scripts và Docs. Tách cache, build, log, backup, test. Đường dẫn linh hoạt, không di chuyển DB thật. |
-| A1.2 | IN_PROGRESS | Xem đúng Catalog, Repository, Service và partial class liên quan. Dùng lại trách nhiệm đã có, chỉ tách khi cần. |
-| A2.1 | IN_PROGRESS | Manifest cho icon item, chân dung, trang bị, nhân vật, quái, map, HUD, layout, animation, effect, font và audio. Liên kết template, key, đường dẫn và phụ thuộc. |
-| A2.2 | IN_PROGRESS | Kiểm thiếu, trùng, định dạng và sai đường dẫn. Giữ kích thước, tỷ lệ, chất lượng, atlas, frame, pivot và timeline. Chỉ đóng gói tài nguyên được phép. |
-| A2.3 | IN_PROGRESS | Renderer Cocos có cấu hình kích thước, scale, offset, anchor, crop, tỷ lệ theo giao diện và sảnh, đội hình, chiến đấu. Quản lý cache, lazy load, giải phóng texture. Giữ IX.5. |
-| A3.1 | IN_PROGRESS | Tách config vận hành, Game Config DB, Player DB. Dùng lại schema, tách template và instance. Phân biệt baseline, authored và fixture. |
-| A3.2 | IN_PROGRESS | Catalog item, tiền tệ, hero, tăng trưởng, equipment, resource và unlock. Thêm nội dung qua dữ liệu cho cơ chế đã hỗ trợ. |
-| A3.3 | NOT_STARTED | Catalog skill, buff, effect, monster, NPC, campaign, dungeon, recruitment, reward, drop, shop, mission, achievement, activity và VIP theo mức xác minh từng module trong XII. |
-| A4.1 | IN_PROGRESS | Import JSON, CSV, SQL giới hạn theo schema, export từng module. Kiểm ID, kiểu, liên kết và resource. Đồng bộ revision giữa server và APK. |
-| A4.2 | IN_PROGRESS | Ví dụ item, tướng, trang bị tự tạo dùng resource thử hợp lệ, kiểm seed, migration, backup và rollback. |
-| A5 | NOT_STARTED | Release sạch có server, config, database khởi tạo, tài nguyên và Build/Start/Stop. Không dùng DB người chơi hiện tại hoặc file nghiên cứu tạm. |
-| A6 | IN_PROGRESS | Kiểm hồi quy, khôi phục, byte tài nguyên, cấu hình hiển thị, nội dung mới, đồng bộ và workspace sạch. Không nghiệm thu chỉ bằng cấu trúc thư mục. |
+| A1.1 | PARTIAL | Tách Client, Server, Resources, Config, Database, Runtime, Release, Tools, Scripts và Docs. Tách cache, build, log, backup, test. Đường dẫn linh hoạt, không di chuyển DB thật. |
+| A1.2 | PARTIAL | Xem đúng Catalog, Repository, Service và partial class liên quan. Dùng lại trách nhiệm đã có, chỉ tách khi cần. |
+| A2.1 | PARTIAL | Manifest cho icon item, chân dung, trang bị, nhân vật, quái, map, HUD, layout, animation, effect, font và audio. Liên kết template, key, đường dẫn và phụ thuộc. |
+| A2.2 | PARTIAL | Kiểm thiếu, trùng, định dạng và sai đường dẫn. Giữ kích thước, tỷ lệ, chất lượng, atlas, frame, pivot và timeline. Chỉ đóng gói tài nguyên được phép. |
+| A2.3 | PARTIAL | Renderer Cocos có cấu hình kích thước, scale, offset, anchor, crop, tỷ lệ theo giao diện và sảnh, đội hình, chiến đấu. Quản lý cache, lazy load, giải phóng texture. Giữ IX.5. |
+| A3.1 | PARTIAL | Tách config vận hành, Game Config DB, Player DB. Dùng lại schema, tách template và instance. Phân biệt baseline, authored và fixture. |
+| A3.2 | PARTIAL | Catalog item, tiền tệ, hero, tăng trưởng, equipment, resource và unlock. Thêm nội dung qua dữ liệu cho cơ chế đã hỗ trợ. |
+| A3.3 | PARTIAL | Catalog skill, buff, effect, monster, NPC, campaign, dungeon, recruitment, reward, drop, shop, mission, achievement, activity và VIP theo mức xác minh từng module trong XII. |
+| A4.1 | PARTIAL | Import JSON, CSV, SQL giới hạn theo schema, export từng module. Kiểm ID, kiểu, liên kết và resource. Đồng bộ revision giữa server và APK. |
+| A4.2 | PARTIAL | Ví dụ item, tướng, trang bị tự tạo dùng resource thử hợp lệ, kiểm seed, migration, backup và rollback. |
+| A5 | PARTIAL | Release sạch có server, config, database khởi tạo, tài nguyên và Build/Start/Stop. Không dùng DB người chơi hiện tại hoặc file nghiên cứu tạm. |
+| A6 | PARTIAL | Kiểm hồi quy, khôi phục, byte tài nguyên, cấu hình hiển thị, nội dung mới, đồng bộ và workspace sạch. Không nghiệm thu chỉ bằng cấu trúc thư mục. |
 | A7 | IN_PROGRESS | Duy trì AGENTS, TASKS, ma trận và commit theo nhóm. Không mở MSI, triển khai thật, chạm bản gốc hoặc đẩy dữ liệu riêng. |
+
+## A1–A7, IX.5 và XII · 16/12/2026 · Nội dung theo config
+
+- 97b94f7 thêm một bảng định nghĩa vào Game Config DB. Giữ Player DB V4-014 và dùng lại kho, cấp thưởng, đội hình, tăng cấp, trang bị. Ba template thử lấy ảnh nguyên byte. Revision ba loại nội dung ba3b728cbe6e. Đã chặn sai revision, nhập trùng và thay đổi prototype. Server Release 0 lỗi, 0 cảnh báo, 55/55 tại Build/Tests/20261216-112211551. Kiểm thêm 4/4 test Python.
+- Fixture Java → HTTP → SQLite nhận 3 item 19999, tướng 900001 vào ô 2, mặc 179999, lên cấp 3 rồi đọc lại sau restart. Giữ đủ 33 bảng và 47 dòng. Chỉ kiểm UI với LuaJIT. Chưa có phép thử Cocos, nguồn chi phí thật, renderer chiến đấu hay đủ danh mục A3.3.
+- abdcad2 build sạch từ Git. Release/Local-abdcad29 chạy độc lập bằng .NET 10 trên 5108 trong bản sao thử. Không dùng DB hiện tại. 2/2 integration đạt. Phục hồi sang thư mục mới, khởi động lại và khớp 33 bảng người chơi cùng 20 bảng config. Gói bàn giao không có fixture hoặc Player DB. Chưa ký, chưa cài, chưa triển khai thật.
+- Manifest tại Resources/Manifests/Local-abdcad29.local.json kiểm 3.716 tài nguyên, 3.282 PNG, 126 frame thuộc 8 PLIST và 3 luồng CCZ. 29 tệp cùng nội dung với tệp trước. Còn 65 tệp opaque gồm 3 atlas chưa kiểm liên kết. Chưa suy ra UI_READY. 3.538 ID ma trận giữ nguyên, ba dòng bằng chứng cục bộ được cập nhật.
+- [Các việc cần phối hợp](PENDING_USER_ACTIONS.md) theo dõi APK-01, MSI-01, CONFIG-01 và HOST-01. Tiếp theo nối EXP chủ tướng theo normal_player_reward, exp_id và current_version_lv_limit. Kiểm đồng bộ nhân vật với tướng chính trước khi cấp. Mở rộng mapping hợp lệ cho kỹ năng, quái và phụ thuộc giao diện.

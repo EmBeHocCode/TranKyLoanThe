@@ -13,11 +13,13 @@ C:\GameRebuild
 │   │   ├── GameServer.Persistence/     SQLite, migration, repository, preview cũ
 │   │   ├── GameServer.Configuration/   Catalog và revision
 │   │   ├── GameServer.Battle/          Formulas, Prototype
-│   │   └── GameServer.Modules/         Account, Character, Economy, Formation, Hero
+│   │   └── GameServer.Modules/         Account, Character, Economy, Formation, Hero, Inventory, Equipment, Campaign
 │   └── tests/               Unit, Integration, Regression, Battle
 ├── Database/                Schema, Migrations, Seeds, quy tắc fixture và backup
 ├── Config/                  Development, Testing và quy tắc gameplay có nguồn
-├── Resources/               Manifest tham chiếu, source Lua và resource ngoài repo
+├── Resources/               sources.json, Local, Baseline, Manifests. Dữ liệu riêng ngoài Git
+├── Release/                 Gói theo phiên bản, không chứa DB người chơi
+│   └── <bản>/Runtime/       Config, Players, Logs và Backups phát sinh khi chạy
 ├── Tools/                   Công cụ kiểm chứng, backup và audit đã có
 ├── Scripts/                 Build, start/stop, test, backup
 ├── Docs/                    Tài liệu kỹ thuật
@@ -33,4 +35,4 @@ C:\GameRebuild
 
 Namespace bắt đầu bằng `TranKyLoanThe.GameServer`, sau đó là project hoặc module. File đặt theo lớp hoặc trách nhiệm. Dùng hậu tố `Service` cho điều phối nghiệp vụ, `Repository` hoặc `Reader` cho truy cập dữ liệu, `Routes` cho giao diện HTTP. Interface chỉ tạo khi cần biên cài đặt như `IPasswordHashes`. Domain giữ tên nghiệp vụ. Test dùng source solution chính và DB fixture độc lập.
 
-Inventory hiện dùng repository đọc stack cùng settlement của Economy. Thiết bị, chiêu mộ, phó bản và module khác sẽ có thư mục khi có phần nghiệp vụ thực. [TASKS.md](../TASKS.md) ghi trạng thái theo từng mục.
+Inventory hiện dùng repository đọc stack cùng settlement của Economy. Equipment và Campaign dùng lại transaction của SqliteAssetRepository. AssetCatalog.Content chỉ nhập template vào DB tĩnh. Client tra resource theo key và template. Chiêu mộ chưa có chính sách đã xác minh. [TASKS.md](../TASKS.md) ghi trạng thái theo từng mục.

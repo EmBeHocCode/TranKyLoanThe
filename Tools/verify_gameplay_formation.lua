@@ -213,6 +213,7 @@ assert(profile.head_frame == 8 and saved == 1 and profile.revision == 2)
 data.row = function(db, kind, id)
     if db=="function_node" and id==4 then return {require_lv="1"} end
     if db=="activity" then assert(id==2); return {name="Growth",icon="activity/icon"} end
+    if db=="avatar_box" then return {avatar_box_class="3",avatar_box_type="0",avatar_box_source="test_frame"} end
     if db=="priceicon" then return {quality="2"} end
     if db == "bag" then assert(id == 4); return {des="Empty fixture"} end
     if id == 10001 then assert(db == "item_normal"); return {name="A",quality="2",bag_type="1|0",small_pic="item/a"} end
@@ -795,6 +796,14 @@ assert(not opened.UI_activity_levelGiftCell:getUIByName("Button_get").touch)
 local noRequest=#requests
 opened.UI_activity_levelGiftCell.events.Button_get()
 assert(#requests==noRequest)
+local frameGift={id=3,level=3,canClaim=true,claimed=false,supported=true,reward={{type=35,templateId=9,amount=1}}}
+payload.growthRewards.entries={frameGift}
+opened.UI_activity_activityCell.events.Button_activity()
+local frameCell=opened.UI_activity_levelGiftCell
+assert(frameCell:getUIByName("Button_get").touch and #frameCell.root.children==2)
+local image=frameCell.root.children[2].children[1]
+assert(image.portrait=="jsonUI/publicSource/avatar_box/test_frame.png" and image.visible)
+assert(image.position.x==frameCell.root.children[2].size.width/2)
 payload.growthRewards.entries={tier}
 opened.UI_activity_activityCell.events.Button_activity()
 local gift=opened.UI_activity_levelGiftCell
@@ -855,7 +864,9 @@ data.row=function(_,kind,id)
             progress_new_hero_id="",require_hero_lv="1",require_red_upgrade_level="",require_gold_rank="",require_awake_rank=""}
     end
     if kind=="activity" then assert(id==2); return {function_node_id="4"} end
-    if kind=="activity_grow_up" then return {lv=tostring(id),open_lv="1",reward="1|0|8",reward_after="5|500|1,4|50001|6"} end
+    if kind=="avatar_box" then return {avatar_box_class=id==11 and "1" or "3",private_field="excluded",
+        recycle_item=id==9 and "2|0|4,4|50001|2" or "35|10|1"} end
+    if kind=="activity_grow_up" then return {lv=tostring(id),open_lv="1",reward="1|0|8,35|9|1,35|10|1,35|11|1",reward_after="5|500|1,4|50001|6"} end
     if kind=="level_limit" then assert(id==1); return {hero_lv_factor="12500|1|30",item_enhance_lv_factor="15000|1|10",
         item_progress_lv_factor="5000|1|12",red_arm_progress_lv="0|1,35|2,45|5"} end
     if kind=="level_up_exp" and id==3 then return {exp_0="10",exp_1="12"} end
@@ -895,6 +906,9 @@ assert(not encoded.attributes.heroes["500"].private_field and not encoded.attrib
 assert(encoded.evolution[1].item.count==2 and encoded.evolution[1].hero.templateId==500)
 assert(#encoded.growth.rows==24 and encoded.growth.rows[1].rewardAfter[1].prototypeId==501)
 assert(encoded.growth.rows[1].rewardAfter[2].templateId==50001 and encoded.growth.rows[1].reward[1].amount==8)
+local frames=encoded.growth.activityFrames
+assert(#frames==2 and frames[1].id==9 and frames[1].frameClass==3 and not frames[1].private_field)
+assert(frames[1].recycle[1].amount==4 and frames[1].recycle[2].templateId==50001 and not frames[2].recycle)
 assert(#encoded.equipment==1 and encoded.equipment[1].type==2)
 assert(encoded.bags.rules[1].vipBonus==0 and encoded.bags.rules[2].vipBonus==2)
 local prices=encoded.bags.rules[1].prices

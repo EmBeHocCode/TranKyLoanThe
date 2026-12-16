@@ -100,12 +100,26 @@ local function growth(data)
     local cutoff=data.row("current_config","current_config",1).activity_decollate_time
     assert(type(cutoff)=="string" and (cutoff=="" or (#cutoff==14 and cutoff:match("^%d+$"))))
     local result={nodeId=number(activity.function_node_id),cutoff=cutoff,rows={}}
-    local function prizes(raw)
+    local seen={}
+    local function prizes(raw,recycling)
         local rewards={}
         for _, encoded in ipairs(data.fields(raw,",")) do
             local tuple=data.fields(encoded,"|")
             assert(#tuple==3)
             local prize={type=number(tuple[1]),templateId=tuple[2]=="0" and 0 or number(tuple[2]),amount=number(tuple[3])}
+            if recycling then
+                assert(prize.type==1 or prize.type==2 or prize.type==14 or prize.type==4)
+            elseif prize.type==35 and not seen[prize.templateId] then
+                seen[prize.templateId]=true
+                local ok,frame=pcall(data.row,"avatar_box","avatar_box",prize.templateId)
+                if ok and tonumber(frame.avatar_box_class)==3 then
+                    local rule={id=prize.templateId,frameClass=3}
+                    local valid,recycle=pcall(prizes,frame.recycle_item,true)
+                    if valid then rule.recycle=recycle end
+                    result.activityFrames=result.activityFrames or {}
+                    table.insert(result.activityFrames,rule)
+                end
+            end
             if prize.type==5 then prize.prototypeId=number(data.row("hero","hero",prize.templateId).prototype) end
             rewards[#rewards+1]=prize
         end

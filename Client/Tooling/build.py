@@ -182,6 +182,8 @@ CONTROLLERS = (
     "game.consts.ItemIconSizeTypeConst",
     "game.consts.PriceTypeConst",
     "game.modules.headFrame.ChangeHeadFramePanel",
+    "game.modules.headFrame.item.HeadFrameNode",
+    "game.consts.HeadFrameConst",
     "game.modules.main.menu.MainMenu",
     "game.modules.main.activityMenu.ActivityMenu",
     "game.modules.activity.ActivityPanel",

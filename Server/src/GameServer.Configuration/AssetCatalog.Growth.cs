@@ -31,6 +31,27 @@ public sealed partial class AssetCatalog
             if (rules.Cutoff!="" || row.RewardAfter!=null) Validate(row.RewardAfter);
         }
 
+        var prizes=rules.Rows.SelectMany(r=>r.Reward.Concat(r.RewardAfter??[])).ToArray();
+        var frameIds=prizes.Where(p=>p.Type==35).Select(p=>p.TemplateId).ToHashSet();
+        if (rules.ActivityFrames is { } frames)
+        {
+            using var reference=Reference(directory,"avatar_box.db");
+            var idsInDb=Ids(reference,"SELECT id FROM avatar_box WHERE id>0");
+            foreach (var frame in frames)
+            {
+                if (frame is not { FrameClass:3 } || !frameIds.Remove(frame.Id) || !idsInDb.Contains(frame.Id))
+                    throw new InvalidDataException("Unknown, repeated or non-activity frame.");
+                if (frame.Recycle is not { } recycle) continue;
+                Validate(recycle);
+                if (recycle.Any(p=>p.Type switch {
+                    1 or 2 or 14 => p.TemplateId!=0,
+                    4 => arms.Contains(p.TemplateId) || (ItemBagCatalog.TableFor(p.TemplateId)==null && !links.ContainsKey(p.TemplateId)),
+                    _ => true }))
+                    throw new InvalidDataException("Unverified frame recycling outcome.");
+            }
+            Array.Sort(frames,(a,b)=>a.Id.CompareTo(b.Id));
+        }
+
         void Validate(GrowthPrize[]? rewards)
         {
             if (rewards is not {Length:>0}) throw new InvalidDataException("Missing growth bundle.");
@@ -41,6 +62,8 @@ public sealed partial class AssetCatalog
                     !seen.Add((prize.Type,prize.TemplateId)) || (prize.Type!=5 && prize.PrototypeId!=null))
                     throw new InvalidDataException("Invalid growth grant.");
                 int id=prize.TemplateId;
+                if (prize.Type==35 && (id<=0 || prize.Amount!=1))
+                    throw new InvalidDataException("A frame grant requires a single frame ID.");
                 if (prize.InitialLevel!=null && (prize.Type!=4 || !arms.Contains(id) || prize.InitialLevel<0))
                     throw new InvalidDataException("An initial equipment level requires a known arm reward.");
                 if (prize.Type==5 && (!heroes.Contains(id) || prize.PrototypeId is not >0 || prize.Amount>1000))
@@ -66,6 +89,10 @@ public sealed partial class AssetCatalog
         if (previous.ExecuteScalar() is string prior)
         {
             var old=JsonSerializer.Deserialize<GrowthCatalog>(prior)!;
+            foreach (var frame in old.Rules.ActivityFrames??[])
+                if (prizes.Any(p=>p.Type==35 && p.TemplateId==frame.Id) &&
+                    rules.ActivityFrames?.Any(f=>f.Id==frame.Id && (frame.Recycle==null || f.Recycle!=null))!=true)
+                    throw new InvalidDataException("Missing reviewed activity frame rule.");
             foreach (var tier in rules.Rows)
             {
                 var existing=old.Rules.Rows.SingleOrDefault(t=>t.Id==tier.Id);
@@ -81,7 +108,7 @@ public sealed partial class AssetCatalog
                     throw new InvalidDataException("Missing reviewed growth equipment level.");
         }
         // Determine supported templates using the real index, not client tags.
-        var supported=rules.Rows.SelectMany(r=>r.Reward.Concat(r.RewardAfter??[]))
+        var supported=prizes.Concat((rules.ActivityFrames??[]).SelectMany(f=>f.Recycle??[]))
             .Where(r=>r.Type==4).Select(r=>r.TemplateId).Distinct()
             .Where(id=>arms.Contains(id)||links.ContainsKey(id)||ItemBagCatalog.TableFor(id)!=null)
             .Order().ToDictionary(id=>id,id=>arms.Contains(id)?"equipment":"item");

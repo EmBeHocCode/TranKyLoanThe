@@ -85,6 +85,7 @@ public sealed class OwnedAssetTests
             tx.Commit();
         }
         Reference("hero","CREATE TABLE hero(id INTEGER); INSERT INTO hero VALUES(500)");
+        Reference("avatar_box","CREATE TABLE avatar_box(id INTEGER); INSERT INTO avatar_box VALUES(9)");
         Reference("level_limit","CREATE TABLE level_limit(id INTEGER); INSERT INTO level_limit VALUES(1)");
         Reference("equip_lv_up","CREATE TABLE equip_lv_up(id INTEGER); INSERT INTO equip_lv_up VALUES(1)");
         Reference("level_up_exp","CREATE TABLE level_up_exp(id INTEGER); INSERT INTO level_up_exp VALUES(3)");
@@ -253,9 +254,9 @@ public sealed class OwnedAssetTests
         Assert.Equal(52,merged.Rules.Values.Count(r=>r.Kind=="equipment" && r.Required!=null));
         var tiers=Enumerable.Range(1,24).Select(i=>new GrowthTier(i,1,i,
             [new(4,50001,5),new(4,113001,1,InitialLevel:3),new(5,500,1,500)],null)).ToArray();
-        void Project(GrowthTier[] rows)
+        void Project(GrowthTier[] rows,ActivityFrame[]? frames=null)
         {
-            var data=new {version="1.4.4199",growth=new GrowthRules(4,"",rows)};
+            var data=new {version="1.4.4199",growth=new GrowthRules(4,"",rows,frames)};
             File.WriteAllText(input,System.Text.Json.JsonSerializer.Serialize(data,System.Text.Json.JsonSerializerOptions.Web));
             target.Initialize(directory,input);
         }
@@ -278,6 +279,20 @@ public sealed class OwnedAssetTests
         tiers[2]=tiers[2] with { Level=3,Reward=[new(5,888888,1,500)] };
         Assert.Throws<InvalidDataException>(()=>Project(tiers));
         Assert.Equal(growth.Revision,target.Growth()!.Value.Revision);
+        var withFrame=growth.Catalog.Rules.Rows.ToArray();
+        withFrame[2]=withFrame[2] with { Reward=[new(35,9,1)] };
+        ActivityFrame frame=new(9,3,[new(4,10010,2),new(1,0,3)]);
+        Project(withFrame,[frame]);
+        var reviewed=target.Growth()!.Value;
+        Assert.Equal("item",reviewed.Catalog.Items[10010]);
+        Assert.Throws<InvalidDataException>(()=>Project(withFrame));
+        Assert.Throws<InvalidDataException>(()=>Project(withFrame,[frame with {FrameClass=1}]));
+        Assert.Throws<InvalidDataException>(()=>Project(withFrame,[frame with {Recycle=[new(35,9,1)]}]));
+        Assert.Throws<InvalidDataException>(()=>Project(withFrame,[frame with {Recycle=[new(4,10011,1)]}]));
+        Assert.Throws<InvalidDataException>(()=>Project(withFrame,[frame,frame]));
+        withFrame[2]=withFrame[2] with { Reward=[new(35,10,1)] };
+        Assert.Throws<InvalidDataException>(()=>Project(withFrame,[frame with {Id=10}]));
+        Assert.Equal(reviewed.Revision,target.Growth()!.Value.Revision);
         void EvolveProjection(params EvolutionRule[] rules)
         {
             var data=new {version="1.4.4199",evolution=rules};
@@ -339,6 +354,60 @@ public sealed class OwnedAssetTests
             Assert.Throws<InvalidDataException>(()=>target.Initialize(directory,input));
             Assert.Equal(merged.Revision,target.Read().Revision);
         }
+    }
+
+    [Fact]
+    public async Task ActivityFrameResolvesOwnershipAndRecyclesExactlyOnce()
+    {
+        var repo=new SqliteRewardRepository(database);
+        var service=new GrowthRewards(catalog,new ConfigCatalog(path+".catalog.sqlite3"),repo,new RewardSettlement(repo),null);
+        var rules=new GrowthCatalog(new(4,"",[
+            new(1,1,1,[new(35,9,1),new(35,10,1)],null),
+            new(2,1,2,[new(35,9,1),new(2,0,3),new(4,50001,1)],null),
+            new(3,1,3,[new(35,10,1),new(2,0,99)],null),
+            new(4,1,4,[new(35,11,1)],null),
+            new(5,1,5,[new(995,9,1)],null)],
+            [new(9,3,[new(2,0,4),new(4,50001,2)]),new(10,3,null)]),new(){{50001,"item"}});
+        using (var db=new SqliteDatabase(path+".catalog.sqlite3").Open())
+        using (var tx=db.BeginTransaction())
+        {
+            Execute(db,tx,"""
+                INSERT INTO growth_rules VALUES($r,$rules);
+                INSERT INTO active_config VALUES('growth',$r),('function_node',$r);
+                INSERT INTO feature_unlocks VALUES($r,4,1,NULL,NULL);
+                """,("$r",Revision),("$rules",System.Text.Json.JsonSerializer.Serialize(rules)));
+            tx.Commit();
+        }
+        Change("UPDATE characters SET level=5 WHERE id=$id");
+        var view=service.Read(account);
+        ClaimGrowth first=new(1,view.Revision,view.ConfigRevision);
+        Assert.True(view.Entries[0].CanClaim);
+        Assert.False(view.Entries[3].Supported);
+        Assert.False(view.Entries[4].Supported);
+        var granted=service.Claim(account,first);
+        Assert.Equal([9,10],profiles.Read(account)!.OwnedFrames);
+        Assert.Empty(profiles.Read(other)!.OwnedFrames);
+        var selected=new SqliteCharacterRepository(database).SetHeadFrame(account,9,granted.Revision);
+        Reject("stale_profile",()=>service.Claim(account,first with {Level=2,Revision=granted.Revision}));
+        var current=service.Read(account);
+        Assert.Equal([7,3],current.Entries.Single(x=>x.Level==2).Reward.Select(p=>p.Amount));
+        Reject("growth_reward_unsupported",()=>service.Claim(account,first with {Level=3,Revision=selected.Revision}));
+        Assert.Equal(0,profiles.Read(account)!.Gold);
+        async Task<string> Claim()=>await Task.Run(()=>
+        {
+            try { service.Claim(account,first with {Level=2,Revision=selected.Revision}); return "ok"; }
+            catch (GameFault e) { return e.Code; }
+        });
+        var attempts=await Task.WhenAll(Claim(),Claim());
+        Assert.Single(attempts,x=>x=="ok");
+        Assert.Single(attempts,x=>x is "already_claimed" or "stale_profile");
+        var fresh=new ProfileStorageFixture(path).Read(account)!;
+        Assert.Equal(9,fresh.HeadFrame);
+        Assert.Equal([9,10],fresh.OwnedFrames);
+        Assert.Equal(7,fresh.Gold);
+        Assert.Equal(3,Assert.Single(rewards.Inventory(account).Items).Quantity);
+        Assert.Equal([1,2],repo.GrowthState(account).Claimed.Order());
+        Assert.True(service.Read(other).Entries[0].CanClaim);
     }
 
     [Fact]

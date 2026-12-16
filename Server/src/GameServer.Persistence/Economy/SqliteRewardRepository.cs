@@ -9,17 +9,21 @@ namespace TranKyLoanThe.GameServer.Persistence;
 
 public sealed class SqliteRewardRepository(SqliteDatabase database)
 {
-    public (long Id,int Level,long Revision,HashSet<int> Claimed) GrowthState(string account)
+    public (long Id,int Level,long Revision,HashSet<int> Claimed,HashSet<int> Frames) GrowthState(string account)
     {
         using var db=database.Open();
         using var query=Command(db,null,"""
-            SELECT c.id,c.level,c.revision,g.source_key FROM characters c
+            SELECT c.id,c.level,c.revision,g.source_key,
+                (SELECT group_concat(frame_id) FROM character_head_frames WHERE character_id=c.id)
+            FROM characters c
             LEFT JOIN reward_grants g ON g.character_id=c.id AND g.source_kind='grow_up' AND g.period_key='once'
             WHERE c.account_id=$account
             """,("$account",account));
         using var rows=query.ExecuteReader();
         if (!rows.Read()) throw new GameFault(404,"missing_character");
-        var owner=(rows.GetInt64(0),rows.GetInt32(1),rows.GetInt64(2),new HashSet<int>());
+        var frames=rows.IsDBNull(4) ? new HashSet<int>() :
+            rows.GetString(4).Split(',').Select(s=>int.Parse(s,CultureInfo.InvariantCulture)).ToHashSet();
+        var owner=(rows.GetInt64(0),rows.GetInt32(1),rows.GetInt64(2),new HashSet<int>(),frames);
         do
         {
             if (!rows.IsDBNull(3)) owner.Item4.Add(int.Parse(rows.GetString(3),CultureInfo.InvariantCulture));

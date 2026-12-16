@@ -45,7 +45,8 @@ def verify_attribute_math(assets):
                             ("struct/item/ArmItem", ("_calculateAttrBase","_calculateGiftAttr","_clearAttrMap",
                                                     "getProgressMax","getProgressExp","getProgressAdd")),
                             ("struct/hero/ArmInfo", ("_calculateArmsAttr","_addAttr")),
-                            ("gamedata/UserData", ("getLevelLimit","getProgressMaxArmRed")),
+                            ("gamedata/UserData", ("getLevelLimit","getProgressMaxArmRed","addActHeadFrameId")),
+                            ("modules/headFrame/HeadFrameProxy", ("getIsCanUseFrame",)),
                             ("dbReader/LevelUpExpReader", ("_getConfigById","getTotalExpByIdAndLevel","getNextLevelNeedExpById")),
                             ("dbReader/EquipLvUpReader", ("getCopper","getTotalCopper")),
                             ("modules/arm/ArmProxy", ("onReinforceResponse","onMultiTimesReinforceResponse"))):
@@ -55,6 +56,20 @@ def verify_attribute_math(assets):
         if "getFc" in functions:
             vm.execute(re.search(r"^key_list = .*", source, re.M)[0])
     vm.execute("""
+        local converted
+        local user={vip=0}
+        local frame={id=9,avatar_box_class=3,avatar_box_name="fixture",recycle_item={{2,0,4},{4,50001,2}}}
+        local proxy={getHeadFrameDbData=function() return {frame} end}
+        g={headFrameConst={HEADFRAME_TYPE_VIP=1,HEADFRAME_TYPE_KING=2,HEADFRAME_TYPE_ACTIVITY=3},
+            mainData={userdata=user},alertSuspend={showAlert=function() end},
+            databaseManager={headFrameReader={getRowById=function(_,id) assert(id==9); return frame end}},
+            rewardManager={groupRewardInfoByTb=function() return "fixture" end,
+                addRewardsByFixTb=function(_,items) converted=items end}}
+        assert(not getIsCanUseFrame(proxy,9))
+        addActHeadFrameId(user,9)
+        assert(getIsCanUseFrame(proxy,9) and not converted)
+        addActHeadFrameId(user,9)
+        assert(#user.va_avatar==1 and converted==frame.recycle_item)
         local weights={[1]=2,[4]=0.5}
         g={mainData={heroTitleData={getEquipAttr=function() return 0 end}},
             databaseManager={heroInterfaceReader={getCombatMultiValue=function(_,k) return weights[k] end}}}

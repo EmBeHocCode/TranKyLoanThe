@@ -43,6 +43,7 @@ return function(host,open,layout,close,current,sync,notify,profile)
         },{__index=g})
         local mod=controllers(nil,{g=env,CCSize=CCSizeMake})
         env.priceTypeConst=mod("PriceTypeConst")
+        env.headFrameConst=mod("HeadFrameConst")
         local base,tab,cell=mod("ActivityPanel"),mod("ActivityListBtnCell"),mod("ActivityGrowUpCell")
         CCSpriteFrameCache:sharedSpriteFrameCache():addSpriteFramesWithFile("jsonUI/uiSourcePkg/UI_activity.plist")
         local panel=open("UI_activity_commonMenu")
@@ -101,6 +102,30 @@ return function(host,open,layout,close,current,sync,notify,profile)
         end
         local price=mod("PriceIcon")
         function factory:createIconByTable(prize,style)
+            if prize.type==env.priceTypeConst.ITWM_HEAD_FRAME then
+                local frame=require("scripts/profile_frames").row(prize.templateId)
+                assert(frame.id==prize.templateId and tonumber(frame.avatar_box_class)==env.headFrameConst.HEADFRAME_TYPE_ACTIVITY)
+                local name=frame.avatar_box_source
+                assert(name and name:match("^[%w_-]+$"))
+                frame.avatar_box_type=tonumber(frame.avatar_box_type)
+                local node=Layout:create()
+                local width=env.priceTypeConst.getIconWidthByType(style)
+                node:setSize(CCSizeMake(width,width))
+                local model=setmetatable({proxy={getHeadFrameDbData=function() return {frame} end},
+                    addChild=function(_,child) node:addChild(child) end},{__index=mod("HeadFrameNode")})
+                if frame.avatar_box_type==env.headFrameConst.HEADFRAME_RES_TYPE_IMAGE then
+                    local path=env.resPathConst.PublicSource.."avatar_box/"..name..".png"
+                    assert(CCFileUtils:sharedFileUtils():fullPathForFilename(path)~=path)
+                else
+                    assert(frame.avatar_box_type==env.headFrameConst.HEADFRAME_RES_TYPE_EFFECT)
+                    model.addEffect=function(_,effect,path,size)
+                        assert(effect==name and path=="common/")
+                        assert(require("scripts/profile_frames").draw(host,node,frame,size/2,size/2,size-15))
+                    end
+                end
+                model:setData(frame.id,style,true)
+                return node
+            end
             local path,quality=display(prize)
             assert(path and quality and quality>=1 and quality<=9)
             assert(CCFileUtils:sharedFileUtils():fullPathForFilename(path)~=path)

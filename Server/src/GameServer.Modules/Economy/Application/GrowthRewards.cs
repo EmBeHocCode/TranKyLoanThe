@@ -38,8 +38,9 @@ public sealed class GrowthRewards(AssetCatalog assets, ConfigCatalog unlocks, Sq
             if (owner.Level<row.OpenLevel) continue;
             bool claimed=owner.Claimed.Contains(row.Level);
             var rewards=after ? row.RewardAfter! : row.Reward;
-            bool supported=Bundle(catalog,rewards)!=null;
-            entries.Add(new(row.Id,row.Level,claimed,!claimed && supported && owner.Level>=row.Level,supported,rewards));
+            var payout=Resolve(catalog,rewards,claimed ? [] : owner.Frames);
+            bool supported=payout!=null && Bundle(catalog,payout)!=null;
+            entries.Add(new(row.Id,row.Level,claimed,!claimed && supported && owner.Level>=row.Level,supported,payout??rewards));
         }
         return new(owner.Revision,revision,catalog.Rules.Rows.All(r=>owner.Claimed.Contains(r.Level)),
             entries.OrderBy(r=>r.Claimed).ThenBy(r=>r.Id).ToArray());
@@ -58,12 +59,41 @@ public sealed class GrowthRewards(AssetCatalog assets, ConfigCatalog unlocks, Sq
         if (owner.Claimed.Contains(rule.Level)) throw new GameFault(409,"already_claimed");
         var min=Math.Max(gate,Math.Max(rule.Level,rule.OpenLevel));
         if (owner.Level<min) throw new GameFault(409,"level_locked");
-        var bundle=Bundle(catalog,after ? rule.RewardAfter! : rule.Reward)
+        // The same revision is checked again under the write lock by settlement.
+        if (owner.Revision!=request.Revision) throw new GameFault(409,"stale_profile");
+        var payout=Resolve(catalog,after ? rule.RewardAfter! : rule.Reward,owner.Frames)
+            ?? throw new GameFault(409,"growth_reward_unsupported");
+        var bundle=Bundle(catalog,payout)
             ?? throw new GameFault(409,"growth_reward_unsupported");
         var origin=new RewardOrigin("grow_up",rule.Level.ToString(CultureInfo.InvariantCulture),"once");
         if (!settlement.Grant(owner.Id,origin,bundle,new(account,request.Revision,min)))
             throw new GameFault(409,"already_claimed");
         return new(request.Revision+1,rule.Level);
+    }
+
+    // RewardManager.ITWM_HEAD_FRAME -> UserData.addActHeadFrameId. A duplicate
+    // becomes recycle_item, never a second entitlement or a partial payment.
+    private static GrowthPrize[]? Resolve(GrowthCatalog catalog,GrowthPrize[] prizes,HashSet<int> owned)
+    {
+        if (!prizes.Any(p=>p.Type==35)) return prizes;
+        var resolved=new List<GrowthPrize>();
+        foreach (var p in prizes)
+        {
+            if (p.Type!=35) { resolved.Add(p); continue; }
+            var frame=catalog.Rules.ActivityFrames?.SingleOrDefault(f=>f.Id==p.TemplateId);
+            if (frame is not {FrameClass:3} || p.Amount!=1) return null;
+            if (!owned.Contains(p.TemplateId)) resolved.Add(p);
+            else if (frame.Recycle is {Length:>0} recycle) resolved.AddRange(recycle);
+            else return null;
+        }
+        var merged=new List<GrowthPrize>();
+        foreach (var group in resolved.GroupBy(p=>(p.Type,p.TemplateId)))
+        {
+            long count=group.Sum(p=>(long)p.Amount);
+            if (count>int.MaxValue) return null;
+            merged.Add(group.First() with {Amount=(int)count});
+        }
+        return merged.ToArray();
     }
 
     // PriceTypeConst. Never grant a subset of a mixed unsupported reward.
@@ -84,6 +114,7 @@ public sealed class GrowthRewards(AssetCatalog assets, ConfigCatalog unlocks, Sq
                     else stacks.Add(new(prize.TemplateId,prize.Amount));
                     break;
                 case 5: owned.Add(new("hero",prize.TemplateId,prize.Amount,prize.PrototypeId)); break;
+                case 35: owned.Add(new("frame",prize.TemplateId,1)); break;
                 default: return null;
             }
         }

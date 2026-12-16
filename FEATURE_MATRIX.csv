@@ -129,7 +129,7 @@ module:main/heroBuddy,module,base/heroBuddy,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOU
 module:main/heroColorGold,module,base/heroColorGold,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0,
 module:main/heroDarkGold,module,base/heroDarkGold,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0,
 module:main/heroDress,module,base/heroDress,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0,
-module:main/heroFormation,module,base/heroFormation,PARTIAL,ALL_LINKED,RUNTIME_UNVERIFIED,VERIFIED_API_SLICE,CLIENT_AND_API_TESTED_SEPARATELY,16,16,12,4,ATLAS_PNG_CHECKED
+module:main/heroFormation,module,base/heroFormation,PARTIAL,ALL_LINKED,RUNTIME_UNVERIFIED,VERIFIED_API_SLICE,CLIENT_AND_API_TESTED_SEPARATELY,17,17,13,4,ATLAS_PNG_CHECKED
 module:main/heroFormationOther,module,base/heroFormationOther,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0,
 module:main/heroGildGold,module,base/heroGildGold,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0,
 module:main/heroGold,module,base/heroGold,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0,
@@ -403,8 +403,8 @@ panel:formationHeroDetailAttr,panel,base/heroFormation|shared/game/consts,NOT_AS
 panel:heroProgressOk,panel,base/heroFormation|shared/game/consts,NOT_ASSESSED,NONE,DEPENDENCY_PENDING,NOT_VERIFIED,NOT_VERIFIED,0,1,0,1,
 panel:formationOtherHeroDetail,panel,base/heroFormationOther|shared/game/consts,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0,
 panel:formationHeroCareer,panel,base/heroFormation|shared/game/consts,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0,
-panel:formationHeroUnion,panel,base/heroFormation|shared/game/consts,PARTIAL,ALL_LINKED,RUNTIME_UNVERIFIED,FIXTURE_VERIFIED_PARTIAL,CLIENT_AND_API_TESTED_SEPARATELY,4,4,4,0,
-panel:heroConditionUnionPanel,panel,base/heroFormation|shared/game/consts,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0,
+panel:formationHeroUnion,panel,base/heroFormation|shared/game/consts,PARTIAL,ALL_LINKED,RUNTIME_UNVERIFIED,FIXTURE_VERIFIED_PARTIAL,CLIENT_AND_API_TESTED_SEPARATELY,5,5,5,0,
+panel:heroConditionUnionPanel,panel,base/heroFormation|shared/game/consts,PARTIAL,ALL_LINKED,RUNTIME_UNVERIFIED,FIXTURE_VERIFIED_PARTIAL,CLIENT_AND_API_TESTED_SEPARATELY,1,1,1,0,
 panel:heroUnionEncouragePanel,panel,base/heroUnion|shared/game/consts,NOT_ASSESSED,NONE,DEPENDENCY_PENDING,NOT_VERIFIED,NOT_VERIFIED,0,1,0,1,
 panel:heroUnionOtherEncouragePanel,panel,base/heroUnionOther|shared/game/consts,NOT_ASSESSED,NONE,DEPENDENCY_PENDING,NOT_VERIFIED,NOT_VERIFIED,0,1,0,1,
 panel:heroStarAttrPanel,panel,base/heroFormation|shared/game/consts,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0,
@@ -2165,7 +2165,7 @@ scene:arenaCsCheckScene,scene,base/arenaCs|shared/game/consts,NOT_ASSESSED,NONE,
 scene:copyScene,scene,base/copy|shared/game/consts,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0,
 scene:townScene,scene,shared/game/consts,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0,
 scene:cityScene,scene,shared/game/consts,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0,
-scene:formationScene,scene,base/heroFormation|shared/game/consts,PARTIAL,ALL_LINKED,RUNTIME_UNVERIFIED,FIXTURE_VERIFIED_PARTIAL,CLIENT_AND_API_TESTED_SEPARATELY,12,12,9,3,ATLAS_PNG_CHECKED
+scene:formationScene,scene,base/heroFormation|shared/game/consts,PARTIAL,ALL_LINKED,RUNTIME_UNVERIFIED,FIXTURE_VERIFIED_PARTIAL,CLIENT_AND_API_TESTED_SEPARATELY,13,13,10,3,ATLAS_PNG_CHECKED
 scene:formationSceneOther,scene,base/heroFormationOther|shared/game/consts,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0,
 scene:createUserScene,scene,base/createUser|shared/game/consts,NOT_ASSESSED,ALL_LINKED,DEPENDENCY_PENDING,NOT_VERIFIED,NOT_VERIFIED,1,1,0,1,ATLAS_OPAQUE_DEPENDENCY
 scene:fightPrepareScene,scene,shared/game/consts,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0,
@@ -3192,7 +3192,7 @@ scope:base/heroBuddy,source_scope,base/heroBuddy,NOT_ASSESSED,NONE,PREVIEW_STAGE
 scope:base/heroColorGold,source_scope,base/heroColorGold,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,11,8,3,
 scope:base/heroDarkGold,source_scope,base/heroDarkGold,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,7,5,2,
 scope:base/heroDress,source_scope,base/heroDress,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,16,5,11,
-scope:base/heroFormation,source_scope,base/heroFormation,NOT_ASSESSED,SOME_LINKED,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,14,52,45,7,ATLAS_PNG_CHECKED
+scope:base/heroFormation,source_scope,base/heroFormation,NOT_ASSESSED,SOME_LINKED,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,15,52,45,7,ATLAS_PNG_CHECKED
 scope:base/heroFormationOther,source_scope,base/heroFormationOther,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0,
 scope:base/heroGildGold,source_scope,base/heroGildGold,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,11,9,2,
 scope:base/heroGold,source_scope,base/heroGold,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,11,4,7,
@@ -3336,7 +3336,7 @@ scope:game_TM/heroAwake,source_scope,game_TM/heroAwake,NOT_ASSESSED,NONE,PREVIEW
 scope:game_TM/heroColorGold,source_scope,game_TM/heroColorGold,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,11,8,3,
 scope:game_TM/heroDarkGold,source_scope,game_TM/heroDarkGold,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,7,5,2,
 scope:game_TM/heroDress,source_scope,game_TM/heroDress,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,17,5,12,
-scope:game_TM/heroFormation,source_scope,game_TM/heroFormation,NOT_ASSESSED,SOME_LINKED,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,11,51,44,7,
+scope:game_TM/heroFormation,source_scope,game_TM/heroFormation,NOT_ASSESSED,SOME_LINKED,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,12,51,44,7,
 scope:game_TM/heroFormationOther,source_scope,game_TM/heroFormationOther,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0,
 scope:game_TM/heroGildGold,source_scope,game_TM/heroGildGold,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,11,9,2,
 scope:game_TM/heroGold,source_scope,game_TM/heroGold,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,11,4,7,

@@ -32,6 +32,15 @@ local function project(hero,record,modules)
         assert(type(row.name)=="string" and row.name~="" and not rows[id])
         local parsed={id=id,name=row.name,type=kind,des=row.des,des_name=row.des_name,
             use_ids=numbers(row.use_ids),arrange_piority=tonumber(row.arrange_piority)}
+        if kind==4 then
+            parsed.condition_ids=numbers(row.condition_ids)
+            parsed.condition_num=tonumber(row.condition_num)
+            parsed.group_user_id=tonumber(row.group_user_id)
+            parsed.condition_name=row.condition_name
+            parsed.condition_icon=data.fields((row.condition_icon or ""):gsub(",","|"),"|")
+            parsed.icon_quality=numbers(row.icon_quality)
+            parsed.icon_tag=data.fields((row.icon_tag or ""):gsub(",","|"),"|")
+        end
         rows[id]=parsed
         return {record=parsed,state=states[id]}
     end
@@ -54,27 +63,24 @@ local function project(hero,record,modules)
     return info,rows,groups,states
 end
 
-local function showPopup(env,modules,layout,hero,heroes,snapshot,info,rows,groups,states,close,unavailable)
+local function showPopup(env,modules,layout,hero,heroes,snapshot,info,rows,groups,states,close,unavailable,nested,message)
     local dialog=layout("UI_heroFormation_unionPop")
     local list=dialog:getUIByName("ListView_1")
-    local function icon(id,arm)
-        local source=arm and data.row("item","item_arm",id) or data.row("hero","hero",id)
-        local path=not arm and portraits[source.head_pic] or nil
-        if arm and (source.small_pic or ""):match("^[%w_]+/[%w_.-]+$") then
-            path="gameImage/icon/"..source.small_pic..".png"
-        end
-        local quality=tonumber(arm and source.quality or source.init_quality)
+    local function icon(id)
+        local source=data.row("item","item_arm",id)
+        assert((source.small_pic or ""):match("^[%w_]+/[%w_.-]+$"))
+        local path="gameImage/icon/"..source.small_pic..".png"
+        local quality=tonumber(source.quality)
         assert(path and modules("BaseItemIcon").ColorMap[quality] and CCFileUtils:sharedFileUtils():fullPathForFilename(path)~=path)
         local node=setmetatable({},{__index=modules("BaseItemIcon")})
         node:ctor()
         node:setItemInfo({dbItem={quality=quality},small_pic=path,templateId=id,num=1},80)
         node.lblIconNum:setVisible(false)
-        node.root:setTouchEnabled(true)
-        node.root:addTouchEventListener(function(_,event) if event==TOUCH_EVENT_ENDED then unavailable() end end)
         return node.root
     end
     local owned,arms={},{}
-    for _,h in pairs(heroes) do owned[h.templateId]=true end
+    local incomplete=false
+    for _,h in pairs(heroes) do owned[h.templateId]=(owned[h.templateId] or 0)+1 end
     for _,item in ipairs(snapshot.inventory and snapshot.inventory.equipment or {}) do arms[item.templateId]=true end
     local function make()
         local panel=layout("UI_heroFormation_unionItem")
@@ -84,17 +90,32 @@ local function showPopup(env,modules,layout,hero,heroes,snapshot,info,rows,group
         local item=setmetatable({root=panel.root,label_name=get("Label_name"),label_des=get("Label_attr"),
             listview=get("ListView_show"),image_bg=get("Image_bg"),image_bg_light=get("Image_bg_light"),
             image_flag=get("Image_flag"),image_flag_light=get("Image_flag_light")},{__index=base})
-        function item:_getHeroIconState(id)
-            local row=data.row("hero","hero",id)
-            for _,template in ipairs(numbers(row.hero_ids)) do if owned[template] then return true end end
-            return owned[id]==true
-        end
         function item:_getArmIconState(id) return arms[id]==true end
-        function item:_createHeroIcon(id) return icon(id,false) end
-        function item:_createItemIcon(id) return icon(id,true) end
+        function item:_createHeroIcon(id)
+            local node=env.makeBadge()
+            node:setHtid(id,80)
+            self:addIconEvnet(node.root,id,"hero")
+            return node.root
+        end
+        function item:_createConditionIcon(id,pic,quality,tag,index)
+            local node=env.makeBadge()
+            assert(portraits["hero/"..pic] and node.ColorMap[quality])
+            assert(tag=="0" or portraits["hero/"..tag])
+            node:setIconHeadPic("hero/"..pic)
+            node:setIconQuality(quality)
+            node:addIconTag(tag)
+            node:setType(80)
+            self:addIconEvnet(node.root,id,"condition",index)
+            return node.root
+        end
+        function item:_createItemIcon(id)
+            local node=icon(id)
+            self:addIconEvnet(node,id,"item")
+            return node
+        end
         function item:addIcon()
-            -- Conditional tags require their own reader. Never substitute a random portrait.
-            if self.record.type~=4 and pcall(base.addIcon,self) then return end
+            if pcall(base.addIcon,self) then return end
+            incomplete=true
             self.listview:removeAllItems()
             self.listview:setTouchEnabled(true)
             self.listview:addTouchEventListener(function(_,event) if event==TOUCH_EVENT_ENDED then unavailable() end end)
@@ -110,8 +131,30 @@ local function showPopup(env,modules,layout,hero,heroes,snapshot,info,rows,group
         end
         return item
     end
-    env.databaseManager={heroUnionReader={getRowById=function(_,id) return assert(rows[id]) end}}
-    env.mainData={userdata={godArm_close=true}}
+    env.databaseManager={heroUnionReader={getRowById=function(_,id) return assert(rows[id]) end},
+        heroReader={getRowById=function(_,id)
+            local row=data.row("hero","hero",id)
+            return {name=row.name,init_quality=tonumber(row.init_quality),head_pic=row.head_pic,
+                hero_ids=numbers(row.hero_ids),is_show=tonumber(row.is_show)}
+        end}}
+    env.mainData={userdata={godArm_close=true},herosData={getHtidNum=function(_,id) return owned[id] or 0 end},
+        heroFormationData={isHtidOnFormation=function(_,id)
+            for _,h in pairs(heroes) do if h.slot and h.templateId==id then return true end end
+            return false
+        end}}
+    env.alertSuspend={showAlert=function() unavailable() end}
+    env.panelNameConst={heroConditionUnionPanel="condition",bagGuidePanel="guide"}
+    env.moduleManager={open=function(route,args)
+        nested(dialog,function(current,back,host,profile,jump)
+            if route=="condition" then
+                return require("scripts/union_icons").group(layout,modules,env,dialog,assert(rows[args]),back)
+            end
+            assert(route=="guide" and args.type=="hero")
+            local stock={table="hero",owned=tostring(owned[args.data] or 0)}
+            return require("scripts/material_guide")(host,layout,modules,profile,args,stock,current,back,jump,message,unavailable)
+        end)
+    end}
+    require("scripts/union_icons").bind(modules,env)
     local base=modules("HeroUnionPanel")
     local function state(_,record) return states[record.id] end
     local model=setmetatable({heroInfo={record={union_arm_id=groups},formationPos=hero.slot,
@@ -120,15 +163,18 @@ local function showPopup(env,modules,layout,hero,heroes,snapshot,info,rows,group
     -- Controller environments are isolated per formation view.
     base.AttrItemUnionItem={new=make}
     model:updateContent()
+    if incomplete then message("Chưa đọc được một số biểu tượng duyên.") end
     dialog.root:setTouchEnabled(true)
     dialog.root:addTouchEventListener(function(_,event) if event==TOUCH_EVENT_ENDED then close() end end)
     return dialog
 end
 
-return function(view,hero,heroes,snapshot,layout,active,attach,close,unavailable,message)
+return function(view,hero,heroes,snapshot,layout,active,attach,close,unavailable,message,nested)
     local env=setmetatable({baseJsonUI={new=function(_,name) return layout(name) end},
         heroUnionConst={UNION_TYPE_HERO_CONDITION=4}},{__index=g})
-    local modules=controllers(nil,{g=env,CCSize=CCSizeMake})
+    local modules=controllers({["ui.BaseListViewCell"]={setData=function(self,value,index)
+        self.data,self.index=value,index
+    end}},{g=env,CCSize=CCSizeMake,CCPoint=ccp,lang=function() return "Chưa hỗ trợ nguồn tướng này." end})
     env.colorConst=modules("ColorConst")
     local right=layout("UI_heroFormation_hero3_list_cell")
     local cell=setmetatable({ui=right},{__index=modules("FormationDetailViewRightCell")})
@@ -162,7 +208,7 @@ return function(view,hero,heroes,snapshot,layout,active,attach,close,unavailable
         summary:updateUnion({unionInfo=info})
         function state:onTouchUnionPanel()
             if not active() then return end
-            local ok,popup=pcall(showPopup,env,modules,layout,hero,heroes,snapshot,info,rows,groups,states,close,unavailable)
+            local ok,popup=pcall(showPopup,env,modules,layout,hero,heroes,snapshot,info,rows,groups,states,close,unavailable,nested,message)
             if not ok then unavailable(); return end
             local size=view.root:getSize()
             popup.root:setAnchorPoint(ccp(0.5,0.5))

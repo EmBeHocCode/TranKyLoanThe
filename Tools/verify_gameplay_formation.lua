@@ -859,6 +859,12 @@ data.row = function(db, kind, id)
     end
     if db=="affix" then return {display_name="Attribute "..id,type=id==11 and "2" or "1"} end
     if db=="hero_union" then
+        if id==23 then
+            local key=next(require("scripts/hero_portraits")):match("^hero/(.+)$")
+            return {name="Union 23",type="4",condition_ids="795|804",condition_name="Test condition",
+                group_user_id="795",condition_num="2",condition_icon=key.."|"..key.."|"..key,
+                icon_quality="3|3|4",icon_tag="0|0|0",des="Condition"}
+        end
         return {name="Union "..id,type=id==21 and "2" or "1",des="Linked [name]",des_name="Hero",
             use_ids=id==21 and "113001" or "795|800",arrange_piority="1"}
     end
@@ -879,6 +885,7 @@ data.row = function(db, kind, id)
     end
     if db == "hero" then return {name = "Hero " .. id, qualification="9", init_quality="3",
         union_arm_id=id==795 and "1|21" or "",union_hero_id=id==795 and "22|23" or "",
+        hero_ids=tostring(id),is_show="1",
         country=id==795 and "2" or "",career=id==795 and "3" or "999",
         exp_id="1",frag_count="5",
         show_base_attr="1|4|5|9",base_attrs="1|100,4|20,5|10,9|30",
@@ -1402,6 +1409,24 @@ do
     local rows=popup:getUIByName("ListView_1").children
     assert(#rows==3 and rows[1].widgets.Image_flag_light.visible and rows[2].widgets.Image_flag.visible)
     assert(rows[3].widgets.Label_name.text=="Union 21" and rows[3].widgets.Label_attr.text=="Linked Hero")
+    local badges=rows[2].widgets.ListView_show.children
+    assert(#badges==3 and badges[1].opacity==255 and badges[2].opacity==255 and badges[3].opacity==150)
+    badges[2].click(badges[2],2)
+    local group=assert(opened.UI_heroFormation_union_group)
+    assert(group:getUIByName("Label_tilte").text=="Test condition")
+    local members=group:getUIByName("ListView_hero").children
+    assert(#members==2 and members[1].children[1].children[1].opacity==255)
+    assert(members[2].children[1].children[1].opacity==150)
+    group.root.click(group.root,2)
+    assert(group.root.removed and not popup.root.removed)
+    local previous=opened.UI_guide_panel
+    badges[1].click(badges[1],2)
+    local guide=assert(opened.UI_guide_panel)
+    assert(guide~=previous and guide:getUIByName("Label_ownNum").text=="1")
+    group.root.click(group.root,2)
+    assert(not guide.root.removed)
+    press(guide.root)
+    assert(guide.root.removed and not popup.root.removed)
     popup.root.click(popup.root,2)
     assert(popup.root.removed and #requests==before)
 end

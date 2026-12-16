@@ -554,7 +554,18 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         if hero then
             local ok=pcall(require("scripts/formation_unions"),view,hero,heroes,snapshot,layout,
                 function() return active() and not chooser end,
-                function(dialog) chooser=dialog end,dismiss,unavailable,message)
+                function(dialog) chooser=dialog end,dismiss,unavailable,message,
+                function(dialog,make)
+                    if chooser~=dialog or sourceGuide or not active() then return end
+                    local mounted
+                    local function current() return mounted~=nil and active() and chooser==dialog and sourceGuide==mounted end
+                    local function back() if current() then closeGuide() end end
+                    local prepared,child,start=pcall(make,current,back,host,profile,jump)
+                    if not prepared then unavailable(); return end
+                    mounted,sourceGuide=child,child
+                    dialog.root:addChild(child.root,30)
+                    if start then start() end
+                end)
             if not ok then message("Chưa đọc được thông tin duyên tướng.") end
         end
         local function metadata(row)

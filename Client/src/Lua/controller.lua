@@ -17,9 +17,9 @@ return function(bindings, globals)
         local factory = require("scripts/controllers/" .. key)
         local env = {require = resolve, package = {seeall = function() end}}
         loaded[name] = env
-        -- Several panels import BaseItemIcon at module load, even before a
-        -- character is selected. Bind its constants in every isolated context.
-        if key=="BaseItemIcon" then
+        -- Both icon controllers construct their color maps at require time,
+        -- including in screens that only import the hero chooser.
+        if key=="BaseItemIcon" or key=="BaseHeroIcon" then
             env.CCPoint,env.CCSize=ccp,CCSizeMake
             env.g=setmetatable({itemQualityConst=resolve("game.consts.ItemQualityConst"),
                 itemIconSizeTypeConst=resolve("game.consts.ItemIconSizeTypeConst")},

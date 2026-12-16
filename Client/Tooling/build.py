@@ -160,6 +160,10 @@ CONTROLLERS = (
     "game.modules.heroFormation.FormationDetailViewRightCell",
     "game.modules.heroFormation.FormationDetailUnionView",
     "game.modules.heroFormation.HeroUnionPanel",
+    "game.modules.heroFormation.HeroConditionUnionPanel",
+    "game.modules.heroFormation.component.HeroConditionUnionCell",
+    "game.modules.hero.HeroUtil",
+    "game.struct.heroIcon.BaseHeroIcon",
     "game.modules.heroFormation.component.attr.AttrItemUnionItem",
     "game.struct.hero.UnionInfo",
     "game.consts.ColorConst",
@@ -367,6 +371,8 @@ def asset_files(layouts, hud_paths, layout_frames):
     avatar_folder = RES_RAW / "jsonUI/publicSource/avatar_box"
     resources.update(f"jsonUI/publicSource/avatar_box/{icon.name}" for icon in avatar_folder.glob("*.png"))
     resources.update(f"gameImage/frame/frame_{number}.png" for number in range(1, 14))
+    resources.add("gameImage/frame/frame_9Accessories.png")
+    resources.update(f"gameImage/frame/frame_treasure_{number}.png" for number in range(10,14))
     resources.add("jsonUI/publicSource/icon/public_icon_fazhen2.png")
     resources.add("jsonUI/publicSource/word/public_word_kongbai.png")
     resources.add("jsonUI/publicSource/icon/public_icon_loadinglogo.png")

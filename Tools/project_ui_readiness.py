@@ -15,6 +15,15 @@ from resource_index import packaged_hud
 # Observations are tied to an installed binary. Packaging another APK cannot
 # transfer acceptance to a different build, even when layout names match.
 MSI_OBSERVATIONS = {
+    "be95a9c474bd5b61b03449d4a26a83df96241193a54b427de0fdf0c3b67b11f9": {
+        "scene:mainScene": "Level 1 sign-in, default female avatar, hero and slot locks. No claim for other qualities.",
+        "scene:formationScene": "Level 1 main model, slots, equipment controls and return. Multiple heroes pending.",
+        "module:main/heroFormation": "Hero, stats and locked slots. Fashion explains missing ownership sync.",
+        "panel:formationHeroDetail": "Level 1 model, stats and Back. No progression or premium appearance tested.",
+        "panel:formationDetailViewEquipPanel": "Expanded three actions and dismissed by outside tap. No equip transaction.",
+        "panel:formationPanel": "Battle 6 to 5, revision 5 to 6 on Back and reopened. Main slot stayed 1.",
+        "panel:changeHeadFramePanel": "Default, VIP3 locked preview, ranking and event tabs. No entitlement granted.",
+    },
     "b986ffa1dd4ec36a92a6ad388537d8aa4b1000fc4c55c94014d82abdf2b5ff87": {
         "scene:mainScene": "Level 1 lobby and hero restored after Dev process restart. Higher levels pending.",
         "panel:copySelectPanel": "Normal chapter 1001 selected. Other tabs unverified.",
@@ -391,6 +400,9 @@ def main():
             if row["id"] in APPEARANCE_RESEARCH:
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = "Baseline reader and Lua references checked. Ownership, effects and persistence not accepted."
+                if row["id"] == "module:main/fashion":
+                    row["milestone2_evidence"] = ("Default protagonist visual by template, sex and initial quality. "
+                        "Server projection verified separately from wardrobe ownership and attribute assignment.")
             if row["id"] in observed and axes["GAMEPLAY_LAYOUT_COUNT"]:
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = f"MSI V4 {apk_hash[:8]}. " + observed[row["id"]]

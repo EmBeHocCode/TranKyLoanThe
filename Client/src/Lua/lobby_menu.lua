@@ -19,13 +19,16 @@ return function(profile)
     local opened,matched={},false
     local function refresh()
         local state=profile.levelUnlocks
+        local previous=opened
         opened={}
         matched=type(state)=="table" and state.level==profile.level and state.revision==revision
             and type(revision)=="string" and #revision==64 and type(state.open)=="table"
         if matched then
             for _,node in ipairs(state.open) do opened[node]=true end
         end
-        return matched
+        for node in pairs(previous) do if not opened[node] then return matched,true end end
+        for node in pairs(opened) do if not previous[node] then return matched,true end end
+        return matched,false
     end
     local function gate(node)
         local ok,row=pcall(data.row,"function_node","function_node",node)
@@ -41,16 +44,27 @@ return function(profile)
     local env={
         databaseManager={mainMenuButtonReader=reader},
         menuConst={MAIN_MENU_TIANMING="tianming", MAIN_MENU_HUANGCHENG="huangcheng",
-                   MAIN_MENU_LEGION_ENTER="juntuanliebiao"},
+                   MAIN_MENU_LEGION_ENTER="juntuanliebiao", MAIN_MENU_CHOUKA="chouka",
+                   MAIN_MENU_BIG_BAG="bigbeibao", MAIN_MENU_KUAFUZHENGBA="kuafuzhengba",
+                   MAIN_MENU_XIANSHIHUODONG="xianshihuodong", MAIN_MENU_SOUL_STONE_LIST="hunxia"},
         mainData={userdata=profile,openSwitchData={isAlreadyOpen=function(_,id) return gate(id)==true end}},
         openSwitchConst={NODE_133=133},
     }
-    local original=require("scripts/controller")(nil,{g=env})("MainMenuProxy")
+    local resolve=require("scripts/controller")(nil,{g=env})
+    local original=resolve("MainMenuProxy")
+    local left=resolve("FuncMenuProxy")
+    local function secondary(entry)
+        if entry[3]~="chouka" or not entry[7] then return false end
+        -- The baseline closure captures the first DTO, so scope it to this evaluation.
+        return original.checkSecondaryByBtnName({}, {btnName=entry[3],openLv=entry[7]})
+    end
     local proxy=setmetatable({limitBtnCheckFuns={}}, {__index=original})
     -- No cross-guild availability signal yet. Keep the ordinary guild entry.
     function proxy:isLegionCrossServerOpen() return false end
     local function entries(group)
         if group==1 then return proxy:getMenulistBottom() end
+        if group==4 then return left:getMenulistLeft() end
+        if group==10 then return left:getSecondaryListById() end
         if group==5 then return proxy:getMenulistBottom2() end
         if group==6 then return proxy:getMenulistRight() end
         if group==7 then return proxy:getMenulistBottom3() end
@@ -58,9 +72,9 @@ return function(profile)
         local result={}
         for index=1,row.button_number do
             local entry=row["button_"..index]
-            if group==4 or proxy:checkBtnShowByBtnData(entry) then result[#result+1]=entry end
+            if proxy:checkBtnShowByBtnData(entry) then result[#result+1]=entry end
         end
         return result
     end
-    return {refresh=refresh,gate=gate,entries=entries,proxy=proxy}
+    return {refresh=refresh,gate=gate,entries=entries,proxy=proxy,secondary=secondary}
 end

@@ -212,6 +212,8 @@ CONTROLLERS = (
     "game.consts.HeadFrameConst",
     "game.modules.main.menu.MainMenu",
     "game.modules.main.menu.MainMenuProxy",
+    "game.modules.main.menu.FuncMenu",
+    "game.modules.main.menu.FuncMenuProxy",
     "game.modules.main.activityMenu.ActivityMenu",
     "game.modules.activity.ActivityPanel",
     "game.modules.activity.btn.ActivityListBtnCell",
@@ -421,6 +423,8 @@ def asset_files(layouts, hud_paths, layout_frames):
     resources.add("jsonUI/publicSource/word/public_word_kongbai.png")
     resources.add("jsonUI/publicSource/icon/public_icon_loadinglogo.png")
     resources.add("jsonUI/publicSource/bg/public_bg_qipaotanchu.png")
+    secondary_bg = "jsonUI/publicSource/bg/public_bg_gengduotanchu.png"
+    resources.add(secondary_bg)
     for name in sorted(resources):
         # The 4199 level gift header has only a runtime PVR payload. Its controller
         # loads that exact path. Do not relabel the wrapped PVR as PNG.
@@ -432,7 +436,7 @@ def asset_files(layouts, hud_paths, layout_frames):
                 name in atlas_frames or name == "jsonUI/publicSource/public_bg4.png"):
             continue
         file = exported if exported.is_file() else original
-        if name in hud_paths:
+        if name in hud_paths or name == secondary_bg:
             if name.endswith(".png"):
                 content.png(file.read_bytes())
             elif not file.stat().st_size:

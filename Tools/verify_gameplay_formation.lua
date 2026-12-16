@@ -1100,6 +1100,79 @@ local lobby = require("scripts/lobby_controls")(host, {addWidget = function() en
 local buttons = menu:getUIByName("Image_btnBg").children
 local function press(button) button.click(button, TOUCH_EVENT_ENDED) end
 do
+    local previous,oldScale=data.row,CCScaleBy
+    local count=#requests
+    local function tap(node) node.click(node, TOUCH_EVENT_ENDED) end
+    local transitions={}
+    CCScaleBy={create=function(_,seconds,x,y)
+        assert(seconds==0.1 and y==1)
+        transitions[#transitions+1]=x
+        return function() end
+    end}
+    data.row=function(db,kind,id)
+        if db=="function_node" and id==83 then return {require_lv="50"} end
+        if db=="function_button" and id==4 then
+            return {button_number="1",button_1="function_card2.png,42,chouka,0,34,20|40,50"}
+        end
+        if db=="function_button" and id==10 then
+            return {button_number="2",button_1="function_card.png,42,jiuguan,0,34,20|60,1",
+                button_2="function_redHero.png,109,hongjiang,83,2,20|60,50"}
+        end
+        return previous(db,kind,id)
+    end
+    local p=setmetatable({level=49,levelUnlocks={level=49,open={4},
+        revision=require("scripts/content_manifest").unlockRevision}},{__index=profile})
+    local panel=layout("UI_main_bottom")
+    local opts={config=options.config,read=options.read,refresh=function() end}
+    local hud=require("scripts/lobby_controls")(host,{addWidget=function() end},panel,p,
+        "face",notify,nil,CCSizeMake(1136,640),12,opts)
+    local bar=panel:getUIByName("Image_btnBg").children
+    local function draw()
+        for i=#bar,1,-1 do
+            if not bar[i].removed and bar[i].path and bar[i].path:find("function_card2.png",1,true) then
+                return bar[i]
+            end
+        end
+        error("missing draw button")
+    end
+    local n=#bar
+    tap(draw())
+    assert(#bar==n and notices[#notices]:find("Không trừ",1,true))
+    p.level,p.levelUnlocks.level=50,50
+    opts.refresh()
+    tap(draw())
+    local mask,bg=bar[#bar-1],bar[#bar]
+    assert(mask.touch and mask.size.width==1136 and bg.portrait:find("public_bg_gengduotanchu.png",1,true))
+    assert(bg:getPositionX()==100 and bg:getPositionY()==394 and bg.size.width==245 and bg.size.height==110)
+    assert(#bg.children==2 and bg.children[1]:getPositionX()==68 and bg.children[2]:getPositionX()==173)
+    assert(bg.children[2]:getPositionY()==10 and transitions[1]==100)
+    tap(bg.children[2])
+    assert(notices[#notices]:find("Chưa xác minh",1,true) and not bg.removed)
+    tap(mask)
+    assert(bg.removed and mask.removed and transitions[2]==0.1)
+    tap(draw())
+    local stale=bar[#bar]
+    p.levelUnlocks.open={4,83}
+    opts.refresh()
+    assert(stale.removed)
+    n=#notices
+    tap(stale.children[1])
+    assert(#notices==n)
+    tap(draw())
+    tap(bar[#bar].children[2])
+    assert(bar[#bar].removed and notices[#notices]:find("tướng đỏ",1,true))
+    tap(draw())
+    assert(hud.close() and bar[#bar].removed and not hud.close())
+    tap(draw())
+    tap(draw())
+    assert(bar[#bar].removed)
+    tap(draw())
+    tap(bar[#bar].children[1])
+    assert(bar[#bar].removed and notices[#notices]:find("Không trừ",1,true) and #requests==count)
+    data.row,CCScaleBy=previous,oldScale
+    opened.UI_main_bottom=menu
+end
+do
     local previous=data.row
     for _,entry in ipairs(require("scripts/content_manifest").templates) do
         local saved=entry.display

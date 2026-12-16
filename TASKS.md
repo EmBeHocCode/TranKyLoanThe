@@ -634,3 +634,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - PARTIAL. Bổ sung lookup --atlas-gaps vào công cụ hiện có. Từ 605 tham chiếu chưa khớp trên 315 layout, xác định 93 liên kết tới 68 frame khác nhau thuộc 55 layout. Cả 93 liên kết đều trỏ đến texture còn đóng gói. Còn 512 tham chiếu chưa xác định. SHA-256 index giữ nguyên. Kết quả riêng trong Build/HudGate/frame-gaps-e57618f.local.json. 16/16 test content đạt.
 - UI_recruit_main có ba frame đúng tọa độ trong recuit.plist. recuit.pvr.ccz và big_bg_choujiang.jpg còn đóng gói. Không nâng mức UI_READY. Ma trận chỉ thay bằng chứng của raffleMainPanel trên 3.538 ID.
 - Đã đối chiếu FuncMenuProxy, FuncMenu và HUD. Nút chouka ở nhóm 4 mở nhóm 10 gồm jiuguan và hongjiang. Bước tiếp theo xử lý menu con độc lập với panel còn thiếu, giữ nguyên điều kiện node 83. Không dùng ảnh thay thế.
+
+## IX.5, XII.8 · 17/12/2026 · Điều hướng chiêu mộ trên HUD chính
+
+- PARTIAL. Dùng FuncMenuProxy nhóm 4 và 10, MainMenuProxy xét openLv riêng mỗi lần và FuncMenu mở menu con. Dưới cấp 50 đi thẳng tới thông báo của đường 42. Từ cấp 50 hiện hai nút, đường 109 còn kiểm node 83. Làm mới cả khi tập node đổi ở cùng cấp. Chưa có trạng thái chấm đỏ, panel và thao tác rút.
+- RecruitmentMenu-unsigned.apk tại Build/HudGate, cổng thử 5162. Qua 6.013 CRC, 129 module, 96 layout và 72 hợp đồng widget. LuaJIT thử cấp 49/50, Back, chạm ngoài, bấm lặp, callback cũ và cập nhật node. Ba snapshot HTTP cấp 1/79/80 đối chiếu 281 node mỗi bản. 4/3.538 ID đổi bằng chứng. 23 layout và ba atlas vẫn chờ. Chưa ký hoặc kiểm MSI.
+- Tiếp theo nối dữ liệu chỉ đọc từ C# vào đường 42 qua Java. Không suy luận lượt, phí hoặc thưởng từ dữ liệu chưa xác minh.

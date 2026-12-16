@@ -476,7 +476,7 @@ def verify_menu(apk, assets, folder):
     vm=LuaRuntime()
     with ZipFile(apk) as archive:
         for name in ("client_data","controller","content_manifest","lobby_menu","controllers/index",
-                     "controllers/MainMenuProxy","controllers/MainMenu"):
+                     "controllers/MainMenuProxy","controllers/MainMenu","controllers/FuncMenuProxy"):
             vm.execute('package.preload["scripts/'+name+'"]=assert(loadstring(...))',
                        archive.read("assets/scripts/"+name+".lua").decode("utf8"))
     check=vm.execute("""
@@ -507,6 +507,12 @@ def verify_menu(apk, assets, folder):
             end})
             local castle=selector.gate(133)
             assert((seen.huangcheng==true)==castle and (seen.tianming==true)~=castle)
+            local draw=selector.entries(4)[1]
+            local children=selector.entries(10)
+            assert(draw[3]=="chouka" and draw[7]==50 and tonumber(draw[2])==42)
+            assert(selector.secondary(draw)==(state.level>=50))
+            assert(#children==2 and children[1][3]=="jiuguan" and children[1][2]==draw[2])
+            assert(children[2][3]=="hongjiang" and children[2][4]==83 and tonumber(children[2][2])==109)
             for _,group in ipairs({5,7}) do
                 for _,entry in ipairs(selector.entries(group)) do assert(entry[7]<=state.level) end
             end
@@ -692,7 +698,11 @@ def verify(apk, assets, skill_fixture=None):
                          "database/affix.db", "database/hero_interface.db", "database/herogift.db", "database/hero_union.db",
                          "jsonUI/publicSource/big/public_big_dengjilibao.pvr.ccz",
                          "jsonUI/uiSourcePkg/UI_activity.plist", "jsonUI/uiSourcePkg/UI_activity.pvr.ccz",
-                         "gameImage/number/bigvip.plist", "gameImage/number/bigvip.pvr.ccz"):
+                         "gameImage/number/bigvip.plist", "gameImage/number/bigvip.pvr.ccz",
+                         "jsonUI/publicSource/bg/public_bg_gengduotanchu.png",
+                         "jsonUI/publicSource/main_button/function_card.png",
+                         "jsonUI/publicSource/main_button/function_card2.png",
+                         "jsonUI/publicSource/main_button/function_redHero.png"):
             source = assets / "exported/res" / relative
             if not source.exists():
                 source = assets / "assets/res" / relative

@@ -9,11 +9,34 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
     local controller = require("scripts/controller")({["ui.TabButtonList"] = {new = function()
         return setmetatable({_playTouchBeginSound = function() host.playEffect(5) end}, {__index = tabMethods})
     end}}, {g = setmetatable({
-        menuConst = {MAIN_MENU_BIG_BAG = "bigbeibao"},
+        menuConst = {MAIN_MENU_BIG_BAG = "bigbeibao", MAIN_MENU_CHOUKA = "chouka"},
         resPathConst = {PublicSource = "jsonUI/publicSource/"},
     }, {__index = g})})
     local mainMenu = controller("MainMenu")
     local bagPopup
+    local recruitPopup
+
+    local function closeRecruit(animate)
+        local popup = recruitPopup
+        if not popup then return false end
+        if animate and popup.closing then return true end
+        popup.closing = true
+        local bg = popup.simg_bg
+        bg:stopAllActions()
+        local function remove()
+            if recruitPopup ~= popup then return end
+            recruitPopup = nil
+            bg:removeFromParentAndCleanup(true)
+            popup.mask:removeFromParentAndCleanup(true)
+        end
+        -- The baseline close path constructs fresh SDK-dependent menu buttons.
+        -- Dispose only the nodes this adapter owns, with the same exit transition.
+        if animate then
+            bg:runAction(CCSequence:createWithTwoActions(CCScaleBy:create(popup.duration, 0.1, 1),
+                CCCallFunc:create(remove)))
+        else remove() end
+        return true
+    end
 
     local function closeBag()
         if not bagPopup then return false end
@@ -27,6 +50,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
     end
 
     local function close()
+        closeRecruit()
         closeBag()
         if assets then assets.dismiss() end
         if formation then formation.reset() end
@@ -264,12 +288,18 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
     local selector=require("scripts/lobby_menu")(profile)
     local entries=selector.entries
 
-    local toggleBag
-    local function button(entry, destination, x, y)
+    local toggleBag, toggleRecruit
+    local function button(entry, destination, x, y, popup)
         local icon = entry[1]
         local widget
         local click = feature[entry[3]] or unavailable
         if entry[3] == "bigbeibao" then click = function() toggleBag(destination, widget) end end
+        if entry[3] == "chouka" then
+            click = function()
+                if selector.secondary(entry) then toggleRecruit(destination, widget)
+                else feature.jiuguan() end
+            end
+        end
         local node = tonumber(entry[4])
         local locked
         if node and node > 0 then
@@ -330,13 +360,17 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         widget:setAnchorPoint(ccp(0.5, 0))
         widget:setTouchEnabled(true)
         widget:addTouchEventListener(function(_, event)
+            if popup and (recruitPopup ~= popup or popup.closing or popup.isPalyMotion) then return end
             if event == TOUCH_EVENT_BEGAN then
                 host.playEffect(tonumber(entry[5]))
                 if not animated and not locked then widget:setScale(0.7) end
             elseif event == TOUCH_EVENT_ENDED or event == TOUCH_EVENT_CANCELED then
                 if not animated then widget:setScale(0.8) end
                 if event == TOUCH_EVENT_ENDED then
-                    if locked then notify("Tính năng", locked) else click() end
+                    if locked then notify("Tính năng", locked) else
+                        if popup then closeRecruit() end
+                        click()
+                    end
                 end
             end
         end)
@@ -344,7 +378,46 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         return widget
     end
 
+    feature.jiuguan = function()
+        notify("Chiêu mộ", "Chưa hỗ trợ rút tướng. Không trừ vật phẩm hoặc lượt chiêu mộ.")
+    end
+    feature.hongjiang = function()
+        notify("Rút tướng đỏ", "Chưa hỗ trợ rút tướng đỏ.")
+    end
+    toggleRecruit = function(parent, widget)
+        if recruitPopup then
+            if not recruitPopup.isPalyMotion then closeRecruit(true) end
+            return
+        end
+        closeBag()
+        local choices = entries(10)
+        if #choices == 0 then return unavailable() end
+        local popup = {duration=0.1,menuTab={chouka=widget}}
+        recruitPopup = popup
+        function popup:addChild(child) parent:addChild(child) end
+        function popup:setMenuOutSideClose()
+            self.mask = Layout:create()
+            self.mask:setSize(design)
+            self.mask:setPosition(ccp(0,edgeOffset))
+            self.mask:setTouchEnabled(true)
+            self.mask:addTouchEventListener(function(_,event)
+                if event==TOUCH_EVENT_ENDED and recruitPopup==self then closeRecruit(true) end
+            end)
+            parent:addChild(self.mask)
+        end
+        function popup:initSecondaryBtns()
+            self.simg_bg:setSize(CCSizeMake(#choices*105+35,110))
+            for i,entry in ipairs(choices) do
+                button(entry,self.simg_bg,68+105*(i-1),10,self)
+            end
+        end
+        -- No verified red-point snapshot is available.
+        function popup:setJRpState() end
+        controller("FuncMenu").openSecondary(popup)
+    end
+
     toggleBag = function(parent, widget)
+        closeRecruit()
         if closeBag() then return end
         local choices = entries(7)
         if #choices == 0 then return end
@@ -398,8 +471,9 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         buttons[#buttons+1]=button(...)
     end
     refreshMenu=function()
-        local matched=selector.refresh()
-        if menuLevel==profile.level and menuMatched==matched then return end
+        local matched,changed=selector.refresh()
+        if menuLevel==profile.level and menuMatched==matched and not changed then return end
+        closeRecruit()
         closeBag()
         campaignFormation=nil
         for _,node in ipairs(buttons) do node:removeFromParentAndCleanup(true) end
@@ -445,6 +519,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
     layer:addWidget(timedGift.root)
 
     return {close = function()
+            if closeRecruit(true) then return true end
             if openPanel and openPanel.dismissReward and openPanel.dismissReward() then return true end
             if assets.dismiss() then return true end
             if profileMenu.close() then return true end

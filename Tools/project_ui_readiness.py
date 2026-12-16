@@ -257,6 +257,12 @@ def main():
                     "Read-only primary and senior counters and material hints. Ten timer and six cost cases using "
                     "LuaJIT and synthetic VIP 0 rules. Owner stock and conditional first multi price over HTTP after restart. "
                     "No production counters, draw, payment, reward or native UI.")
+            if row["id"] in {"button:4/1","button:10/1","button:10/2","unlock:83"}:
+                row["milestone2_status"]="PARTIAL"
+                row["milestone2_evidence"]=(
+                    "Gameplay APK uses FuncMenu and FuncMenuProxy. Verified group 4 and 10 selectors with "
+                    "loopback unlock snapshots. LuaJIT widgets cover direct entry at 49, submenu at 50, "
+                    "node 83 refresh, stale taps, outside dismissal and Back. No draw or native acceptance.")
             if row["id"]=="panel:raffleMainPanel":
                 row["milestone2_status"]="PARTIAL"
                 row["milestone2_evidence"]=(

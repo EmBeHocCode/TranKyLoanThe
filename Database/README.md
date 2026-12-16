@@ -75,3 +75,9 @@ GET `/api/local-dev/v1/roster/materials?heroId=…` đọc một snapshot SQLite
 ### Số bộ mảnh và sức chứa
 
 GET `/api/local-dev/v1/inventory/owned` trả `sets` dạng chuỗi nguyên theo số mảnh chia lấy phần nguyên cho định mức. Thiếu định mức thì giá trị là null. `freeSlots` chỉ tính cho túi tướng và trang bị có giới hạn đã xác minh. Tướng đang ra trận vẫn chiếm ô. Trang bị đã mặc không chiếm ô trong túi. 0 nghĩa là đầy, null nghĩa là chưa biết hoặc không áp dụng. Client giữ giới hạn chọn 99.999 của BagFragmentCompose. Khi ghi, server kiểm lại phiên bản hồ sơ, công thức, nguyên liệu và số ô trong transaction. Không thay đổi schema hoặc dữ liệu hiện có.
+
+### V4 · 013 · Đọc tiến độ phụ bản
+
+GET `/api/local-dev/v1/campaign` đọc nhân vật của phiên trong một snapshot. Chỉ tạo `campaign_state` khi tạo nhân vật. Hồ sơ cũ thiếu dữ liệu trả `progress_unavailable`. Không suy diễn từ cấp nhân vật. `campaign_chapters` giữ số ải đã qua theo thứ tự gốc. `campaign_attempts` dùng hạn Unix giây, hết hạn hoặc thiếu thì số lượt còn lại là null.
+
+Catalog tĩnh lưu phần `campaign` theo SHA-256 trong `campaign_rules`. Kiểm ID chương, ải, điều kiện và vật phẩm khi nhập. Thiếu quy tắc trả `campaign_unverified`. Sai revision hoặc tiến độ không khớp thì ngừng tính. Bộ thử chỉ xác minh cách đọc. Không có API ghi kết quả trận, nhận hộp hay dùng hộp. Trước khi đổi bản cần sao lưu riêng cả hai DB và thử phục hồi cùng binary, config và APK đã ký.

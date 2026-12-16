@@ -36,7 +36,16 @@ GROWTH_SLICES = {
     "module:main/activity": "Growth only. Synthetic cutoff, gates, type 35 frame grants, duplicate conversion and atomic settlement tested.",
     "scope:base/activity/actGrowUp": "24 indexed tiers. HeadFrameNode in growth cells. Verified synthetic claim, frame reuse, mixed inventory rewards. Native render pending.",
 }
+CAMPAIGN_SLICES = {
+    "module:main/copy": "Read-only chapter progress. Seven synthetic HTTP cases compared with baseline LuaJIT. No battle or grant.",
+    "scope:base/copy": "Normal and elite selector only. No daily dungeon, battle, sweep, reset or claim. Native UI pending.",
+    "panel:copySelectPanel": "Chapter gates, map cells, progress and normal/elite tab callbacks tested with fixtures. Native scroll pending.",
+    "panel:copyFresherRewardPanel": "Stage gate and milestone display tested. No claim or auto-use without verified rewards.",
+}
+CAMPAIGN_MAP = ("UI_cuplicate_choose", "UI_cuplicate_chooseBg", "UI_cuplicate_chooseItem")
+CAMPAIGN_REWARD = ("UI_cuplicate_fresherReward",)
 GAMEPLAY_SLICES = {
+    **CAMPAIGN_SLICES,
     **GAMEPLAY_FORMATION,
     **GROWTH_SLICES,
     "operation:avatar-frame": "Type 35 activity grants, equip, reset and recycle_item on duplicates. Synthetic tiers only. VIP and Top King pending.",
@@ -51,7 +60,7 @@ GAMEPLAY_SLICES = {
     "panel:spendGoldPanel": "Bag expansion only. Confirm, cancel, insufficient gold and idempotent debit tested separately in Lua and HTTP.",
     "panel:bagFragmentCompose": "Baseline quantity callbacks, denied request and synthetic success.",
     "panel:formationHeroDetail": "Seven component values, EXP and evolution. Material guides remain readable without a server offer. Native render pending.",
-    "panel:bagGuidePanel": "Shared by EXP, evolution and three fragment bags. Normal and elite chapter lookup, locked and unknown routes tested. Attempt counts, sweep, shop and native UI pending.",
+    "panel:bagGuidePanel": "EXP, evolution and three fragment bags use chapter gates and unexpired attempt counts. Unknown and mismatched counters stay unknown. Sweep, shop and native UI pending.",
     "operation:hero-evolve": "One step on fixture. Separate owned and eligible counts, guide-only fallback, replay and relogin tested. Extra candidate order, wash and reserve persistence unverified.",
     "panel:armSelect": "ArmSelectItem displays reviewed base affixes in client order for known levels. Checkbox, equip and transfer tested with fixtures. Union pending.",
     "module:main/arm": "Shared detail and ordinary strength and refinement tabs. Growth and gifts validated across inventory, roster and formation. Original costs and native render pending.",
@@ -64,6 +73,10 @@ GAMEPLAY_SLICES = {
 ARM_DETAIL = ("UI_armAndTreasure_main", "UI_armAndTreasure_mainItem", "UI_Tips_ArmStrengthCell",
               "UI_Tips_ArmDesCell", "UI_armAndTreasure_strength", "UI_armAtt_cell", "UI_armAndTreasure_strength_0")
 LINKS = {
+    "module:main/copy": CAMPAIGN_MAP + CAMPAIGN_REWARD,
+    "scope:base/copy": CAMPAIGN_MAP + CAMPAIGN_REWARD,
+    "panel:copySelectPanel": CAMPAIGN_MAP,
+    "panel:copyFresherRewardPanel": CAMPAIGN_REWARD,
     "module:main/arm": ARM_DETAIL,
     **{key: ("UI_activity_commonMenu", "UI_activity_activityCell", "UI_activity_levelGift",
              "UI_activity_levelGiftCell") for key in GROWTH_SLICES},
@@ -136,7 +149,7 @@ def mapped_state(row, matches, names, packaged):
     if key in GAMEPLAY_SLICES:
         ui = "RUNTIME_UNVERIFIED"
         logic = "VERIFIED_API_SLICE"
-        if key in GROWTH_SLICES or key in {"operation:hero-level", "operation:hero-evolve",
+        if key in GROWTH_SLICES or key in CAMPAIGN_SLICES or key in {"operation:hero-level", "operation:hero-evolve",
                    "panel:formationHeroDetail", "panel:bagGuidePanel", "operation:item-craft", "operation:equipment", "module:main/arm",
                    "panel:bagFragmentCompose", "panel:armSelect", "panel:armExtMain", "panel:spendGoldPanel",
                    "panel:bagSoulPanel", "panel:bagArmPanel", "scope:base/bag", "panel:bagItemPanel",

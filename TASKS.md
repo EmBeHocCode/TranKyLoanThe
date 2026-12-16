@@ -84,7 +84,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | IX.2 | Tách Lua, Android, cấu hình bảo mật mạng, tooling và resource refs | COMPLETED | `Client/src`, `Client/Config`, `Client/Tooling`, manifest Resources. |
 | IX.3 | Địa chỉ server tập trung, localhost/LAN | COMPLETED | BuildClient đọc URL tập trung. Gameplay có loopback/LAN. Bản preview dùng package riêng và bỏ quyền INTERNET. |
 | IX.4 | HUD, menu, panel và màn hình đã có | COMPLETED | Cây Dev 03 được chuyển nguyên. APK baseline khớp payload và phần đổi tên giữ panel UI_head_changeName. |
-| IX.5 | Hoàn thiện toàn bộ giao diện client gốc được phép tái sử dụng | PARTIAL | APK gameplay giữ 73 module Lua và 75 layout khớp byte. LuaJIT kiểm widget trên 47 layout. Còn 20/75 vướng phụ thuộc tĩnh và 1.015/3.915 trong kho nền. Chưa kiểm native Cocos. |
+| IX.5 | Hoàn thiện toàn bộ giao diện client gốc được phép tái sử dụng | PARTIAL | APK gameplay giữ 84 module Lua và 78 layout khớp byte. LuaJIT kiểm widget trên 51 layout. Còn 21/78 vướng phụ thuộc tĩnh và 1.015/3.915 trong kho nền. Chưa kiểm native Cocos. |
 | X.1 | BuildServer và RunServer | COMPLETED | Release, host fixture và log tách. |
 | X.2 | StopServer | COMPLETED | Đã kiểm tra quyền sở hữu PID và thực thi thành công khi restart fixture. |
 | X.3 | RunTests | COMPLETED | 18 test và 20 ca LuaJIT chạy qua một lệnh. |
@@ -109,15 +109,15 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | ID | Yêu cầu con | Trạng thái | Bằng chứng hoặc phần còn lại |
 |---|---|---|---|
 | XII.1 | Character đầy đủ | PARTIAL | Đổi tên phí 0/100, cấp khung sự kiện loại 35, chọn, gỡ và đổi khung trùng qua recycle_item trên fixture. Chưa có nguồn thưởng thật, VIP, Top King, avatar cá nhân, giới tính, từ cấm và MSI. |
-| XII.2 | Economy và Inventory | PARTIAL | Tra nguồn 3 nhóm mảnh, kiểm số bộ và ô trống trước khi ghép, mua ô VIP 0 và nhận mốc hoạt động 2 trong transaction. Dùng đơn, hàng loạt và chọn thưởng theo chỉ số đã đối chiếu, có kiểm sức chứa, ledger và replay trên fixture. Thiếu giá và danh sách thưởng gốc. Đã thử lô, ngày chờ, hạn dùng và giới hạn dùng đơn theo ngày. Còn bán, rương ngẫu nhiên và định mức khi dùng nhiều. |
+| XII.2 | Economy và Inventory | PARTIAL | Tra nguồn 3 nhóm mảnh và đọc lượt theo chương, kiểm số bộ và ô trống trước khi ghép, mua ô VIP 0 và nhận mốc hoạt động 2 trong transaction. Dùng đơn, hàng loạt và chọn thưởng theo chỉ số đã đối chiếu, có kiểm sức chứa, ledger và replay trên fixture. Thiếu giá và danh sách thưởng gốc. Đã thử lô, ngày chờ, hạn dùng và giới hạn dùng đơn theo ngày. Còn bán, rương ngẫu nhiên và định mức khi dùng nhiều. |
 | XII.3 | Roster nhiều tướng | PARTIAL | Nhận tướng qua mốc tăng cấp, ghép và hộp chọn. Đã đối chiếu số tướng sau ghép và gửi lại qua JVM. Mở túi và đánh dấu ra trận theo template hoặc prototype trên fixture. Thiếu dữ liệu thật, duyên, animation và MSI. |
 | XII.4 | Formation nhiều vị trí | PARTIAL | 6 ô chính, đặt, thay, đổi vị trí, rút từ cấp 30, chuyển đồ giữa tướng và trả đồ cũ về túi. Đã thử đưa tướng từ hộp vào ô 2. Còn kéo thả, ô phụ, duyên, hiệu ứng và MSI. |
 | XII.5 | Attribute Calculator | PARTIAL | 7 chỉ số theo cấp, tiến cấp, thiên phú tướng, đồ thường và thiên phú cường hóa và tinh luyện khi mặc. LuaJIT kiểm trọng số thô và mốc thưởng. Thiếu hệ số thật, sao, duyên, bộ đồ, danh hiệu và nguồn nâng cao. |
 | XII.6 | Equipment | PARTIAL | Mặc, tháo, thay, chuyển, báo phí và cường hóa và tinh luyện theo cấu hình riêng. Túi và đội hình dùng chung controller. Xem nguồn mảnh trang bị khi thiếu định mức server. Thiếu cấp nhận, giá, quy tắc tăng cấp gốc, thanh toán và EXP dư, duyên, hiệu ứng và loại đặc biệt. |
-| XII.7 | Hero Progression | PARTIAL | Tăng một cấp và tự động với định mức khớp đúng EXP trên fixture. Tiến một bậc có kiểm chứng riêng. Đọc kho và mở nguồn từ ô nguyên liệu ngay cả khi chưa có định mức. Tách số sở hữu và số dùng được. Thiếu giá thật, xử lý EXP dư, tự chọn vật phẩm, tướng dư và hiệu ứng. |
+| XII.7 | Hero Progression | PARTIAL | Tăng một cấp và tự động với định mức khớp đúng EXP trên fixture. Tiến một bậc có kiểm chứng riêng. Đọc kho và mở nguồn từ ô nguyên liệu ngay cả khi chưa có định mức. Tách số sở hữu và số dùng được. Bảng nguồn đọc trạng thái ải và lượt theo nhân vật. Thiếu giá thật, xử lý EXP dư, tự chọn vật phẩm, tướng dư và hiệu ứng. |
 | XII.8 | Recruitment | BLOCKED | Thiếu pool, trọng số, quota và quy tắc bảo đảm khi chiêu mộ. |
 | XII.9 | Battle Engine | BLOCKED | Các công thức đã port. Phần nguyên trận thiếu fixture và bảng kể tại VII.4. |
-| XII.10 | Campaign và Dungeon | BLOCKED | Phụ thuộc battle, cấu hình ải, phần thưởng và số lượt. |
+| XII.10 | Campaign và Dungeon | PARTIAL | GET theo chủ sở hữu, chương thường và tinh anh, điều kiện ải, lượt còn hạn và xem mốc. Đối chiếu 7 ca HTTP với Lua trên fixture. Thiếu cấu hình thật, đánh ải, chiến báo, càn quét, reset, thưởng và phụ bản ngày. |
 | XII.11 | Mọi hệ thống khác theo FEATURE_MATRIX | PARTIAL | Đã nối menu hoạt động và nhận quà hoạt động 2 trên fixture. Theo dõi các phần còn lại theo FEATURE_MATRIX. |
 | XII.12 | Code mới trong cấu trúc mới, config hợp lệ và không đoán luật | PARTIAL | Đổi tên, đội hình và preview phát triển trong cấu trúc đã nghiệm thu. Nguồn phí, gate và luồng đổi chỗ theo Lua/reader có bằng chứng. |
 | XII.13 | Tích hợp client/server/database từng tính năng | PARTIAL | Luồng baseline có MSI. Phần gameplay mới test HTTP/SQLite ở Windows, UI preview thử LuaJIT mô phỏng và APK. MSI đang tạm dừng theo yêu cầu. |
@@ -260,3 +260,10 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - Release 4/4 trọng tâm và 49/49 toàn bộ tại Build/Tests/20261216-093614219. JVM → HTTP → SQLite với fixture tổng hợp. Ghép 6 còn 1 mảnh, 3 lên 4 tướng, 1 ô trống còn 0. Retry cùng biên nhận không trừ thêm. Đổi số lượng trên revision cũ bị từ chối. FK và integrity đạt trên DB thử và catalog.
 - 3.480 mục CRC. 73 module gốc, 75 layout, 47 kiểm tra widget mô phỏng. Ba túi dùng chung BagGuidePanel. Tách chương thường và tinh anh theo CopyChapterReader. Kiểm 205 ID thường, 170 tinh anh và 4.549 ID strongh ở chỉ mục, chưa xác nhận liên kết trên native. Ma trận vẫn PARTIAL.
 - Tiếp theo đối chiếu định mức từ reader 1.4.4199 trong bản Dev khi được phép và kiểm kê trạng thái mở chương, ải và lượt của từng nhân vật. Chưa có dữ liệu chơi ải hợp lệ. Chưa ký, chưa thao tác MSI hoặc triển khai. Cần backup mới và thử rollback trước khi đổi host.
+
+## Checkpoint IX.5 và XII.2, XII.7, XII.10 · 16/12/2026 · Phụ bản
+
+- Server b8eac57, client 8bae684. Migration 013 trên bản sao V4 thử giữ nguyên 55 dòng trong 29 bảng, thêm 3 bảng rỗng, FK và integrity đạt. Bản trước migration giữ riêng. Chưa cập nhật DB vận hành.
+- Release 0 lỗi và 0 cảnh báo. 50/50 test tại Build/Tests/20261216-102354946. Kiểm JVM → HTTP → SQLite. 7 ca HTTP dùng cấu hình tổng hợp khớp CopyData, CopyInfoDataController và CopySelectPanel qua LuaJIT. Đã sửa trường hợp chỉ có chương 1000. GET không phát thưởng.
+- Build/CampaignV4/Gameplay-V4-chapters-r4-unsigned.apk có 3.849 mục CRC. SHA-256 bắt đầu bằng 8891b67b74fcd15b, GameServer.Host.dll 841e6a97e9941989, GameServer.Modules.dll 3b2aebe1167da996, revision campaign thử e8a6c09cacb73f32. 3.538 dòng ma trận giữ thứ tự.
+- Tiếp theo xác minh nguồn hộp thưởng và điều kiện dùng qua reader. Chưa có config thật, lượt và chiến báo hợp lệ. Chưa ký, chưa thao tác MSI hay triển khai. Cần quyền MSI, backup mới, thử rollback và đối chiếu revision trước khi đổi host.

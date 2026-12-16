@@ -29,7 +29,9 @@ public sealed class AssetInventory(SqliteAssetRepository repository, AssetCatalo
         var gear = catalog.Equipment();
         var arms = catalog.Attributes()?.Rules.Arms;
         var gate = unlocks?.FindUnlock(3);
+        var refine = unlocks?.FindUnlock(22);
         return view with {
+            RefinementUnlock = refine is { RequiredStage:null, RequiredVip:null, RequiredLevel:>0 } ? refine.RequiredLevel : null,
             EquipmentLevel = gate is { RequiredStage:null, RequiredVip:null } ? gate.RequiredLevel : null,
             Equipment = view.Equipment.Select(entry => gear.Types.TryGetValue(entry.TemplateId,out int type)
                 ? entry with { EquipType=type,

@@ -35,6 +35,10 @@ CREATE TABLE IF NOT EXISTS evolution_rules (
     revision_id TEXT PRIMARY KEY REFERENCES catalog_revisions(id),
     rules_json TEXT NOT NULL CHECK(json_valid(rules_json))
 ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS refinement_rules (
+    revision_id TEXT PRIMARY KEY REFERENCES catalog_revisions(id),
+    rules_json TEXT NOT NULL CHECK(json_valid(rules_json))
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS reinforcement_rules (
     revision_id TEXT PRIMARY KEY REFERENCES catalog_revisions(id),
     rules_json TEXT NOT NULL CHECK(json_valid(rules_json))

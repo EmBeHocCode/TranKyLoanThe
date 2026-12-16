@@ -15,11 +15,13 @@ public sealed class HeroAttributes(AssetCatalog catalog)
         var policy=catalog.Attributes();
         if (policy is null) return roster;
         var evolution=catalog.Evolution();
+        var refinement=catalog.Refinement();
         return roster with { Heroes=roster.Heroes.Select(h=>h with {
-            Attributes=Calculate(h,policy,evolution) }).ToArray() };
+            Attributes=Calculate(h,policy,evolution,refinement) }).ToArray() };
     }
 
-    public static HeroAttributeView? Calculate(HeroEntry hero, AttributePolicy policy, EvolutionPolicy? evolution)
+    public static HeroAttributeView? Calculate(HeroEntry hero, AttributePolicy policy, EvolutionPolicy? evolution,
+        RefinementPolicy? refinement=null)
     {
         var rules=policy.Rules;
         if (hero.Star!=0 || !rules.Heroes.TryGetValue(hero.TemplateId,out var row) ||
@@ -38,6 +40,8 @@ public sealed class HeroAttributes(AssetCatalog catalog)
 
         var arms=new Dictionary<int,double>();
         var hasStrengthGifts=false;
+        var hasRefinement=false;
+        void AddArm(int key,double amount) => arms[key]=arms.GetValueOrDefault(key)+amount;
         if (hero.Slot!=null)
         {
             foreach (var item in hero.Arms)
@@ -45,7 +49,14 @@ public sealed class HeroAttributes(AssetCatalog catalog)
                 if (item.Position is <1 or >4 || item.Level is not int level ||
                     rules.Arms?.GetValueOrDefault(item.TemplateId) is not { } factors ||
                     factors.AtLevel(level) is not { } arm) return null;
-                foreach (var (key,value) in arm) arms[key]=arms.GetValueOrDefault(key)+value;
+                foreach (var (key,value) in arm) AddArm(key,value);
+                var refine=refinement?.Rules.Arms.GetValueOrDefault(item.TemplateId);
+                if (item.RefinementLevel>0)
+                {
+                    if (refine==null) return null;
+                    hasRefinement=true;
+                    foreach (var gain in refine.Gains) AddArm((int)gain[0],gain[1]*item.RefinementLevel);
+                }
                 // ArmInfo adds gift_attrMap separately, after the ordinary base row.
                 // Keep repeated affixes in reader order. Never alter the bag's base values.
                 foreach (var (threshold,gift) in factors.StrengthGifts ?? [])
@@ -58,6 +69,13 @@ public sealed class HeroAttributes(AssetCatalog catalog)
                         var key=(int)pair[0];
                         arms[key]=arms.GetValueOrDefault(key)+pair[1];
                     }
+                }
+                foreach (var (threshold,gift) in refine?.Gifts ?? [])
+                {
+                    if (threshold>item.RefinementLevel) break;
+                    if (gift.Additions is not {Length:>0}) return null;
+                    hasRefinement=true;
+                    foreach (var pair in gift.Additions) AddArm((int)pair[0],pair[1]);
                 }
             }
         }
@@ -92,8 +110,10 @@ public sealed class HeroAttributes(AssetCatalog catalog)
             return new(key,current,row.Grow?.GetValueOrDefault(key) ?? 0,preview);
         }
         var raw=LuaBattleMath.CombatPower(PowerKeys.Select(k=>(Raw(k),rules.Weights.GetValueOrDefault(k))));
-        return new(policy.Revision,hero.OwnerRevision.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            hasStrengthGifts ? "hero_arm_and_strength_gifts" : arms.Count>0 ? "hero_and_arm_base" : "hero_base",raw,
+        var revision=hasRefinement ? $"{policy.Revision}/{refinement!.Revision}" : policy.Revision;
+        var scope=hasRefinement ? "hero_and_refined_arm" : hasStrengthGifts ? "hero_arm_and_strength_gifts"
+            : arms.Count>0 ? "hero_and_arm_base" : "hero_base";
+        return new(revision,hero.OwnerRevision.ToString(System.Globalization.CultureInfo.InvariantCulture),scope,raw,
             row.Display.Concat(rules.Tri).Select(Display).ToArray(),rule?.RuleId,rule==null ? null : evolution!.Revision);
     }
 }

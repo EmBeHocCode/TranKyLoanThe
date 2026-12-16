@@ -45,6 +45,7 @@ public static class CharacterMigration
         Execute(db, tx, SqlMigration.Read("008-hero-evolution.sql"));
         Execute(db, tx, SqlMigration.Read("009-hero-levels.sql"));
         Execute(db, tx, SqlMigration.Read("010-equipment-reinforcement.sql"));
+        Execute(db, tx, SqlMigration.Read("011-equipment-refinement.sql"));
         tx.Commit();
     }
 }

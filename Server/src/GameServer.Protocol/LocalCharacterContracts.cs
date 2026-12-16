@@ -25,7 +25,7 @@ public sealed record HeroEntry(long Id, int TemplateId, int Level, bool IsMain, 
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public HeroAttributeView? Attributes { get; init; }
 }
-public sealed record WornArm(int TemplateId, int Position, int? Level);
+public sealed record WornArm(int TemplateId, int Position, int? Level, int RefinementLevel=0);
 public sealed record HeroAttributeValue(int Key, double Current, double Growth, double? Preview);
 // These are component values, never a complete battle rating.
 public sealed record HeroAttributeView(string Revision, string OwnerRevision, string Scope, double WeightedRaw,

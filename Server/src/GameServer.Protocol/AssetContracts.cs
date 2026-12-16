@@ -11,6 +11,8 @@ public sealed record FragmentStack(int TemplateId, long Quantity, string Kind, i
 public sealed record EquipmentEntry(long Id, int TemplateId, int? Level, long? HeroId, int? Position, long Revision)
 {
     public int? EquipType { get; init; }
+    public int RefinementLevel { get; init; }
+    [JsonNumberHandling(JsonNumberHandling.WriteAsString)] public long RefinementTotalExp { get; init; }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<int,double>? BaseAttributes { get; init; }
 }
@@ -18,6 +20,7 @@ public sealed record OwnedAssets(long Revision, string? ConfigRevision, IReadOnl
     IReadOnlyList<EquipmentEntry> Equipment, int? HeroCapacity, int? EquipmentCapacity)
 {
     public int? EquipmentLevel { get; init; }
+    public int? RefinementUnlock { get; init; }
     public IReadOnlyList<BagQuote> BagQuotes { get; init; } = [];
 }
 public sealed record ComposeFragments(int TemplateId, int Count, long Revision, string? ConfigRevision, Guid RequestId)

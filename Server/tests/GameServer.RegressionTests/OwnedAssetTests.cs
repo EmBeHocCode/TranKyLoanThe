@@ -87,6 +87,7 @@ public sealed class OwnedAssetTests
         Reference("hero","CREATE TABLE hero(id INTEGER); INSERT INTO hero VALUES(500)");
         Reference("level_limit","CREATE TABLE level_limit(id INTEGER); INSERT INTO level_limit VALUES(1)");
         Reference("equip_lv_up","CREATE TABLE equip_lv_up(id INTEGER); INSERT INTO equip_lv_up VALUES(1)");
+        Reference("level_up_exp","CREATE TABLE level_up_exp(id INTEGER); INSERT INTO level_up_exp VALUES(3)");
         Reference("hero_progress","CREATE TABLE hero_progress(id INTEGER); INSERT INTO hero_progress VALUES(701),(702)");
         Reference("affix","CREATE TABLE affix(id INTEGER); INSERT INTO affix VALUES(1),(2),(3),(4),(5),(6),(9),(11)");
         Reference("herogift","CREATE TABLE herogift(id INTEGER); INSERT INTO herogift VALUES(1001)");
@@ -103,6 +104,7 @@ public sealed class OwnedAssetTests
         Reference("item_normal","""
             CREATE TABLE item_normal(id INTEGER,type TEXT);
             INSERT INTO item_normal VALUES(14336,'12'),(10010,'1'),(10012,'1'),(10014,'1'),(10015,'1');
+            INSERT INTO item_normal VALUES(10201,'10'),(10202,'10'),(10203,'10'),(10204,'10');
             """);
         Reference("item","""
             CREATE TABLE item_arm(id INTEGER);
@@ -131,6 +133,29 @@ public sealed class OwnedAssetTests
         var committed=target.Read().Revision;
         Assert.Equal(5,target.Read().Rules[50001].Required);
         Assert.Equal(2,target.Equipment().Types[113001]);
+        void ImportRefinement(RefinementRules rules)
+        {
+            File.WriteAllText(input,System.Text.Json.JsonSerializer.Serialize(new {version="1.4.4199",refinement=rules},
+                System.Text.Json.JsonSerializerOptions.Web));
+            target.Initialize(directory,input);
+        }
+        var refine=FixtureRefinement();
+        var cost=refine.Payments![0];
+        var ten=refine.Payments[1];
+        ImportRefinement(refine);
+        var checkedRevision=target.Refinement()!.Revision;
+        ImportRefinement(refine with {Payments=[ten,cost]});
+        Assert.Equal(checkedRevision,target.Refinement()!.Revision);
+        foreach (var invalid in new[]{refine with {Payments=null},refine with {Payments=[cost,cost]},
+            refine with {Payments=[ten,cost with {ItemsOnly=null}]},refine with {Payments=[ten,cost with {Level=null}]},
+            refine with {Payments=[ten,cost with {Materials=new(){[10201]=4}}]},
+            refine with {ItemExp=new(){[10201]=2,[10202]=5,[10203]=10,[10010]=20}},
+            refine with {Arms=new(){[113001]=refine.Arms[113001] with {Gains=[[999,1]]}}},
+            refine with {Arms=new(){[113001]=refine.Arms[113001] with {IfProgress=0}}},
+            refine with {Arms=new(){[113001]=refine.Arms[113001] with {CurveId=99}}},
+            refine with {MultiVip=99},refine with {Curves=new(){[3]=[1,0,3]}}})
+            Assert.Throws<InvalidDataException>(()=>ImportRefinement(invalid));
+        Assert.Equal(checkedRevision,target.Refinement()!.Revision);
         var prices=new ReinforcementRules([10000,0,10],new(){[113001]=1},new(){[1]=new(){[0]=2,[1]=4}},null);
         void ImportFees(ReinforcementRules rules)
         {
@@ -433,6 +458,105 @@ public sealed class OwnedAssetTests
         Assert.Empty(view.BagQuotes);
         Assert.Equal(1,view.EquipmentCapacity);
         Reject("capacity_unverified",()=>store.Expand(account,new("hero",0,1,Revision,Guid.NewGuid()),policy));
+    }
+
+    private static RefinementRules FixtureRefinement() => new([5000,1,12],[[0,1],[35,2],[45,5]],35,0,
+        new(){[10201]=2,[10202]=5,[10203]=10,[10204]=20},new(){[3]=Enumerable.Repeat(10,12).ToArray()},
+        new(){[113001]=new(1,4,3,[[4,3]],new(){[1]=new(1001,[[4,7]])},true)},
+        [new(113001,0,0,1,true,new(){[10201]=5}),new(113001,1,0,10,true,new(){[10204]=5})]);
+
+    [Fact]
+    public async Task RefinementOwnsItsExpDebitsAndRetriesIndependentlyOfReinforcement()
+    {
+        var rules=FixtureRefinement();
+        Assert.Equal(1,EquipmentService.Limit(rules,6,35));
+        Assert.Equal(2,EquipmentService.Limit(rules,6,36));
+        Assert.Equal(2,EquipmentService.Limit(rules,7,45));
+        Assert.Equal(5,EquipmentService.Limit(rules,6,46));
+        Assert.Equal(12,EquipmentService.Limit(rules,5,35));
+        Assert.Equal(2,EquipmentService.Limit(rules,4,3));
+        var config=path+".catalog.sqlite3";
+        var service=new EquipmentService(new SqliteAssetRepository(database),catalog,new ConfigCatalog(config));
+        using (var db=new SqliteDatabase(config).Open())
+        using (var tx=db.BeginTransaction())
+        {
+            Execute(db,tx,"""
+                INSERT INTO active_config VALUES('equipment',$r),('function_node',$r),('refinement',$r);
+                INSERT INTO feature_unlocks VALUES($r,22,35,NULL,NULL);
+                INSERT INTO equipment_rules VALUES($r,113001,2,1);
+                INSERT INTO refinement_rules VALUES($r,$rules);
+                """,("$r",Revision),("$rules",System.Text.Json.JsonSerializer.Serialize(rules)));
+            tx.Commit();
+        }
+        rewards.Grant(id,new("fixture","materials","1"),new([], [new(10201,5),new(10202,2),new(10204,6)]));
+        Change("INSERT INTO equipment_instances(character_id,template_id,level) VALUES($id,113001,3)");
+        var item=Assert.Single(Inventory.Read(account).Equipment).Id;
+        Reject("equipment_unavailable",()=>service.Refinement(other,item));
+        Reject("refinement_locked",()=>service.Refinement(account,item));
+        Change("UPDATE characters SET level=35 WHERE id=$id");
+        RefinementQuote Read()=>service.Refinement(account,item);
+        RefineEquipment Make(int steps,SortedDictionary<int,int>? costs=null)
+        {
+            var q=Read();
+            return new(item,q.EquipmentRevision,steps,costs,q.Revision,q.ConfigRevision,Guid.NewGuid());
+        }
+        var locked=rules with {SingleLevel=36,MultiVip=2,
+            Arms=new(){[113001]=rules.Arms[113001] with {ManualItemsOnly=null}}};
+        using (var db=new SqliteDatabase(config).Open())
+        using (var tx=db.BeginTransaction())
+        {
+            Execute(db,tx,"""
+                INSERT INTO catalog_revisions VALUES('locked','synthetic','test');
+                INSERT INTO refinement_rules VALUES('locked',$rules);
+                UPDATE active_config SET revision_id='locked' WHERE feature='refinement';
+                """,("$rules",System.Text.Json.JsonSerializer.Serialize(locked)));
+            tx.Commit();
+        }
+        Assert.False(Read().Manual);
+        Assert.Empty(Read().Offers);
+        Reject("refinement_vip_unverified",()=>service.Refine(account,Make(10)));
+        Reject("refinement_single_locked",()=>service.Refine(account,Make(1)));
+        Reject("refinement_cost_unknown",()=>service.Refine(account,Make(0,new(){[10201]=1})));
+        var expired=Make(1);
+        using (var db=new SqliteDatabase(config).Open())
+        using (var tx=db.BeginTransaction())
+        {
+            Execute(db,tx,"UPDATE active_config SET revision_id=$r WHERE feature='refinement'",("$r",Revision));
+            tx.Commit();
+        }
+        Reject("catalog_changed",()=>service.Refine(account,expired));
+        var request=Make(1);
+        Assert.True(Assert.Single(Read().Offers).Affordable);
+        Reject("invalid_refinement",()=>service.Refine(account,request with {Materials=new(){[10201]=1}}));
+        Reject("stale_equipment",()=>service.Refine(account,request with {EquipmentRevision=2}));
+        Reject("catalog_changed",()=>service.Refine(account,request with {ConfigRevision="old"}));
+        Reject("invalid_material",()=>service.Refine(account,Make(0,new(){[10010]=1})));
+        Reject("insufficient_materials",()=>service.Refine(account,Make(0,new(){[10202]=3})));
+        Change("CREATE TRIGGER reject_refine BEFORE INSERT ON refinement_history BEGIN SELECT RAISE(ABORT,'fixture'); END");
+        Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(()=>service.Refine(account,request));
+        Assert.Equal(5,Read().Materials[0].Quantity);
+        Assert.Equal(0,Read().Level);
+        Change("DROP TRIGGER reject_refine");
+        var pair=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>service.Refine(account,request))));
+        Assert.All(pair,r=>Assert.Equal(10,r.TotalExp));
+        Assert.Equal(0,Read().Materials[0].Quantity);
+        Reject("request_conflict",()=>service.Refine(account,request with {Steps=10}));
+        Reject("stale_profile",()=>service.Refine(account,request with {RequestId=Guid.NewGuid()}));
+        var ten=service.Refine(account,Make(10));
+        Assert.Equal(11,ten.Level);
+        Assert.Equal(110,ten.TotalExp);
+        var partial=service.Refine(account,Make(0,new(){[10202]=1}));
+        Assert.Equal(115,partial.TotalExp);
+        Assert.Equal(5,Read().CurrentExp);
+        Reject("refinement_overflow",()=>service.Refine(account,Make(0,new(){[10204]=1})));
+        Assert.Equal(1,Read().Materials[3].Quantity);
+        Assert.Equal(12,service.Refine(account,Make(0,new(){[10202]=1})).Level);
+        Reject("refinement_limit",()=>service.Refine(account,Make(0,new(){[10204]=1})));
+        var gear=Assert.Single(Inventory.Read(account).Equipment);
+        Assert.Equal(3,gear.Level);
+        Assert.Equal(12,gear.RefinementLevel);
+        Assert.Equal(120,gear.RefinementTotalExp);
+        Assert.Equal(5,gear.Revision);
     }
 
     [Fact]

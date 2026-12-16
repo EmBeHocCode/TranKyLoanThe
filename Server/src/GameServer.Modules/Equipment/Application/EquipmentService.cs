@@ -5,7 +5,7 @@ using TranKyLoanThe.GameServer.Protocol;
 
 namespace TranKyLoanThe.GameServer.Modules.Equipment;
 
-public sealed class EquipmentService(SqliteAssetRepository assets, AssetCatalog catalog, ConfigCatalog unlocks)
+public sealed partial class EquipmentService(SqliteAssetRepository assets, AssetCatalog catalog, ConfigCatalog unlocks)
 {
     public ReinforcementQuote Quote(string account,long equipmentId)
     {

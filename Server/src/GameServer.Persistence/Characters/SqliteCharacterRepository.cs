@@ -134,14 +134,15 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database)
         rows.Close();
         var byId = heroes.ToDictionary(h => h.Id);
         using var gear = Command(db, tx, """
-            SELECT e.hero_id,e.template_id,e.position,e.level FROM equipment_instances e
+            SELECT e.hero_id,e.template_id,e.position,e.level,COALESCE(r.progress_level,0) FROM equipment_instances e
+            LEFT JOIN equipment_refinement r ON r.equipment_id=e.id
             JOIN characters c ON c.id=e.character_id
             WHERE c.account_id=$account AND e.hero_id IS NOT NULL ORDER BY e.hero_id,e.position
             """, ("$account", accountId));
         using var items = gear.ExecuteReader();
         while (items.Read())
             byId[items.GetInt64(0)].Arms.Add(new(items.GetInt32(1),items.GetInt32(2),
-                items.IsDBNull(3) ? null : items.GetInt32(3)));
+                items.IsDBNull(3) ? null : items.GetInt32(3),items.GetInt32(4)));
         return new RosterView(heroes) { HeroCapacity=capacity };
     }
 

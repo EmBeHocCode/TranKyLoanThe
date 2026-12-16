@@ -133,13 +133,15 @@ public sealed partial class SqliteAssetRepository(SqliteDatabase database)
             }
         var gear = new List<EquipmentEntry>();
         using (var query = Command(db,tx,"""
-            SELECT id,template_id,level,hero_id,position,revision FROM equipment_instances
-            WHERE character_id=$id ORDER BY id
+            SELECT e.id,e.template_id,e.level,e.hero_id,e.position,e.revision,COALESCE(r.progress_level,0),COALESCE(r.total_exp,0)
+            FROM equipment_instances e LEFT JOIN equipment_refinement r ON r.equipment_id=e.id
+            WHERE e.character_id=$id ORDER BY e.id
             """, ("$id",owner.Id)))
         using (var rows = query.ExecuteReader())
             while (rows.Read())
                 gear.Add(new(rows.GetInt64(0),rows.GetInt32(1),rows.IsDBNull(2) ? null : rows.GetInt32(2),
-                    rows.IsDBNull(3) ? null : rows.GetInt64(3),rows.IsDBNull(4) ? null : rows.GetInt32(4),rows.GetInt64(5)));
+                    rows.IsDBNull(3) ? null : rows.GetInt64(3),rows.IsDBNull(4) ? null : rows.GetInt32(4),rows.GetInt64(5))
+                    { RefinementLevel=rows.GetInt32(6), RefinementTotalExp=rows.GetInt64(7) });
         var quotes = bags==null ? [] : Quotes(db,tx,owner.Id,bags);
         tx.Commit();
         return new(owner.Revision,revision,fragments,gear,heroes,equipment) { BagQuotes=quotes };

@@ -1,5 +1,6 @@
 """Exercise the local importer against approved reference icons, without writing to them."""
 import copy
+import plistlib
 import tempfile
 import unittest
 from pathlib import Path
@@ -49,6 +50,17 @@ class CatalogTests(unittest.TestCase):
             changed.write_text(content.canonical(self.pack),encoding="utf8")
             with self.assertRaises(ValueError):
                 content.verified(changed)
+
+    def test_rotated_frame_bounds_preserve_offsets(self):
+        frame={"frame":"{{0,0},{5,2}}","rotated":True,"sourceSize":"{7,4}",
+               "sourceColorRect":"{{1,1},{5,2}}","offset":"{-1,0.5}"}
+        atlas={"metadata":{"textureFileName":"a.png","size":"{2,5}"},"frames":{"piece":frame}}
+        dep,info=content.checked_plist("ui/a.plist",plistlib.dumps(atlas))
+        self.assertEqual("ui/a.png",dep)
+        self.assertEqual(frame,info["frames"]["piece"])
+        frame["rotated"]=False
+        with self.assertRaises(ValueError):
+            content.checked_plist("ui/a.plist",plistlib.dumps(atlas))
 
 
 if __name__=="__main__":

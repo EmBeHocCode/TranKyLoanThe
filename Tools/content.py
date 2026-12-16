@@ -5,6 +5,7 @@ import hashlib
 import json
 import math
 import os
+import plistlib
 from pathlib import Path
 import re
 import sqlite3
@@ -219,6 +220,31 @@ def category(path):
     return "Other"
 
 
+def checked_plist(path,raw):
+    parsed=plistlib.loads(raw)
+    meta,frames=parsed["metadata"],parsed["frames"]
+    texture=meta["textureFileName"]
+    require(re.fullmatch(r"[\w.-]+\.(?:png|pvr\.ccz)",texture),"invalid atlas texture")
+    dependency=path.rpartition("/")[0]+"/"+texture
+    def coords(text,count):
+        values=list(map(float,re.findall(r"-?\d+(?:\.\d+)?",text)))
+        require(len(values)==count and all(math.isfinite(v) for v in values),"bad atlas coordinates")
+        return values
+    width,height=coords(meta["size"],2)
+    require(0<width and 0<height and frames,"empty atlas")
+    for key,frame in frames.items():
+        x,y,w,h=coords(frame["frame"],4)
+        ax,ay,aw,ah=coords(frame["sourceColorRect"],4)
+        sw,sh=coords(frame["sourceSize"],2)
+        coords(frame["offset"],2)
+        require(type(frame["rotated"]) is bool and min(x,y,ax,ay)>=0 and
+                min(w,h,aw,ah)>0 and ax+aw<=sw and ay+ah<=sh,"invalid source rectangle "+key)
+        if frame["rotated"]:
+            w,h=h,w
+        require(x+w<=width and y+h<=height,"atlas bounds "+key)
+    return dependency,dict(size=[width,height],frames=frames)
+
+
 def manifest(apk,target):
     rows,hashes,issues=[],{},[]
     with zipfile.ZipFile(apk) as z:
@@ -235,8 +261,25 @@ def manifest(apk,target):
             data=z.read("assets/res/"+path)
             digest=hashlib.sha256(data).hexdigest()
             deps=[]
+            extra={}
+            status="opaque" if data.startswith(b"\xfe"*4) else "crc_only"
             if path.endswith(".xmlb"):
                 deps=[path[:-5]+s for s in (".pvr.ccz",".plistb")]
+            if path.endswith(".plist") and status!="opaque":
+                dep,extra=checked_plist(path,data)
+                deps.append(dep)
+                if dep in names and dep.endswith(".png"):
+                    require(list(png(z.read("assets/res/"+dep)))==extra["size"],"atlas size mismatch "+path)
+                status="frame_bounds_checked"
+            if path.endswith(".pvr.ccz") and status!="opaque":
+                magic,compression,version,_,length=struct.unpack(">4sHHII",data[:16])
+                require(magic==b"CCZ!" and compression==0 and version<=2 and 52<=length<=134217728,
+                        "unsupported CCZ "+path)
+                dec=zlib.decompressobj()
+                pvr=dec.decompress(data[16:],length+1)
+                require(dec.eof and not dec.unused_data and len(pvr)==length,"CCZ length mismatch "+path)
+                require(pvr[44:48]==b"PVR!" or pvr[:4]==b"PVR\x03","unexpected PVR signature "+path)
+                status="ccz_stream_checked"
             if path.endswith(".atlas"):
                 # Opaque animation data cannot be validated as a text atlas.
                 if data.startswith(b"\xfe"*4):
@@ -249,7 +292,6 @@ def manifest(apk,target):
                 issues.append([path,"dependencies missing",missing])
             if not data or "\\" in path or ".." in path.split("/"):
                 issues.append([path,"empty or unsafe path"])
-            status="opaque" if data.startswith(b"\xfe"*4) else "crc_only"
             if path.endswith(".png"):
                 try:
                     png(data)
@@ -258,12 +300,14 @@ def manifest(apk,target):
                     issues.append([path,str(error)])
                     status="png_unverified"
             rows.append(dict(path=path,group=category(path),bytes=len(data),sha256=digest,
-                             duplicateOf=hashes.get(digest),dependencies=deps,status=status))
+                             duplicateOf=hashes.get(digest),dependencies=deps,status=status,**extra))
             hashes.setdefault(digest,path)
     with target.open("x",encoding="utf8") as out:
         json.dump(dict(revision=hashlib.sha256(raw).hexdigest() if raw else None,
                        templates=templates,resources=rows,issues=issues),out,ensure_ascii=False)
     print(f"{len(rows)} resources, {len(rows)-len(hashes)} duplicate byte streams, {len(issues)} issues")
+    require(all(issue[1]=="opaque atlas dependencies" for issue in issues),
+            "missing or invalid resources, inspect "+str(target))
 
 
 def main():

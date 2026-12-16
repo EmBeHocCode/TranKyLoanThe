@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Development','Testing')][string]$Environment = 'Development',
+    [ValidateSet('Development','Testing','Standalone')][string]$Environment = 'Development',
     [ValidateRange(1,65535)][int]$Port,
     [string]$LanIp,
     [string]$CertificatePath,
@@ -11,7 +11,24 @@ param(
     [string]$ArtifactsPath = 'Build/Server'
 )
 . "$PSScriptRoot/Common.ps1"
+if (Test-Path -LiteralPath (Get-GamePath 'deployment.json')) { $Environment='Standalone' }
 $settings = Get-GamePath "Config/$Environment.json"
+if ($Environment -eq 'Standalone') {
+    if ($ImportBaseline -or $PlayerDatabase -or $CatalogDatabase -or $CatalogRevision -or $ContentPack -or $LanIp -or $Port) {
+        throw 'The standalone package uses only the paths and port in Config/Server/Standalone.json.'
+    }
+    $settings = Get-GamePath 'Config/Server/Standalone.json'
+    $bundle=Get-Content -LiteralPath (Get-GamePath 'deployment.json') -Raw | ConvertFrom-Json
+    if (Get-ChildItem Env: | Where-Object { $_.Name -match '^(Catalog|Storage|LocalDev|Kestrel)__' }) {
+        throw 'External configuration overrides are not supported in the standalone package.'
+    }
+    foreach ($entry in $bundle.files.PSObject.Properties) {
+        $file = Get-GamePath $entry.Name
+        if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $entry.Value) {
+            throw "Package checksum mismatch for $($entry.Name)"
+        }
+    }
+}
 $defaults = Get-Content -LiteralPath $settings -Raw | ConvertFrom-Json
 if (-not $Port) { $Port = ([uri]$defaults.urls).Port }
 if ($Environment -eq 'Testing') {
@@ -28,6 +45,23 @@ if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyCon
 }
 
 $serverDll = Join-Path (Get-GamePath $ArtifactsPath) 'bin/GameServer.Host/release/GameServer.Host.dll'
+if ($Environment -eq 'Standalone') {
+    $serverDll = Get-GamePath 'Server/GameServer.Host.dll'
+    $PlayerDatabase=Get-GamePath 'Runtime/Players/players.sqlite3'
+    $CatalogDatabase=Get-GamePath 'Runtime/Config/catalog.sqlite3'
+    if ($Port -eq 5104 -or $defaults.urls -ne "http://127.0.0.1:$Port" -or $defaults.urls -ne $bundle.endpoint) {
+        throw 'Standalone endpoint does not match the packaged client.'
+    }
+    if ((Test-Path -LiteralPath $PlayerDatabase) -and -not (Test-Path -LiteralPath $CatalogDatabase)) {
+        throw 'Existing players require their matching catalog. Restore the pair before starting.'
+    }
+    foreach ($folder in 'Runtime/Players','Runtime/Config') {
+        New-Item -ItemType Directory -Path (Get-GamePath $folder) -Force | Out-Null
+    }
+    if (-not (Test-Path -LiteralPath $CatalogDatabase)) {
+        [IO.File]::Copy((Get-GamePath 'Database/catalog.sqlite3'),$CatalogDatabase,$false)
+    }
+}
 if (-not (Test-Path -LiteralPath $serverDll)) { throw 'Build Release with Scripts/BuildServer.ps1 first.' }
 $url = "http://127.0.0.1:$Port"
 if ($LanIp) {
@@ -57,6 +91,7 @@ if ($ImportBaseline) {
     $runArgs += @('--Catalog:AssetDatabaseDirectory',(Join-Path $assetRoot "$($sources.referenceResources)/database"))
 }
 $logs = Get-GamePath 'Logs'
+if ($Environment -eq 'Standalone') { $logs=Get-GamePath 'Runtime/Logs' }
 New-Item -ItemType Directory -Path $logs -Force | Out-Null
 $stateFile = Join-Path $logs "GameServer-$Port.json"
 $runLog = Join-Path $logs ("GameServer-$Port-" + [DateTime]::UtcNow.ToString('yyyyMMddHHmmssfff'))

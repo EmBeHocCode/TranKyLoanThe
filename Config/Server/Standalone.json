@@ -1,0 +1,7 @@
+{
+  "urls":"http://127.0.0.1:5108",
+  "LocalDev":{"Enabled":true,"AllowLan":false},
+  "Storage":{"Path":"Runtime/Players/players.sqlite3"},
+  "Catalog":{"Path":"Runtime/Config/catalog.sqlite3","ProfileRulesPath":"Config/Baseline/current-config-1.4.4199.json"},
+  "Logging":{"LogLevel":{"Default":"Information","Microsoft.AspNetCore":"Warning"}}
+}

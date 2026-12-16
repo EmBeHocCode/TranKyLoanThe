@@ -175,3 +175,9 @@ Trong transaction V4-014, kiểm chủ tướng cùng template, cấp và tổng
 Trong catalog gameplay, `itemSales.limit` là số dòng tối đa một giao dịch từ `current_config.sell_item_limit`. Mỗi dòng `items` cần `templateId` duy nhất thuộc item_normal hoặc item_direct, `sell=1`, `currencyType=1` và `unitPrice` nguyên dương. Reader Dev chỉ chiếu một bộ `1|0|giá` cho bạc. Kiểm nguồn và giới hạn trước khi nhập. Quy tắc lưu trong `item_sale_rules` của DB config, kích hoạt bằng `active_config.item_sales`.
 
 GET `inventory/bag` cung cấp revision và giá. POST `inventory/sell` chỉ nhận ID, số lượng dự kiến của cả chồng, hai revision và mã yêu cầu. Server đối chiếu từng chồng trong cùng transaction với ledger, biên nhận và số dư. Không bán lô có thời hạn, không định giá thay cho dòng thiếu dữ liệu. Không cần migration DB người chơi.
+
+### Mở nhanh rương cố định
+
+Reader Dev xuất `oneClickObservations` từ cờ đầu `bag_type=2|1` và `current_config.open_num_limit`. Quan sát không kích hoạt giao dịch. Sau khi đối chiếu, nhập `oneClickBoxes` gồm `limit` nguyên dương và `templateIds` duy nhất cùng nhóm `directUse`. Chỉ nhận fixedUnrestricted có limitUse=false, không có ngày chờ hoặc giới hạn ngày. Cả hai nhóm dùng chung revision. Catalog cũ dạng mảng vẫn đọc được và giữ nguyên hash. Nhập lại directUse riêng sẽ tắt mở nhanh.
+
+Trong bản Dev, GET `inventory/bag` trả các chồng thường có thể dùng hết theo thứ tự ID của túi, tối đa limit loại. POST `inventory/open-boxes` nhận `stacks` theo đúng thứ tự vừa xem, `revision`, `configRevision` và `requestId`. Server kiểm lại trong transaction rồi dùng quy tắc thưởng hiện có. Mỗi loại có một dòng cấp thưởng riêng dưới một biên nhận chung. Kiểm sức chứa khi cấp và hoàn tác cả nhóm nếu thất bại. Số lượng, thứ tự và phần thưởng máy chủ gốc chưa được xác nhận. Không áp dụng cho lô, hộp chọn hoặc rương ngẫu nhiên.

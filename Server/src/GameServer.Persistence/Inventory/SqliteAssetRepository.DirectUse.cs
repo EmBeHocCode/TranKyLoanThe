@@ -17,6 +17,30 @@ public sealed partial class SqliteAssetRepository
                 return Consume(db,tx,id,level,request,revision,rules);
             });
 
+    public BoxReceipt OpenBoxes(string account,OpenBoxes request,
+        (string Revision,Dictionary<int,DirectUseRule> Rules,BoxPolicy? Boxes)? policy) =>
+        Write<BoxReceipt>(account,request.RequestId,request.Revision,"open_boxes",JsonSerializer.Serialize(request),
+            policy?.Revision,(db,tx,id,level)=>
+            {
+                if (policy is not {Boxes:{ } boxes} current) throw new GameFault(409,"boxes_unverified");
+                if (current.Revision!=request.ConfigRevision) throw new GameFault(409,"catalog_changed");
+                var owned=new List<ItemStack>();
+                using (var query=Command(db,tx,"""
+                    SELECT item_template_id,quantity FROM inventory_stacks WHERE character_id=$id
+                    """,("$id",id)))
+                using (var rows=query.ExecuteReader())
+                    while (rows.Read()) owned.Add(new(rows.GetInt32(0),rows.GetInt64(1)));
+                // Freeze all counts before opening. A box may award another selected
+                // template and that new quantity must stay in the bag.
+                var preview=boxes.Preview(owned,level,current.Rules);
+                if (preview.Length==0 || !preview.SequenceEqual(request.Stacks))
+                    throw new GameFault(409,"box_preview_changed");
+                foreach (var stack in preview)
+                    Consume(db,tx,id,level,new(stack.TemplateId,checked((int)stack.Quantity),
+                        request.Revision,current.Revision,request.RequestId),current.Revision,current.Rules,true);
+                return new(request.Revision+1,preview.Length,preview.Sum(s=>s.Quantity));
+            });
+
     // CopyProxy receives one box and immediately uses it. A failed use must
     // revert the grant, the milestone index and every downstream asset.
     public CampaignReceipt ClaimCampaign(string account,ClaimCampaign request,
@@ -46,7 +70,7 @@ public sealed partial class SqliteAssetRepository
             });
 
     private DirectUseResult Consume(SqliteConnection db,SqliteTransaction tx,long id,int level,
-        UseDirectItem request,string? revision,IReadOnlyDictionary<int,DirectUseRule>? rules)
+        UseDirectItem request,string? revision,IReadOnlyDictionary<int,DirectUseRule>? rules,bool batch=false)
     {
         var rule=rules?.GetValueOrDefault(request.TemplateId);
         if (revision==null || rules==null || rule==null || rule.TemplateId!=request.TemplateId)
@@ -125,8 +149,9 @@ public sealed partial class SqliteAssetRepository
                 _=>throw new GameFault(409,"direct_use_unverified")},amount));
         }
         var hash=Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new {request,credits,items})));
+        var grantKey=batch ? FormattableString.Invariant($"{key}/{request.TemplateId}") : key;
         SqliteRewardRepository.Credit(db,tx,id,
-            [("$id",id),("$kind","direct_use"),("$key",key),("$period","once")],hash,credits,items,now);
+            [("$id",id),("$kind",batch ? "open_boxes" : "direct_use"),("$key",grantKey),("$period","once")],hash,credits,items,now);
         return new(request.Revision+1,request.TemplateId,request.Count,remaining);
     }
 }

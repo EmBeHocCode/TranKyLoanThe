@@ -25,13 +25,28 @@ public sealed record BagStack(int TemplateId, long Quantity, string Table, int? 
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] ItemSaleRule? Sale=null);
 public sealed record ItemBagView(IReadOnlyList<BagStack> Items, int OtherStacks, string ConfigRevision,
     long Revision, string? UseRevision,long ServerTime=0,int Level=0,
-    string? SaleRevision=null,int? SaleLimit=null);
+    string? SaleRevision=null,int? SaleLimit=null,StackSelection[]? BoxPreview=null,int? BoxLimit=null);
 public sealed record ItemSaleRule(int TemplateId,int Sell,int CurrencyType,int UnitPrice);
 public sealed record ItemSalePolicy(int Limit,ItemSaleRule[] Items);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record SaleStack(int TemplateId,long Quantity);
+public sealed record StackSelection(int TemplateId,long Quantity);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record SellItems(SaleStack[] Stacks,long Revision,string ConfigRevision,Guid RequestId);
+public sealed record SellItems(StackSelection[] Stacks,long Revision,string ConfigRevision,Guid RequestId);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record OpenBoxes(StackSelection[] Stacks,long Revision,string ConfigRevision,Guid RequestId);
+public sealed record BoxReceipt(long Revision, int Stacks, long Opened);
+public sealed record BoxPolicy(int Limit,int[] TemplateIds)
+{
+    // Keep the same order as the bag reader. Never include lots or partially open a stack.
+    public StackSelection[] Preview(IEnumerable<ItemStack> items,int level,IReadOnlyDictionary<int,DirectUseRule> rules)
+    {
+        var allowed=TemplateIds.ToHashSet();
+        return items.Where(s=>s.LotId==null && s.Quantity>0 && allowed.Contains(s.TemplateId) &&
+            rules.GetValueOrDefault(s.TemplateId) is {Mode:"fixedUnrestricted",LimitUse:false,
+                DailyLimit:null,DelayDays:null} rule && rule.Limit(level,s.Quantity)==s.Quantity)
+            .OrderBy(s=>s.TemplateId).Take(Limit).Select(s=>new StackSelection(s.TemplateId,s.Quantity)).ToArray();
+    }
+}
 public sealed record SaleReceipt(long Revision,int Stacks,string Currency,long Amount);
 public sealed record DirectUseRule(int TemplateId, int MinimumLevel, int? MaximumLevelExclusive,
     bool? LimitUse, string Mode, GrowthPrize[] Rewards,

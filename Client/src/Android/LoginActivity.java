@@ -144,6 +144,9 @@ public final class LoginActivity extends Cocos2dxActivity {
     public static boolean beginSellItems(String stacks, String revision, String config) {
         return server.sellItems(stacks,revision,config);
     }
+    public static boolean beginOpenBoxes(String stacks, String revision, String config) {
+        return server.openBoxes(stacks,revision,config);
+    }
     public static boolean beginUseDirect(int template, int count, String revision, String config) {
         return server.useDirect(template,count,revision,config);
     }

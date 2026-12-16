@@ -314,6 +314,14 @@ final class LocalServer {
     }
 
     synchronized boolean sellItems(String selection,String revision,String config) {
+        return submitStacks("/api/local-dev/v1/inventory/sell",selection,revision,config);
+    }
+
+    synchronized boolean openBoxes(String selection,String revision,String config) {
+        return submitStacks("/api/local-dev/v1/inventory/open-boxes",selection,revision,config);
+    }
+
+    private boolean submitStacks(String route,String selection,String revision,String config) {
         String session=bearer;
         if (session==null || selection==null || !selection.matches("[0-9:,]+") ||
                 config==null || !config.matches("[a-f0-9]{64}")) return false;
@@ -330,7 +338,7 @@ final class LocalServer {
                 stacks.put(new JSONObject().put("templateId",id).put("quantity",count));
             }
             long expected=Long.parseLong(revision);
-            return begin(() -> mutate(session,"/api/local-dev/v1/inventory/sell",new JSONObject()
+            return begin(() -> mutate(session,route,new JSONObject()
                 .put("stacks",stacks).put("revision",expected).put("configRevision",config)));
         } catch (JSONException | NumberFormatException invalid) { return false; }
     }

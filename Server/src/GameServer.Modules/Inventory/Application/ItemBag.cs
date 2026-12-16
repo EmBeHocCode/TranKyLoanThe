@@ -9,7 +9,7 @@ public sealed class ItemBag(SqliteInventoryReader reader,AssetCatalog? catalog=n
 {
     public ItemBagView Read(string accountId)
     {
-        var policy=catalog?.DirectUse();
+        var policy=catalog?.DirectUseWithBoxes();
         var sales=catalog?.ItemSales();
         var inventory=reader.Read(accountId,true,policy?.Rules.Values.SelectMany(r=>r.UseBagIds??[]).Distinct());
         var items = new List<BagStack>();
@@ -30,7 +30,9 @@ public sealed class ItemBag(SqliteInventoryReader reader,AssetCatalog? catalog=n
             }
         }
         return new ItemBagView(items, inventory.Items.Count - items.Count, ItemBagCatalog.Revision,inventory.Revision,
-            policy?.Revision,inventory.ServerTime,inventory.Level,sales?.Revision,sales?.Limit);
+            policy?.Revision,inventory.ServerTime,inventory.Level,sales?.Revision,sales?.Limit,
+            policy is { Boxes: { } boxes } p ? boxes.Preview(inventory.Items,inventory.Level,p.Rules) : null,
+            policy?.Boxes?.Limit);
     }
 }
 
@@ -59,6 +61,15 @@ public sealed class AssetInventory(SqliteAssetRepository repository, AssetCatalo
             request.ConfigRevision?.Length!=64) throw new GameFault(400,"invalid_direct_use");
         var policy=catalog.DirectUse();
         return repository.Use(account,request,policy?.Revision,policy?.Rules);
+    }
+
+    public BoxReceipt Open(string account,OpenBoxes request)
+    {
+        if (request.Stacks is not {Length:>0} || request.ConfigRevision?.Length!=64 ||
+            request.Stacks.Any(s=>s is not {TemplateId:>0,Quantity:>0 and <=DirectUseRule.Maximum}) ||
+            request.Stacks.Select(s=>s.TemplateId).Distinct().Count()!=request.Stacks.Length)
+            throw new GameFault(400,"invalid_boxes");
+        return repository.OpenBoxes(account,request,catalog.DirectUseWithBoxes());
     }
 
     public SaleReceipt Sell(string account,SellItems request)

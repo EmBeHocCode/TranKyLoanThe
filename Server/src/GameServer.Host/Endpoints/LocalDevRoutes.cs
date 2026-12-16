@@ -65,6 +65,8 @@ internal static class LocalDevRoutes
             Results.Ok(store.Use(UserId(user),request)));
         api.MapPost("/inventory/sell", (SellItems request, ClaimsPrincipal user, AssetInventory store) =>
             Results.Ok(store.Sell(UserId(user),request)));
+        api.MapPost("/inventory/open-boxes", (OpenBoxes request, ClaimsPrincipal user, AssetInventory store) =>
+            Results.Ok(store.Open(UserId(user),request)));
         api.MapGet("/equipment/refinement", (long equipmentId, ClaimsPrincipal user, EquipmentService service) =>
             Results.Ok(service.Refinement(UserId(user),equipmentId)));
         api.MapPost("/equipment/refinement", (RefineEquipment request, ClaimsPrincipal user, EquipmentService service) =>

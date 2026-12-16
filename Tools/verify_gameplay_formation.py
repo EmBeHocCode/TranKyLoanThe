@@ -16,6 +16,7 @@ LAYOUTS = (
     "UI_Bag_ItemPanel", "UI_Bag_ItemCell", "UI_Bag_ItemPanel_quality", "UI_Bag_ArmFragmentCell", "UI_Bag_ItemUsePanel",
     "UI_Bag_ItemChoose", "UI_Bag_ItemChooseCell",
     "UI_Bag_fragmentSellPanel","UI_Bag_SellCell","UI_Bag_ChoosePanel",
+    "UI_Bag_ItemPanel_oneClick_Tips","UI_Bag_ItemPanel_oneClick_Tips_item",
     "UI_guide_panel", "UI_Guide_Cell",
     "UI_emptyBag_Bg", "UI_head_avatarBox", "UI_head_avatarBox_item", "UI_Bag_heroPanel", "UI_Bag_heroCell",
     "UI_main_name2", "UI_main_head", "UI_main_resource", "UI_main_bottom", "UI_main_flex", "UI_main_more",
@@ -426,7 +427,7 @@ def verify(apk, assets, skill_fixture=None):
             metadata = json.loads((assets / "exported/ui_layouts" / (path + ".json")).read_bytes())
             layout_names[name] = runtime.table_from({widget: True for widget in names(metadata["widgetTree"])})
         lua_files = ["formation_controls", "hero_view", "hero_portraits", "controller", "lobby_controls", "lobby_menu",
-                     "item_bag", "item_sales", "item_choice", "reward_icon", "profile_frames", "ui/TabButtonList", "client_data",
+                     "item_bag", "item_sales", "item_boxes", "item_choice", "reward_icon", "profile_frames", "ui/TabButtonList", "client_data",
                      "owned_assets", "feature_catalog_export", "version", "growth_rewards", "hud_status",
                      "game/dbReader/LevelUpExpReader", "hero_evolution", "hero_attributes", "equipment_detail",
                      "equipment_refinement", "material_guide", "campaign", "ui/UIEffectUtil"]

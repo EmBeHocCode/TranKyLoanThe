@@ -57,7 +57,7 @@ local function icon(widget, record)
     return false
 end
 
-local function render(host, open, layout, close, notify, unsupported, config, snapshot, assets, refresh, active, sync)
+local function render(host, open, layout, close, notify, unsupported, config, snapshot, assets, refresh, active, sync,session)
     local current = setmetatable({
         mainData = {bagData = snapshot},
         resPathConst={PublicSource="jsonUI/publicSource/"},
@@ -290,7 +290,29 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
             popup=require("scripts/item_sales").open(host,panel,layout,snapshot,items,icon,
                 function() return active(panel) end,function() popup=nil end,notify,sync,refresh)
         end,
-        onOneClickOpenBox = unsupported, _qualityAdapter = {getShowAllCell = function() return cells end},
+        onOneClickOpenBox = function()
+            if popup or pending then return end
+            if type(snapshot.boxPreview)~="table" or not active then unsupported(); return end
+            if #snapshot.boxPreview==0 then notify("Túi","Chưa có rương đủ điều kiện mở nhanh."); return end
+            if not active(panel) then return end
+            local function submit(selection)
+                if pending or not active(panel) then return end
+                pending=true
+                local function finished(status)
+                    pending=false
+                    if not active(panel) then return end
+                    if status=="ok" then
+                        if not sync() then notify("Túi","Đã mở rương. Cần tải lại hồ sơ.") end
+                    else notify("Túi","Chưa xác nhận mở rương. Đang tải lại túi.") end
+                    refresh()
+                end
+                host.request("beginOpenBoxes",{selection,snapshot.revision,snapshot.useRevision},
+                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z",finished,function() finished("offline") end)
+            end
+            local ok,dialog=pcall(require("scripts/item_boxes").open,panel,layout,snapshot,items,session,bag,
+                function() return active(panel) and not pending end,function() popup=nil end,submit)
+            if ok then popup=dialog else notify("Túi","Chưa xác minh được danh sách rương hoặc biểu tượng.") end
+        end, _qualityAdapter = {getShowAllCell = function() return cells end},
         proxy = {getItemTbByBagType = function(_, key) assert(key == constants.BAG_ITEM); return items end},
     }, {__index = bag})
     for i = 1, 6 do state["btnItem" .. i] = get("Button_item" .. i) end
@@ -416,6 +438,7 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
 end
 
 return function(host, open, layout, close, notify, unsupported, config, assets, active, sync)
+    local session={}
     local function failed() notify("Túi", "Chưa thể đọc túi vật phẩm từ máy chủ.") end
     local function refresh()
         host.request("beginBagRead", {}, "()Z", function(status)
@@ -425,7 +448,7 @@ return function(host, open, layout, close, notify, unsupported, config, assets, 
             local ok, snapshot = pcall((cjson or require("cjson")).decode, raw)
             if not ok or type(snapshot) ~= "table" or type(snapshot.items) ~= "table" then failed(); return end
             host.loading.switch(function()
-                render(host, open, layout, close, notify, unsupported, config, snapshot, assets, refresh,active,sync)
+                render(host, open, layout, close, notify, unsupported, config, snapshot, assets, refresh,active,sync,session)
             end, function() close(); failed() end)
         end, failed)
     end

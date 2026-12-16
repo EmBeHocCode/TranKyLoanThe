@@ -89,7 +89,10 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                 else if (root.TryGetProperty("battleBuffs",out _) || root.TryGetProperty("battleDamage",out _))
                     throw new InvalidDataException("Battle modifiers require their matching skill projection.");
                 if (root.TryGetProperty("directUse",out var useRules))
-                    ImportDirectUse(db,tx,normal,item,useRules,heroes,arms,rules,extraItems,prototypes);
+                    ImportDirectUse(db,tx,normal,item,useRules,heroes,arms,rules,extraItems,prototypes,
+                        root.TryGetProperty("oneClickBoxes",out var boxes) ? boxes : null);
+                else if (root.TryGetProperty("oneClickBoxes",out _))
+                    throw new InvalidDataException("Box preview requires matching direct use rules.");
                 if (root.TryGetProperty("itemSales",out var sales))
                     ImportSales(db,tx,normal,item,sales,extraItems);
                 if (root.TryGetProperty("growth",out var growth))

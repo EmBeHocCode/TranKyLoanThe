@@ -200,6 +200,8 @@ CONTROLLERS = (
     "game.modules.bag.BaseBagPanel",
     "game.modules.uiModule.spendGold.SpendGoldPanel",
     "game.modules.bag.bagItem.BagItemPanel",
+    "game.modules.bag.bagItem.BagItemOneClickTipsPanel",
+    "game.modules.bag.bagItem.BagItemOneClickTipsCell",
     "game.modules.bag.components.bagFragmentSell.BagFragmentSellPanel",
     "game.modules.bag.components.bagFragmentSell.BagFragmentSellProxy",
     "game.modules.bag.components.bagFragmentSell.BagFragmentSellCell",

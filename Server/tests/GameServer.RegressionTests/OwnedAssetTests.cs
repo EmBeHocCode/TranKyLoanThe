@@ -404,6 +404,26 @@ public sealed partial class OwnedAssetTests
         Assert.Throws<InvalidDataException>(()=>ImportUse(direct with {DelayDays=-1}));
         Assert.Throws<InvalidDataException>(()=>ImportUse(direct with {Rewards=[new(2,0,1,ExpireTime:123)]}));
         Assert.Equal(activeUse,target.DirectUse()!.Value.Revision);
+        void ImportBatch(DirectUseRule rule,int limit,params int[] templateIds)
+        {
+            File.WriteAllText(input,System.Text.Json.JsonSerializer.Serialize(new
+                {version="1.4.4199",directUse=new[]{rule},oneClickBoxes=new {limit,templateIds}},
+                System.Text.Json.JsonSerializerOptions.Web));
+            target.Initialize(directory,input);
+        }
+        ImportBatch(direct,2,20001);
+        var batch=target.DirectUseWithBoxes()!.Value;
+        Assert.NotEqual(activeUse,batch.Revision);
+        Assert.Equal(2,batch.Boxes!.Limit);
+        Assert.Throws<InvalidDataException>(()=>ImportBatch(direct,0,20001));
+        Assert.Throws<InvalidDataException>(()=>ImportBatch(direct,2,20001,20001));
+        Assert.Throws<InvalidDataException>(()=>ImportBatch(direct,2,20002));
+        Assert.Throws<InvalidDataException>(()=>ImportBatch(direct with {LimitUse=true},1,20001));
+        Assert.Throws<InvalidDataException>(()=>ImportBatch(direct with {DelayDays=1},1,20001));
+        Assert.Equal(batch.Revision,target.DirectUse()!.Value.Revision);
+        ImportUse(direct);
+        Assert.Null(target.DirectUseWithBoxes()!.Value.Boxes);
+        Assert.Equal(activeUse,target.DirectUse()!.Value.Revision);
         DirectUseRule choice=new(20001,1,10,null,"choice",
             [new(4,50001,5),new(4,113001,1,InitialLevel:3),new(5,500,1,500),new(2,0,7)],8,2);
         ImportUse(choice);

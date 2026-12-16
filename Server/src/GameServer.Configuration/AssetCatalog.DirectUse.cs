@@ -8,10 +8,17 @@ namespace TranKyLoanThe.GameServer.Configuration;
 
 public sealed partial class AssetCatalog
 {
+    private sealed record DirectDocument(DirectUseRule[] Rules,BoxPolicy? Boxes);
+
+    // Existing array-only catalogs keep their original bytes and revision.
+    private static DirectDocument ReadDirect(string json) => json.TrimStart().StartsWith('[')
+        ? new(JsonSerializer.Deserialize<DirectUseRule[]>(json)!,null)
+        : JsonSerializer.Deserialize<DirectDocument>(json)!;
+
     // Only reviewed rewards. Never infer drops from item_direct membership.
     private static void ImportDirectUse(SqliteConnection db,SqliteTransaction tx,SqliteConnection normal,
         SqliteConnection item,JsonElement source,HashSet<int> heroes,HashSet<int> arms,
-        IReadOnlyDictionary<int,FragmentRule> fragments,HashSet<int> extraItems,Dictionary<int,int> prototypes)
+        IReadOnlyDictionary<int,FragmentRule> fragments,HashSet<int> extraItems,Dictionary<int,int> prototypes,JsonElement? boxSource)
     {
         var rules=source.Deserialize<DirectUseRule[]>(new JsonSerializerOptions(JsonSerializerOptions.Web)
             { AllowDuplicateProperties=false, UnmappedMemberHandling=System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow });
@@ -22,7 +29,7 @@ public sealed partial class AssetCatalog
                 SELECT revision_id FROM active_config WHERE feature='direct_use')
             """);
         var previous=active.ExecuteScalar() is string prior
-            ? JsonSerializer.Deserialize<DirectUseRule[]>(prior)!.ToDictionary(r=>r.TemplateId) : [];
+            ? ReadDirect(prior).Rules.ToDictionary(r=>r.TemplateId) : [];
         foreach (var rule in rules)
         {
             if (rule is not {MinimumLevel:>0,Rewards.Length:>0} ||
@@ -82,7 +89,18 @@ public sealed partial class AssetCatalog
         }
         // Preserve array order: the baseline submits the selected index minus one.
         Array.Sort(rules,(a,b)=>a.TemplateId.CompareTo(b.TemplateId));
-        var json=JsonSerializer.SerializeToUtf8Bytes(rules);
+        BoxPolicy? boxes=null;
+        if (boxSource is { } sourceBoxes)
+        {
+            boxes=sourceBoxes.Deserialize<BoxPolicy>(ContentJson);
+            var eligible=rules.Where(r=>r is {Mode:"fixedUnrestricted",LimitUse:false,DelayDays:null,DailyLimit:null})
+                .Select(r=>r.TemplateId).ToHashSet();
+            if (boxes is not {Limit:>0,TemplateIds.Length:>0} || boxes.TemplateIds.Any(id=>!eligible.Remove(id)))
+                throw new InvalidDataException("Unsupported, missing or repeated one-click box.");
+            Array.Sort(boxes.TemplateIds);
+        }
+        var json=boxes==null ? JsonSerializer.SerializeToUtf8Bytes(rules)
+            : JsonSerializer.SerializeToUtf8Bytes(new DirectDocument(rules,boxes));
         var revision=Convert.ToHexStringLower(SHA256.HashData(json));
         Execute(db,tx,"""
             INSERT OR IGNORE INTO catalog_revisions VALUES($r,'1.4.4199','reviewed-direct-use');
@@ -93,13 +111,20 @@ public sealed partial class AssetCatalog
 
     public (string Revision,Dictionary<int,DirectUseRule> Rules)? DirectUse()
     {
+        var result=DirectUseWithBoxes();
+        return result is { } policy ? (policy.Revision,policy.Rules) : null;
+    }
+
+    public (string Revision,Dictionary<int,DirectUseRule> Rules,BoxPolicy? Boxes)? DirectUseWithBoxes()
+    {
         using var db=catalog.Open();
         using var query=Command(db,null,"""
             SELECT revision_id,rules_json FROM direct_use_rules
             WHERE revision_id=(SELECT revision_id FROM active_config WHERE feature='direct_use')
             """);
         using var row=query.ExecuteReader();
-        return row.Read() ? (row.GetString(0),JsonSerializer.Deserialize<DirectUseRule[]>(row.GetString(1))!
-            .ToDictionary(r=>r.TemplateId)) : null;
+        if (!row.Read()) return null;
+        var doc=ReadDirect(row.GetString(1));
+        return (row.GetString(0),doc.Rules.ToDictionary(r=>r.TemplateId),doc.Boxes);
     }
 }

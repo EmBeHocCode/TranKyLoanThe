@@ -566,6 +566,81 @@ do
 end
 
 do
+    local oldBag,oldRow=payload.itemBag,data.row
+    local oldView,oldPoint,oldRect=ImageView,CCPoint,CCRect
+    ImageView,CCPoint,CCRect=Layout,ccp,function(...) return {...} end
+    local flag="2|1"
+    data.row=function(db,kind,id)
+        if db=="current_config" then return {open_num_limit="2"} end
+        if id==20001 then return {name="Box",quality="3",bag_type=flag,small_pic="item/test"} end
+        if id==20002 then return {name="Box2",quality="4",bag_type="2|1,3|0",small_pic="item/test2"} end
+        if id==20003 then return {name="Box3",quality="4",bag_type="2|10"} end
+        return oldRow(db,kind,id)
+    end
+    local observed=require("scripts/item_boxes").project({row=data.row,ids=function() return {20003,20002,20001} end})
+    assert(observed.limit==2 and table.concat(observed.templateIds,",")=="20001,20002")
+    local snapshot={revision="99",useRevision=string.rep("f",64),level=1,boxLimit=2,
+        boxPreview={{templateId=20001,quantity=3},{templateId=20002,quantity=1}},
+        items={{templateId=20001,quantity="3",table="item_direct",batch=true,useMax=3},
+            {templateId=20002,quantity="1",table="item_direct",batch=false,useMax=1}}}
+    payload.itemBag=snapshot
+    local synced=0
+    local function bind()
+        return require("scripts/item_bag")(host,layout,layout,function() end,notify,error,
+            {bag_quality_type="All|0"},nil,function(p) return p==opened.UI_Bag_ItemPanel end,
+            function() synced=synced+1; return true end)
+    end
+    local show=bind()
+    local function click()
+        local ui=opened.UI_Bag_ItemPanel
+        local button=ui:getUIByName("Button_item2")
+        button.click(button,2)
+        ui.events.Button_oneClick_enable()
+        return opened.UI_Bag_ItemPanel_oneClick_Tips
+    end
+    flag="2|0"
+    show()
+    local before=#requests
+    assert(not click() and #requests==before)
+    flag="2|1"
+    show()
+    before=#requests
+    local boxModule=require("scripts/item_boxes")
+    local openBox,reason=boxModule.open
+    boxModule.open=function(...)
+        local ok,result=pcall(openBox,...)
+        if not ok then reason=result; error(result) end
+        return result
+    end
+    local dialog=assert(click(),reason or notices[#notices])
+    boxModule.open=openBox
+    assert(#dialog:getUIByName("ListView_rankReward").children[1].children==2)
+    dialog.events.Image_checkboxBg()
+    assert(dialog:getUIByName("Image_check").visible)
+    dialog.events.Button_qvxiao()
+    dialog.events.Button_queding()
+    assert(dialog.root.removed and #requests==before)
+    dialog=click()
+    assert(not dialog:getUIByName("Image_check").visible)
+    dialog.events.Image_checkboxBg()
+    dialog.events.Button_queding()
+    local sent=requests[#requests-1]
+    assert(sent[1]=="beginOpenBoxes" and sent[2][1]=="20001:3,20002:1" and sent[2][2]=="99")
+    assert(sent[2][3]==snapshot.useRevision and synced==1 and dialog.root.removed)
+    click()
+    assert(synced==2)
+    bind()()
+    dialog=click()
+    assert(not dialog.root.removed and synced==2)
+    failure="box_preview_changed"
+    dialog.events.Button_queding()
+    assert(synced==2 and requests[#requests][1]=="beginBagRead")
+    failure=nil
+    payload.itemBag,data.row=oldBag,oldRow
+    ImageView,CCPoint,CCRect=oldView,oldPoint,oldRect
+end
+
+do
     failure=nil
     TOUCH_EVENT_ENDED=2
     local initial=payload.itemBag

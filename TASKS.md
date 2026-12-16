@@ -84,7 +84,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | IX.2 | Tách Lua, Android, cấu hình bảo mật mạng, tooling và resource refs | COMPLETED | `Client/src`, `Client/Config`, `Client/Tooling`, manifest Resources. |
 | IX.3 | Địa chỉ server tập trung, localhost/LAN | COMPLETED | BuildClient đọc URL tập trung. Gameplay có loopback/LAN. Bản preview dùng package riêng và bỏ quyền INTERNET. |
 | IX.4 | HUD, menu, panel và màn hình đã có | COMPLETED | Cây Dev 03 được chuyển nguyên. APK baseline khớp payload và phần đổi tên giữ panel UI_head_changeName. |
-| IX.5 | Hoàn thiện toàn bộ giao diện client gốc được phép tái sử dụng | PARTIAL | APK gameplay giữ 112 module Lua và 90 layout khớp byte. Đã đối chiếu 267 liên kết HUD. LuaJIT kiểm widget trên 66 layout, gồm bảng tên, trạng thái ô sảnh và biểu tượng tướng. Còn 22/90 vướng phụ thuộc tĩnh và 1.015/3.915 trong kho nền. Chưa kiểm native Cocos. |
+| IX.5 | Hoàn thiện toàn bộ giao diện client gốc được phép tái sử dụng | PARTIAL | APK gameplay giữ 127 module Lua và 96 layout khớp byte. Đã đối chiếu 267 liên kết HUD. LuaJIT kiểm 72 hợp đồng widget, gồm bảng tên, trạng thái ô sảnh, biểu tượng tướng và thông tin ải. Còn 23/96 vướng phụ thuộc tĩnh và 1.015/3.915 trong kho nền. Chưa kiểm native Cocos. |
 | X.1 | BuildServer và RunServer | COMPLETED | Release, host fixture và log tách. |
 | X.2 | StopServer | COMPLETED | Đã kiểm tra quyền sở hữu PID và thực thi thành công khi restart fixture. |
 | X.3 | RunTests | COMPLETED | 18 test và 20 ca LuaJIT chạy qua một lệnh. |
@@ -117,7 +117,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | XII.7 | Hero Progression | PARTIAL | Tăng cấp đơn và tự động theo định mức. Thử cộng EXP dư dưới trần với grantedExp tường minh và tính lại phí cấp kế tiếp. Tiến một bậc, tra nguồn và lượt theo chủ sở hữu. Còn phí thật, EXP vượt trần, tự chọn vật phẩm, tướng dư và hiệu ứng. |
 | XII.8 | Recruitment | BLOCKED | Thiếu pool, trọng số, quota và quy tắc bảo đảm khi chiêu mộ. |
 | XII.9 | Battle Engine | PARTIAL | LuaJIT đối chiếu 20 ca công thức, 68 chuyển trạng thái sao, 70 tình huống cuối đợt, 16 ca khởi tạo kỹ năng, 1.024 tổ hợp chọn kỹ năng tướng, 11 sự kiện kích hoạt liên tiếp, 98 ca chọn mục tiêu, 56 lượt PvE và 72 ca nộ. Đã nối sát thương đòn trực tiếp và hút máu trong đợt PvE tổng hợp. Chưa có tổ hợp buff, thế thân và replay đầy đủ. Xem VII.4. |
-| XII.10 | Campaign và Dungeon | PARTIAL | Đối chiếu 7 ca đọc HTTP với Lua. Đã thử kết quả thắng nội bộ, kiểm đội hình, trừ lượt và thể lực, mở mốc 62 và dùng hộp. Đã kiểm EXP chủ tướng, đội quái đầu, chuẩn bị hai tướng từ DB và lưu replay một đợt trong giao dịch thắng trên fixture. Thiếu định mức thật, nguồn trận, thua, EXP tinh anh, rơi đồ, càn quét, reset, rương sao và phụ bản ngày. |
+| XII.10 | Campaign và Dungeon | PARTIAL | Đối chiếu 7 ca đọc HTTP với Lua. Đã thử kết quả thắng nội bộ, kiểm đội hình, trừ lượt và thể lực, mở mốc 62 và dùng hộp. Đã kiểm EXP chủ tướng, đội quái đầu, chuẩn bị hai tướng từ DB và lưu replay một đợt trong giao dịch thắng trên fixture. Đã kiểm điều kiện hai luồng càn quét. Thiếu định mức thật, nguồn trận, thua, EXP tinh anh, rơi đồ, giao dịch càn quét, reset, rương sao và phụ bản ngày. |
 | XII.11 | Mọi hệ thống khác theo FEATURE_MATRIX | PARTIAL | Đã nối menu hoạt động và nhận quà hoạt động 2 trên fixture. Theo dõi các phần còn lại theo FEATURE_MATRIX. |
 | XII.12 | Code mới trong cấu trúc mới, config hợp lệ và không đoán luật | PARTIAL | Đổi tên, đội hình và preview phát triển trong cấu trúc đã nghiệm thu. Nguồn phí, gate và luồng đổi chỗ theo Lua/reader có bằng chứng. |
 | XII.13 | Tích hợp client/server/database từng tính năng | PARTIAL | Luồng baseline có MSI. Phần gameplay mới test HTTP/SQLite ở Windows, UI preview thử LuaJIT mô phỏng và APK. MSI đang tạm dừng theo yêu cầu. |
@@ -573,3 +573,10 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - Build/Tests/20261216-191447860 qua 101/101 test, 0 lỗi và cảnh báo .NET, 42 ca EXP so LuaJIT. HTTP 5146 trên bản sao fixture cho 401/404/200, cấp 2 dự kiến 44, EXP lưu vẫn 22, kiểm FK và integrity hai DB đạt, host đã dừng. LuaJIT kiểm thêm 30 cặp đúng và 30 sai tới (2^31−1)^2.
 - StageExp-unsigned.apk qua 6.009 CRC, 127 module, 96 layout, 72 hợp đồng widget. 23 layout chờ, 3 atlas chưa đọc, Java 8 còn cảnh báo. Cập nhật bằng chứng hai dòng nội bộ, 3.538 trạng thái công khai giữ nguyên. Chưa có nghiệm thu Cocos, không đổi các mục chờ.
 - Tiếp theo đối chiếu điều kiện càn quét với dữ liệu tiến độ và lượt của chủ nhân vật, giữ chặn cấp thưởng chưa có bảng rơi.
+
+## IX.5, XII.10, A3 · 17/12/2026 · Kiểm tra càn quét
+
+- PARTIAL. GET campaign kiểm cấp theo catalog, thể lực, sao, hạn lượt và vé của đúng nhân vật. CopyInfo tách mở đội hình, càn quét và càn quét nhanh. Có nút khi đủ điều kiện hiển thị dù thiếu báo giá. Chưa cấp thưởng hoặc trừ vé. Không dùng show_loops làm bảng rơi.
+- Build/Tests/20261216-192216880 qua 103/103, 0 lỗi và cảnh báo .NET. Kiểm nhập ID vé, quyền sở hữu, lô có hạn, lượt hết hạn. 9 cặp điều kiện chạy cùng fixture với LuaJIT gốc. HTTP thử 5147 trả 401/404/200, còn nguyên vé và lịch sử, hai DB đạt integrity và FK. Đã dừng host.
+- StageSweep-unsigned.apk qua 6.009 CRC, 127 module, 96 layout và 72 hợp đồng widget, 23 layout chờ. Ma trận cập nhật bằng chứng copyInfo, giữ trạng thái 3.538 ID. Còn cảnh báo Java 8, ba atlas chưa đọc và bốn mục chờ. Chưa kiểm native.
+- Tiếp theo kiểm cách đồng bộ thay đổi catalog phụ bản với tiến độ đã lưu, tránh làm mất quyền xem lịch sử khi bổ sung cấu hình.

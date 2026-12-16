@@ -86,7 +86,7 @@ end
 
 return function(host,layout,modules,proxy,point,kind,level,visible,dismiss,message,unavailable,formation,factory)
     local stage=point.stage
-    local quote=type(stage.quote)=="table" and stage.quote or nil
+    local quote=type(stage.quote)=="table" and stage.quote~=(cjson or require("cjson")).null and stage.quote or nil
     local remaining=type(stage.remaining)=="number" and stage.remaining or nil
     local limit=stage.limit
     if remaining then assert(remaining>=0 and remaining%1==0 and limit==point.sourceLimit,"Attempt mismatch") end
@@ -137,10 +137,10 @@ return function(host,layout,modules,proxy,point,kind,level,visible,dismiss,messa
     get("Button_buyNum"):setVisible(reset)
     get("Button_buyNum"):setTitleText(lang("reset"))
     local batch=quote and quote.sweepLabel
-    local sweep=type(batch)=="number" and batch>=1 and batch<=10 and batch%1==0
-        and remaining~=nil and batch<=remaining and (point.stars or 0)>0
+    local sweep=remaining~=nil and remaining>0 and (point.stars or 0)>0
+    local knownBatch=sweep and type(batch)=="number" and batch>=1 and batch<=10 and batch%1==0 and batch<=remaining
     get("Button_sweep"):setVisible(sweep)
-    if sweep then get("Button_sweep"):setTitleText(string.format(lang("shen_49"),batch)) end
+    if sweep then get("Button_sweep"):setTitleText(knownBatch and string.format(lang("shen_49"),batch) or "Càn quét") end
     if normal then
         get("Button_sweep2"):setVisible(sweep and limit==99)
         get("Button_buyNum2"):setVisible(reset)
@@ -188,7 +188,22 @@ return function(host,layout,modules,proxy,point,kind,level,visible,dismiss,messa
         elseif not remaining then message("Chưa xác minh số lượt còn lại.")
         else message("Chưa hỗ trợ vào trận.") end
     end
-    info:regBtnCb(lineup,pending,fight,pending,pending)
+    local function sweepReason(quick)
+        if not active() or not sweep or (quick and (not normal or limit~=99)) then return end
+        local check=quote and quote[quick and "quickSweep" or "sweep"]
+        if type(check)~="table" then unavailable(); return end
+        if check.status=="level_locked" and type(check.requiredLevel)=="number"
+            and check.requiredLevel%1==0 and check.requiredLevel>level then
+            message("Càn quét mở ở cấp "..check.requiredLevel..".")
+        elseif check.status=="three_stars_required" then message("Cần đạt 3 sao để càn quét.")
+        elseif check.status=="insufficient_execution" then message("Không đủ thể lực.")
+        elseif check.status=="ticket_missing" then message("Không đủ vé càn quét.")
+        elseif check.status=="ticket_unverified" then message("Chưa xác minh được vé càn quét.")
+        elseif check.status=="unlock_unverified" then message("Chưa xác minh điều kiện mở càn quét.")
+        elseif check.status=="drops_unverified" then message("Chưa hỗ trợ càn quét vì thiếu dữ liệu phần thưởng.")
+        else unavailable() end
+    end
+    info:regBtnCb(lineup,function() sweepReason(false) end,fight,pending,function() sweepReason(true) end)
     page:addEvent(info:createTabEvent())
     local mask=field("Image_mask_bg")
     mask:setTouchEnabled(true)

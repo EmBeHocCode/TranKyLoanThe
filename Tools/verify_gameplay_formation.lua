@@ -1908,9 +1908,10 @@ do
         return {2001}
     end
     local bad=false
+    local ticket
     data.row=function(db,kind,id)
         if kind=="function_node" then return {require_lv=gates[id],require_strongh_id=id==62 and "100206" or ""} end
-        if kind=="current_config" then return {current_version_copy=order,copy_fresher_reward="4|10010|1"} end
+        if kind=="current_config" then return {current_version_copy=order,copy_fresher_reward="4|10010|1",sweep_item=ticket} end
         if kind=="item_normal" and id==10010 then return {name="Chapter box",quality="3",small_pic="item/chest"} end
         if kind=="item_normal" and id==10011 then return {name="Second",quality="4",small_pic="item/second"} end
         if kind=="strongh" then return {at_copy_id=bad and 0 or id==104 and 2001 or id+899,default_limit="3",
@@ -1929,6 +1930,12 @@ do
     end
     local m=require("scripts/campaign")
     local projection=m.project()
+    assert(projection.sweepItemId==nil)
+    ticket="10010"
+    assert(m.project().sweepItemId==10010)
+    ticket="0"
+    assert(not pcall(m.project))
+    ticket=nil
     assert(#projection.chapters==4 and projection.chapters[2].opens[1]==1002)
     local projected=projection.chapters[3]
     assert(projected.scores[3]==3 and projected.stages[1].maxStars==3 and projected.stages[1].winCost==5)
@@ -2044,7 +2051,7 @@ do
         local read,keys,dir,scale,images=data.row,data.ids,CCDirector,CCScaleBy,ImageView
         local sound=host.playEffect
         host.playEffect=function(id) assert(id==58 or id==77) end
-        local fault
+        local fault,quickStage
         CCDirector={sharedDirector=function() return {getVisibleSize=function() return CCSizeMake(1136,640) end} end}
         CCScaleBy={create=function() return {reverse=function() return function() end end} end}
         ImageView={create=function()
@@ -2073,6 +2080,7 @@ do
             if k=="copy" then r.effect="mist,22,44" end
             if k=="strongh" then
                 r.icon_id="77"; r.half_length="77"; r.name="Point "..id; r.strongh_location="88|120"
+                if quickStage and id==102 then r.default_limit="99" end
                 r.show_loops=id==104 and "10010,99999" or "10010,10011,10010"
                 if id==104 then
                     r.get_star="8,9,10"
@@ -2178,12 +2186,23 @@ do
         assert(notices[#notices]:find("trận"))
         page.events.Button_sweep()
         assert(notices[#notices]=="unsupported")
+        local q=older.stages[1].quote
+        for key,label in pairs({level_locked="cấp 18",three_stars_required="3 sao",
+            insufficient_execution="thể lực",ticket_unverified="xác minh",ticket_missing="Không đủ vé",
+            drops_unverified="phần thưởng",unlock_unverified="điều kiện",unknown="unsupported"}) do
+            q.sweep={status=key,requiredLevel=18}
+            page.events.Button_sweep()
+            assert(notices[#notices]:find(label,1,true),key)
+        end
+        q.sweep=nil
         page.events.Button_sweep1()
         assert(formations==2)
         press(info:getUIByName("Image_mask_bg"))
         assert(info.root.removed)
         local count=#notices
         press(possible[1].children[1])
+        page.events.Button_sweep()
+        page.events.Button_sweep2()
         page.events.Button_sweep1()
         press(head); detail.events.Button_back(); detail.events.Button_formation()
         assert(#notices==count and formations==2 and not previous.root.removed)
@@ -2196,6 +2215,30 @@ do
         older.stages[1].quote.playerExp="21"
         previous.events.Button_next()
         assert(previous.root.removed and opened.UI_cuplicate_main~=previous,diagnostic)
+        quickStage=true
+        older.stages[1].limit=99
+        older.stages[1].quote=cjson.null
+        opened.UI_cuplicate_main.events.Button_last()
+        local quickHead=opened.UI_cuplicate_judian:getUIByName("Panel_army").children[1]
+        press(quickHead)
+        local quickPage=opened.UI_cuplicate_InfoPanel_common
+        assert(quickPage:getUIByName("Button_sweep2").visible and quickPage:getUIByName("Button_sweep").text=="Càn quét")
+        quickPage.events.Button_sweep2()
+        assert(notices[#notices]=="unsupported")
+        opened.UI_cuplicate_InfoPanel.back()
+        older.stages[1].quote=q
+        q.quickSweep={status="level_locked",requiredLevel=100}
+        q.sweep={status="three_stars_required"}
+        press(quickHead)
+        quickPage=opened.UI_cuplicate_InfoPanel_common
+        quickPage.events.Button_sweep2()
+        assert(notices[#notices]:find("cấp 100",1,true))
+        quickPage.events.Button_sweep()
+        assert(notices[#notices]:find("3 sao",1,true))
+        opened.UI_cuplicate_InfoPanel.back()
+        quickStage=nil
+        older.stages[1].limit=3
+        opened.UI_cuplicate_main.events.Button_next()
         opened.UI_cuplicate_main.events.Button_back()
         assert(opened.UI_cuplicate_main.root.removed and not p.root.removed and #requests==start)
         local elite=view.chapters[4]

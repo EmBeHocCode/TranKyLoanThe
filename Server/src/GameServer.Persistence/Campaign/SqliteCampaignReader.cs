@@ -12,6 +12,7 @@ public sealed record CampaignSnapshot(long Revision, int Level, int? Claimed, lo
 {
     public Dictionary<int,CampaignBest> Best { get; } = [];
     public long? Execution { get; init; }
+    public bool? HasSweepTicket { get; init; }
 }
 
 public sealed class SqliteCampaignReader(SqliteDatabase database, TimeProvider? clock=null)
@@ -63,16 +64,17 @@ public sealed class SqliteCampaignReader(SqliteDatabase database, TimeProvider? 
         return (campaign,profile,roster);
     }
 
-    public CampaignSnapshot Read(string account)
+    public CampaignSnapshot Read(string account,int? sweepItemId=null)
     {
         using var db=database.Open();
         using var tx=db.BeginTransaction(deferred:true);
-        var result=Read(db,tx,account,clock??TimeProvider.System);
+        var result=Read(db,tx,account,clock??TimeProvider.System,sweepItemId);
         tx.Commit();
         return result;
     }
 
-    internal static CampaignSnapshot Read(SqliteConnection db,SqliteTransaction tx,string account, TimeProvider time)
+    internal static CampaignSnapshot Read(SqliteConnection db,SqliteTransaction tx,string account, TimeProvider time,
+        int? sweepItemId=null)
     {
         using var header=Command(db,tx,"""
             SELECT c.id,c.revision,c.level,s.claimed_milestones,s.peak_force,s.catalog_revision,w.balance
@@ -89,6 +91,17 @@ public sealed class SqliteCampaignReader(SqliteDatabase database, TimeProvider? 
             snapshot=new(row.GetInt64(1),row.GetInt32(2),row.IsDBNull(3) ? null : row.GetInt32(3),
                 row.IsDBNull(4) ? null : row.GetInt64(4),row.IsDBNull(5) ? null : row.GetString(5),[],[])
                 {Execution=row.IsDBNull(6) ? null : row.GetInt64(6)};
+        }
+        if (sweepItemId is >0)
+        {
+            // A timed lot alone cannot establish usable stock without its spend policy.
+            using var stock=Command(db,tx,"""
+                SELECT CASE WHEN EXISTS(SELECT 1 FROM inventory_stacks
+                    WHERE character_id=$id AND item_template_id=$ticket AND quantity>0) THEN 1
+                    WHEN EXISTS(SELECT 1 FROM inventory_lots
+                    WHERE character_id=$id AND item_template_id=$ticket AND quantity>0) THEN NULL ELSE 0 END
+                """,("$id",owner),("$ticket",sweepItemId));
+            snapshot=snapshot with {HasSweepTicket=stock.ExecuteScalar() is long count ? count>0 : null};
         }
         using var chapters=Command(db,tx,"SELECT chapter_id,passed FROM campaign_chapters WHERE character_id=$id",
             ("$id",owner));

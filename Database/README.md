@@ -174,6 +174,12 @@ Trường `stage.normalPlayerReward` lấy từ `strongh.normal_player_reward`. 
 
 `quote.playerExp` trong GET campaign là chuỗi thập phân bằng cấp hiện tại nhân thưởng thường, trước giới hạn cấp. Lua chỉ hiển thị khi khớp với reader. Số thực nhận nằm trong kết quả ghi thắng. Đọc thông tin ải không cấp EXP.
 
+### Kiểm điều kiện càn quét
+
+Reader xuất `campaign.sweepItemId` từ `current_config.sweep_item` khi có ID hợp lệ. Import đối chiếu mẫu vật phẩm. Bỏ trường giữ nguyên cách tính revision cũ. Thêm ID làm thay đổi revision của campaign, cần đối chiếu tiến độ và các liên kết đội quái trước khi đổi catalog. Thiếu ID chưa đủ căn cứ để cho càn quét miễn vé.
+
+GET campaign đọc vé, thể lực, sao và lượt của cùng nhân vật trong một transaction. `quote.sweepLabel` là số ghi trên nút. `quote.sweep` kiểm nút 46 rồi 45, thể lực, ba sao và vé cho lần gửi đầu. `quote.quickSweep` dành cho ải thường có hạn mức 99, kiểm nút 288, ba sao rồi thể lực. Chỉ áp dụng ngưỡng cấp trong lịch mở đã kiểm revision. Chỉ có vé theo lô thì trả `ticket_unverified`. Chưa xác minh bảng rơi, sức chứa túi theo từng vật phẩm và cách trả thưởng nên dừng ở `drops_unverified`. Không có thao tác trừ vé hay cấp thưởng trong các kiểm tra này.
+
 Trong transaction V4-014, kiểm chủ tướng cùng template, cấp và tổng EXP với nhân vật. Cộng hệ số ải nhân cấp trước trận, giới hạn tổng EXP tại ngưỡng cấp tối đa. Lưu đồng thời `characters`, `hero_instances`, lượt, thể lực và biên nhận. API lịch sử đọc `progress.level`, `progress.exp` và `progress.appliedExp` trực tiếp từ biên nhận cùng chủ sở hữu. Không tự suy ra EXP cho lịch sử cũ. Khi đổi revision chương, thử đối chiếu tiến độ trên bản sao trước, không sửa revision người chơi để bỏ qua kiểm tra.
 
 ### Bán vật phẩm thường

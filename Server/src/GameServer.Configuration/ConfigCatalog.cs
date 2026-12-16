@@ -10,6 +10,9 @@ namespace TranKyLoanThe.GameServer.Configuration;
 
 public sealed class LevelUnlockSchedule(string revision, IReadOnlyList<(int Node,int Level)> gates)
 {
+    public int? RequiredLevel(int node) => gates.FirstOrDefault(gate=>gate.Node==node).Level is >0 and var level
+        ? level : null;
+
     public LevelUnlocks ForLevel(int level) =>
         new(revision,level,gates.Where(gate => gate.Level <= level).Select(gate => gate.Node).ToArray());
 }

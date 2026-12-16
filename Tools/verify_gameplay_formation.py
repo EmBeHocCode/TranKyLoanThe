@@ -229,10 +229,11 @@ def verify_stage_quotes(assets):
     """Compare the same synthetic inputs used by the .NET regression against isolated original callbacks."""
     root=assets / "assets/scripts/game/modules/copy"
     samples=Path(__file__).resolve().parents[1]/"Server/tests/GameServer.RegressionTests/Fixtures/campaign-cost.fixture.json"
-    cases=json.loads(samples.read_bytes())["cases"]
+    fixture=json.loads(samples.read_bytes())
+    cases=fixture["cases"]
     vm=LuaRuntime(unpack_returned_tuples=True)
     for file,methods in (("CopyProxy",("reduceFailedExecution","_reduceExecution")),
-                         ("copyInfo/CopyInfo",("_checkFightByNum",)),
+                         ("copyInfo/CopyInfo",("_checkFightByNum","_sweep10","_sweepByNum","_quickSweep")),
                          ("copyInfo/BaseCopyInfoSprite",("_refreshAddTimes",))):
         source=(root/(file+".lua")).read_text(encoding="utf-8-sig")
         for name in methods:
@@ -261,6 +262,45 @@ def verify_stage_quotes(assets):
     for case in cases:
         assert read(*case[:5])==(case[1],case[5],case[6]),case
     print("Campaign entry cost, affordability and sweep labels:",len(cases),"LuaJIT cases")
+    # Stop at the original dispatch boundary. No network and no fabricated drops.
+    sweep=vm.execute("""
+        return function(stars,batch,single,quick,balance,stock)
+            local result
+            local levels={[46]=batch,[45]=single,[288]=quick}
+            local function gate(_,node)
+                if levels[node]>1 then result="level_locked:"..levels[node]; return false end
+                return true
+            end
+            local function blocked() result="insufficient_execution" end
+            local function dispatch() result="drops_unverified" end
+            function lang(key) return key end
+            CopyQuickSweepTipsPanel={isNeedTips=function() return false end}
+            g={openSwitchConst={NODE_45=45,NODE_46=46,NODE_288=288},
+                mainData={openSwitchData={isAlreadyOpen=gate},bagData={getNumByTempId=function(_,id)
+                    assert(id==10010); return stock end}},
+                databaseManager={currentConfigReader={getSweepItemId=function() return 10010 end},
+                    vipReader={getMultiSweepVipLevel=function() return 999 end}},
+                panelNameConst={},moduleManager={open=blocked},priceTypeConst={},
+                alertSuspend={showAlert=function(_,key)
+                    result=assert(({shen_50="three_stars_required",shen_52="ticket_missing",
+                        shen_157="insufficient_execution"})[key])
+                end},spendManager={checkIsEnoughByInfo=function() return true,balance end}}
+            local state={_copyDto={executionSpendSuccess=5},_checkFightByNum=_checkFightByNum,
+                _sweepByNum=_sweepByNum,_startQuickSweepLoop=dispatch,
+                _proxy={getCopyLessTimes=function() return 98 end,getCopyStarNum=function() return stars end,
+                    getExecution=function() return balance end,fightSweep=function(_,n,cb,hide,multi)
+                        assert(n==1 and multi==true); dispatch()
+                    end}}
+            _sweep10(state)
+            local first=assert(result)
+            result=nil
+            _quickSweep(state)
+            return first,assert(result)
+        end
+    """)
+    for case in fixture["sweepCases"]:
+        assert sweep(*case[:6])==tuple(case[6:]),case
+    print("Campaign sweep and quick sweep gate order:",len(fixture["sweepCases"]),"LuaJIT pairs")
 
 
 def verify_box_callbacks(assets):

@@ -68,7 +68,14 @@ function campaign.project()
             chapters[#chapters+1]=chapter
         end
     end
-    return {chapters=chapters,milestones=milestones()}
+    local result={chapters=chapters,milestones=milestones()}
+    local ticket=data.row("current_config","current_config",1).sweep_item
+    if ticket~=nil and ticket~="" then
+        local id=tonumber(ticket)
+        assert(id and id>0 and id<=2147483647 and id%1==0,"Invalid sweep ticket")
+        result.sweepItemId=id
+    end
+    return result
 end
 
 function campaign.read(host,done)

@@ -12,5 +12,17 @@
     [5,2,200,0,3,true,null],
     [5,0,200,4,0,true,null],
     [9,9,18,99,3,true,2]
+  ],
+  "sweepColumns": ["stars","gate46","gate45","gate288","execution","tickets","batch","quick"],
+  "sweepCases": [
+    [2,18,16,100,0,0,"level_locked:18","level_locked:100"],
+    [2,1,16,1,0,0,"level_locked:16","three_stars_required"],
+    [2,1,1,1,0,0,"insufficient_execution","three_stars_required"],
+    [2,1,1,1,5,1,"three_stars_required","three_stars_required"],
+    [3,18,16,1,5,0,"level_locked:18","drops_unverified"],
+    [3,1,1,1,4,1,"insufficient_execution","insufficient_execution"],
+    [3,1,1,1,5,0,"ticket_missing","drops_unverified"],
+    [3,1,1,1,5,1,"drops_unverified","drops_unverified"],
+    [3,1,1,1,95,1,"drops_unverified","drops_unverified"]
   ]
 }

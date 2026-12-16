@@ -169,7 +169,12 @@ public sealed partial class OwnedAssetTests
             File.WriteAllText(input,System.Text.Json.JsonSerializer.Serialize(new {version="1.4.4199",campaign}));
             target.Initialize(directory,input);
         }
+        ImportCampaign(campaign with {SweepItemId=10010});
+        Assert.Equal(10010,target.Campaign()!.Value.Rules.SweepItemId);
+        Assert.Throws<InvalidDataException>(()=>ImportCampaign(campaign with {SweepItemId=10009}));
+        Assert.Throws<InvalidDataException>(()=>ImportCampaign(campaign with {SweepItemId=0}));
         ImportCampaign(campaign);
+        Assert.Null(target.Campaign()!.Value.Rules.SweepItemId);
         var saved=target.Campaign()!.Value;
         VerifyOpponentImport(target,directory,input,saved.Revision,campaign);
         Assert.Equal(102,saved.Rules.Chapters[0].Stages[0].Id);

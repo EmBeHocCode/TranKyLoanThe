@@ -13,6 +13,8 @@ public sealed partial class AssetCatalog
     {
         var rules=section.Deserialize<CampaignRules>(JsonSerializerOptions.Web);
         if (rules?.Chapters is not {Length:>0}) throw new InvalidDataException("Missing chapters.");
+        if (rules.SweepItemId is int ticket && (ticket<=0 || ItemBagCatalog.TableFor(ticket)==null ||
+            !ContainsItem(normal,item,ticket))) throw new InvalidDataException("Invalid campaign sweep item.");
         using var copy=Reference(directory,"copy.db");
         using var elite=Reference(directory,"copy_small.db");
         var ordinary=Ids(copy,"SELECT id FROM copy WHERE id>0 AND copy_type='1'");

@@ -44,7 +44,66 @@ public sealed partial class OwnedAssetTests
         }
     }
 
-    private string SeedWave(bool mapped,bool heroRules=false,int? entryCost=2,int? requiredLevel=1,int? reward=0)
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void SweepPreviewsUseSnapshotStockAndOrderedGatesWithoutCharging(int stars)
+    {
+        SeedWave(false,sweepItem:10010);
+        var clock=new GameClock(1000);
+        var gates=new ConfigCatalog(path+".catalog.sqlite3");
+        var reader=new SqliteCampaignReader(database,clock);
+        var service=new CampaignService(reader,catalog,new SqliteAssetRepository(database,clock),gates);
+        var board=formation.PlaceStarter(account,1,1);
+        var hero=Assert.Single(profiles.ReadRoster(account).Heroes).Id;
+        var win=service.SettleVictory(account,new(Guid.NewGuid(),id,board.Revision,Revision,1001,102,
+            [hero,0,0,0,0,0],stars,0),new([hero],0,0,2,10,false,false,0,0),"synthetic sweep prerequisite"u8);
+        StageQuote Read()=>service.Read(account).Chapters.Single(c=>c.Id==1001).Stages.Single().Quote!;
+        Assert.Null(Read().Sweep);
+        Change($"INSERT INTO inventory_stacks VALUES({profiles.Read(other)!.Uid},10010,7)");
+        Assert.False(reader.Read(account,10010).HasSweepTicket);
+        Assert.True(reader.Read(other,10010).HasSweepTicket);
+        Assert.Null(reader.Read(account).HasSweepTicket);
+        void Configure(int batch,int single,int quick)
+        {
+            File.WriteAllText(path+".gates.json",JsonSerializer.Serialize(new {version="1.4.4199",
+                function_node=new[]{new {id=46,require_lv=batch},new {id=45,require_lv=single},new {id=288,require_lv=quick}}}));
+            gates.Initialize(path+".gates.json");
+        }
+        string Reason(SweepCheck check)=>check.RequiredLevel is int level ? $"{check.Status}:{level}" : check.Status;
+        using var samples=JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "Fixtures","campaign-cost.fixture.json")));
+        foreach (var row in samples.RootElement.GetProperty("sweepCases").EnumerateArray())
+        {
+            int N(int i)=>row[i].GetInt32();
+            if (N(0)!=stars) continue;
+            Configure(N(1),N(2),N(3));
+            Change($"UPDATE wallet_balances SET balance={N(4)} WHERE character_id=$id AND currency_id='execution'");
+            Change("DELETE FROM inventory_stacks WHERE character_id=$id AND item_template_id=10010");
+            if (N(5)>0) Change($"INSERT INTO inventory_stacks VALUES($id,10010,{N(5)})");
+            var quote=Read();
+            Assert.Equal(row[6].GetString(),Reason(quote.Sweep!));
+            Assert.Equal(row[7].GetString(),Reason(quote.QuickSweep!));
+            Assert.Equal(N(4),profiles.Read(account)!.Execution);
+            Assert.Equal(N(5)>0,reader.Read(account,10010).HasSweepTicket);
+            Assert.Equal(win.Revision,profiles.Read(account)!.Revision);
+        }
+        Change("""
+            DELETE FROM inventory_stacks WHERE character_id=$id AND item_template_id=10010;
+            INSERT INTO reward_grants VALUES($id,'fixture','ticket','once','fixture',900);
+            INSERT INTO inventory_lots(character_id,item_template_id,quantity,acquired_at,expires_at,source_kind,source_key,period_key)
+              VALUES($id,10010,1,900,2000,'fixture','ticket','once');
+            """);
+        Assert.Null(reader.Read(account,10010).HasSweepTicket);
+        if (stars==3) Assert.Equal("ticket_unverified",Read().Sweep!.Status);
+        Assert.Single(service.History(account,102));
+        Change("UPDATE campaign_attempts SET valid_until=1000 WHERE character_id=$id");
+        Assert.Null(Read().Sweep);
+        Assert.Null(Read().QuickSweep);
+    }
+
+    private string SeedWave(bool mapped,bool heroRules=false,int? entryCost=2,int? requiredLevel=1,int? reward=0,
+        int? sweepItem=null)
     {
         // Synthetic one-wave trial, unrelated to the actual stage templates.
         const string legacy="""
@@ -78,8 +137,8 @@ public sealed partial class OwnedAssetTests
         }
         var skills=WaveHash(rules);
         var chapters=new CampaignRules([new(1000,1,0,null,null,[new(100001,1)]),
-            new(1001,1,1,null,null,[new(102,3,MaxStars:3,WinCost:5,NormalPlayerReward:reward,EntryCost:entryCost,RequiredLevel:requiredLevel)]),
-            new(2001,2,1,null,[1001],[new(104,3)])],null);
+            new(1001,1,1,null,null,[new(102,sweepItem==null ? 3 : 99,MaxStars:3,WinCost:5,NormalPlayerReward:reward,EntryCost:entryCost,RequiredLevel:requiredLevel)]),
+            new(2001,2,1,null,[1001],[new(104,3)])],null,sweepItem);
         var config=new SqliteDatabase(path+".catalog.sqlite3");
         using (var db=config.Open())
         using (var tx=db.BeginTransaction())

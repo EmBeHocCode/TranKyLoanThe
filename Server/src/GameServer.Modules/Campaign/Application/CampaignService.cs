@@ -23,10 +23,47 @@ public sealed partial class CampaignService(SqliteCampaignReader reader, AssetCa
 
     public CampaignView Read(string account)
     {
-        var view=Evaluate(reader.Read(account),catalog.Campaign());
+        var policy=catalog.Campaign();
+        var state=reader.Read(account,policy?.Rules.SweepItemId);
+        var view=Evaluate(state,policy);
+        if (view.Status=="ok" && unlocks.LevelSchedule() is { } gates)
+        {
+            var batch=gates.RequiredLevel(46);
+            var single=gates.RequiredLevel(45);
+            var quick=gates.RequiredLevel(288);
+            foreach (var chapter in view.Chapters)
+            for (int i=0;i<chapter.Stages.Length;i++)
+            {
+                var stage=chapter.Stages[i];
+                if (stage.Quote is not {SweepLabel:>0} quote) continue;
+                chapter.Stages[i]=stage with {Quote=quote with {
+                    Sweep=CheckSweep(state,stage,batch,single,false),
+                    QuickSweep=chapter.Kind==1 && stage.Limit==99 ? CheckSweep(state,stage,quick,null,true) : null
+                }};
+            }
+        }
         if (view.Milestone is not { } milestone) return view;
         var revision=ClaimRevision(view,catalog.DirectUse(),unlocks.FindUnlock(62));
         return view with { Milestone=milestone with { ClaimRevision=revision } };
+    }
+
+    // CopyInfo._sweep10 checks 46 then 45 and requests a single run first.
+    // _quickSweep checks 288 and stars before stamina. Its batch is server-defined.
+    private static SweepCheck CheckSweep(CampaignSnapshot state,CampaignStage stage,int? first,int? second,bool quick)
+    {
+        if (first==null) return new("unlock_unverified");
+        if (state.Level<first) return new("level_locked",first);
+        if (!quick)
+        {
+            if (second==null) return new("unlock_unverified");
+            if (state.Level<second) return new("level_locked",second);
+        }
+        if (quick && stage.Stars<3) return new("three_stars_required");
+        if (stage.Quote!.Affordable!=true) return new("insufficient_execution");
+        if (stage.Stars<3) return new("three_stars_required");
+        if (!quick && state.HasSweepTicket!=true)
+            return new(state.HasSweepTicket==false ? "ticket_missing" : "ticket_unverified");
+        return new("drops_unverified");
     }
 
     // Node 62 is a clear gate, not a visibility gate. An explicit reviewed

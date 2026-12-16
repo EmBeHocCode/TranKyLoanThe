@@ -12,16 +12,23 @@ public sealed record ChapterRule(int Id, int Kind, [property:JsonRequired] int L
     long? PeakForce, int[]? Requires, StageRule[] Stages, int[]? Opens=null,
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int[]? Scores=null);
 public sealed record CampaignMilestone(int Chapters, int ItemId, int Icon);
-public sealed record CampaignRules(ChapterRule[] Chapters, CampaignMilestone[]? Milestones);
+public sealed record CampaignRules(ChapterRule[] Chapters, CampaignMilestone[]? Milestones,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? SweepItemId=null);
 public sealed record OpponentSlot(int Position,int MonsterId,int PrototypeId,int CommonSkill,int AngrySkill);
 public sealed record StageOpponents(int StageId,int TeamId,OpponentSlot[] Members);
 public sealed record OpponentView(string CampaignRevision,string OpponentRevision,StageOpponents Team);
+// First unmet condition only. These checks never authorize spending or a drop.
+public sealed record SweepCheck(string Status,int? RequiredLevel=null);
 // Display only. Never submit or accept this snapshot as spending authority.
 public sealed record StageQuote(int WinCost,int? EntryCost,int? RequiredLevel,bool? Affordable,int? SweepLabel)
 {
     public int? WinRemainder=>WinCost-EntryCost;
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public string? PlayerExp { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public SweepCheck? Sweep { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public SweepCheck? QuickSweep { get; init; }
 }
 public sealed record CampaignStage(int Id, bool? Open, int Limit, int? Remaining,
     int? Stars=null,int? EliteBits=null,int? MaxStars=null,

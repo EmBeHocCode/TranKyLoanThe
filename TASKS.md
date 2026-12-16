@@ -289,3 +289,21 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 ## Kết thúc đợt chiến đấu · 16/12/2026
 
 - Build/ConclusionV4 đạt 3 BattleTests và 3 regression Campaign. Bộ xét kết quả dùng vai trò đang hoạt động, loại quân sư khi xét thắng. Server chặn trận chưa kết thúc, thua, sai đội hình và điều kiện HP loại 4 vì Lua 1.4.4199 để mẫu số bằng 0. Chưa có mô phỏng nguyên trận. Tiếp tục phần định mức EXP nhân vật và nguồn snapshot.
+
+## A1–A7 · Phạm vi bổ sung cho I–XIV
+
+| Mục | Trạng thái | Điều kiện nghiệm thu |
+|---|---|---|
+| A1.1 | IN_PROGRESS | Tách Client, Server, Resources, Config, Database, Runtime, Release, Tools, Scripts và Docs. Tách cache, build, log, backup, test. Đường dẫn linh hoạt, không di chuyển DB thật. |
+| A1.2 | IN_PROGRESS | Xem đúng Catalog, Repository, Service và partial class liên quan. Dùng lại trách nhiệm đã có, chỉ tách khi cần. |
+| A2.1 | IN_PROGRESS | Manifest cho icon item, chân dung, trang bị, nhân vật, quái, map, HUD, layout, animation, effect, font và audio. Liên kết template, key, đường dẫn và phụ thuộc. |
+| A2.2 | IN_PROGRESS | Kiểm thiếu, trùng, định dạng và sai đường dẫn. Giữ kích thước, tỷ lệ, chất lượng, atlas, frame, pivot và timeline. Chỉ đóng gói tài nguyên được phép. |
+| A2.3 | IN_PROGRESS | Renderer Cocos có cấu hình kích thước, scale, offset, anchor, crop, tỷ lệ theo giao diện và sảnh, đội hình, chiến đấu. Quản lý cache, lazy load, giải phóng texture. Giữ IX.5. |
+| A3.1 | IN_PROGRESS | Tách config vận hành, Game Config DB, Player DB. Dùng lại schema, tách template và instance. Phân biệt baseline, authored và fixture. |
+| A3.2 | IN_PROGRESS | Catalog item, tiền tệ, hero, tăng trưởng, equipment, resource và unlock. Thêm nội dung qua dữ liệu cho cơ chế đã hỗ trợ. |
+| A3.3 | NOT_STARTED | Catalog skill, buff, effect, monster, NPC, campaign, dungeon, recruitment, reward, drop, shop, mission, achievement, activity và VIP theo mức xác minh từng module trong XII. |
+| A4.1 | IN_PROGRESS | Import JSON, CSV, SQL giới hạn theo schema, export từng module. Kiểm ID, kiểu, liên kết và resource. Đồng bộ revision giữa server và APK. |
+| A4.2 | IN_PROGRESS | Ví dụ item, tướng, trang bị tự tạo dùng resource thử hợp lệ, kiểm seed, migration, backup và rollback. |
+| A5 | NOT_STARTED | Release sạch có server, config, database khởi tạo, tài nguyên và Build/Start/Stop. Không dùng DB người chơi hiện tại hoặc file nghiên cứu tạm. |
+| A6 | IN_PROGRESS | Kiểm hồi quy, khôi phục, byte tài nguyên, cấu hình hiển thị, nội dung mới, đồng bộ và workspace sạch. Không nghiệm thu chỉ bằng cấu trúc thư mục. |
+| A7 | IN_PROGRESS | Duy trì AGENTS, TASKS, ma trận và commit theo nhóm. Không mở MSI, triển khai thật, chạm bản gốc hoặc đẩy dữ liệu riêng. |

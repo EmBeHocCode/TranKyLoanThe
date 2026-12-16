@@ -186,7 +186,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         end
     end
 
-    local function detail(parent, hero, snapshot, slot, heroes)
+    local function detail(parent, hero, snapshot, slot, heroes, refreshRoster)
         dismiss()
         local tabs = require("scripts/ui/TabButtonList")
         local data = require("scripts/client_data")
@@ -319,10 +319,22 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             heroInfo={isProtagonist=hero.isMain,quality=tonumber(record.init_quality) or 0,
                 record={hero_destiny_ids=record.hero_destiny_ids~="" and record.hero_destiny_ids or nil},
                 isCanProgress=function() return type(record.progress_id)=="string" and record.progress_id~="" end}}
+        local progressPage
         function state:_tabBtnsHandler(page)
             levelRequest=levelRequest+1
             if levelPanel then levelPanel.root:setVisible(false) end
+            if progressPage then progressPage.root:removeFromParentAndCleanup(true); progressPage=nil end
             if page == base.PAGE_LEVELUP then checkLevel()
+            elseif page == base.PAGE_PROGRESS then
+                local request=levelRequest
+                local function active() return chooser==panel and request==levelRequest end
+                local function refresh()
+                    dismiss()
+                    if syncProfile and not syncProfile() then readFailed(); return end
+                    if slot then load(slot.slot,false) elseif refreshRoster then refreshRoster() end
+                end
+                progressPage=require("scripts/hero_evolution").open(host,layout,panel,hero,record,
+                    modules,environment,decode,active,refresh,message,unavailable)
             elseif page ~= base.PAGE_INFO then unavailable() end
         end
         function state:onButtonChange()
@@ -615,10 +627,10 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
     end
 
     return {open = function(slot) load(slot, slot ~= nil) end, dismiss = dismiss, reset = reset,
-        inspect = function(parent,hero)
+        inspect = function(parent,hero,refreshRoster)
             local name, _, _, _, qualification = describeHero(hero,profile,avatarPath)
             detail(parent,{id=hero.id,name=name,level=hero.level,isMain=hero.isMain,qualification=qualification,
-                templateId=hero.templateId})
+                templateId=hero.templateId,evolve=hero.evolveStep},nil,nil,nil,refreshRoster)
         end}
 end
 

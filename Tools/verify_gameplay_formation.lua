@@ -277,7 +277,14 @@ package.preload["scripts/profile_controls"] = function()
 end
 local readItem = data.row
 data.row = function(db, kind, id)
-    if db == "hero" then return {name = "Hero " .. id, qualification="9", init_quality="3"} end
+    if db=="hero_progress" then
+        assert(id==701)
+        return {progress_item_cost="10010|2",progress_new_item_id="10012|1",progress_hero_cost="800|1",
+            progress_copper_cost="10",progress_new_hero_id="",require_hero_lv="5",require_red_upgrade_level="",
+            require_gold_rank="",require_awake_rank=""}
+    end
+    if db == "hero" then return {name = "Hero " .. id, qualification="9", init_quality="3",
+        head_pic=next(require("scripts/hero_portraits")),prototype=tostring(id),progress_id=id==795 and "701" or ""} end
     if db == "current_config" then return {exp_item="10014|10010|10015|10012"} end
     if db=="item_normal" and id>=10010 and id<=10015 then
         return {quality="3",small_pic="item/exp"..id,hero_provide_exp="2"}
@@ -500,6 +507,43 @@ opened.UI_heroDetail_main.events.Button_takeOff()
 local remove=requests[#requests-2]
 assert(remove[1]=="beginRemoveHero" and remove[2][1]==2 and remove[2][2]==first and remove[2][3]=="42")
 assert(requests[#requests-1][1]=="beginFormationRead" and requests[#requests][1]=="beginAssetsRead")
+do
+    opened.UI_heroFormation_hero3.events.Panel_touch()
+    local detail=opened.UI_heroDetail_main
+    local progress=detail:getUIByName("Button_jinJie")
+    assert(progress.visible)
+    local quote={revision="42",configRevision=string.rep("e",64),ruleId=701,templateId=795,newTemplateId=795,
+        step=1,copper=10,requiredLevel=5,eligible=true,materials={
+            {slot=1,templateId=10010,table="item_normal",held="4",required=2},
+            {slot=2,templateId=800,table="hero",held="1",required=1},
+            {slot=3,templateId=10012,table="item_normal",held="1",required=1}}}
+    payload.evolutionQuote=quote
+    quote.copper=0
+    press(progress)
+    local page=opened.UI_heroDetail_progress
+    assert(page:getUIByName("Label_full").text:find("chưa khớp",1,true))
+    local before=#requests
+    page.events.Button_progress()
+    assert(#requests==before)
+    press(detail:getUIByName("Button_levelUp"))
+    quote.copper=10
+    press(progress)
+    page=opened.UI_heroDetail_progress
+    assert(not page:getUIByName("Label_full").visible,page:getUIByName("Label_full").text)
+    assert(page:getUIByName("Label_num1").text=="4/2" and page:getUIByName("Label_num2").text=="1/1")
+    assert(page:getUIByName("Label_num3").text=="1/1" and page:getUIByName("Label_wasteValue").text==10)
+    before=#requests
+    page.events.Button_auto()
+    assert(#requests==before)
+    failure="insufficient_copper"
+    page.events.Button_progress()
+    assert(not detail.root.removed and notices[#notices]:find("bạc",1,true))
+    failure=nil
+    page.events.Button_progress()
+    local req=requests[#requests-2]
+    assert(req[1]=="beginEvolveHero" and req[2][1]==first and req[2][2]==701 and req[2][3]=="42" and req[2][4]==quote.configRevision)
+    assert(detail.root.removed and requests[#requests-1][1]=="beginFormationRead")
+end
 assert(lobby.close())
 
 -- Original HUD row, activity tab, eligibility and receipt-driven refresh.
@@ -562,6 +606,7 @@ marker="../invalid"
 project(nil,"fixture/")
 assert(not written)
 data.ids=function(_,kind,condition)
+    if kind=="hero" then return {500,501} end
     if kind=="activity_grow_up" then local ids={}; for i=1,24 do ids[i]=i end; return ids end
     if kind=="vip" then assert(condition=='vip_level = "0"'); return {1000} end
     if kind=="item_normal" then assert(condition=="type = '12'") end
@@ -570,6 +615,11 @@ data.ids=function(_,kind,condition)
     return ids
 end
 data.row=function(_,kind,id)
+    if kind=="hero_progress" then
+        if id==702 then error("unsupported row") end
+        return {progress_item_cost="10010|2",progress_new_item_id="",progress_hero_cost="500|1",progress_copper_cost="10",
+            progress_new_hero_id="",require_hero_lv="1",require_red_upgrade_level="",require_gold_rank="",require_awake_rank=""}
+    end
     if kind=="activity" then assert(id==2); return {function_node_id="4"} end
     if kind=="activity_grow_up" then return {lv=tostring(id),open_lv="1",reward="1|0|8",reward_after="5|500|1,4|50001|6"} end
     if kind=="level_limit" then assert(id==1); return {hero_lv_factor="12500|1|30"} end
@@ -577,7 +627,7 @@ data.row=function(_,kind,id)
         buy_storage_price="1|2,3|5"} end
     if kind=="vip" then assert(id==1000); return {increase_hero_storage="0",increase_arm_storage="2"} end
     if kind=="item_arm" then return {type="2",if_exp="0",if_not_equip=id==1 and "0" or nil} end
-    return {composit_hero_id="500",prototype="501",exp_id="1",frag_count="3",composit_id="113001",
+    return {composit_hero_id="500",prototype="501",progress_id=id==500 and "701" or "702",exp_id="1",frag_count="3",composit_id="113001",
         composite_after="10010",composite_number="4",exp_item="10010|10012|10014|10015",
         activity_decollate_time="20260501000000",hero_lv_factor="10000|0|30",exp_1="20",hero_provide_exp="7",private_field="omitted"}
 end
@@ -587,6 +637,8 @@ assert(renamed and written=="encoded" and encoded.version=="1.4.4199" and #encod
 assert(not encoded.token and not encoded.fragments[1].private_field and encoded.fragments[1].prototypeId==501)
 assert(encoded.levels.itemExp["10010"]==7 and encoded.levels.curves["1"][2]==20)
 assert(encoded.levels.factor[1]==12500 and encoded.levels.factor[2]==1)
+assert(#encoded.evolution==1 and encoded.evolutionSkipped==1 and encoded.evolution[1].ruleId==701)
+assert(encoded.evolution[1].item.count==2 and encoded.evolution[1].hero.templateId==500)
 assert(#encoded.growth.rows==24 and encoded.growth.rows[1].rewardAfter[1].prototypeId==501)
 assert(encoded.growth.rows[1].rewardAfter[2].templateId==50001 and encoded.growth.rows[1].reward[1].amount==8)
 assert(#encoded.equipment==1 and encoded.equipment[1].type==2)

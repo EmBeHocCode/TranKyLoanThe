@@ -192,7 +192,20 @@ local function project(folder)
     if hasGear and #gear > 0 then result.equipment = gear else result.equipmentUnavailable=true end
     local ok, rules = pcall(function() assert(linked); return levels(data,heroes) end)
     if ok and next(heroes) then result.levels = rules else result.levelsUnavailable = true end
-    if not (result.fragments or result.bags or result.equipment or result.levels or result.growth) then
+    local evolution=require("scripts/hero_evolution")
+    local staged,skipped={},0
+    local complete=pcall(function()
+        for _,tid in ipairs(data.ids("hero","hero")) do
+            local valid,rows=pcall(evolution.project,tid,heroes[tid])
+            if valid then
+                for _,row in ipairs(rows) do staged[#staged+1]=row end
+            else skipped=skipped+1 end
+        end
+    end)
+    if complete and #staged>0 then
+        result.evolution,result.evolutionSkipped=staged,skipped
+    else result.evolutionUnavailable=true end
+    if not (result.fragments or result.bags or result.equipment or result.levels or result.growth or result.evolution) then
         result.error="no_verified_numeric_groups"
     end
     local payload = (cjson or require("cjson")).encode(result)

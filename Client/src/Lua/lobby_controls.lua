@@ -105,7 +105,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
             if type(hero.slot) == "number" then status:loadTexture("gameImage/heroBag/yishangzhen.png") end
             -- The 4199 cell has no Image_grow target for the legacy event.
             cell:addEvent({Panel_2 = function()
-                if openPanel == panel then formation.inspect(panel,hero) end
+                if openPanel == panel then formation.inspect(panel,hero,heroes) end
             end})
             cell.root:setAnchorPoint(ccp(0, 0))
             cell.root:setPosition(ccp(column * 468, 0))

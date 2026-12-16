@@ -16,7 +16,7 @@ LAYOUTS = (
     "UI_emptyBag_Bg", "UI_head_avatarBox", "UI_head_avatarBox_item", "UI_Bag_heroPanel", "UI_Bag_heroCell",
     "UI_main_bottom", "UI_main_flex", "UI_main_more",
     "UI_Bag_ArmPanel", "UI_Bag_ArmCell", "UI_Bag_heroFragmentCell", "UI_Bag_hecheng",
-    "UI_heroDetail_main", "UI_heroDetail_levelUpBg",
+    "UI_heroDetail_main", "UI_heroDetail_levelUpBg", "UI_heroDetail_progress",
     "UI_heroFormation_hero3", "UI_heroFormation_armChoose", "UI_heroFormation_armChooseItem",
     "UI_armAndTreasure_main", "UI_current_buy",
     "UI_activity_commonMenu", "UI_activity_activityCell", "UI_activity_levelGift", "UI_activity_levelGiftCell",
@@ -40,7 +40,7 @@ def verify(apk, assets):
         packaged_layouts = [n for n in entries if n.startswith("assets/res/jsonUI/") and n.endswith(".pb")]
         for path in packaged_layouts:
             assert archive.read(path) == (assets / path).read_bytes(), path
-        for relative in ("database/activity.db", "database/level_limit.db", "database/priceicon.db",
+        for relative in ("database/activity.db", "database/level_limit.db", "database/priceicon.db", "database/hero_progress.db",
                          "jsonUI/publicSource/big/public_big_dengjilibao.pvr.ccz",
                          "jsonUI/uiSourcePkg/UI_activity.plist", "jsonUI/uiSourcePkg/UI_activity.pvr.ccz",
                          "gameImage/number/bigvip.plist", "gameImage/number/bigvip.pvr.ccz"):
@@ -67,7 +67,7 @@ def verify(apk, assets):
         lua_files = ["formation_controls", "hero_view", "hero_portraits", "controller", "lobby_controls",
                      "item_bag", "profile_frames", "ui/TabButtonList", "client_data",
                      "owned_assets", "feature_catalog_export", "version", "growth_rewards", "hud_status",
-                     "game/dbReader/LevelUpExpReader"]
+                     "game/dbReader/LevelUpExpReader", "hero_evolution"]
         lua_files.extend(path[len("assets/scripts/"):-4] for path in entries
                          if path.startswith("assets/scripts/controllers/") and path.endswith(".lua"))
         sources = {name: archive.read(f"assets/scripts/{name}.lua").decode("utf-8") for name in lua_files}

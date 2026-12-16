@@ -19,7 +19,7 @@ local function number(value)
     return n
 end
 
-local function levels(data, heroes)
+local function levels(data)
     local config = data.row("current_config", "current_config", 1)
     local function list(value, size)
         local parts = data.fields((value:gsub(",", "|")), "|")
@@ -42,20 +42,28 @@ local function levels(data, heroes)
         local row = data.row(kind == "item_normal" and kind or "item",kind,id)
         result.itemExp[tostring(id)] = number(row.hero_provide_exp)
     end
-    for id, hero in pairs(heroes) do
-        local curve = number(hero.exp_id)
-        result.heroCurves[tostring(id)] = curve
-        if not result.curves[tostring(curve)] then
-            local row = data.row("level_up_exp","level_up_exp",curve)
-            local values = {tonumber(row.exp_0) or 0}
-            while tonumber(row["exp_" .. #values]) do
-                values[#values+1] = tonumber(row["exp_" .. #values])
-            end
-            assert(#values >= 2)
-            result.curves[tostring(curve)] = values
-        end
-    end
     return result
+end
+
+local function addCurve(data,rules,id,hero)
+    local curve=number(hero.exp_id)
+    local key=tostring(curve)
+    if not rules.curves[key] then
+        local row=data.row("level_up_exp","level_up_exp",curve)
+        local values={0}
+        local last=0
+        for name,value in pairs(row) do
+            local index=tonumber(name:match("^exp_(%d+)$"))
+            if index and value~="" then
+                values[index+1]=value=="0" and 0 or number(value)
+                last=math.max(last,index)
+            end
+        end
+        assert(last>=1)
+        for i=1,last+1 do assert(values[i]) end
+        rules.curves[key]=values
+    end
+    rules.heroCurves[tostring(id)]=curve
 end
 
 local function bags(data)
@@ -196,13 +204,17 @@ local function project(folder)
         end
     end)
     if hasGear and #gear > 0 then result.equipment = gear else result.equipmentUnavailable=true end
-    local ok, rules = pcall(function() assert(linked); return levels(data,heroes) end)
-    if ok and next(heroes) then result.levels = rules else result.levelsUnavailable = true end
+    -- A hero can be obtained without a soul recipe. Share the existing indexed
+    -- hero walk with evolution and attributes, keeping only numeric EXP data.
+    local hasLevels,rules=pcall(levels,data)
     local evolution=require("scripts/hero_evolution")
     local staged,skipped={},0
     local complete=pcall(function()
         for _,tid in ipairs(data.ids("hero","hero")) do
             local found,row=pcall(function() return heroes[tid] or data.row("hero","hero",tid) end)
+            if hasLevels and (not found or not pcall(addCurve,data,rules,tid,row)) then
+                result.levelSkipped=(result.levelSkipped or 0)+1
+            end
             if found and hasAttributes then
                 local ok,factors=pcall(attributes.project,row)
                 if ok then projection.heroes[tostring(tid)]=factors
@@ -215,6 +227,8 @@ local function project(folder)
             else skipped=skipped+1 end
         end
     end)
+    if complete and hasLevels and next(rules.heroCurves) then result.levels=rules
+    else result.levelsUnavailable=true end
     if complete and #staged>0 then
         result.evolution,result.evolutionSkipped=staged,skipped
     else result.evolutionUnavailable=true end

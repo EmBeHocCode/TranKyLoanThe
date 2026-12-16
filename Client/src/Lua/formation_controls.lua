@@ -231,6 +231,64 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             if node then node:setVisible(false) end
         end
         local levelPanel,levelRequest,materialNodes=nil,0,{}
+        local levelQuote,levelPending
+        local function refreshDetail()
+            dismiss()
+            if syncProfile and not syncProfile() then readFailed(); return end
+            if slot then load(slot.slot,false) elseif refreshRoster then refreshRoster() end
+        end
+        local function submitLevel(mode)
+            if levelPending or chooser~=panel then return end
+            if not levelQuote then message("Chưa có dữ liệu tăng cấp hợp lệ. Hãy mở lại tab."); return end
+            if levelQuote.reason=="level_limit" then message("Tướng đã đạt giới hạn cấp."); return end
+            if levelQuote.reason=="item_limit" then message("Chưa đủ vật phẩm EXP."); return end
+            if not levelQuote.authorized or not levelQuote.authorized[mode] then
+                message("Chưa có định mức EXP đã xác minh cho thao tác này."); return
+            end
+            local quote=levelQuote
+            levelPending=true
+            local function finish(code)
+                levelPending=false
+                if chooser~=panel then return end
+                if code=="ok" then levelQuote=nil; refreshDetail(); return end
+                if code=="catalog_changed" or code=="stale_profile" or code=="level_payment_unavailable" then
+                    levelQuote=nil
+                    message("Dữ liệu đã thay đổi. Hãy mở lại thông tin tướng.")
+                else message("Chưa xác nhận tăng cấp. Hãy thử lại.") end
+            end
+            host.request("beginLevelUp",{hero.id,mode,quote.revision,quote.configRevision},
+                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z",finish,finish)
+        end
+        local function validateOffers(result)
+            if result.eligible~=true or type(result.offers)~="table" or #result.offers==0 then return end
+            assert(result.level==hero.level and result.revision:match("^%d+$") and #result.configRevision==64)
+            if type(hero.attributes)=="table" then assert(hero.attributes.ownerRevision==result.revision) end
+            local curve=assert(tonumber(record.exp_id))
+            local reader=setmetatable({getRowById=function(_,id)
+                return data.row("level_up_exp","level_up_exp",id)
+            end},{__index=require("scripts/game/dbReader/LevelUpExpReader")})
+            assert(reader:getNextLevelNeedExpById(curve,hero.level)==result.levelExp)
+            local total=reader:getTotalExpByIdAndLevel(curve,hero.level)+result.currentExp
+            local stock,allowed={},{}
+            for _,item in ipairs(result.materials) do stock[tostring(item.templateId)]=item end
+            for _,offer in ipairs(result.offers) do
+                local target=offer.targetLevel
+                assert(target>hero.level and target<=result.limit and target==math.floor(target))
+                assert(not allowed[offer.mode] and (offer.mode=="auto" or
+                    (offer.mode=="single" and target==hero.level+1)))
+                local supplied=0
+                for id,count in pairs(offer.itemCost) do
+                    local stack=assert(stock[id])
+                    assert(count>0 and count==math.floor(count) and count<=tonumber(stack.quantity))
+                    supplied=supplied+count*stack.unitExp
+                end
+                assert(supplied>0 and total+supplied==offer.totalExp and offer.totalExp<=9007199254740991)
+                assert(reader:getTotalExpByIdAndLevel(curve,target)==offer.totalExp)
+                assert(reader:getLevelByTotalExp(offer.totalExp,hero.level,curve)==target)
+                allowed[offer.mode]=true
+            end
+            result.authorized=allowed
+        end
         local function displayMaterials(items)
             assert(type(items)=="table" and #items==4)
             local config=data.row("current_config","current_config",1)
@@ -283,14 +341,14 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                 if chooser ~= panel or current~=levelRequest then return end
                 if status ~= "ok" then unavailable(); return end
                 local result = decode("levelCheck")
-                if not result or type(result.level) ~= "number" or type(result.limit) ~= "number" then
+                if not result or result.level~=hero.level or type(result.limit) ~= "number" then
                     readFailed(); return
                 end
                 if not levelPanel then
                     levelPanel = layout("UI_heroDetail_levelUpBg")
                     local adapter = modules("HeroLvUpUIAdapter")
-                    local events = adapter.createEventTable({onButtonAuto=unavailable,
-                        onButtonLvUp=unavailable,onTouchSlot=unavailable})
+                    local events = adapter.createEventTable({onButtonAuto=function() submitLevel("auto") end,
+                        onButtonLvUp=function(_,n) if n==1 then submitLevel("single") end end,onTouchSlot=unavailable})
                     levelPanel:addEvent(events)
                     levelPanel:addTouchBeginSoundMap(adapter.createTabSound())
                     panel.root:addChild(levelPanel.root)
@@ -303,9 +361,19 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                 end
                 levelPanel.root:setVisible(true)
                 clearMaterials()
+                for i=1,4 do
+                    for _,prefix in ipairs({"Label_attrName","Label_attr","Label_attrAdd"}) do
+                        levelPanel:getUIByName(prefix..i):setVisible(false)
+                    end
+                end
+                result.authorized=nil
                 if not pcall(displayMaterials,result.materials) then
                     clearMaterials()
                     message("Chưa khớp dữ liệu vật phẩm EXP giữa máy chủ và client.")
+                elseif not pcall(validateOffers,result) then
+                    message("Định mức EXP chưa khớp với client.")
+                else
+                    levelQuote=result
                 end
                 -- HeroLvUpUIAdapter.updateValue uses progress within this level, not EXP held in the bag.
                 levelPanel:getUIByName("Label_level"):setText(tostring(result.level))
@@ -314,7 +382,9 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                 bar:setVisible(known)
                 if known then
                     bar:setPercent(result.currentExp/result.levelExp*100)
-                    if attributes then pcall(attributes.level,levelPanel,result) end
+                    if attributes and type(hero.attributes)=="table" and hero.attributes.ownerRevision==result.revision then
+                        pcall(attributes.level,levelPanel,result)
+                    end
                 end
                 levelPanel:getUIByName("Label_exp"):setText(known and (result.currentExp .. "/" .. result.levelExp)
                     or (result.reason=="level_limit" and "Đã đạt giới hạn cấp" or "Chưa có dữ liệu EXP"))
@@ -328,6 +398,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         local progressPage,infoPage
         function state:_tabBtnsHandler(page)
             levelRequest=levelRequest+1
+            levelQuote=nil
             if infoPage then infoPage.root:setVisible(page==base.PAGE_INFO) end
             if levelPanel then levelPanel.root:setVisible(false) end
             if progressPage then progressPage.root:removeFromParentAndCleanup(true); progressPage=nil end
@@ -335,13 +406,8 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             elseif page == base.PAGE_PROGRESS then
                 local request=levelRequest
                 local function active() return chooser==panel and request==levelRequest end
-                local function refresh()
-                    dismiss()
-                    if syncProfile and not syncProfile() then readFailed(); return end
-                    if slot then load(slot.slot,false) elseif refreshRoster then refreshRoster() end
-                end
                 progressPage=require("scripts/hero_evolution").open(host,layout,panel,hero,record,
-                    modules,environment,decode,active,refresh,message,unavailable,attributes)
+                    modules,environment,decode,active,refreshDetail,message,unavailable,attributes)
             elseif page == base.PAGE_INFO then
                 if not infoPage and attributes then
                     local success,result=pcall(attributes.open,panel)

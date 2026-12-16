@@ -279,6 +279,10 @@ end
 local readItem = data.row
 data.row = function(db, kind, id)
     if db=="hero_interface" then return {tri_attr_base="2|3|6"} end
+    if db=="level_up_exp" then
+        assert(id==1)
+        return {exp_0="0",exp_1="10",exp_2="10",exp_3="10",exp_4="10",exp_5="10",exp_6="10",exp_7="2",exp_8="20"}
+    end
     if db=="affix" then return {display_name="Attribute "..id,type=id==11 and "2" or "1"} end
     if kind=="item_arm" then return {name="Arm",base_ids="11|250,1|8",grow_ids="1|2"} end
     if db=="hero_progress" then
@@ -288,6 +292,7 @@ data.row = function(db, kind, id)
             require_gold_rank="",require_awake_rank=""}
     end
     if db == "hero" then return {name = "Hero " .. id, qualification="9", init_quality="3",
+        exp_id="1",
         show_base_attr="1|4|5|9",base_attrs="1|100,4|20,5|10,9|30",
         head_pic=next(require("scripts/hero_portraits")),prototype=tostring(id),progress_id=id==795 and "701" or ""} end
     if db == "current_config" then return {exp_item="10014|10010|10015|10012"} end
@@ -433,6 +438,7 @@ local arm=payload.ownedAssets.equipment[1]
 arm.revision,arm.equipType="3",2
 arm.level,arm.baseAttributes=3,{["1"]=12,["11"]=250}
 payload.levelCheck={level=6,limit=30,expNeeded=7,expHeld=8,currentExp=3,levelExp=10}
+payload.levelCheck.revision,payload.levelCheck.configRevision="42",string.rep("b",64)
 payload.levelCheck.materials={}
 for i,id in ipairs({10010,10012,10014,10015}) do
     payload.levelCheck.materials[i]={templateId=id,table="item_normal",unitExp=2,quantity=i==1 and "4" or "0"}
@@ -522,6 +528,47 @@ assert(held.children[1].portrait=="gameImage/frame/frame_3.png" and held.childre
 assert(held.size.width==80 and levels:getUIByName("Image_plus1").visible and not levels:getUIByName("Image_plus2").visible)
 levels.events.Button_levelUp()
 assert(requests[#requests][1]=="beginLevelCheck")
+assert(notices[#notices]:find("định mức",1,true))
+do
+    local quote=payload.levelCheck
+    local function reload()
+        press(detail:getUIByName("Button_information"))
+        press(detail:getUIByName("Button_levelUp"))
+    end
+    quote.eligible=true
+    quote.offers={{mode="single",targetLevel=7,totalExp=60,itemCost={["10010"]=4}}}
+    reload()
+    -- Three earned plus eight paid exceeds the exact threshold. No silent loss.
+    local before=#requests
+    levels.events.Button_levelUp()
+    assert(#requests==before)
+    quote.currentExp,quote.expNeeded,quote.expHeld=2,8,10
+    quote.materials[1].quantity="5"
+    quote.offers[2]={mode="auto",targetLevel=8,totalExp=62,itemCost={["10010"]=5}}
+    reload()
+    failure="stale_profile"
+    levels.events.Button_levelUpFive()
+    local req=requests[#requests]
+    assert(req[1]=="beginLevelUp" and req[2][1]==first and req[2][2]=="auto")
+    assert(req[2][3]=="42" and req[2][4]==quote.configRevision)
+    before=#requests
+    levels.events.Button_levelUp()
+    assert(#requests==before and not detail.root.removed)
+    failure=nil
+    reload()
+    local original,complete=host.request
+    host.request=function(method,args,signature,done)
+        assert(not complete and method=="beginLevelUp" and args[2]=="single")
+        complete=done
+    end
+    levels.events.Button_levelUp()
+    levels.events.Button_levelUpFive()
+    host.request=original
+    complete("ok")
+    assert(detail.root.removed and requests[#requests-1][1]=="beginFormationRead")
+    opened.UI_heroFormation_hero3.events.Panel_touch()
+    detail=opened.UI_heroDetail_main
+end
 detail.events.Button_change()
 assert(detail.root.removed and lobby.close())
 slot(2)
@@ -672,6 +719,7 @@ project(nil,"fixture/")
 assert(renamed and written=="encoded" and encoded.version=="1.4.4199" and #encoded.fragments==262)
 assert(not encoded.token and not encoded.fragments[1].private_field and encoded.fragments[1].prototypeId==501)
 assert(encoded.levels.itemExp["10010"]==7 and encoded.levels.curves["1"][2]==20)
+assert(encoded.levels.heroCurves["501"]==1 and not encoded.levels.payments)
 assert(encoded.levels.factor[1]==12500 and encoded.levels.factor[2]==1)
 assert(#encoded.evolution==1 and encoded.evolutionSkipped==1 and encoded.evolution[1].ruleId==701)
 assert(encoded.attributeSkipped==1 and encoded.attributes.heroes["500"].gifts["1"].additions[2][2]==3)
@@ -703,8 +751,17 @@ data.row=function(db,kind,id)
     return originalRow(db,kind,id)
 end
 project(nil,"fixture/")
-assert(encoded.bags and encoded.heroFragmentsUnavailable and encoded.levelsUnavailable)
+assert(encoded.bags and encoded.heroFragmentsUnavailable and encoded.levels.heroCurves["501"]==1)
 assert(#encoded.fragments==102 and table.concat(encoded.fragmentGroups,",")=="equipment,item")
+data.row=function(db,kind,id)
+    if kind=="level_up_exp" and id==2 then return {exp_1="12",exp_3="19"} end
+    local row=originalRow(db,kind,id)
+    if kind=="hero" and id==501 then row.exp_id="2" end
+    return row
+end
+project(nil,"fixture/")
+assert(encoded.levelSkipped==1 and encoded.levels.heroCurves["500"]==1 and not encoded.levels.heroCurves["501"])
+assert(not encoded.levels.curves["2"] and encoded.evolution[1].ruleId==701)
 data.row=function(db,kind,id)
     local row=originalRow(db,kind,id)
     if kind=="hero" then row.frag_count=nil end

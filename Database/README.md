@@ -60,7 +60,7 @@ Tận dụng bảng V4 hiện có. Trừ kho trong asset_changes, ghi biên nh�
 
 Với mode `choice`, rewards là danh sách có thứ tự. BagItemPanel chuyển ô đầu thành choiceIndex 0. Giới hạn số hộp bằng giá trị nhỏ nhất của số lượng sở hữu, bagInputLimit và selectMaxNum nếu có. useBagIds 1 và 2 tương ứng túi tướng và trang bị. Kiểm khi đọc và kiểm lại dưới khóa ghi. Tướng và trang bị ghi từng instance trong asset_changes. Chỉ dùng prototype hoặc cấp trang bị do cấu hình cung cấp. Gửi lại cùng requestId với lựa chọn khác bị từ chối. Các tham số tùy chọn được bỏ khi null để giữ tương thích với biên nhận cũ.
 
-Reader chỉ chiếu các hộp được tham chiếu trong hai biến thể quà tăng cấp, không duyệt toàn bộ item_direct. choiceCandidates không kích hoạt phát quà. Chưa có quy tắc thật được duyệt. Cấu hình thử chỉ dùng trong Build/ChoiceV4.
+Reader theo tham chiếu từ quà tăng cấp, mốc chương, ghép mảnh và hộp chọn. choiceCandidates không kích hoạt phát quà. Chưa có bảng trả thưởng gốc được duyệt.
 
 ### V4 · 012-inventory-timing.sql
 
@@ -76,10 +76,14 @@ GET `/api/local-dev/v1/roster/materials?heroId=…` đọc một snapshot SQLite
 
 GET `/api/local-dev/v1/inventory/owned` trả `sets` dạng chuỗi nguyên theo số mảnh chia lấy phần nguyên cho định mức. Thiếu định mức thì giá trị là null. `freeSlots` chỉ tính cho túi tướng và trang bị có giới hạn đã xác minh. Tướng đang ra trận vẫn chiếm ô. Trang bị đã mặc không chiếm ô trong túi. 0 nghĩa là đầy, null nghĩa là chưa biết hoặc không áp dụng. Client giữ giới hạn chọn 99.999 của BagFragmentCompose. Khi ghi, server kiểm lại phiên bản hồ sơ, công thức, nguyên liệu và số ô trong transaction. Không thay đổi schema hoặc dữ liệu hiện có.
 
-### V4 · 013 · Đọc tiến độ phụ bản
+### V4 · 013 · Tiến độ và mốc phụ bản
 
 GET `/api/local-dev/v1/campaign` đọc nhân vật của phiên trong một snapshot. Chỉ tạo `campaign_state` khi tạo nhân vật. Hồ sơ cũ thiếu dữ liệu trả `progress_unavailable`. Không suy diễn từ cấp nhân vật. `campaign_chapters` giữ số ải đã qua theo thứ tự gốc. `campaign_attempts` dùng hạn Unix giây, hết hạn hoặc thiếu thì số lượt còn lại là null.
 
-Catalog tĩnh lưu phần `campaign` theo SHA-256 trong `campaign_rules`. Kiểm ID chương, ải, điều kiện và vật phẩm khi nhập. Thiếu quy tắc trả `campaign_unverified`. Sai revision hoặc tiến độ không khớp thì ngừng tính. Bộ thử chỉ xác minh cách đọc. Không có API ghi kết quả trận, nhận hộp hay dùng hộp. Trước khi đổi bản cần sao lưu riêng cả hai DB và thử phục hồi cùng binary, config và APK đã ký.
+Catalog tĩnh lưu phần `campaign` theo SHA-256 trong `campaign_rules`. Kiểm ID chương, ải, điều kiện và vật phẩm khi nhập. Thiếu quy tắc trả `campaign_unverified`. Sai revision hoặc tiến độ không khớp thì ngừng tính. Chưa có API ghi kết quả trận hoặc nhận thưởng sao chương. Trước khi đổi bản cần sao lưu riêng cả hai DB và thử phục hồi cùng binary, config và APK đã ký.
 
 Bộ đọc Dev chỉ thu thập hộp có đường dẫn từ quà tăng cấp, ghép vật phẩm và mốc chương được chọn. `directObservations`, `randomObservations`, `choiceCandidates` và `incompleteBoxes` là bằng chứng cục bộ. `sources` giữ ID mốc, công thức hoặc ID hộp cha với chỉ số lựa chọn tính từ 0. Mỗi mẫu chỉ đọc một lần kể cả khi có vòng lặp. Nguồn quan sát không phải biên nhận cấp vật phẩm. Không nhập các trường này thành quy tắc trả thưởng hoặc suy ra xác suất.
+
+POST `/api/local-dev/v1/campaign/claim` chỉ nhận chapters, revision, claimRevision và requestId. Server kết hợp revision của chương, quy tắc dùng hộp và node 62. Chỉ hiện claimRevision khi đủ mốc, ải bắt buộc đã qua, hộp có chính sách fixedUnrestricted và số chương nằm trong campaignChapters đã duyệt. Không tự thêm trường này từ Lua. Hộp chọn và hộp chờ ngày không thể dùng tự động.
+
+Dùng lại schema 013. Một transaction kiểm chủ sở hữu, tăng chỉ số mốc, ghi reward_grants theo chương, dùng đúng một hộp rồi ghi biên nhận. Lỗi sức chứa hoặc giới hạn ngày hoàn tác cả giao dịch. Item con cần thời gian chờ có lô riêng. Cấu hình từ chối vòng lặp và đích thiếu quy tắc. Tướng, trang bị chỉ tạo theo định mức đã duyệt. Không gộp quà vượt chương với quà sao.

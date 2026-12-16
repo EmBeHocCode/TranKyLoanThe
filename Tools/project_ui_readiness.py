@@ -25,7 +25,7 @@ FORMATION_LAYOUTS = (
 )
 GAMEPLAY_FORMATION = {
     "operation:formation-read": "One SQLite snapshot for profile, six slots and roster plus formation policy revision.",
-    "operation:formation-place": "Main slot, vacant slot and guarded replacement tested against SQLite.",
+    "operation:formation-place": "Main slot, vacant slot and guarded replacement. JVM placed a chapter reward hero in slot 2 and equipped it. Restart preserved both links on fixture.",
     "operation:formation-swap": "Selector dispatches the swap; local HTTP and SQLite restart checks passed.",
     "panel:formationHeroChoose": "Baseline panel and item layout, Lua callback fixture, authenticated API.",
     "module:main/heroFormation": "Formation, detail and standard gear routes tested with synthetic widgets. Animation and auxiliary positions pending.",
@@ -37,10 +37,10 @@ GROWTH_SLICES = {
     "scope:base/activity/actGrowUp": "24 indexed tiers. HeadFrameNode in growth cells. Verified synthetic claim, frame reuse, mixed inventory rewards. Native render pending.",
 }
 CAMPAIGN_SLICES = {
-    "module:main/copy": "Read-only chapter progress. Seven synthetic HTTP cases compared with baseline LuaJIT. No battle or grant.",
-    "scope:base/copy": "Normal and elite selector only. No daily dungeon, battle, sweep, reset or claim. Native UI pending.",
+    "module:main/copy": "Seven chapter read cases compared with LuaJIT. Synthetic milestone settled through JVM, HTTP and SQLite. No verified live drops or combat.",
+    "scope:base/copy": "Normal and elite selector, gate 62, synthetic fixed box reward. No daily dungeon, battle, sweep, reset or star chest. Native UI pending.",
     "panel:copySelectPanel": "Chapter gates, map cells, progress and normal/elite tab callbacks tested with fixtures. Native scroll pending.",
-    "panel:copyFresherRewardPanel": "Stage gate and milestone display tested. No claim or auto-use without verified rewards.",
+    "panel:copyFresherRewardPanel": "Original claim callback, duplicate tap and bag full tested in LuaJIT. JVM verified one grant and auto-use under reviewed fixture policy. Native UI pending.",
 }
 CAMPAIGN_MAP = ("UI_cuplicate_choose", "UI_cuplicate_chooseBg", "UI_cuplicate_chooseItem")
 CAMPAIGN_REWARD = ("UI_cuplicate_fresherReward",)
@@ -53,7 +53,7 @@ GAMEPLAY_SLICES = {
     "panel:bagItemPanel": "Fixed, batch, choice, timer and fragment guide callbacks tested. Stale fragment revision refreshes the bag. Sale and native UI pending.",
     "panel:baseItemBatchUsePanel": "Original batch callbacks and edit box wired. Cancel, bounds, replay, overflow and restart tested with synthetic rules. Native keyboard pending.",
     "panel:bagItemChoosePanel": "Original panel and cell selection, quantity input and zero-based callback tested in LuaJIT. Mismatched options are view only. Real choices and native render pending.",
-    "operation:item-use": "Fixture JVM and HTTP checks cover ordered rewards, lot ownership, delay, expiry, daily single use, receipt replay and restart. Lua traces referenced growth, chapter, recipe and nested boxes without granting them. Daily batch and random drops unknown.",
+    "operation:item-use": "Fixture JVM and HTTP verified one fixed box with hero, equipment, fragments, gold and a delayed child. Loop and missing target rejected. Choice order, daily single use and expiry tested. Daily batch and random drops unknown.",
     "panel:bagSoulPanel": "Formation marker, soul source guide, bag space and expansion. JVM verified one hero from fragments and receipt replay on fixtures.",
     "scope:base/bag": "Three recipe families, VIP 0 expansion, single, batch, choice and timed lots tested with fixtures. Actual prices, quantities and drops unavailable.",
     "panel:bagArmPanel": "Equipment, fragment guide, expansion and shared arm detail. Read-only source without a server recipe. Native render pending.",

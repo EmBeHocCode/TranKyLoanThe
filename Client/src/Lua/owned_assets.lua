@@ -332,7 +332,7 @@ return function(host, controller, layout, open, close, notify, unavailable, curr
                     if lv>0 then refinement:setText(string.format(lang("bag_advance"),lv)) end
                     cell:getUIByName("Panel_attribute"):setVisible(false)
                     local image=cell:getUIByName("Image_icon")
-                    if not require("scripts/content_assets").load(image,record.resourceKey,"bag") then
+                    if not require("scripts/content_assets").load(image,record.resourceKey,"equipment") then
                         icon(image,record.small_pic)
                     end
                     cell:addEvent({Panel_87=function()

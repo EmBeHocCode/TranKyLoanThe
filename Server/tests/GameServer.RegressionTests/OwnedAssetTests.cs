@@ -1137,7 +1137,8 @@ public sealed class OwnedAssetTests
         string config="""
             {"version":"1.4.4199","origin":"fixture","templates":[
               {"kind":"hero","templateId":900001,"quality":2,"prototypeId":900001,"name":"Hero","key":"test.hero",
-               "path":"gameImage/icon/hero/hero.png","sha256":"HASH","height":80,"width":80},
+               "path":"gameImage/icon/hero/hero.png","sha256":"HASH","height":80,"width":80,
+               "display":{"roster":{"scale":0.9,"crop":[0,1,80,79]},"reward":{"anchor":[0.5,1],"aspect":"fit"}}},
               {"kind":"equipment","templateId":179999,"quality":2,"equipType":2,"name":"Armor","key":"test.gear",
                "path":"gameImage/icon/ArmSmall/gear.png","sha256":"HASH","height":80,"width":80},
               {"kind":"item","templateId":19999,"quality":2,"bagType":1,"name":"Item","key":"test.item",
@@ -1160,6 +1161,16 @@ public sealed class OwnedAssetTests
         var restarted=new AssetCatalog(db);
         restarted.Initialize(null,testing:true);
         Assert.Equal(revision,restarted.ContentRevision);
+        foreach (var invalid in new[]{config.Replace("roster","unknown"),config.Replace("0.9","0"),
+            config.Replace("0,1,80,79","0,1,80,80"),config.Replace("0.5,1","0.5,2"),
+            config.Replace("0.5,1","0.5"),config.Replace("fit","skew"),config.Replace("0.9","true")})
+        {
+            File.WriteAllText(pack,invalid);
+            Assert.Throws<InvalidDataException>(()=>assets.Initialize(directory,rules,pack,true));
+            var reread=new AssetCatalog(db);
+            reread.Initialize(null,testing:true);
+            Assert.Equal(revision,reread.ContentRevision);
+        }
         foreach (var invalid in new[]{config.Replace("19999","10010"),config.Replace("test.item","test.gear"),
             config.Replace("900001","500"),config.Replace("ArmSmall/gear","../gear"),config.Replace("179999","179998")})
         {

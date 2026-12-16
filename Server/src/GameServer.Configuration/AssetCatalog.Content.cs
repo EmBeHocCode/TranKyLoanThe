@@ -18,6 +18,47 @@ public sealed partial class AssetCatalog
     };
     public string? ContentRevision { get; private set; }
 
+    private static void ValidateDisplay(Template template)
+    {
+        if (template.Display is not JsonElement display) return;
+        if (display.ValueKind!=JsonValueKind.Object)
+            throw new InvalidDataException("Invalid display rules.");
+        foreach (var view in display.EnumerateObject())
+        {
+            if (view.Name is not ("bag" or "roster" or "equipment" or "formation" or "battle" or "lobby" or "reward")
+                || view.Value.ValueKind!=JsonValueKind.Object)
+                throw new InvalidDataException("Invalid display context.");
+            foreach (var property in view.Value.EnumerateObject())
+            {
+                var value=property.Value;
+                if (property.Name=="aspect")
+                {
+                    if (value.ValueKind!=JsonValueKind.String || value.GetString() is not ("fit" or "fill" or "stretch"))
+                        throw new InvalidDataException("Invalid aspect mode.");
+                    continue;
+                }
+                var (count,low,high)=property.Name switch {
+                    "scale" => (1,0.001,100), "offset" => (2,-8192d,8192),
+                    "anchor" => (2,0d,1), "size" => (2,1d,8192), "crop" => (4,0d,4096),
+                    _ => throw new InvalidDataException("Unknown display transform.")
+                };
+                if (count>1 && (value.ValueKind!=JsonValueKind.Array || value.GetArrayLength()!=count))
+                    throw new InvalidDataException("Invalid display vector.");
+                var numbers=new double[count];
+                for (int i=0;i<count;i++)
+                {
+                    var component=count==1 ? value : value[i];
+                    if (component.ValueKind!=JsonValueKind.Number || !component.TryGetDouble(out numbers[i])
+                        || !double.IsFinite(numbers[i]) || numbers[i]<low || numbers[i]>high)
+                        throw new InvalidDataException("Invalid display value.");
+                }
+                if (property.Name=="crop" && (numbers[2]<=0 || numbers[3]<=0 ||
+                    numbers[0]+numbers[2]>template.Width || numbers[1]+numbers[3]>template.Height))
+                    throw new InvalidDataException("Crop outside texture.");
+            }
+        }
+    }
+
     private static Template[] LoadContent(SqliteConnection db,SqliteTransaction tx,string? path,
         bool testing,out string? revision)
     {
@@ -71,6 +112,7 @@ public sealed partial class AssetCatalog
             };
             if (!Regex.IsMatch(t.Path??"",@"\AgameImage/icon/"+folder+@"/[A-Za-z0-9_-]+\.png\z"))
                 throw new InvalidDataException("Unexpected asset path.");
+            ValidateDisplay(t);
             if (previous.Remove((t.Kind,t.TemplateId),out var oldRow) &&
                 (oldRow.EquipType!=t.EquipType || oldRow.PrototypeId!=t.PrototypeId || oldRow.Key!=t.Key))
                 throw new InvalidDataException("Cannot reinterpret an existing template.");

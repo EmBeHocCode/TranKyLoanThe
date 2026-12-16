@@ -34,7 +34,7 @@ GROWTH_SLICES = {
     "button:2/3": "Original top menu group 2. Activity entry and node 4 checked with LuaJIT widgets.",
     "panel:activityPanel": "Activity 2 only. Baseline common menu and growth tab, no claim without a verified catalog.",
     "module:main/activity": "Growth only. Synthetic cutoff, gates, type 35 frame grants, duplicate conversion and atomic settlement tested.",
-    "scope:base/activity/actGrowUp": "24 indexed tiers. HeadFrameNode in growth cells. Verified synthetic claim, frame reuse, mixed inventory rewards. Native render pending.",
+    "scope:base/activity/actGrowUp": "24 indexed tiers. Synthetic claim, frame reuse and mixed rewards. LuaJIT verified PriceIcon offsets leave the quality frame and quantity unchanged. Native render pending.",
 }
 CAMPAIGN_SLICES = {
     "module:main/copy": "Synthetic trusted victory settled once, then JVM, HTTP and SQLite verified milestone, roster, gear and level carry. No runtime combat or verified live drops.",
@@ -55,9 +55,9 @@ GAMEPLAY_SLICES = {
     "panel:baseItemBatchUsePanel": "Original batch callbacks and edit box wired. Cancel, bounds, replay, overflow and restart tested with synthetic rules. Native keyboard pending.",
     "panel:bagItemChoosePanel": "Original panel and cell selection, quantity input and zero-based callback tested in LuaJIT. Mismatched options are view only. Real choices and native render pending.",
     "operation:item-use": "Fixture JVM and HTTP verified one fixed box with hero, equipment, fragments, gold and a delayed child. Loop and missing target rejected. Choice order, daily single use and expiry tested. Daily batch and random drops unknown.",
-    "panel:bagSoulPanel": "Formation marker, soul source guide, bag space and expansion. JVM verified one hero from fragments and receipt replay on fixtures.",
+    "panel:bagSoulPanel": "Formation marker, soul guide, bag expansion and roster-specific portrait transforms tested. JVM verified one hero from fragments and receipt replay on fixtures.",
     "scope:base/bag": "Three recipe families, VIP 0 expansion, single, batch, choice and timed lots tested with fixtures. Actual prices, quantities and drops unavailable.",
-    "panel:bagArmPanel": "Equipment, fragment guide, expansion and shared arm detail. Read-only source without a server recipe. Native render pending.",
+    "panel:bagArmPanel": "Equipment-specific icon transform, fragment guide, expansion and shared arm detail. Read-only source without a server recipe. Native render pending.",
     "panel:spendGoldPanel": "Bag expansion only. Confirm, cancel, insufficient gold and idempotent debit tested separately in Lua and HTTP.",
     "panel:bagFragmentCompose": "Baseline quantity callbacks, denied request and synthetic success.",
     "panel:formationHeroDetail": "Seven component values, EXP and evolution. Material guides remain readable without a server offer. Native render pending.",

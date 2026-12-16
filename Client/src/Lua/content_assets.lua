@@ -58,11 +58,13 @@ function module.apply(node,rule,width,height)
     return true
 end
 
-function module.load(node,key,context)
+-- The original PriceIcon controller already loads and sizes its image.
+-- Keep that size as the base and leave its frame and labels untouched.
+function module.style(node,key,context)
     local entry=keys[key]
     if not entry then return false end
-    node:loadTexture(entry.path)
-    local rule=entry.display and entry.display[context]
+    local rule=entry.display and (entry.display[context] or
+        (context=="equipment" or context=="roster") and entry.display.bag)
     if rule or states[node] then
         local ok,result=pcall(module.apply,node,rule or {},entry.width,entry.height)
         if not ok or not result then
@@ -72,5 +74,18 @@ function module.load(node,key,context)
         end
     end
     return true
+end
+
+function module.load(node,key,context)
+    local entry=keys[key]
+    if not entry then
+        if states[node] then
+            module.apply(node,{},1,1)
+            states[node]=nil
+        end
+        return false
+    end
+    node:loadTexture(entry.path)
+    return module.style(node,key,context)
 end
 return module

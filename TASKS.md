@@ -296,9 +296,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 |---|---|---|
 | A1.1 | PARTIAL | Tách Client, Server, Resources, Config, Database, Runtime, Release, Tools, Scripts và Docs. Tách cache, build, log, backup, test. Đường dẫn linh hoạt, không di chuyển DB thật. |
 | A1.2 | PARTIAL | Xem đúng Catalog, Repository, Service và partial class liên quan. Dùng lại trách nhiệm đã có, chỉ tách khi cần. |
-| A2.1 | PARTIAL | Manifest cho icon item, chân dung, trang bị, nhân vật, quái, map, HUD, layout, animation, effect, font và audio. Liên kết template, key, đường dẫn và phụ thuộc. |
+| A2.1 | PARTIAL | Manifest cho icon item, chân dung, trang bị, nhân vật, quái, map, HUD, layout, animation, effect, font và audio. Tra cứu theo ID đã gắn, key, tên, nhóm và đường dẫn với content.py lookup. Còn thiếu mapping baseline của reader. |
 | A2.2 | PARTIAL | Kiểm thiếu, trùng, định dạng và sai đường dẫn. Giữ kích thước, tỷ lệ, chất lượng, atlas, frame, pivot và timeline. Chỉ đóng gói tài nguyên được phép. |
-| A2.3 | PARTIAL | Renderer Cocos có cấu hình kích thước, scale, offset, anchor, crop, tỷ lệ theo giao diện và sảnh, đội hình, chiến đấu. Quản lý cache, lazy load, giải phóng texture. Giữ IX.5. |
+| A2.3 | PARTIAL | LuaJIT đã thử scale, offset, anchor, crop và tỷ lệ. Đã nối túi, đội hình, danh sách tướng, trang bị và quà. Còn sảnh, chi tiết nhân vật, shop, chiến đấu, vòng đời texture và kiểm tra Cocos. |
 | A3.1 | PARTIAL | Tách config vận hành, Game Config DB, Player DB. Dùng lại schema, tách template và instance. Phân biệt baseline, authored và fixture. |
 | A3.2 | PARTIAL | Catalog item, tiền tệ, hero, tăng trưởng, equipment, resource và unlock. Thêm nội dung qua dữ liệu cho cơ chế đã hỗ trợ. |
 | A3.3 | PARTIAL | Catalog skill, buff, effect, monster, NPC, campaign, dungeon, recruitment, reward, drop, shop, mission, achievement, activity và VIP theo mức xác minh từng module trong XII. |
@@ -322,3 +322,10 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - Build/Tests/20261216-114452439 đạt 57/57. Fixture tách riêng tại Build/CampaignXP, Java qua HTTP 5107 đọc hồ sơ cấp 8, EXP 74 từ cấp 7, EXP 60. Kiểm mốc thưởng, đội hình ô 2, trang bị và EXP tướng phụ. Sau khởi động lại khớp 33 bảng, 46 dòng, integrity và FK đạt. Server thử đã dừng.
 - Gameplay-hud-unsigned.apk có 3.860 mục CRC, 85 module và 78 layout khớp byte. Đã thử cập nhật cấp, thanh EXP, giới hạn thể lực và nút theo cấp trong LuaJIT. Ma trận scene:mainScene theo dõi 5 layout, 3 còn phụ thuộc. Chưa xác minh native, chưa ký hay triển khai. Không đổi trạng thái APK-01, MSI-01, CONFIG-01 và HOST-01.
 - Tiếp theo ưu tiên liên kết cấu hình kỹ năng, quái và tài nguyên chiến đấu theo A2–A3. Thiếu nguồn trận và định mức thật. Không mở endpoint nhận kết quả từ client.
+
+## A2, A4 và IX.5 · 16/12/2026 · Kho tài nguyên và hiển thị
+
+- [Chuẩn kiến trúc](Docs/TARGET_STRUCTURE.md) từ 6be948b. Thư viện riêng tại Resources/Manifests/Baseline-4199-3614866.local.sqlite3, revision b0f3be10a297. Tái dùng chữ ký và hash của báo cáo gốc theo đường dẫn và kích thước. 53.763 đường dẫn baseline, tính mới SHA-256 cho 35.870 file processed, 66.059 liên kết. Kiểm integrity và 5 kiểu tra cứu. ID/key mới có bằng chứng từ ba template fixture. Không tạo bản sao ảnh.
+- PNG kiểm chunk, CRC và scanline đạt 22.662 file, gồm 17.577 trùng đường dẫn PNG gốc. Còn 1.015 layout có vấn đề tĩnh, 21 liên kết atlas thiếu đích, 2.307 file atlas opaque và 1.493 liên kết tới texture opaque. 224 cặp armature thiếu file cùng tên chỉ là nghi vấn. Không cộng các nhóm thành số file lỗi duy nhất.
+- C# kiểm display trước import và hoàn tác catalog sai. Release test 57/57 tại Build/Tests/20261216-115914981. APK Build/CampaignXP/Gameplay-4199-unsigned.apk SHA-256 f3b15d916dd5, 3.860 mục. Bản fixture 3.861 mục. LuaJIT kiểm 53 layout, ảnh quà giữ khung và số lượng, danh sách tướng và trang bị dùng đúng ngữ cảnh. Không nâng UI_READY. Ba dòng evidence cục bộ đổi, 3.538 ID và các trạng thái công khai giữ nguyên.
+- Tiếp theo chuẩn hóa bản phát hành thử độc lập theo mục IX của chuẩn đích, tách cấu hình vận hành khỏi file bất biến, giữ kiểm tra endpoint và revision. Chưa ký, chưa chạy MSI hay đổi host chính. Trở ngại CONFIG-01 vẫn còn.

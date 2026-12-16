@@ -100,9 +100,12 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
                 row:setSize(CCSizeMake(columns * 460 + (columns - 1) * 8, 133))
                 people:pushBackCustomItem(row)
             end
-            local name, portrait = describeHero(hero, profile, avatarPath)
+            local name, portrait, _, _, _, resourceKey = describeHero(hero, profile, avatarPath)
             local cell = layout("UI_Bag_heroCell")
-            if portrait then cell:getUIByName("Image_icon"):loadTexture(portrait) end
+            local icon=cell:getUIByName("Image_icon")
+            if portrait and not require("scripts/content_assets").load(icon,resourceKey,"roster") then
+                icon:loadTexture(portrait)
+            end
             local step = tonumber(hero.evolveStep) or 0
             text(cell, "Label_name", step > 0 and (name .. "+" .. step) or name)
             text(cell, "Label_level", hero.level)

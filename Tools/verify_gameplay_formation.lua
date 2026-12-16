@@ -18,7 +18,12 @@ local function widget()
     function node:setColor(value) self.color = value end
     function node:setTitleColor() end
     function node:setBright() end
-    function node:setScale() end
+    function node:setScale(v) self.sx,self.sy=v,v end
+    function node:getScaleX() return self.sx or 1 end
+    function node:getScaleY() return self.sy or 1 end
+    function node:setScaleX(v) self.sx=v end
+    function node:setScaleY(v) self.sy=v end
+    function node:getAnchorPoint() return self.anchor or ccp(0,0) end
     function node:setZOrder() end
     function node:setTitleFontSize(size) self.fontSize=size end
     function node:setFontSize(size) self.fontSize=size end
@@ -50,7 +55,7 @@ local function widget()
     function node:loadTextures(path) self.path = path end
     function node:setCapInsets() end
     function node:setScale9Enabled() end
-    function node:setAnchorPoint() end
+    function node:setAnchorPoint(v) self.anchor=v end
     function node:setSize(size) self.size = size end
     return node
 end
@@ -66,16 +71,11 @@ CCSpriteFrameCache = {sharedSpriteFrameCache = function()
 end}
 cjson = {decode = function(value) return value end}
 local data = require("scripts/client_data")
+local nativeRow=data.row
 do
     local manifest=require("scripts/content_manifest")
     local assets=require("scripts/content_assets")
     local node=widget()
-    function node:getScaleX() return self.sx or 1 end
-    function node:getScaleY() return self.sy or 1 end
-    function node:setScaleX(v) self.sx=v end
-    function node:setScaleY(v) self.sy=v end
-    function node:getAnchorPoint() return self.anchor or ccp(0,0) end
-    function node:setAnchorPoint(v) self.anchor=v end
     function node:setTextureRect(rect) self.rect=rect end
     local oldRect=CCRectMake
     CCRectMake=function(...) return {...} end
@@ -97,6 +97,8 @@ do
         record.name="changed"
         assert(data.row(db,tableName,entry.templateId).name==entry.name)
         assert(assets.load(node,entry.key,"formation") and node.portrait==entry.path)
+        assert(not assets.load(node,nil,"bag"))
+        assert(node.sx==1 and node.sy==1 and node.position.x==0 and node.position.y==0)
         if entry.kind=="hero" then
             local name,icon,prototype=require("scripts/hero_view")({templateId=entry.templateId})
             assert(name==entry.name and icon==entry.path and prototype==entry.prototypeId)
@@ -549,6 +551,32 @@ data.row = function(db, kind, id)
 end
 profile.level = 1
 do
+    local previous=data.row
+    data.row=nativeRow
+    local factory={}
+    local env={priceIconFactory=factory,resPathConst={Frame="gameImage/frame/"},
+               util={addLabelStroke=function() end,dealNumToWanStr=tostring}}
+    local mod=require("scripts/controller")(nil,{g=env,CCSize=CCSizeMake})
+    env.priceTypeConst=mod("PriceTypeConst")
+    local render=require("scripts/reward_icon")
+    for _,entry in ipairs(require("scripts/content_manifest").templates) do
+        local saved=entry.display
+        entry.display={reward={offset={3,5}},roster={scale=0.75},equipment={scale=0.8}}
+        local prize={type=entry.kind=="hero" and 5 or 4,templateId=entry.templateId,amount=3}
+        local node,name,quality=render(factory,mod("PriceIcon"),prize,1)
+        entry.display=nil
+        local plain=render(factory,mod("PriceIcon"),prize,1)
+        assert(name==entry.name and quality==entry.quality and #node.children==3)
+        assert(node.children[2].portrait==entry.path and node.children[3].text=="3")
+        assert(node.children[2]:getPositionX()==plain.children[2]:getPositionX()+3)
+        assert(node.children[2]:getPositionY()==plain.children[2]:getPositionY()+5)
+        assert(node.children[1].portrait=="gameImage/frame/frame_"..quality..".png")
+        assert(node.children[1].sx==plain.children[1].sx and node.children[3].position.x==plain.children[3].position.x)
+        entry.display=saved
+    end
+    data.row=previous
+end
+do
     local defaults=CCUserDefault.sharedUserDefault
     CCUserDefault.sharedUserDefault=function() return {getBoolForKey=function() return false end} end
     local head,resources=layout("UI_main_head"),layout("UI_main_resource")
@@ -580,6 +608,38 @@ local lobby = require("scripts/lobby_controls")(host, {addWidget = function() en
     "face", notify, nil, {}, 0, options)
 local buttons = menu:getUIByName("Image_btnBg").children
 local function press(button) button.click(button, TOUCH_EVENT_ENDED) end
+do
+    local previous=data.row
+    for _,entry in ipairs(require("scripts/content_manifest").templates) do
+        local saved=entry.display
+        entry.display={bag={scale=0.55},roster={scale=0.75},equipment={scale=0.8}}
+        data.row=function(db,kind,id)
+            if id==entry.templateId then return nativeRow(db,kind,id) end
+            return previous(db,kind,id)
+        end
+        if entry.kind=="hero" then
+            local last=payload.roster.heroes[3]
+            local prior=last.templateId
+            last.templateId=entry.templateId
+            press(buttons[1])
+            local image=opened.UI_Bag_heroCell:getUIByName("Image_icon")
+            assert(image.sx==0.75 and image.portrait==entry.path)
+            assert(lobby.close())
+            last.templateId=prior
+        elseif entry.kind=="equipment" then
+            local arm=payload.ownedAssets.equipment[1]
+            local prior=arm.templateId
+            arm.templateId=entry.templateId
+            lobby.equipment()
+            local image=opened.UI_Bag_ArmCell:getUIByName("Image_icon")
+            assert(image.sx==0.8 and image.portrait==entry.path)
+            assert(lobby.close())
+            arm.templateId=prior
+        end
+        data.row=previous
+        entry.display=saved
+    end
+end
 press(buttons[1])
 local rosterPanel = opened.UI_Bag_heroPanel
 local rows = rosterPanel:getUIByName("ListView_show").children

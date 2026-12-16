@@ -19,4 +19,23 @@ python Tools/content.py manifest Build/ContentExample/game.apk Build/ContentExam
 ```
 
 4. Sau khi build server, chạy RunServer.ps1 với -Environment Testing -Port 5107 -ImportBaseline -ContentPack Build/ContentExample/content.json và hai đường dẫn DB mới dưới Build. Truyền đường dẫn tuyệt đối của rewards.fixture.json qua Catalog__VerifiedFragmentRules riêng cho tiến trình thử. Dừng bằng StopServer.ps1 -Port 5107. Khi revision header thiếu hoặc lệch, server trả 409. SHA-256 dùng để so khớp, không thay chữ ký hay kiểm quyền.
-5. Nội dung tự phát triển dùng origin authored. Chỉ gói fixture mới được dùng số liệu thử. Chưa có cơ chế cho kỹ năng mới hoặc animation mới chỉ bằng ba loại template này. Giao diện Túi và Đội hình dùng display.bag và display.formation. Hỗ trợ scale, offset, anchor, crop, size và aspect fit/fill/stretch trên widget tương thích. Hình gốc không đổi. Camera, nhân vật ở sảnh và trận đánh còn cần tích hợp riêng.
+5. Nội dung tự phát triển dùng origin authored. Chỉ gói fixture mới được dùng số liệu thử. Chưa có cơ chế cho kỹ năng mới hoặc animation mới chỉ bằng ba loại template này. Túi và Đội hình dùng display.bag và display.formation. Danh sách tướng và kho đồ ưu tiên display.roster và display.equipment, sau đó mới dùng display.bag. Quà dùng display.reward trên ảnh bên trong PriceIcon và giữ nguyên khung, số lượng. Hỗ trợ scale, offset, anchor, crop, size và aspect fit/fill/stretch trên widget tương thích. Hình gốc không đổi. Camera, nhân vật ở sảnh và trận đánh còn cần tích hợp riêng.
+
+## Tra cứu kho ngoài APK
+
+Dùng `library` của content.py với tên tệp mới. Để trống `--pack` nếu chỉ lập chỉ mục baseline. Ví dụ sau nối thêm ba template thử đã kiểm tra ở trên.
+
+```powershell
+$index = 'Resources/Manifests/4199-example.local.sqlite3'
+python Tools/content.py library $index --pack Build/ContentExample/content.json
+python Tools/content.py lookup $index --template 900001 --module hero
+python Tools/content.py lookup $index --key fixture.hero.900001
+python Tools/content.py lookup $index --category UI/HUD --name main_head --limit 3
+python Tools/content.py lookup $index --path jsonUI/UI_main_head.pb
+```
+
+Chỉ mục riêng dùng `sources.json` và `TRANKY_ASSET_ROOT`. Đặt file ngoài các thư mục tài nguyên. Các lớp baseline, processed và local cùng giữ đường dẫn Cocos. Tìm theo tên file hoặc tên trong pack. Chỉ liên kết ID và key đã xác minh bằng hash của pack, không đoán ID từ tên ảnh. Không nhập DB người chơi hoặc đưa chỉ mục lên Git.
+
+- `resources` lưu định dạng, dung lượng, SHA-256 và kích thước khi có bằng chứng. Với baseline cùng dung lượng, dùng lại SHA-256 và chữ ký từ decode_all.csv. Thay đổi cùng dung lượng cần lập lại bằng chứng nguồn. File processed và local được tính hash trực tiếp. Chỉ `png_checked` đã qua kiểm tra chunk, CRC và scanline PNG.
+- `links` ghi đầu ra, widget, atlas và trang Spine. `armature_candidate` chỉ là gợi ý trùng tên. Chi tiết frame, pivot và timeline nằm trong sidecar hiện có. `issues` liệt kê lỗi, đường dẫn thiếu hoặc chưa xác minh. Một file có thể có nhiều vấn đề. `duplicate_streams` đếm cả bản nguyên byte giữa các lớp.
+- `metadata.library_revision` định danh chỉ mục. `content_revision` định danh pack riêng, không dùng hai revision thay cho nhau. Không sử dụng chỉ mục làm bằng chứng render native hoặc thay thế manifest của gói phát hành.

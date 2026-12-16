@@ -4,6 +4,7 @@ using TranKyLoanThe.GameServer.Modules.Formation;
 using TranKyLoanThe.GameServer.Modules.Economy;
 using TranKyLoanThe.GameServer.Modules.Inventory;
 using TranKyLoanThe.GameServer.Modules.Hero;
+using TranKyLoanThe.GameServer.Modules.Equipment;
 using TranKyLoanThe.GameServer.Persistence;
 using TranKyLoanThe.GameServer.Protocol;
 using Xunit;
@@ -84,6 +85,8 @@ public sealed class OwnedAssetTests
             tx.Commit();
         }
         Reference("hero","CREATE TABLE hero(id INTEGER); INSERT INTO hero VALUES(500)");
+        Reference("level_limit","CREATE TABLE level_limit(id INTEGER); INSERT INTO level_limit VALUES(1)");
+        Reference("equip_lv_up","CREATE TABLE equip_lv_up(id INTEGER); INSERT INTO equip_lv_up VALUES(1)");
         Reference("hero_progress","CREATE TABLE hero_progress(id INTEGER); INSERT INTO hero_progress VALUES(701),(702)");
         Reference("affix","CREATE TABLE affix(id INTEGER); INSERT INTO affix VALUES(1),(2),(3),(4),(5),(6),(9),(11)");
         Reference("herogift","CREATE TABLE herogift(id INTEGER); INSERT INTO herogift VALUES(1001)");
@@ -128,6 +131,28 @@ public sealed class OwnedAssetTests
         var committed=target.Read().Revision;
         Assert.Equal(5,target.Read().Rules[50001].Required);
         Assert.Equal(2,target.Equipment().Types[113001]);
+        var prices=new ReinforcementRules([10000,0,10],new(){[113001]=1},new(){[1]=new(){[0]=2,[1]=4}},null);
+        void ImportFees(ReinforcementRules rules)
+        {
+            File.WriteAllText(input,System.Text.Json.JsonSerializer.Serialize(new { version="1.4.4199",reinforcement=rules },
+                System.Text.Json.JsonSerializerOptions.Web));
+            target.Initialize(directory,input);
+        }
+        ImportFees(prices);
+        Assert.Null(target.Reinforcement()!.Rules.Outcomes);
+        var single=new ReinforcementOutcome(113001,0,"single",2);
+        var multiGain=single with {Mode="multi"};
+        ImportFees(prices with { Outcomes=[single,multiGain] });
+        var feeRevision=target.Reinforcement()!.Revision;
+        ImportFees(prices with { Outcomes=[multiGain,single] });
+        Assert.Equal(feeRevision,target.Reinforcement()!.Revision);
+        foreach (var bad in new[]{prices,prices with {Outcomes=[single,single]},prices with {Outcomes=[single,multiGain with {TargetLevel=3}]},
+            prices with {Outcomes=[single,multiGain with {Level=null}]},prices with {TemplateCurves=new(){[999]=1}},
+            prices with {TemplateCurves=new(){[113001]=7},Curves=new(){[7]=new(){[1]=1}}},
+            prices with {Curves=new(){[1]=new(){[0]=0}}}})
+            Assert.Throws<InvalidDataException>(()=>ImportFees(bad));
+        Assert.Equal(feeRevision,target.Reinforcement()!.Revision);
+        Assert.Equal(committed,target.Read().Revision);
         File.WriteAllText(input,valid.Replace("\"targetId\":500","\"targetId\":501")
             .Replace("\"type\":2","\"type\":3").Replace("[0,20,35]","[0,19,35]"));
         Assert.Throws<InvalidDataException>(()=>target.Initialize(directory,input));
@@ -396,6 +421,78 @@ public sealed class OwnedAssetTests
         Assert.Empty(view.BagQuotes);
         Assert.Equal(1,view.EquipmentCapacity);
         Reject("capacity_unverified",()=>store.Expand(account,new("hero",0,1,Revision,Guid.NewGuid()),policy));
+    }
+
+    [Fact]
+    public async Task ReinforcementUsesServerOutcomesAtomicCopperAndOwnedEquipment()
+    {
+        var unlocks=new ConfigCatalog(path+".catalog.sqlite3");
+        var service=new EquipmentService(new SqliteAssetRepository(database),catalog,unlocks);
+        Change("INSERT INTO equipment_instances(character_id,template_id) VALUES($id,113001)");
+        var item=Assert.Single(Inventory.Read(account).Equipment).Id;
+        Reject("equipment_unavailable",()=>service.Quote(other,item));
+        Reject("equipment_level_unknown",()=>service.Quote(account,item));
+        rewards.Grant(id,new("fixture","fees","1"),new([new("copper",12)],[]));
+        Change("UPDATE equipment_instances SET level=0 WHERE character_id=$id");
+        using var db=new SqliteDatabase(path+".catalog.sqlite3").Open();
+        var rules=new ReinforcementRules([15000,1,5],new(){[113001]=1},
+            new(){[1]=new(){[0]=4,[2]=3,[3]=4,[4]=2}},null);
+        using (var tx=db.BeginTransaction())
+        {
+            Execute(db,tx,"""
+                INSERT INTO active_config VALUES('equipment',$r),('function_node',$r),('reinforcement',$r);
+                INSERT INTO feature_unlocks VALUES($r,3,2,NULL,NULL);
+                INSERT INTO equipment_rules VALUES($r,113001,2,1);
+                INSERT INTO reinforcement_rules VALUES($r,$rules);
+                """,("$r",Revision),("$rules",System.Text.Json.JsonSerializer.Serialize(rules)));
+            tx.Commit();
+        }
+        Reject("equipment_locked",()=>service.Quote(account,item));
+        Change("UPDATE characters SET level=3 WHERE id=$id");
+        var quote=service.Quote(account,item);
+        Assert.Equal(4,quote.CurrentCost);
+        Assert.Equal(5,quote.Limit);
+        Assert.Empty(quote.Offers);
+        var request=new ReinforceEquipment(item,1,"single",quote.Revision,quote.ConfigRevision,Guid.NewGuid());
+        Reject("reinforcement_outcome_unknown",()=>service.Reinforce(account,request));
+        using (var tx=db.BeginTransaction())
+        {
+            rules=rules with { Outcomes=[new(113001,0,"single",2),new(113001,2,"multi",5)] };
+            Execute(db,tx,"UPDATE reinforcement_rules SET rules_json=$json",
+                ("$json",System.Text.Json.JsonSerializer.Serialize(rules)));
+            tx.Commit();
+        }
+        Reject("catalog_changed",()=>service.Reinforce(account,request with {ConfigRevision="old"}));
+        Reject("stale_equipment",()=>service.Reinforce(account,request with {EquipmentRevision=2}));
+        Reject("reinforcement_outcome_unknown",()=>service.Reinforce(account,request with {Mode="multi"}));
+        Change("CREATE TRIGGER fail_fee BEFORE INSERT ON equipment_reinforcements BEGIN SELECT RAISE(ABORT,'test'); END");
+        Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(()=>service.Reinforce(account,request));
+        Assert.Equal(12,profiles.Read(account)!.Copper);
+        Assert.Equal(0,service.Quote(account,item).Level);
+        Change("DROP TRIGGER fail_fee");
+        var pair=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>service.Reinforce(account,request))));
+        Assert.Equal(pair[0],pair[1]);
+        Assert.Equal(8,pair[0].Balance);
+        Assert.Equal(2,pair[0].NewLevel);
+        Reject("request_conflict",()=>service.Reinforce(account,request with {Mode="multi"}));
+        Reject("stale_profile",()=>service.Reinforce(account,request with {RequestId=Guid.NewGuid()}));
+        var next=service.Quote(account,item);
+        Assert.False(Assert.Single(next.Offers).Affordable);
+        var multi=request with {Revision=next.Revision,EquipmentRevision=2,Mode="multi",RequestId=Guid.NewGuid()};
+        Reject("insufficient_copper",()=>service.Reinforce(account,multi));
+        Change("""
+            UPDATE wallet_balances SET balance=9 WHERE character_id=$id AND currency_id='copper';
+            UPDATE equipment_instances SET hero_id=(SELECT id FROM hero_instances WHERE character_id=$id AND is_main=1),
+                position=2 WHERE character_id=$id;
+            """);
+        var result=service.Reinforce(account,multi);
+        Assert.Equal(9,result.Copper);
+        Assert.Equal(0,result.Balance);
+        Assert.Equal("equipment_level_limit",service.Quote(account,item).Reason);
+        var gear=Assert.Single(Inventory.Read(account).Equipment);
+        Assert.Equal(2,gear.Position);
+        Assert.Equal(5,gear.Level);
+        Assert.Equal(3,gear.Revision);
     }
 
     [Fact]

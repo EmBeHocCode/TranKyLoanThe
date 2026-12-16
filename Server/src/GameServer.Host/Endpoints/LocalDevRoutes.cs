@@ -42,6 +42,10 @@ internal static class LocalDevRoutes
             Results.Ok(store.Expand(UserId(user),request)));
         api.MapPost("/inventory/compose", (ComposeFragments request, ClaimsPrincipal user, AssetInventory store) =>
             Results.Ok(store.Compose(UserId(user),request)));
+        api.MapGet("/equipment/reinforcement", (long equipmentId, ClaimsPrincipal user, EquipmentService service) =>
+            Results.Ok(service.Quote(UserId(user),equipmentId)));
+        api.MapPost("/equipment/reinforcement", (ReinforceEquipment request, ClaimsPrincipal user, EquipmentService service) =>
+            Results.Ok(service.Reinforce(UserId(user),request)));
         api.MapPost("/equipment/change", (ChangeEquipment request, ClaimsPrincipal user, EquipmentService service) =>
             Results.Ok(service.Change(UserId(user),request)));
         api.MapPut("/formation/slots/{slot:int}", (int slot, PlaceFormationHero request, ClaimsPrincipal user, FormationService store) =>

@@ -96,6 +96,8 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                         ON CONFLICT(feature) DO UPDATE SET revision_id=excluded.revision_id
                         """,("$r",key));
                 }
+                if (root.TryGetProperty("reinforcement",out var reinforcement))
+                    ImportReinforcement(db,tx,directory,reinforcement,arms);
                 if (root.TryGetProperty("levels",out var levels))
                 {
                     ImportLevels(db,tx,levels,heroes);
@@ -106,6 +108,7 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                 // Independent reviewed groups never replace a previously active fragment policy.
                 if (!root.TryGetProperty("fragments",out _) &&
                     (root.TryGetProperty("bags",out _) || root.TryGetProperty("levels",out _) ||
+                     root.TryGetProperty("reinforcement",out _) ||
                      root.TryGetProperty("equipment",out _) || root.TryGetProperty("growth",out _) ||
                      root.TryGetProperty("evolution",out _) || root.TryGetProperty("attributes",out _)))
                 {

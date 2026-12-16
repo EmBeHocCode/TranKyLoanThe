@@ -30,7 +30,8 @@ public sealed record DirectUseRule(int TemplateId, int MinimumLevel, int? Maximu
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? SelectMaxNum=null,
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int[]? UseBagIds=null,
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? DailyLimit=null,
-    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? DelayDays=null)
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? DelayDays=null,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int[]? CampaignChapters=null)
 {
     // Config.startSecondPerDay=0, BagData.fixedTimeRefreshNoDelay and BagItemCell.checkIsDelay.
     public static long GameDay(long seconds) => (seconds+28800)/86400;
@@ -56,6 +57,7 @@ public sealed record DirectUseRule(int TemplateId, int MinimumLevel, int? Maximu
         return (int)Math.Min(held,cap);
     }
 }
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record UseDirectItem(int TemplateId,int Count,long Revision,string ConfigRevision,Guid RequestId,
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? ChoiceIndex=null,
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] long? LotId=null);

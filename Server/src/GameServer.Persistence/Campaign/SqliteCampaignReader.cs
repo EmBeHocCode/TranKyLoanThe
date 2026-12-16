@@ -1,4 +1,5 @@
 using TranKyLoanThe.GameServer.Core;
+using Microsoft.Data.Sqlite;
 using static TranKyLoanThe.GameServer.Persistence.SqliteDatabase;
 
 namespace TranKyLoanThe.GameServer.Persistence;
@@ -13,6 +14,13 @@ public sealed class SqliteCampaignReader(SqliteDatabase database, TimeProvider? 
     {
         using var db=database.Open();
         using var tx=db.BeginTransaction(deferred:true);
+        var result=Read(db,tx,account,clock??TimeProvider.System);
+        tx.Commit();
+        return result;
+    }
+
+    internal static CampaignSnapshot Read(SqliteConnection db,SqliteTransaction tx,string account, TimeProvider time)
+    {
         using var header=Command(db,tx,"""
             SELECT c.id,c.revision,c.level,s.claimed_milestones,s.peak_force,s.catalog_revision
             FROM characters c LEFT JOIN campaign_state s ON s.character_id=c.id
@@ -35,11 +43,10 @@ public sealed class SqliteCampaignReader(SqliteDatabase database, TimeProvider? 
         using var counters=Command(db,tx,"""
             SELECT stage_id,chapter_id,resets,passes FROM campaign_attempts
             WHERE character_id=$id AND valid_until>$now
-            """,("$id",owner),("$now",(clock??TimeProvider.System).GetUtcNow().ToUnixTimeSeconds()));
+            """,("$id",owner),("$now",time.GetUtcNow().ToUnixTimeSeconds()));
         using (var rows=counters.ExecuteReader())
             while (rows.Read()) snapshot.Attempts.Add(rows.GetInt32(0),
                 new(rows.GetInt32(1),rows.GetInt32(2),rows.GetInt32(3)));
-        tx.Commit();
         return snapshot;
     }
 }

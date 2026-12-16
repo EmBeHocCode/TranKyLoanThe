@@ -1,12 +1,57 @@
 using TranKyLoanThe.GameServer.Configuration;
+using TranKyLoanThe.GameServer.Core;
+using System.Security.Cryptography;
+using System.Text;
 using TranKyLoanThe.GameServer.Persistence;
 using TranKyLoanThe.GameServer.Protocol;
 
 namespace TranKyLoanThe.GameServer.Modules.Campaign;
 
-public sealed class CampaignService(SqliteCampaignReader reader, AssetCatalog catalog)
+public sealed class CampaignService(SqliteCampaignReader reader, AssetCatalog catalog,
+    SqliteAssetRepository inventory, ConfigCatalog unlocks)
 {
-    public CampaignView Read(string account) => Evaluate(reader.Read(account),catalog.Campaign());
+    public CampaignView Read(string account)
+    {
+        var view=Evaluate(reader.Read(account),catalog.Campaign());
+        if (view.Milestone is not { } milestone) return view;
+        var revision=ClaimRevision(view,catalog.DirectUse(),unlocks.FindUnlock(62));
+        return view with { Milestone=milestone with { ClaimRevision=revision } };
+    }
+
+    // Node 62 is a clear gate, not a visibility gate. An explicit reviewed
+    // association is required in addition to the display tuple from the client.
+    private static string? ClaimRevision(CampaignView view,
+        (string Revision,Dictionary<int,DirectUseRule> Rules)? policy,UnlockRule? gate)
+    {
+        if (view.Milestone is not { } m || view.Completed<m.Chapters ||
+            gate is not { RequiredStage:int stage, RequiredLevel:null, RequiredVip:null } ||
+            !view.Chapters.Any(c=>c.Open==true && c.Stages.Take(c.Passed).Any(s=>s.Id==stage)) ||
+            policy is not { } direct || !direct.Rules.TryGetValue(m.ItemId,out var rule) ||
+            rule.Mode!="fixedUnrestricted" || rule.DelayDays!=null || rule.Limit(view.Level,1)!=1 ||
+            rule.CampaignChapters?.Contains(m.Chapters)!=true) return null;
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
+            $"{view.ConfigRevision}/{direct.Revision}/{gate.Revision}")));
+    }
+
+    public CampaignReceipt Claim(string account,ClaimCampaign request)
+    {
+        if (request.Chapters<=2 || request.ClaimRevision?.Length!=64)
+            throw new GameFault(400,"invalid_campaign_claim");
+        var source=catalog.Campaign();
+        var direct=catalog.DirectUse();
+        var gate=unlocks.FindUnlock(62);
+        return inventory.ClaimCampaign(account,request,direct?.Rules,state=>
+        {
+            var view=Evaluate(state,source);
+            if (view.Status!="ok") throw new GameFault(409,view.Status);
+            if (view.Milestone is not { } next || next.Chapters!=request.Chapters)
+                throw new GameFault(409,"campaign_milestone_changed");
+            if (view.Completed<next.Chapters) throw new GameFault(409,"campaign_locked");
+            string revision=ClaimRevision(view,direct,gate) ?? throw new GameFault(409,"campaign_reward_unverified");
+            if (revision!=request.ClaimRevision) throw new GameFault(409,"catalog_changed");
+            return next.ItemId;
+        });
+    }
 
     public static CampaignView Evaluate(CampaignSnapshot state, (string Revision, CampaignRules Rules)? policy)
     {

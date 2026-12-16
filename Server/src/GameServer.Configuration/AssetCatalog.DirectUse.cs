@@ -30,6 +30,8 @@ public sealed partial class AssetCatalog
                     {Mode:"choice",LimitUse:null,BagInputLimit:>0,SelectMaxNum:null or >0}) ||
                 rule.MaximumLevelExclusive<=rule.MinimumLevel || !ids.Add(rule.TemplateId) ||
                 rule.DelayDays<=0 || rule.DailyLimit<=0 || (rule.DailyLimit!=null && rule.LimitUse!=true) ||
+                (rule.CampaignChapters is { } milestones && (rule.Mode!="fixedUnrestricted" || rule.DelayDays!=null ||
+                    milestones.Length==0 || milestones.Any(n=>n<=2) || milestones.Distinct().Count()!=milestones.Length)) ||
                 (rule.UseBagIds is { } bags && (bags.Length==0 || bags.Any(b=>b is not (1 or 2)) ||
                     bags.Distinct().Count()!=bags.Length)) ||
                 ItemBagCatalog.TableFor(rule.TemplateId)!="item_direct" || !ContainsItem(normal,item,rule.TemplateId))
@@ -40,20 +42,41 @@ public sealed partial class AssetCatalog
             var seen=new HashSet<(int,int)>();
             foreach (var p in rule.Rewards)
             {
-                if (p is not {Amount:>0,ExpireTime:null} || !seen.Add((p.Type,p.TemplateId)) || !ValidPrize(p,rule.Mode=="choice"))
+                if (p is not {Amount:>0,ExpireTime:null} || !seen.Add((p.Type,p.TemplateId)) || !ValidPrize(p))
                     throw new InvalidDataException("Unsupported or duplicate direct payout.");
             }
         }
-        bool ValidPrize(GrowthPrize p,bool choice)
+        // An item can yield another reviewed box. Reject unresolved links and
+        // cycles across both fixed and selectable payouts before activation.
+        var edges=rules.ToDictionary(r=>r.TemplateId,r=>r.Rewards
+            .Where(p=>p.Type==4 && ItemBagCatalog.TableFor(p.TemplateId)=="item_direct")
+            .Select(p=>p.TemplateId).ToArray());
+        var incoming=ids.ToDictionary(id=>id,_=>0);
+        foreach (int child in edges.Values.SelectMany(destinations=>destinations))
+        {
+            if (!ids.Contains(child)) throw new InvalidDataException("Missing nested box policy.");
+            incoming[child]++;
+        }
+        var roots=new Queue<int>(ids.Where(id=>incoming[id]==0));
+        var visited=0;
+        while (roots.TryDequeue(out int parent))
+        {
+            visited++;
+            foreach (int child in edges[parent]) if (--incoming[child]==0) roots.Enqueue(child);
+        }
+        if (visited!=ids.Count) throw new InvalidDataException("Circular direct payout.");
+        if (previous.Values.Any(old=>(old.DelayDays!=null || old.DailyLimit!=null) && !ids.Contains(old.TemplateId)))
+            throw new InvalidDataException("Missing reviewed direct item timing.");
+        bool ValidPrize(GrowthPrize p)
         {
             if (p.Type==5)
-                return choice && p.PrototypeId>0 && p.InitialLevel==null && heroes.Contains(p.TemplateId);
+                return p.PrototypeId>0 && p.InitialLevel==null && heroes.Contains(p.TemplateId);
             if (p.PrototypeId!=null) return false;
             if (p.Type==4 && p.TemplateId is >100000 and <=180000)
-                return choice && arms.Contains(p.TemplateId) && p.InitialLevel is null or >=0;
+                return arms.Contains(p.TemplateId) && p.InitialLevel is null or >=0;
             if (p.InitialLevel!=null) return false;
             if (p.Type is 1 or 2 or 14) return p.TemplateId==0;
-            return p.Type==4 && ((choice && fragments.ContainsKey(p.TemplateId)) ||
+            return p.Type==4 && (fragments.ContainsKey(p.TemplateId) || ItemBagCatalog.TableFor(p.TemplateId)=="item_direct" ||
                 ItemBagCatalog.TableFor(p.TemplateId)=="item_normal" && ContainsItem(normal,item,p.TemplateId));
         }
         // Preserve array order: the baseline submits the selected index minus one.

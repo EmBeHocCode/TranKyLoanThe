@@ -27,6 +27,8 @@ public class LoopbackProfileTests
         Assert.Equal(HttpStatusCode.Unauthorized,guestGrowth.StatusCode);
         using var guestCampaign=await http.GetAsync("api/local-dev/v1/campaign");
         Assert.Equal(HttpStatusCode.Unauthorized,guestCampaign.StatusCode);
+        using var guestBox=await http.PostAsJsonAsync("api/local-dev/v1/campaign/claim",new {chapters=3});
+        Assert.Equal(HttpStatusCode.Unauthorized,guestBox.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized,guestClaim.StatusCode);
         using var signup = await http.PostAsJsonAsync("api/accounts", new { username, password });
         Assert.Equal(HttpStatusCode.Created, signup.StatusCode);
@@ -50,9 +52,18 @@ public class LoopbackProfileTests
         Assert.Equal("campaign_unverified",campaign.GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null,campaign.GetProperty("completed").ValueKind);
         Assert.Empty(campaign.GetProperty("chapters").EnumerateArray());
+        var box=new {chapters=3,revision=1,claimRevision=new string('a',64),requestId=Guid.NewGuid()};
+        using var unreviewedBox=await http.PostAsJsonAsync("api/local-dev/v1/campaign/claim",box);
+        Assert.Equal(HttpStatusCode.Conflict,unreviewedBox.StatusCode);
+        using var injectedBox=await http.PostAsJsonAsync("api/local-dev/v1/campaign/claim",
+            new {box.chapters,box.revision,box.claimRevision,box.requestId,itemId=20001});
+        Assert.Equal(HttpStatusCode.BadRequest,injectedBox.StatusCode);
         using var injected = await http.PostAsJsonAsync("api/local-dev/v1/growth/claim",
-            new {level=1,revision=1,reward=new[]{new {type=2,amount=100}}});
+            new {level=1,revision=1,configRevision=box.claimRevision,reward=new[]{new {type=2,amount=100}}});
         Assert.Equal(HttpStatusCode.BadRequest,injected.StatusCode);
+        using var injectedUse=await http.PostAsJsonAsync("api/local-dev/v1/inventory/use",
+            new {templateId=20001,count=1,revision=1,configRevision=box.claimRevision,box.requestId,heroId=500});
+        Assert.Equal(HttpStatusCode.BadRequest,injectedUse.StatusCode);
         using var missingId = await http.PutAsJsonAsync("api/local-dev/v1/profile/head-frame", new { revision = 1 });
         Assert.Equal(HttpStatusCode.BadRequest, missingId.StatusCode);
         using var locked = await http.PutAsJsonAsync("api/local-dev/v1/profile/head-frame", new { frameId = 88, revision = 1 });

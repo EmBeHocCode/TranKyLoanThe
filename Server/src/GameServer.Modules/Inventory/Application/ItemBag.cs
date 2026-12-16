@@ -56,7 +56,7 @@ public sealed class AssetInventory(SqliteAssetRepository repository, AssetCatalo
             (request.ChoiceIndex==null && request.Count>DirectUseRule.Maximum) ||
             request.ConfigRevision?.Length!=64) throw new GameFault(400,"invalid_direct_use");
         var policy=catalog.DirectUse();
-        return repository.Use(account,request,policy?.Revision,policy?.Rules.GetValueOrDefault(request.TemplateId));
+        return repository.Use(account,request,policy?.Revision,policy?.Rules);
     }
 
     public OwnedAssets Read(string accountId)

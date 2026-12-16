@@ -19,6 +19,8 @@ internal static class LocalDevRoutes
         var api = app.MapGroup("/api/local-dev/v1").RequireAuthorization();
         api.MapGet("/campaign", (ClaimsPrincipal user, CampaignService service) =>
             Results.Ok(service.Read(UserId(user))));
+        api.MapPost("/campaign/claim", (ClaimCampaign request, ClaimsPrincipal user, CampaignService service) =>
+            Results.Ok(service.Claim(UserId(user),request)));
         api.MapGet("/growth", (ClaimsPrincipal user, GrowthRewards service) =>
             Results.Ok(service.Read(UserId(user))));
         api.MapPost("/growth/claim", (ClaimGrowth request, ClaimsPrincipal user, GrowthRewards service) =>

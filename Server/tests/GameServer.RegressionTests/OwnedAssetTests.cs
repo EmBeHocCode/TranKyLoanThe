@@ -117,7 +117,7 @@ public sealed class OwnedAssetTests
             """);
         Reference("item","""
             CREATE TABLE item_direct(id INTEGER);
-            INSERT INTO item_direct VALUES(20001);
+            INSERT INTO item_direct VALUES(20001),(20003);
             CREATE TABLE item_arm(id INTEGER);
             INSERT INTO item_arm VALUES(113001);
             CREATE TABLE item_soul(id INTEGER,composit_hero_id TEXT);
@@ -376,6 +376,16 @@ public sealed class OwnedAssetTests
         ImportUse(choice with {Rewards=choice.Rewards.Reverse().ToArray()});
         Assert.NotEqual(offered.Revision,target.DirectUse()!.Value.Revision);
         Assert.Throws<InvalidDataException>(()=>ImportUse(choice with {DailyLimit=1}));
+        var nested=choice with { TemplateId=20003, Rewards=[new(4,20001,1)] };
+        Assert.Throws<InvalidDataException>(()=>ImportUse(nested));
+        Assert.Throws<InvalidDataException>(()=>ImportUse(nested,direct with {Rewards=[new(4,20003,1)]}));
+        Assert.Throws<InvalidDataException>(()=>ImportUse(choice with {CampaignChapters=[3]}));
+        Assert.Throws<InvalidDataException>(()=>ImportUse(direct with {CampaignChapters=[3],DelayDays=1}));
+        Assert.Throws<InvalidDataException>(()=>ImportUse(direct with {CampaignChapters=[3,3]}));
+        var fixedMixed=direct with {CampaignChapters=[3],Rewards=[new(5,500,1,500),
+            new(4,113001,1,InitialLevel:3),new(4,50001,1)]};
+        ImportUse(nested,fixedMixed);
+        Assert.Equal(fixedMixed.Rewards,target.DirectUse()!.Value.Rules[20001].Rewards);
         ImportUse(direct with {LimitUse=true,DailyLimit=2,DelayDays=1});
         var timed=target.DirectUse()!.Value;
         Assert.Equal(2,timed.Rules[20001].DailyLimit);
@@ -1089,11 +1099,93 @@ public sealed class OwnedAssetTests
     }
 
     [Fact]
+    public async Task CampaignClaimUsesOneReviewedBoxAndRollsBackAllOwnedAssets()
+    {
+        var clock=new GameClock(1700000000);
+        var config=new SqliteDatabase(path+".catalog.sqlite3");
+        var unlocks=new ConfigCatalog(path+".catalog.sqlite3");
+        CampaignService Service()=>new(new SqliteCampaignReader(database,clock),catalog,
+            new SqliteAssetRepository(database,clock),unlocks);
+        var rules=new CampaignRules([
+            new(1000,1,0,null,null,[new(101,1)]),new(1001,1,1,null,null,[new(102,1)]),
+            new(1002,1,1,null,[1001],[new(100206,2)]),new(2001,2,32,null,null,[new(105,2)])],
+            [new(3,20001,1)]);
+        DirectUseRule[] boxes=[
+            new(20001,1,null,true,"fixedUnrestricted",[new(5,555,1,554),new(4,113001,1,InitialLevel:3),
+                new(4,50001,5),new(4,20003,2),new(2,0,7)],DailyLimit:1,CampaignChapters:[3]),
+            new(20003,1,null,true,"fixedUnrestricted",[new(2,0,3)],DelayDays:1)];
+        using (var db=config.Open())
+        using (var tx=db.BeginTransaction())
+        {
+            Execute(db,tx,"""
+                INSERT INTO campaign_rules VALUES($r,$rules);
+                INSERT INTO direct_use_rules VALUES($r,$boxes);
+                INSERT INTO active_config VALUES('campaign',$r),('function_node',$r),('direct_use',$r);
+                INSERT INTO feature_unlocks VALUES($r,62,NULL,100206,NULL);
+                """,("$r",Revision),("$rules",System.Text.Json.JsonSerializer.Serialize(rules)),
+                ("$boxes",System.Text.Json.JsonSerializer.Serialize(boxes)));
+            tx.Commit();
+        }
+        var service=Service();
+        var before=service.Read(account);
+        Assert.Null(before.Milestone!.ClaimRevision);
+        Change($"""
+            UPDATE campaign_state SET catalog_revision='{Revision}' WHERE character_id=$id;
+            INSERT INTO campaign_chapters VALUES($id,1000,1),($id,1001,1),($id,1002,0);
+            """);
+        var request=new ClaimCampaign(3,before.Revision,Revision,Guid.NewGuid());
+        Reject("campaign_locked",()=>service.Claim(account,request));
+        Change("UPDATE campaign_chapters SET passed=1 WHERE character_id=$id AND chapter_id=1002");
+        var unlocked=service.Read(account).Milestone!;
+        Assert.NotNull(unlocked.ClaimRevision);
+        Reject("catalog_changed",()=>service.Claim(account,request));
+        request=request with {ClaimRevision=unlocked.ClaimRevision!};
+        Reject("campaign_locked",()=>service.Claim(other,request));
+        Reject("capacity_unverified",()=>service.Claim(account,request));
+        Limits();
+        Change("UPDATE character_bag_limits SET capacity=0 WHERE character_id=$id AND bag='equipment'");
+        Reject("bag_full",()=>service.Claim(account,request));
+        Assert.Single(profiles.ReadRoster(account).Heroes);
+        Assert.Empty(rewards.Inventory(account).Items);
+        Assert.Equal(before.Revision,service.Read(account).Revision);
+        Assert.Equal(unlocked,service.Read(account).Milestone);
+        Change("UPDATE character_bag_limits SET capacity=1 WHERE character_id=$id AND bag='equipment'");
+        var receipts=await Task.WhenAll(Enumerable.Range(0,4).Select(_=>Task.Run(()=>Service().Claim(account,request))));
+        Assert.All(receipts,r=>Assert.Equal(new CampaignReceipt(before.Revision+1,3,20001),r));
+        Assert.Equal(receipts[0],Service().Claim(account,request));
+        Reject("request_conflict",()=>service.Claim(account,request with {Chapters=4}));
+        Reject("campaign_milestone_changed",()=>service.Claim(account,request with {
+            RequestId=Guid.NewGuid(),Revision=receipts[0].Revision}));
+        Assert.Null(service.Read(account).Milestone);
+        Assert.Equal(7,profiles.Read(account)!.Gold);
+        Assert.Equal(2,profiles.ReadRoster(account).Heroes.Count);
+        Assert.Single(profiles.ReadRoster(other).Heroes);
+        Assert.Equal(3,Assert.Single(Inventory.Read(account).Equipment).Level);
+        var bag=new ItemBag(new SqliteInventoryReader(database,clock),catalog);
+        var nested=Assert.Single(bag.Read(account).Items);
+        Assert.Equal(20003,nested.TemplateId);
+        Assert.Equal(2,nested.Quantity);
+        Assert.Equal(clock.Now,nested.AcquiredAt);
+        Assert.Equal("item_delayed",nested.UseBlock);
+        Assert.Equal(5,rewards.Inventory(account).Items.Single(i=>i.TemplateId==50001).Quantity);
+        clock.Now=nested.UnlockAt!.Value;
+        var inventory=new AssetInventory(new SqliteAssetRepository(database,clock),catalog);
+        var used=inventory.Use(account,new(20003,1,receipts[0].Revision,Revision,Guid.NewGuid(),LotId:nested.LotId));
+        Assert.Equal(1,used.Remaining);
+        Assert.Equal(10,profiles.Read(account)!.Gold);
+        using var audit=database.Open();
+        using var granted=Command(audit,null,"SELECT count(*) FROM reward_grants WHERE source_kind='campaign'");
+        Assert.Equal(1L,granted.ExecuteScalar());
+        using var fk=Command(audit,null,"PRAGMA foreign_key_check");
+        Assert.Null(fk.ExecuteScalar());
+    }
+
+    [Fact]
     public void CampaignKeepsLegacyDataUnknownAndReadsOnlyOwnedUnexpiredCounters()
     {
         var clock=new GameClock(1000);
         var reader=new SqliteCampaignReader(database,clock);
-        var service=new CampaignService(reader,catalog);
+        var service=new CampaignService(reader,catalog,new SqliteAssetRepository(database),new ConfigCatalog(path+".catalog.sqlite3"));
         Assert.Equal("campaign_unverified",service.Read(account).Status);
         var rules=new CampaignRules([
             new(1000,1,0,null,null,[new(101,3)]),

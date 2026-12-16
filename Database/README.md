@@ -189,3 +189,9 @@ Trong bản Dev, GET `inventory/bag` trả các chồng thường có thể dùn
 Loại 1 cần toàn bộ use_ids. Loại 4 cần groupUserId ra trận và đủ conditionNum trong members lấy từ condition_ids. Đội chính đưa cả templateId và prototypeId vào tập đối chiếu. Loại 2 dùng ít nhất một trang bị thường trong use_ids trên chính tướng. Thứ tự cộng theo HeroAttrInfo là trang bị trước rồi đến tướng. Chưa hỗ trợ thần binh, trợ chiến hoặc ô bạn đồng hành.
 
 API roster và formation/snapshot trả `evaluatedUnionIds` và `activeUnionIds` trong attributes. ID ngoài tập đã đánh giá chưa có kết luận. Các giá trị thuộc thành phần chỉ số đã xác minh, chưa đại diện toàn bộ lực chiến.
+
+### Đặt, thay và đổi ô chính
+
+Snapshot trả configRevision của lịch mở sáu ô. Java chuyển giá trị này vào yêu cầu đặt hoặc đổi ô. Client cũ có thể bỏ trường này, khi đó server vẫn kiểm lịch hiện hành. Khi lịch thay đổi hãy đọc lại snapshot.
+
+Trong asset_receipts, khóa formation-<revision trước ghi> thuộc từng nhân vật. Một revision chỉ có thể thực hiện một lần thay đổi. Kiểm loại lệnh, nội dung, lịch và ô hiện tại trước khi chấp nhận retry ngay sau ghi. Biên nhận ghi cùng transaction với đổi ô, liên kết trang bị và revision. Trường hợp mất biên nhận của bản cũ hoặc có thay đổi khác sau đó phải đọc lại snapshot. Đặt cùng tướng ở cùng ô với revision hiện tại và không yêu cầu thay ai giữ nguyên dữ liệu.

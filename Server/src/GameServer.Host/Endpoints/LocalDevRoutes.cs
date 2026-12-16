@@ -78,7 +78,7 @@ internal static class LocalDevRoutes
         api.MapPost("/equipment/change", (ChangeEquipment request, ClaimsPrincipal user, EquipmentService service) =>
             Results.Ok(service.Change(UserId(user),request)));
         api.MapPut("/formation/slots/{slot:int}", (int slot, PlaceFormationHero request, ClaimsPrincipal user, FormationService store) =>
-            Results.Ok(store.PlaceHero(UserId(user), slot, request.HeroId, request.Revision, request.ExpectedHeroId)));
+            Results.Ok(store.PlaceHero(UserId(user), slot, request.HeroId, request.Revision, request.ExpectedHeroId, request.ConfigRevision)));
         api.MapPost("/formation/swap", (SwapFormationHeroes request, ClaimsPrincipal user, FormationService store) =>
             Results.Ok(store.Swap(UserId(user), request)));
         api.MapGet("/roster", (ClaimsPrincipal user, HeroRoster store) => Results.Ok(store.Read(UserId(user))));

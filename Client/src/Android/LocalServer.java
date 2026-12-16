@@ -94,6 +94,10 @@ final class LocalServer {
                 JSONObject current = snapshot.getJSONObject("profile");
                 JSONObject board = snapshot.getJSONObject("formation");
                 if (current.getLong("revision") != board.getLong("revision")) throw new RequestFailure("stale_profile");
+                String config = snapshot.getString("configRevision");
+                if (!config.matches("[0-9a-fA-F]{64}") || (!board.isNull("configRevision")
+                        && !config.equals(board.getString("configRevision")))) throw new RequestFailure("catalog_changed");
+                board.put("configRevision", config);
                 return new Result("ok", null, checkedProfile(current),
                         rosterPayload(snapshot.getJSONObject("roster")), formationPayload(board));
             } catch (RequestFailure failure) {
@@ -421,13 +425,23 @@ final class LocalServer {
         });
     }
 
+    private static void bindFormationRevision(String board, JSONObject input) throws JSONException, RequestFailure {
+        if (board == null) throw new RequestFailure("stale_profile");
+        JSONObject snapshot = new JSONObject(board);
+        if (snapshot.getLong("revision") != input.getLong("revision")) throw new RequestFailure("stale_profile");
+        // Hosts with only the legacy slots route may omit the schedule hash.
+        if (!snapshot.isNull("configRevision")) input.put("configRevision", snapshot.getString("configRevision"));
+    }
+
     synchronized boolean placeHero(int slot, String heroId, String revision, String expectedHero) {
         String session = bearer;
+        String board = formation;
         if (session == null) return false;
         return begin(() -> {
             JSONObject input = new JSONObject().put("heroId", Long.parseLong(heroId))
                     .put("revision", Long.parseLong(revision));
             if (!expectedHero.isEmpty()) input.put("expectedHeroId", Long.parseLong(expectedHero));
+            bindFormationRevision(board, input);
             JSONObject result = request("PUT", FORMATION + "/slots/" + slot, session, input);
             return new Result("ok", null, null, null, formationPayload(result));
         });
@@ -435,11 +449,13 @@ final class LocalServer {
 
     synchronized boolean swapHeroes(int first, int second, String firstHero, String secondHero, String revision) {
         String session = bearer;
+        String board = formation;
         if (session == null) return false;
         return begin(() -> {
             JSONObject input = new JSONObject().put("firstSlot", first).put("secondSlot", second)
                     .put("firstHeroId", Long.parseLong(firstHero)).put("secondHeroId", Long.parseLong(secondHero))
                     .put("revision", Long.parseLong(revision));
+            bindFormationRevision(board, input);
             JSONObject result = request("POST", FORMATION + "/swap", session, input);
             return new Result("ok", null, null, null, formationPayload(result));
         });

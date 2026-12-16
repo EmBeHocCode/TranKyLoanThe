@@ -1,3 +1,5 @@
+using Microsoft.Data.Sqlite;
+using System.Text.Json;
 using TranKyLoanThe.GameServer.Core;
 using TranKyLoanThe.GameServer.Protocol;
 using static TranKyLoanThe.GameServer.Persistence.SqliteDatabase;
@@ -23,17 +25,56 @@ public sealed partial class SqliteCharacterRepository
         using var db = database.Open();
         using var tx = db.BeginTransaction(deferred: true);
         var profile = Read(db, tx, accountId) ?? throw new GameFault(404, "missing_character");
+        var board=ReadBoard(db,tx,profile);
+        tx.Commit();
+        return board;
+    }
+
+    private static FormationState ReadBoard(SqliteConnection db, SqliteTransaction tx, LocalProfile profile)
+    {
         using var query = Command(db,tx,"""
             SELECT slot,hero_instance_id FROM formation_slots WHERE character_id=$id AND mode='main'
             """, ("$id",profile.Uid));
         var placements = new Dictionary<int,long>();
         using (var rows=query.ExecuteReader())
             while (rows.Read()) placements.Add(rows.GetInt32(0),rows.GetInt64(1));
-        tx.Commit();
         return new FormationState(profile.Revision,profile.Level,placements);
     }
 
-    public void PlaceOwnedHero(string accountId, int slot, int minimumLevel, long heroId, long revision, long? expectedHeroId)
+    // Legacy placement messages have no UUID. One owner revision can commit
+    // at most one command. A matching destination alone cannot identify a retry.
+    private static FormationState FinishBoard(SqliteConnection db, SqliteTransaction tx, LocalProfile profile,
+        long requested, string operation, string fingerprint, string config, bool replay)
+    {
+        var key=FormattableString.Invariant($"formation-{requested}");
+        if (replay)
+        {
+            using var query=Command(db,tx,"""
+                SELECT config_revision FROM asset_receipts
+                WHERE character_id=$id AND request_id=$key AND operation=$kind AND fingerprint=$body
+                """,("$id",profile.Uid),("$key",key),("$kind",operation),("$body",fingerprint));
+            if (profile.Revision-1!=requested || query.ExecuteScalar() is not string recorded)
+                throw new GameFault(409,"stale_profile");
+            if (recorded!=config) throw new GameFault(409,"catalog_changed");
+        }
+        else
+        {
+            profile=profile with { Revision=checked(requested+1) };
+            Execute(db,tx,"""
+                UPDATE characters SET revision=revision+1 WHERE id=$id;
+                INSERT INTO asset_receipts(character_id,request_id,fingerprint,operation,config_revision,result_json,created_at)
+                VALUES($id,$key,$body,$kind,$config,$result,$now);
+                """,("$id",profile.Uid),("$key",key),("$kind",operation),("$body",fingerprint),
+                ("$config",config),("$result",JsonSerializer.Serialize(new { revision=profile.Revision })),
+                ("$now",DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+        }
+        var board=ReadBoard(db,tx,profile);
+        tx.Commit();
+        return board;
+    }
+
+    public FormationState PlaceOwnedHero(string accountId, int slot, int minimumLevel, long heroId, long revision,
+        long? expectedHeroId, string config)
     {
         using var db = database.Open();
         using var tx = db.BeginTransaction(deferred: false);
@@ -49,11 +90,14 @@ public sealed partial class SqliteCharacterRepository
             SELECT hero_instance_id FROM formation_slots WHERE character_id=$id AND mode='main' AND slot=$slot
             """, ("$slot",slot), ("$id",profile.Uid));
         var occupant = target.ExecuteScalar() as long?;
-        if (occupant == heroId && (profile.Revision - 1 == revision ||
-            (expectedHeroId is null && profile.Revision == revision)))
+        string body=JsonSerializer.Serialize(new { slot, heroId, expectedHeroId });
+        if (occupant == heroId && profile.Revision-1==revision)
+            return FinishBoard(db,tx,profile,revision,"formation-place",body,config,replay:true);
+        if (occupant == heroId && expectedHeroId is null && profile.Revision==revision)
         {
+            var board=ReadBoard(db,tx,profile);
             tx.Commit();
-            return;
+            return board;
         }
 
         if (revision != profile.Revision) throw new GameFault(409,"stale_profile");
@@ -77,12 +121,11 @@ public sealed partial class SqliteCharacterRepository
         Execute(db,tx,"""
             INSERT INTO formation_slots VALUES($id,'main',$slot,$hero)
             ON CONFLICT(character_id,mode,slot) DO UPDATE SET hero_instance_id=excluded.hero_instance_id;
-            UPDATE characters SET revision=revision+1 WHERE id=$id;
             """, ("$id",profile.Uid), ("$slot",slot), ("$hero",heroId));
-        tx.Commit();
+        return FinishBoard(db,tx,profile,revision,"formation-place",body,config,replay:false);
     }
 
-    public void SwapOwnedHeroes(string accountId, SwapFormationHeroes request, int minimumLevel)
+    public FormationState SwapOwnedHeroes(string accountId, SwapFormationHeroes request, int minimumLevel, string config)
     {
         using var db = database.Open();
         using var tx = db.BeginTransaction(deferred: false);
@@ -91,12 +134,10 @@ public sealed partial class SqliteCharacterRepository
 
         long? first = ReadSlot(request.FirstSlot);
         long? second = ReadSlot(request.SecondSlot);
+        string body=JsonSerializer.Serialize(new { request.FirstSlot, request.SecondSlot, request.FirstHeroId, request.SecondHeroId });
         if (profile.Revision - 1 == request.Revision &&
             first == request.SecondHeroId && second == request.FirstHeroId)
-        {
-            tx.Commit();
-            return;
-        }
+            return FinishBoard(db,tx,profile,request.Revision,"formation-swap",body,config,replay:true);
         if (profile.Revision != request.Revision) throw new GameFault(409, "stale_profile");
         if (first is null || second is null) throw new GameFault(409, "slot_empty");
         if (first != request.FirstHeroId || second != request.SecondHeroId)
@@ -106,10 +147,9 @@ public sealed partial class SqliteCharacterRepository
         Execute(db, tx, """
             DELETE FROM formation_slots WHERE character_id=$id AND mode='main' AND slot IN ($first,$second);
             INSERT INTO formation_slots VALUES($id,'main',$first,$secondHero),($id,'main',$second,$firstHero);
-            UPDATE characters SET revision=revision+1 WHERE id=$id;
             """, ("$id", profile.Uid), ("$first", request.FirstSlot), ("$second", request.SecondSlot),
             ("$firstHero", request.FirstHeroId), ("$secondHero", request.SecondHeroId));
-        tx.Commit();
+        return FinishBoard(db,tx,profile,request.Revision,"formation-swap",body,config,replay:false);
 
         long? ReadSlot(int slot)
         {

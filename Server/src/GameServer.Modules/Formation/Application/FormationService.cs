@@ -24,15 +24,14 @@ public sealed class FormationService(SqliteCharacterRepository repository, Forma
         return repository.SetFormation(accountId, slot, revision, heroId);
     }
 
-    public MainFormationView ReadMainSlots(string accountId)
-    {
-        var schedule = ReadSchedule();
-        var state = repository.ReadMainFormation(accountId);
-        return new MainFormationView(state.Revision,schedule.Slots.Select(rule =>
+    public MainFormationView ReadMainSlots(string accountId) =>
+        Board(ReadSchedule(),repository.ReadMainFormation(accountId));
+
+    private MainFormationView Board(FormationSchedule schedule, FormationState state) =>
+        new MainFormationView(state.Revision,schedule.Slots.Select(rule =>
             new MainFormationSlot(rule.Slot,rule.MinLevel,state.Level>=rule.MinLevel,
                 state.HeroesBySlot.TryGetValue(rule.Slot,out var hero) ? hero : null)).ToArray())
-            { DischargeLevel = catalog?.Discharge()?.MinimumLevel };
-    }
+            { DischargeLevel = catalog?.Discharge()?.MinimumLevel, ConfigRevision=schedule.Revision };
 
     public FormationSnapshot ReadSnapshot(string accountId)
     {
@@ -41,23 +40,21 @@ public sealed class FormationService(SqliteCharacterRepository repository, Forma
         roster=attributes?.Apply(roster) ?? roster;
         var positions = roster.Heroes.Where(hero => hero.Slot.HasValue)
             .ToDictionary(hero => hero.Slot!.Value, hero => hero.Id);
-        var slots = schedule.Slots.Select(rule => new MainFormationSlot(rule.Slot, rule.MinLevel,
-            profile.Level >= rule.MinLevel, positions.TryGetValue(rule.Slot, out long heroId) ? heroId : null));
-        return new FormationSnapshot(profile, roster, new MainFormationView(profile.Revision, slots.ToArray())
-            { DischargeLevel = catalog?.Discharge()?.MinimumLevel },
+        return new FormationSnapshot(profile, roster, Board(schedule,new(profile.Revision,profile.Level,positions)),
             schedule.Revision);
     }
 
-    public MainFormationView PlaceHero(string accountId, int slot, long heroId, long revision, long? expectedHeroId = null)
+    public MainFormationView PlaceHero(string accountId, int slot, long heroId, long revision,
+        long? expectedHeroId = null, string? configRevision = null)
     {
         if (revision < 1) throw new GameFault(400,"invalid_revision");
         if (heroId < 1 || expectedHeroId is < 1 || expectedHeroId == heroId)
             throw new GameFault(400, "invalid_hero");
-        var schedule = ReadSchedule();
+        var schedule = ReadSchedule(configRevision);
         var rule = schedule.Slots.FirstOrDefault(rule => rule.Slot == slot && slot > 1)
             ?? throw new GameFault(400,"slot_unavailable");
-        repository.PlaceOwnedHero(accountId,slot,rule.MinLevel,heroId,revision,expectedHeroId);
-        return ReadMainSlots(accountId);
+        return Board(schedule,repository.PlaceOwnedHero(accountId,slot,rule.MinLevel,heroId,revision,
+            expectedHeroId,schedule.Revision));
     }
 
     public MainFormationView Swap(string accountId, SwapFormationHeroes request)
@@ -67,14 +64,18 @@ public sealed class FormationService(SqliteCharacterRepository repository, Forma
             throw new GameFault(400, "slot_unavailable");
         if (request.FirstHeroId < 1 || request.SecondHeroId < 1 || request.FirstHeroId == request.SecondHeroId)
             throw new GameFault(400, "invalid_hero");
-        var schedule = ReadSchedule();
+        var schedule = ReadSchedule(request.ConfigRevision);
         var first = schedule.Slots.FirstOrDefault(slot => slot.Slot == request.FirstSlot);
         var second = schedule.Slots.FirstOrDefault(slot => slot.Slot == request.SecondSlot);
         if (first is null || second is null) throw new GameFault(400, "slot_unavailable");
-        repository.SwapOwnedHeroes(accountId, request, Math.Max(first.MinLevel, second.MinLevel));
-        return ReadMainSlots(accountId);
+        return Board(schedule,repository.SwapOwnedHeroes(accountId,request,Math.Max(first.MinLevel,second.MinLevel),
+            schedule.Revision));
     }
 
-    private FormationSchedule ReadSchedule() => catalog?.Read()
-        ?? throw new GameFault(503,"formation_policy_unavailable");
+    private FormationSchedule ReadSchedule(string? expected = null)
+    {
+        var schedule = catalog?.Read() ?? throw new GameFault(503,"formation_policy_unavailable");
+        if (expected != null && expected != schedule.Revision) throw new GameFault(409,"catalog_changed");
+        return schedule;
+    }
 }

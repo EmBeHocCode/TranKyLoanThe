@@ -1265,7 +1265,11 @@ do
     buttons.Button_in()
     assert(#callbacks==2)
     callbacks[2][1]("formation_duplicate_prototype")
+    buttons.Button_in()
     host.request=submit
+    local prior=#requests
+    callbacks[3][1]("catalog_changed")
+    assert(requests[prior+1][1]=="beginFormationRead" and notices[#notices]:find("Điều kiện mở ô",1,true))
     controls.reset()
     roster[4],lang,data.row=nil,oldLang,read
 end

@@ -46,6 +46,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
     local function changeFailed(status)
         local messages = {
             stale_profile = "Đội hình đã thay đổi. Đang tải lại dữ liệu.",
+            catalog_changed = "Điều kiện mở ô đã thay đổi. Đang tải lại đội hình.",
             formation_changed = "Đội hình đã thay đổi. Đang tải lại dữ liệu.",
             slot_locked = "Ô đội hình này còn khóa.",
             formation_duplicate_prototype = "Đội hình đã có cùng loại tướng.",
@@ -102,6 +103,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         local function finished(status)
             if not accept() then return end
             local refresh = status == "ok" or status == "stale_profile" or status == "formation_changed"
+                or status=="catalog_changed"
             if status ~= "ok" then changeFailed(status) end
             if refresh then dismiss(); load(slot.slot, false) end
         end

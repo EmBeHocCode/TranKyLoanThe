@@ -31,8 +31,8 @@ BOND_LAYOUTS = ("UI_heroFormation_hero3_list_cell","UI_heroFormation_hero_union"
 GAMEPLAY_FORMATION = {
     "scene:formationScene": "FormationScene list scrolling and FormationDetailView gesture handlers tested with LuaJIT. Empty slot uses the packed sketch. Verified 14 effect calls and frame 55 touch gate with a test scheduler. No team mutation on swipe. Native playback pending.",
     "operation:formation-read": "One SQLite snapshot for profile, six slots and roster. JVM verified a prototype and a conditional union on placement and restart using fixture rows.",
-    "operation:formation-place": "Main slot, vacant slot and guarded replacement. JVM placed a chapter reward hero in slot 2 and equipped it. Restart preserved both links on fixture.",
-    "operation:formation-swap": "Selector dispatches the swap; local HTTP and SQLite restart checks passed.",
+    "operation:formation-place": "JVM checked owner and schedule revision, placement and restart. SQLite rejected different previous hero on retry, rolled back gear on receipt failure and serialized four concurrent replacement calls.",
+    "operation:formation-swap": "Lua selector, JVM locked slot, HTTP stale schedule, SQLite exact command retry, gear and restart. Native display pending.",
     "panel:formationHeroChoose": "LuaJIT HeroUtil membership and threshold ranking by projected slot, original detail info-only tabs, stale callbacks and double tap. Authenticated place and swap tested separately. Partners and native display pending.",
     "module:main/heroFormation": "Occupied town slot opens details and vacant slot opens selection. Template motion and display settings tested with LuaJIT widgets. Native animation and auxiliary positions pending.",
 }

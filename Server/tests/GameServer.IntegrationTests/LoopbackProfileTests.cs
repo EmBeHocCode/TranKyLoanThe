@@ -126,6 +126,20 @@ public class LoopbackProfileTests
         Assert.Equal(64, bag.GetProperty("configRevision").GetString()!.Length);
         var slots = await http.GetFromJsonAsync<JsonElement>("api/local-dev/v1/formation/slots");
         Assert.Equal(6,slots.GetProperty("slots").GetArrayLength());
+        var schedule=slots.GetProperty("configRevision").GetString();
+        Assert.Equal(64,schedule!.Length);
+        foreach (var response in new[] {
+            await http.PutAsJsonAsync("api/local-dev/v1/formation/slots/2",
+                new {heroId=11,revision=1,configRevision="obsolete"}),
+            await http.PostAsJsonAsync("api/local-dev/v1/formation/swap",
+                new {firstSlot=2,secondSlot=3,firstHeroId=11,secondHeroId=13,revision=1,configRevision="obsolete"}) })
+        {
+            using (response)
+            {
+                Assert.Equal(HttpStatusCode.Conflict,response.StatusCode);
+                Assert.Equal("catalog_changed",(await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+            }
+        }
         Assert.True(slots.GetProperty("canReplace").GetBoolean());
         Assert.True(slots.GetProperty("slots")[1].GetProperty("unlocked").GetBoolean());
         Assert.False(slots.GetProperty("slots")[2].GetProperty("unlocked").GetBoolean());
@@ -145,6 +159,8 @@ public class LoopbackProfileTests
         Assert.Equal(loaded.GetProperty("revision").GetInt64(), snapshot.GetProperty("profile").GetProperty("revision").GetInt64());
         Assert.Empty(snapshot.GetProperty("profile").GetProperty("townHeroes").EnumerateArray());
         var board = snapshot.GetProperty("formation");
+        Assert.Equal(schedule,snapshot.GetProperty("configRevision").GetString());
+        Assert.Equal(schedule,board.GetProperty("configRevision").GetString());
         Assert.Equal(2, board.GetProperty("revision").GetInt64());
         Assert.Equal(6, board.GetProperty("slots").GetArrayLength());
         Assert.Equal(30,board.GetProperty("dischargeLevel").GetInt32());

@@ -2060,6 +2060,39 @@ public sealed partial class OwnedAssetTests
     }
 
     [Fact]
+    public async Task ReplacementReceiptIsAtomicWithSlotsAndEquipment()
+    {
+        Limits();
+        rewards.Grant(id,new("fixture","formation-receipt","1"),new([],[],[new("hero",101,1,123),
+            new("hero",102,1,124),new("equipment",113001,1)]));
+        var heroes=profiles.ReadRoster(account).Heroes.Where(h=>!h.IsMain).ToArray();
+        var board=formation.PlaceHero(account,2,heroes[0].Id,2);
+        Change($"""
+            UPDATE equipment_instances SET hero_id={heroes[0].Id},position=1 WHERE character_id=$id;
+            CREATE TRIGGER reject_formation BEFORE INSERT ON asset_receipts WHEN NEW.operation='formation-place'
+            BEGIN SELECT RAISE(ABORT,'formation_rollback'); END;
+            """);
+        var before=Inventory.Read(account).Equipment.Single();
+        MainFormationView Replace()=>formation.PlaceHero(account,2,heroes[1].Id,board.Revision,heroes[0].Id,board.ConfigRevision);
+        Assert.Contains("formation_rollback",Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(()=>Replace()).Message);
+        Assert.Equal(before,Inventory.Read(account).Equipment.Single());
+        Assert.Equal(board.Slots.ToArray(),formation.ReadMainSlots(account).Slots.ToArray());
+        Assert.Equal(board.Revision,profiles.Read(account)!.Revision);
+        Change("DROP TRIGGER reject_formation");
+        var results=await Task.WhenAll(Enumerable.Range(0,4).Select(_=>Task.Run(Replace)));
+        Assert.All(results,result=>{
+            Assert.Equal(board.Revision+1,result.Revision);
+            Assert.Equal(heroes[1].Id,result.Slots[1].HeroId);
+            Assert.Equal(board.ConfigRevision,result.ConfigRevision);
+        });
+        var after=Inventory.Read(account).Equipment.Single();
+        Assert.Equal(before.Revision+1,after.Revision);
+        Assert.Equal(heroes[1].Id,after.HeroId);
+        Reject("stale_profile",()=>formation.PlaceHero(account,2,heroes[1].Id,board.Revision));
+        Reject("catalog_changed",()=>formation.PlaceHero(account,2,heroes[1].Id,board.Revision,heroes[0].Id,"old"));
+    }
+
+    [Fact]
     public void EquipmentStaysAtItsFormationPositionAcrossReplacementAndSwap()
     {
         Limits();

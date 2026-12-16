@@ -444,7 +444,7 @@ assert(lobby.close())
 payload.formationBoard=slots(false,"1",first,nil,true)
 payload.formationBoard.dischargeLevel=30
 payload.roster.heroes[2].attributes={ownerRevision="42",evolutionRevision=string.rep("e",64),
-    previewRuleId=701,scope="hero_base",values={}}
+    previewRuleId=701,scope="hero_arm_and_strength_gifts",values={}}
 for i,id in ipairs({1,4,5,9,2,3,6}) do
     payload.roster.heroes[2].attributes.values[i]={key=id,current=138+i,growth=2.5,preview=142.25+i}
 end
@@ -777,7 +777,7 @@ data.row=function(_,kind,id)
         buy_storage_price="1|2,3|5"} end
     if kind=="vip" then assert(id==1000); return {increase_hero_storage="0",increase_arm_storage="2"} end
     if kind=="item_arm" then return {type="2",if_exp="0",if_not_equip=id==1 and "0" or nil,en_id="1",
-        base_ids="1|8",grow_ids="1|2"} end
+        base_ids="1|8",grow_ids="1|2",strength_gift="3|1001"} end
     return {composit_hero_id="500",prototype="501",progress_id=id==500 and "701" or "702",exp_id="1",frag_count="3",composit_id="113001",
         show_base_attr="1|4|5|9",base_attrs="1|100,4|15",grow_attrs="1|2.5",progress_attrs="1|4.25",
         hero_upgrade_base="1|1",gift_ids=id==500 and "1|1001" or "invalid",
@@ -797,6 +797,7 @@ assert(not encoded.reinforcement.outcomes and not encoded.reinforcement.curves["
 assert(#encoded.evolution==1 and encoded.evolutionSkipped==1 and encoded.evolution[1].ruleId==701)
 assert(encoded.attributeSkipped==1 and encoded.attributes.heroes["500"].gifts["1"].additions[2][2]==3)
 assert(encoded.attributes.arms["1"].grow["1"]==2 and encoded.attributes.weights["4"]==0.5)
+assert(encoded.attributes.arms["1"].strengthGifts["3"].additions[2][2]==3)
 assert(not encoded.attributes.heroes["500"].private_field and not encoded.attributes.heroes["501"])
 assert(encoded.evolution[1].item.count==2 and encoded.evolution[1].hero.templateId==500)
 assert(#encoded.growth.rows==24 and encoded.growth.rows[1].rewardAfter[1].prototypeId==501)

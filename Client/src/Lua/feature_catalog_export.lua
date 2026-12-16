@@ -209,7 +209,8 @@ local function project(folder)
                 end
                 if hasAttributes and exp==0 and blocked==0 then
                     local valid,factors=pcall(attributes.arm,row)
-                    if valid then arms[tostring(id)]=factors end
+                    if valid then arms[tostring(id)]=factors
+                    else result.armAttributeSkipped=(result.armAttributeSkipped or 0)+1 end
                 end
             end
         end

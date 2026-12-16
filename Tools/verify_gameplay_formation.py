@@ -41,7 +41,8 @@ def verify_attribute_math(assets):
     vm.execute("AttrConst=_G")
     for file, functions in (("modules/heroFormation/AttrCalculateUtil", ("_getAttr", "getFc")),
                             ("struct/hero/HeroInfo", ("_getValue", "getAttr_newHero")),
-                            ("struct/item/ArmItem", ("_calculateAttrBase",)),
+                            ("struct/item/ArmItem", ("_calculateAttrBase","_calculateGiftAttr","_clearAttrMap")),
+                            ("struct/hero/ArmInfo", ("_calculateArmsAttr","_addAttr")),
                             ("gamedata/UserData", ("getLevelLimit",)),
                             ("dbReader/EquipLvUpReader", ("getCopper","getTotalCopper")),
                             ("modules/arm/ArmProxy", ("onReinforceResponse","onMultiTimesReinforceResponse"))):
@@ -79,6 +80,32 @@ def verify_attribute_math(assets):
         assert(arm.reinforce_level==3 and charge==8 and charge==getTotalCopper(reader,1,0,3))
         onReinforceResponse({},{level=5,upLevel=2},nil,arm,getCopper(reader,1,3))
         assert(arm.reinforce_level==5 and charge==2)
+        -- Isolate ordinary arms. Other systems have no input in this fixture.
+        local function none() end
+        local function zero() return 0 end
+        ipairsByKey=function(t)
+            local keys={}
+            for k in pairs(t) do keys[#keys+1]=k end
+            table.sort(keys)
+            local i=0
+            return function() i=i+1 if keys[i] then return keys[i],t[keys[i]] end end
+        end
+        g.databaseManager.herogiftReader={getRowById=function(_,id)
+            return {attri_ids=({[1001]={{4,2},{4,3}},[1002]={{4,7}}})[id]}
+        end}
+        g.mainData.halidomData={getSystemAttr=zero}
+        g.mainData.jossData={getAttrMasterPer=zero,getAttr=none}
+        local gear={_clearAttrMap=_clearAttrMap,giftMap_strength={[3]=1001,[5]=1002},giftMap_advanced={},
+            gift_attrMap={},attrMap={{1,12}},wash_attrMap={},progress_attrMap={},getWashPerAdd=zero,type=2,dbItem={},
+            _calculateStarGiftAttr=none,_calculateGoldGiftAttr=none,_calculateColorGoldGiftAttr=none,
+            _calculateTrayGoldGiftAttr=none,_calculateGildGoldGiftAttr=none,_calculateIronGoldGiftAttr=none}
+        for _,test in ipairs({{2,15},{3,20},{5,27},{2,15}}) do
+            gear.reinforce_level=test[1]
+            _calculateGiftAttr(gear)
+            local info={_addAttr=_addAttr,attrMap={},armingDetail={gear}}
+            _calculateArmsAttr(info)
+            assert(15+(info.attrMap[4] or 0)==test[2])
+        end
     """)
 
 

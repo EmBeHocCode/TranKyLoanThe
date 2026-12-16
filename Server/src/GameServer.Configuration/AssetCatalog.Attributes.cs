@@ -11,6 +11,9 @@ public sealed record HeroFactors(int PrototypeId, int[] Display, Values Base, Va
     Values? UpgradeBase, SortedDictionary<int,GiftEffect>? Gifts);
 public sealed record ArmFactors(Values Base, Values? Grow)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SortedDictionary<int,GiftEffect>? StrengthGifts { get; init; }
+
     // ArmItem._calculateAttrBase iterates base_ids only. Zero is a real input,
     // while NULL in a local grant means the initial level has not been verified.
     public IReadOnlyDictionary<int,double>? AtLevel(int? level) => level is >=0 ?
@@ -48,7 +51,8 @@ public sealed partial class AssetCatalog
                 !Valid(h.UpgradeBase) || h.Gifts?.Any(p=>p.Key<0 || !Gift(p.Value))==true)
                 throw new InvalidDataException("Invalid hero attribute projection.");
         foreach (var (id,a) in rules.Arms ?? [])
-            if (!arms.Contains(id) || a?.Base is not {Count:>0} || !Valid(a.Base) || !Valid(a.Grow))
+            if (!arms.Contains(id) || a?.Base is not {Count:>0} || !Valid(a.Base) || !Valid(a.Grow) ||
+                a.StrengthGifts?.Any(p=>p.Key<0 || !Gift(p.Value) || p.Value.Additions is not { Length:>0 })==true)
                 throw new InvalidDataException("Invalid arm attribute projection.");
 
         using var old=Command(db,tx,"""
@@ -59,7 +63,8 @@ public sealed partial class AssetCatalog
         {
             var before=JsonSerializer.Deserialize<AttributeRules>(prior)!;
             if (before.Heroes.Keys.Except(rules.Heroes.Keys).Any() ||
-                before.Arms?.Keys.Any(id=>rules.Arms?.ContainsKey(id)!=true)==true)
+                before.Arms?.Any(pair=>rules.Arms?.GetValueOrDefault(pair.Key) is not { } replacement ||
+                    pair.Value.StrengthGifts?.Keys.Any(step=>replacement.StrengthGifts?.ContainsKey(step)!=true)==true)==true)
                 throw new InvalidDataException("Incomplete attribute replacement.");
         }
         var json=JsonSerializer.SerializeToUtf8Bytes(rules);

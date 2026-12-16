@@ -287,6 +287,18 @@ public sealed class OwnedAssetTests
             attributePolicy with {Heroes=new(){[500]=factors with {Gifts=new(){[1]=new(123,[[1,5]])}}}}})
             Assert.Throws<InvalidDataException>(()=>Import(invalid));
         Assert.Equal(stamp,target.Attributes()!.Revision);
+        AttributeRules WithArmGift(int threshold, GiftEffect effect) => attributePolicy with
+        {
+            Arms=new(){[113001]=attributePolicy.Arms![113001] with {StrengthGifts=new(){[threshold]=effect}}}
+        };
+        Import(WithArmGift(3,new(1001,[[4,2],[4,3]])));
+        var gifted=target.Attributes()!;
+        Assert.NotEqual(stamp,gifted.Revision);
+        Assert.Equal(2,gifted.Rules.Arms![113001].StrengthGifts![3].Additions!.Length);
+        foreach (var bad in new[]{attributePolicy,WithArmGift(-1,new(1001,[[4,1]])),WithArmGift(3,new(1001,null)),
+            WithArmGift(3,new(1001,[[999,2]])),WithArmGift(3,new(999,[[4,1]]))})
+            Assert.Throws<InvalidDataException>(()=>Import(bad));
+        Assert.Equal(gifted.Revision,target.Attributes()!.Revision);
         EvolveProjection(one,two);
         Assert.Equal(evolution.Revision,target.Evolution()!.Revision);
         Assert.Throws<InvalidDataException>(()=>EvolveProjection(one));
@@ -668,6 +680,20 @@ public sealed class OwnedAssetTests
         Assert.Equal("hero_and_arm_base",equipped.Scope);
         Assert.Equal(156,equipped.Values[0].Current);
         Assert.Equal(15,equipped.Values[1].Current);
+        rules.Arms[113001]=rules.Arms[113001] with
+        {
+            StrengthGifts=new(){[3]=new(1001,[[4,2],[4,3]]),[5]=new(1002,[[4,7]])}
+        };
+        var withGift=Project(hero,rule)!;
+        Assert.Equal("hero_arm_and_strength_gifts",withGift.Scope);
+        Assert.Equal(20,withGift.Values[1].Current);
+        Assert.Equal(equipped.WeightedRaw+2.5,withGift.WeightedRaw,8);
+        Assert.False(rules.Arms[113001].AtLevel(3)!.ContainsKey(4));
+        hero.Arms[0]=new(113001,1,2);
+        Assert.Equal(15,Project(hero,rule)!.Values[1].Current);
+        hero.Arms[0]=new(113001,1,5);
+        Assert.Equal(27,Project(hero,rule)!.Values[1].Current);
+        Assert.Equal(15,Project(hero with {Slot=null},rule)!.Values[1].Current);
         Assert.Equal(139,Project(hero with {Slot=null},rule)!.Values[0].Current);
     }
 

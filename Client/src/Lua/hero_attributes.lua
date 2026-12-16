@@ -56,13 +56,26 @@ function attributes.project(row)
         gifts=next(gifts) and gifts or nil}
 end
 
-function attributes.arm(row)
+local function armBase(row)
     local seen={}
     for _,pair in ipairs(pairsOf(row.base_ids) or {}) do
         assert(not seen[pair[1]])
         seen[pair[1]]=true
     end
     return {base=assert(map(row.base_ids)),grow=map(row.grow_ids)}
+end
+
+function attributes.arm(row)
+    local factors=armBase(row)
+    local gifts={}
+    for _,pair in ipairs(pairsOf(row.strength_gift or "") or {}) do
+        local level,id=pair[1],key(pair[2])
+        assert(level>=0 and level==math.floor(level) and not gifts[tostring(level)])
+        local gift=data.row("herogift","herogift",id)
+        gifts[tostring(level)]={id=id,additions=assert(pairsOf(gift.attri_ids))}
+    end
+    factors.strengthGifts=next(gifts) and gifts or nil
+    return factors
 end
 
 local function reader(modules)
@@ -78,7 +91,7 @@ end
 
 function attributes.armRows(modules,gear,record)
     local affix=reader(modules)
-    local factors=attributes.arm(record)
+    local factors=armBase(record)
     local rows={}
     for _,entry in ipairs(pairsOf(record.base_ids)) do
         local id=tostring(entry[1])
@@ -110,7 +123,7 @@ function attributes.bind(hero,record,modules,environment,layout)
     local info={level=hero.level,record={show_base_attr=display,grow_attrs_map=grow},
         getShowBaseAttr=function() return display end}
     if owned then
-        assert(view.scope=="hero_base" or view.scope=="hero_and_arm_base")
+        assert(view.scope=="hero_base" or view.scope=="hero_and_arm_base" or view.scope=="hero_arm_and_strength_gifts")
         assert(#view.values==7 and type(view.ownerRevision)=="string")
         for i,entry in ipairs(view.values) do
             local id=display[i] or tri[i-4]

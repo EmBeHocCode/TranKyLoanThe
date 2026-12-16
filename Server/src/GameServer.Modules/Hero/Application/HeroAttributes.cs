@@ -37,13 +37,28 @@ public sealed class HeroAttributes(AssetCatalog catalog)
         }
 
         var arms=new Dictionary<int,double>();
+        var hasStrengthGifts=false;
         if (hero.Slot!=null)
         {
             foreach (var item in hero.Arms)
             {
-                if (item.Position is <1 or >4 ||
-                    rules.Arms?.GetValueOrDefault(item.TemplateId)?.AtLevel(item.Level) is not { } arm) return null;
+                if (item.Position is <1 or >4 || item.Level is not int level ||
+                    rules.Arms?.GetValueOrDefault(item.TemplateId) is not { } factors ||
+                    factors.AtLevel(level) is not { } arm) return null;
                 foreach (var (key,value) in arm) arms[key]=arms.GetValueOrDefault(key)+value;
+                // ArmInfo adds gift_attrMap separately, after the ordinary base row.
+                // Keep repeated affixes in reader order. Never alter the bag's base values.
+                foreach (var (threshold,gift) in factors.StrengthGifts ?? [])
+                {
+                    if (threshold>level) break;
+                    if (gift.Additions is not { Length:>0 }) return null;
+                    hasStrengthGifts=true;
+                    foreach (var pair in gift.Additions)
+                    {
+                        var key=(int)pair[0];
+                        arms[key]=arms.GetValueOrDefault(key)+pair[1];
+                    }
+                }
             }
         }
         // Keep the two percentage additions separate to match LuaJIT at floor boundaries.
@@ -78,7 +93,7 @@ public sealed class HeroAttributes(AssetCatalog catalog)
         }
         var raw=LuaBattleMath.CombatPower(PowerKeys.Select(k=>(Raw(k),rules.Weights.GetValueOrDefault(k))));
         return new(policy.Revision,hero.OwnerRevision.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            arms.Count>0 ? "hero_and_arm_base" : "hero_base",raw,
+            hasStrengthGifts ? "hero_arm_and_strength_gifts" : arms.Count>0 ? "hero_and_arm_base" : "hero_base",raw,
             row.Display.Concat(rules.Tri).Select(Display).ToArray(),rule?.RuleId,rule==null ? null : evolution!.Revision);
     }
 }

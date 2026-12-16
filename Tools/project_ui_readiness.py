@@ -44,21 +44,21 @@ GAMEPLAY_SLICES = {
     "panel:bagItemPanel": "Stacks, filters and type 12 composition tested with synthetic recipe. No general use or sale.",
     "panel:bagSoulPanel": "Formation marker by template or prototype, soul composition and expansion with synthetic limits.",
     "scope:base/bag": "Three recipe families and two VIP 0 expansions tested with fixtures. Baseline prices and quantities unavailable.",
-    "panel:bagArmPanel": "Equipment, fragments, expansion and shared ordinary arm detail. Unknown levels and missing fees block writes.",
+    "panel:bagArmPanel": "Equipment, fragments, expansion and shared arm detail. Refinement marker separate from reinforcement. No native screen acceptance.",
     "panel:spendGoldPanel": "Bag expansion only. Confirm, cancel, insufficient gold and idempotent debit tested separately in Lua and HTTP.",
     "panel:bagFragmentCompose": "Baseline quantity callbacks, denied request and synthetic success.",
-    "panel:formationHeroDetail": "Seven component values or marked template, EXP and evolution previews. Equipped strength gifts verified with LuaJIT and synthetic HTTP. Native render pending.",
+    "panel:formationHeroDetail": "Seven component values or marked template, EXP and evolution previews. Strength and refinement gifts verified with LuaJIT and synthetic HTTP. Native render pending.",
     "operation:hero-evolve": "One step only with synthetic reviewed inputs. Exact hero set, items, copper, concurrency, rollback and restart. Native rendering pending.",
     "panel:armSelect": "ArmSelectItem displays reviewed base affixes in client order for known levels. Checkbox, equip and transfer tested with fixtures. Union pending.",
-    "module:main/arm": "Shared detail, baseline tab dispatch and price reader. Strength gifts tested on equipped heroes and removed on unequip. Original gains and native render pending.",
-    "panel:armExtMain": "Discharge, change, ordinary arm description, base stats and reinforcement. Synthetic gains only. Advanced tabs pending.",
+    "module:main/arm": "Shared detail and ordinary strength and refinement tabs. Growth and gifts validated across inventory, roster and formation. Original costs and native render pending.",
+    "panel:armExtMain": "Baseline tab dispatch, class, quality, refinement EXP, hold and cancel, single and ten callbacks tested in LuaJIT. Equipment transactions tested via JVM. Wash and runes pending.",
     "operation:formation-remove": "Level 30, receipt, automatic standard gear return and full-bag rollback.",
     "operation:item-craft": "Three synthetic recipe kinds. Equipment creation uses the recipe level only when specified. Missing original quantities.",
-    "operation:equipment": "Grant and recipe levels are independent. Equip, transfer, single and multi charges, retry and rollback tested. Original levels and gains unknown.",
+    "operation:equipment": "Grant and recipe levels, transfers, reinforcement and separate refinement EXP. Synthetic materials, node 22, red cap, retry, rollback and relogin. Actual costs and positive VIP pending.",
     "operation:hero-level": "Single and automatic writes with explicit exact item costs on synthetic rules. Verified cumulative EXP, cap, rollback, replay and LuaJIT callbacks. Original billing and excess policy unknown.",
 }
 ARM_DETAIL = ("UI_armAndTreasure_main", "UI_armAndTreasure_mainItem", "UI_Tips_ArmStrengthCell",
-              "UI_Tips_ArmDesCell", "UI_armAndTreasure_strength", "UI_armAtt_cell")
+              "UI_Tips_ArmDesCell", "UI_armAndTreasure_strength", "UI_armAtt_cell", "UI_armAndTreasure_strength_0")
 LINKS = {
     "module:main/arm": ARM_DETAIL,
     **{key: ("UI_activity_commonMenu", "UI_activity_activityCell", "UI_activity_levelGift",

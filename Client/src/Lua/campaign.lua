@@ -1,6 +1,52 @@
 -- Local HTTP only. Chapter selection and rewards never contact CNetwork.
 local data=require("scripts/client_data")
 local campaign={}
+-- Schedule from the server clock. A local timer can invalidate a display,
+-- but only another authenticated read can supply the next day's counters.
+function campaign.watchAttempts(host,root,view,active,redraw,message)
+    if not view or type(view.attemptsValidUntil)~="number" or type(view.serverTime)~="number" then return end
+    local deadline=view.attemptsValidUntil
+    local delay=deadline-view.serverTime
+    if delay<=0 or delay>86400 or delay%1~=0 then return end
+    local function update(fresh)
+        if fresh.revision~=view.revision or fresh.level~=view.level or fresh.configRevision~=view.configRevision
+            or fresh.sweepRevision~=view.sweepRevision or #fresh.chapters~=#view.chapters
+            or type(fresh.serverTime)~="number" or fresh.serverTime<deadline
+            or type(fresh.attemptsValidUntil)~="number" or fresh.attemptsValidUntil<=fresh.serverTime
+            or fresh.attemptsValidUntil-fresh.serverTime>86400 then return false end
+        local changes={}
+        for i,chapter in ipairs(view.chapters) do
+            local nextChapter=fresh.chapters[i]
+            if chapter.id~=nextChapter.id or chapter.passed~=nextChapter.passed or chapter.open~=nextChapter.open
+                or #chapter.stages~=#nextChapter.stages then return false end
+            for j,stage in ipairs(chapter.stages) do
+                local other=nextChapter.stages[j]
+                if stage.id~=other.id or stage.limit~=other.limit or stage.open~=other.open
+                    or stage.stars~=other.stars or stage.eliteBits~=other.eliteBits then return false end
+                changes[#changes+1]={stage,other}
+            end
+        end
+        for _,pair in ipairs(changes) do pair[1].remaining,pair[1].quote=pair[2].remaining,pair[2].quote end
+        view.attemptsValidUntil,view.serverTime=fresh.attemptsValidUntil,fresh.serverTime
+        return true
+    end
+    local function expire()
+        if not active() or view.attemptsValidUntil~=deadline then return end
+        for _,chapter in ipairs(view.chapters) do
+            for _,stage in ipairs(chapter.stages or {}) do stage.remaining,stage.quote=nil,nil end
+        end
+        redraw()
+        campaign.read(host,function(fresh)
+            if not active() or view.attemptsValidUntil~=deadline then return end
+            local ok,matched=pcall(update,fresh)
+            if not ok or not matched then message("Lượt đã hết hạn. Mở lại phụ bản để đồng bộ."); return end
+            redraw()
+            campaign.watchAttempts(host,root,view,active,redraw,message)
+        end)
+    end
+    root:runAction(CCSequence:createWithTwoActions(CCDelayTime:create(delay),CCCallFunc:create(expire)))
+end
+
 local function ids(raw)
     if not raw or raw=="" or raw=="0" then return end
     local result=data.fields((raw:gsub(",","|")),"|")
@@ -553,6 +599,9 @@ function campaign.open(host,layout,open,close,current,profile,notify,unavailable
             panel:addEvent(state:_createEventTab())
             panel:addTouchBeginSoundMap(state:_createSoundTab())
             selectKind(1,normal)
+            campaign.watchAttempts(host,panel.root,view,active,function()
+                if detail then detail.refreshAttempts() end
+            end,message)
         end,function() close(); message("Không tải được giao diện phụ bản.") end)
     end)
 end

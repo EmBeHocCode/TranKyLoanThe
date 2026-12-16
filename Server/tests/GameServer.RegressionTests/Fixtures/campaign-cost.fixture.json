@@ -13,6 +13,17 @@
     [5,0,200,4,0,true,null],
     [9,9,18,99,3,true,2]
   ],
+  "refreshColumns": ["now","nextBoundary","limit","stars"],
+  "refreshCases": [
+    [1000,57600,3,0],
+    [57599,57600,3,2],
+    [57600,144000,99,3],
+    [57601,144000,1,1],
+    [143999,144000,3,3],
+    [144000,230400,6,2],
+    [1735660799,1735660800,5,1],
+    [1735660800,1735747200,3,3]
+  ],
   "sweepColumns": ["stars","gate46","gate45","gate288","execution","tickets","batch","quick"],
   "sweepCases": [
     [2,18,16,100,0,0,"level_locked:18","level_locked:100"],

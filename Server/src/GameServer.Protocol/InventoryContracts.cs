@@ -57,10 +57,8 @@ public sealed record DirectUseRule(int TemplateId, int MinimumLevel, int? Maximu
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? DelayDays=null,
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int[]? CampaignChapters=null)
 {
-    // Config.startSecondPerDay=0, BagData.fixedTimeRefreshNoDelay and BagItemCell.checkIsDelay.
-    public static long GameDay(long seconds) => (seconds+28800)/86400;
     public long? UnlockAt(long? acquired) => acquired is long t && DelayDays is int days
-        ? (GameDay(t)+days)*86400-28800 : null;
+        ? GameCalendar.Boundary(t,days) : null;
     public string? TimeBlock(long now,long? acquired,long? expires,int used)
     {
         if (expires<now) return "item_expired";

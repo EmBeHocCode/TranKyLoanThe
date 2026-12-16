@@ -79,7 +79,7 @@ with closing(sqlite3.connect(players.as_uri()+"?mode=ro",uri=True)) as p:
     if p.execute("select count(*) from players").fetchone()[0]:
         raise ValueError("Unexpected player data")
     schema=p.execute("select version from local_dev_schema where id=1").fetchone()[0]
-    for table in ("campaign_victories","campaign_replays"):
+    for table in ("campaign_victories","campaign_replays","campaign_daily_windows"):
         if not p.execute("select 1 from sqlite_master where type='table' and name=?",(table,)).fetchone():
             raise ValueError("Missing campaign migration for "+table)
 with output.open("x",encoding="utf8") as out:

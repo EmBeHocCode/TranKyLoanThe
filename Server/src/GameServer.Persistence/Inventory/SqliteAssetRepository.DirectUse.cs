@@ -85,7 +85,7 @@ public sealed partial class SqliteAssetRepository
         }
         else if (request.ChoiceIndex!=null) throw new GameFault(400,"invalid_choice");
         long now=(clock??TimeProvider.System).GetUtcNow().ToUnixTimeSeconds();
-        long day=DirectUseRule.GameDay(now);
+        long day=GameCalendar.GameDay(now);
         long held;
         long? acquired=null,expires=null;
         using (var query=Command(db,tx,request.LotId==null

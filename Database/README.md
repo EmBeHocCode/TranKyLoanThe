@@ -78,7 +78,13 @@ GET `/api/local-dev/v1/inventory/owned` trả `sets` dạng chuỗi nguyên theo
 
 ### V4 · 013 · Tiến độ và mốc phụ bản
 
-GET `/api/local-dev/v1/campaign` đọc nhân vật của phiên trong một snapshot. Chỉ tạo `campaign_state` khi tạo nhân vật. Hồ sơ cũ thiếu dữ liệu trả `progress_unavailable`. Không suy diễn từ cấp nhân vật. `campaign_chapters` giữ số ải đã qua theo thứ tự gốc. `campaign_attempts` dùng hạn Unix giây, hết hạn hoặc thiếu thì số lượt còn lại là null.
+GET `/api/local-dev/v1/campaign` đọc nhân vật của phiên trong một snapshot. Chỉ tạo `campaign_state` khi tạo nhân vật. Hồ sơ cũ thiếu dữ liệu trả `progress_unavailable`. Không suy diễn từ cấp nhân vật. `campaign_chapters` giữ số ải đã qua theo thứ tự gốc. Với hồ sơ chưa có lịch ngày, `campaign_attempts` hết hạn hoặc thiếu vẫn trả số lượt null.
+
+### V4 · 016 · Lượt ngày của nhân vật mới
+
+Chỉ nhân vật tạo khi đã có catalog campaign mới được gắn `campaign_daily_windows`, revision và ba chương khởi đầu. Migration không cấp lượt cho hồ sơ cũ. Giờ tính từ server, mốc 00 giờ UTC+8 theo Config.startSecondPerDay và TimeManager. Độ trễ thông báo giao diện không thay đổi hạn thanh toán. Đó là chính sách của server cục bộ dựa vào client, chưa xác minh máy chủ gốc.
+
+GET trả `serverTime` và `attemptsValidUntil` theo Unix giây. Khi chưa có bộ đếm trong ngày, chỉ ải đã mở ngoài hướng dẫn được chiếu hạn mức catalog. Đọc không ghi DB. Khi ghi thắng, kiểm cùng hạn với lúc chuẩn bị, từ chối trận qua mốc ngày, ghi hoặc làm mới bộ đếm và trừ một lượt trong giao dịch chung. Retry biên nhận giữ kết quả cũ. Mốc ngày đã ghi không được chạy ngược. Đổi ngày giữ sao, lịch sử và ví. Còn thiếu xử lý trận thua và mua thêm lượt.
 
 Catalog tĩnh lưu phần `campaign` theo SHA-256 trong `campaign_rules`. Kiểm ID chương, ải, điều kiện và vật phẩm khi nhập. Thiếu quy tắc trả `campaign_unverified`. Sai revision hoặc tiến độ không khớp thì ngừng tính. Chưa có API ghi kết quả trận hoặc nhận thưởng sao chương. Trước khi đổi bản cần sao lưu riêng cả hai DB và thử phục hồi cùng binary, config và APK đã ký.
 

@@ -2,7 +2,9 @@
 
 import argparse
 import json
+import os
 import re
+import time
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -301,6 +303,49 @@ def verify_stage_quotes(assets):
     for case in fixture["sweepCases"]:
         assert sweep(*case[:6])==tuple(case[6:]),case
     print("Campaign sweep and quick sweep gate order:",len(fixture["sweepCases"]),"LuaJIT pairs")
+    verify_campaign_refresh(assets / "assets/scripts",fixture["refreshCases"])
+
+
+def verify_campaign_refresh(scripts,cases):
+    # TimeUtil uses the Lua process timezone. Scope UTC+8 to the WSL verifier.
+    previous=os.environ.get("TZ")
+    try:
+        os.environ["TZ"]="Etc/GMT-8"
+        time.tzset()
+        vm=LuaRuntime(unpack_returned_tuples=True)
+        config=(scripts/"config/Config.lua").read_text(encoding="utf-8-sig")
+        start=int(re.search(r"^startSecondPerDay\s*=\s*(\d+)\s*$",config,re.M)[1])
+        assert start==0 and vm.eval('os.date("%z",0)')=="+0800"
+        for file,names in (("utils/TimeUtil",("getDateByTime","getTimeByDate","getToday0AmTimeStamp")),
+                           ("game/manager/TimeManager",("getNextRefreshTime",)),
+                           ("game/gamedata/CopyData",("_reInitCopyInfo","getCopyInfoDto"))):
+            source=(scripts/(file+".lua")).read_text(encoding="utf-8-sig")
+            for name in names:
+                vm.execute(re.search(r"^function "+name+r"\(.*?^end\b",source,re.S|re.M)[0])
+        refresh=vm.execute("""
+            return function(now,limit,stars,offset)
+                g={config={startSecondPerDay=offset},timeUtil={getDateByTime=getDateByTime,
+                    getTimeByDate=getTimeByDate,getToday0AmTimeStamp=getToday0AmTimeStamp},
+                    databaseManager={copyReader={getCopyInfoById=function() return {chanllengeTimesLimit=limit} end}}}
+                local manager={getServerTime=function() return now end}
+                local copy={_copyList={}}
+                CopyInfoDto={new=function() return {} end}
+                local info=getCopyInfoDto(copy,102)
+                assert(info.canDefeatNum==limit and info.resetNum==0)
+                info.starNum,info.resetNum,info.canDefeatNum=stars,2,0
+                _reInitCopyInfo(copy)
+                return now+getNextRefreshTime(manager),info.canDefeatNum,info.resetNum,info.starNum
+            end
+        """)
+        for now,boundary,limit,stars in cases:
+            assert refresh(now,limit,stars,start)==(boundary,limit,0,stars),now
+        print("Campaign daily boundary, initial quota and stars:",len(cases),"LuaJIT cases")
+    finally:
+        if previous is None:
+            os.environ.pop("TZ",None)
+        else:
+            os.environ["TZ"]=previous
+        time.tzset()
 
 
 def verify_box_callbacks(assets):

@@ -33,6 +33,7 @@ public sealed record CampaignDeployment(long CharacterId,long Revision,int Chapt
     public int? EntryCost { get; init; }
     public int? WinRemainder=>WinCost-EntryCost;
     public string? LevelRevision { get; init; }
+    public long? AttemptsValidUntil { get; init; }
     public MainHeroProgress? ProjectedVictory { get; init; }
 
     public long[] MainSlots()
@@ -154,6 +155,6 @@ public sealed partial class CampaignService
         return new(profile.Uid,profile.Revision,chapter.Id,stageId,policy.Value.Revision,battle.Value.Revision,
             revision,terms.Cost,terms.Remaining,members.AsReadOnly())
             {Definitions=battle.Value.Definitions,Damage=battle.Value.Damage,EntryCost=terms.Rule.EntryCost,
-                LevelRevision=levelRevision,ProjectedVictory=progress};
+                LevelRevision=levelRevision,ProjectedVictory=progress,AttemptsValidUntil=state.DailyUntil};
     }
 }

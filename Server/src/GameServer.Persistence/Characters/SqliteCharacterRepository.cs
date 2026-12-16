@@ -5,7 +5,7 @@ using static TranKyLoanThe.GameServer.Persistence.SqliteDatabase;
 
 namespace TranKyLoanThe.GameServer.Persistence;
 
-public sealed partial class SqliteCharacterRepository(SqliteDatabase database)
+public sealed partial class SqliteCharacterRepository(SqliteDatabase database,TimeProvider? clock=null)
 {
     public LocalProfile? Read(string accountId)
     {
@@ -13,7 +13,8 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database)
         return Read(db, null, accountId);
     }
 
-    public LocalProfile Create(string accountId, int templateId, string name, BagPolicy? bags = null)
+    public LocalProfile Create(string accountId, int templateId, string name, BagPolicy? bags = null,
+        string? campaignRevision=null)
     {
         using var db = database.Open();
         using var tx = db.BeginTransaction(deferred: false);
@@ -26,11 +27,12 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database)
             return current;
         }
 
+        var now=(clock??TimeProvider.System).GetUtcNow().ToUnixTimeSeconds();
         using var insert = Command(db, tx, """
             INSERT INTO characters(account_id,name,name_key,template_id,created_at,guide_id,level,exp)
             VALUES($account,$name,$key,$template,$now,10601,1,0) RETURNING id;
             """, ("$account", accountId), ("$name", name), ("$key", name.ToUpperInvariant()),
-            ("$template", templateId), ("$now", DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+            ("$template", templateId), ("$now", now));
         long id;
         try
         {
@@ -49,6 +51,12 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database)
             INSERT INTO campaign_state(character_id,claimed_milestones) VALUES($id,0);
             """, ("$id", id));
 
+        if (campaignRevision!=null)
+            Execute(db,tx,"""
+                UPDATE campaign_state SET catalog_revision=$r WHERE character_id=$id;
+                INSERT INTO campaign_chapters VALUES($id,1000,0),($id,1001,0),($id,2001,0);
+                INSERT INTO campaign_daily_windows VALUES($id,$until);
+                """,("$id",id),("$r",campaignRevision),("$until",GameCalendar.Boundary(now)));
         if (bags!=null) SqliteAssetRepository.SeedBags(db,tx,bags,id);
         var created = Read(db, tx, accountId) ?? throw new InvalidOperationException("Created character was not found.");
         tx.Commit();

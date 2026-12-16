@@ -21,6 +21,6 @@ public sealed class CharacterService(SqliteCharacterRepository repository, Confi
         string name = CharacterName.Validate(displayName);
         if (!catalog.HasStarterTemplate(templateId))
             throw new GameFault(400, "invalid_template");
-        return repository.Create(accountId, templateId, name, assets?.Bags());
+        return repository.Create(accountId, templateId, name, assets?.Bags(),assets?.Campaign()?.Revision);
     }
 }

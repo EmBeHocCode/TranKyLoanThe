@@ -55,6 +55,10 @@ public sealed record CampaignView(long Revision, string? ConfigRevision, string 
 {
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public string? SweepRevision { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public long? AttemptsValidUntil { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public long? ServerTime { get; init; }
 }
 
 // Local playback data. The server retains its RNG, stats and catalog inputs.

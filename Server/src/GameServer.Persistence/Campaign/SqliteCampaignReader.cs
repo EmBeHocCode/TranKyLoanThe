@@ -13,6 +13,8 @@ public sealed record CampaignSnapshot(long Revision, int Level, int? Claimed, lo
     public Dictionary<int,CampaignBest> Best { get; } = [];
     public long? Execution { get; init; }
     public bool? HasSweepTicket { get; init; }
+    public long? DailyUntil { get; init; }
+    public long ServerTime { get; init; }
 }
 
 public sealed class SqliteCampaignReader(SqliteDatabase database, TimeProvider? clock=null)
@@ -76,9 +78,11 @@ public sealed class SqliteCampaignReader(SqliteDatabase database, TimeProvider? 
     internal static CampaignSnapshot Read(SqliteConnection db,SqliteTransaction tx,string account, TimeProvider time,
         int? sweepItemId=null)
     {
+        long now=time.GetUtcNow().ToUnixTimeSeconds();
         using var header=Command(db,tx,"""
-            SELECT c.id,c.revision,c.level,s.claimed_milestones,s.peak_force,s.catalog_revision,w.balance
+            SELECT c.id,c.revision,c.level,s.claimed_milestones,s.peak_force,s.catalog_revision,w.balance,d.valid_until
             FROM characters c LEFT JOIN campaign_state s ON s.character_id=c.id
+            LEFT JOIN campaign_daily_windows d ON d.character_id=c.id
             LEFT JOIN wallet_balances w ON w.character_id=c.id AND w.currency_id='execution'
             WHERE c.account_id=$account
             """,("$account",account));
@@ -88,9 +92,12 @@ public sealed class SqliteCampaignReader(SqliteDatabase database, TimeProvider? 
         {
             if (!row.Read()) throw new GameFault(404,"missing_character");
             owner=row.GetInt64(0);
+            long? until=row.IsDBNull(7) ? null : GameCalendar.Boundary(now);
+            if (until is long boundary && (row.GetInt64(7)>boundary || row.IsDBNull(5)))
+                throw new GameFault(409,"campaign_window_mismatch");
             snapshot=new(row.GetInt64(1),row.GetInt32(2),row.IsDBNull(3) ? null : row.GetInt32(3),
                 row.IsDBNull(4) ? null : row.GetInt64(4),row.IsDBNull(5) ? null : row.GetString(5),[],[])
-                {Execution=row.IsDBNull(6) ? null : row.GetInt64(6)};
+                {Execution=row.IsDBNull(6) ? null : row.GetInt64(6),DailyUntil=until,ServerTime=now};
         }
         if (sweepItemId is >0)
         {
@@ -107,14 +114,18 @@ public sealed class SqliteCampaignReader(SqliteDatabase database, TimeProvider? 
             ("$id",owner));
         using (var rows=chapters.ExecuteReader())
             while (rows.Read()) snapshot.Passed.Add(rows.GetInt32(0),rows.GetInt32(1));
-        // A missing or expired counter is unknown. Do not fabricate a fresh daily quota.
+        // Only explicitly managed characters get a default when the counter is absent.
         using var counters=Command(db,tx,"""
-            SELECT stage_id,chapter_id,resets,passes FROM campaign_attempts
+            SELECT stage_id,chapter_id,resets,passes,valid_until FROM campaign_attempts
             WHERE character_id=$id AND valid_until>$now
-            """,("$id",owner),("$now",time.GetUtcNow().ToUnixTimeSeconds()));
+            """,("$id",owner),("$now",now));
         using (var rows=counters.ExecuteReader())
-            while (rows.Read()) snapshot.Attempts.Add(rows.GetInt32(0),
-                new(rows.GetInt32(1),rows.GetInt32(2),rows.GetInt32(3)));
+            while (rows.Read())
+            {
+                if (snapshot.DailyUntil is long expiry && rows.GetInt64(4)!=expiry)
+                    throw new GameFault(409,"campaign_window_mismatch");
+                snapshot.Attempts.Add(rows.GetInt32(0),new(rows.GetInt32(1),rows.GetInt32(2),rows.GetInt32(3)));
+            }
         using var best=Command(db,tx,"""
             SELECT stage_id,chapter_id,best_stars,best_bits,config_revision
             FROM campaign_victories v WHERE character_id=$id AND owner_revision=(

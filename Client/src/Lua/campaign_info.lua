@@ -84,7 +84,7 @@ local function previewExp(amount,reward,level)
     return amount==expected and amount or "—"
 end
 
-return function(host,layout,modules,proxy,point,kind,level,visible,dismiss,message,unavailable,formation,factory)
+local function terms(point)
     local stage=point.stage
     local quote=type(stage.quote)=="table" and stage.quote~=(cjson or require("cjson")).null and stage.quote or nil
     local remaining=type(stage.remaining)=="number" and stage.remaining or nil
@@ -100,6 +100,11 @@ return function(host,layout,modules,proxy,point,kind,level,visible,dismiss,messa
             assert(quote.requiredLevel==point.levelLimit,"Level mismatch")
         end
     end
+    return quote,remaining,limit
+end
+
+return function(host,layout,modules,proxy,point,kind,level,visible,dismiss,message,unavailable,formation,factory)
+    local quote,remaining,limit=terms(point)
     local panel=layout("UI_cuplicate_InfoPanel")
     local function field(key) return panel:getUIByName(key) end
     local state=setmetatable({_panel=panel,_proxy=proxy,_copyDto=point,_copyId=point.id,
@@ -128,22 +133,33 @@ return function(host,layout,modules,proxy,point,kind,level,visible,dismiss,messa
     end
     get("Label_spendExecution"):setText(lang("shen_45"))
     get("Label_gainPrice"):setText(lang("shen_46"))
-    get("Label_executionNum"):setText(quote and tostring(quote.winCost) or "—")
     get("Label_gainPriceNum"):setText("—")
-    get("Label_gainExpNum"):setText(normal and quote and previewExp(quote.playerExp,point.sourceReward,level) or "—")
-    local reset=remaining==0
-    get("Label_lessNumTitle"):setText(lang(reset and "shen_47" or "shen_48"))
-    get("Label_lessNum"):setText(remaining and not reset and (remaining.."/"..limit) or "—")
-    get("Button_buyNum"):setVisible(reset)
     get("Button_buyNum"):setTitleText(lang("reset"))
-    local batch=quote and quote.sweepLabel
-    local sweep=remaining~=nil and remaining>0 and (point.stars or 0)>0
-    local knownBatch=sweep and type(batch)=="number" and batch>=1 and batch<=10 and batch%1==0 and batch<=remaining
-    get("Button_sweep"):setVisible(sweep)
-    if sweep then get("Button_sweep"):setTitleText(knownBatch and string.format(lang("shen_49"),batch) or "Càn quét") end
-    if normal then
-        get("Button_sweep2"):setVisible(sweep and limit==99)
-        get("Button_buyNum2"):setVisible(reset)
+    local reset,sweep
+    local function counters()
+        get("Label_executionNum"):setText(quote and tostring(quote.winCost) or "—")
+        get("Label_gainExpNum"):setText(normal and quote and previewExp(quote.playerExp,point.sourceReward,level) or "—")
+        reset=remaining==0
+        get("Label_lessNumTitle"):setText(lang(reset and "shen_47" or "shen_48"))
+        get("Label_lessNum"):setText(remaining and not reset and (remaining.."/"..limit) or "—")
+        get("Button_buyNum"):setVisible(reset)
+        local batch=quote and quote.sweepLabel
+        sweep=remaining~=nil and remaining>0 and (point.stars or 0)>0
+        local known=sweep and type(batch)=="number" and batch>=1 and batch<=10 and batch%1==0 and batch<=remaining
+        get("Button_sweep"):setVisible(sweep)
+        if sweep then get("Button_sweep"):setTitleText(known and string.format(lang("shen_49"),batch) or "Càn quét") end
+        if normal then
+            get("Button_sweep2"):setVisible(sweep and limit==99)
+            get("Button_buyNum2"):setVisible(reset)
+        end
+    end
+    counters()
+    function panel.refreshAttempts()
+        if not visible(panel) then return end
+        local ok,q,left=pcall(terms,point)
+        if ok then quote,remaining=q,left
+        else quote,remaining=nil,nil; host.log("Campaign refresh: "..tostring(q)) end
+        counters()
     end
     local busy=false
     local function active() return not busy and visible(panel) end

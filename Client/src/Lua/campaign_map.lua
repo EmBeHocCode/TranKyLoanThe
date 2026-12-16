@@ -231,6 +231,9 @@ function map.render(host,layout,chapter,record,level,active,leave,message,unavai
     background:resetData(chapter.id)
     local gap=background:getHeight()-768
     local popup
+    function panel.refreshAttempts()
+        if active() and popup then popup.refreshAttempts() end
+    end
     function panel.back()
         if not active() then return end
         if popup then popup.back() else leave() end

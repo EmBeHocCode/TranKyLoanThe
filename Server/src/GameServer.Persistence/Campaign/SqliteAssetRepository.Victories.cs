@@ -11,7 +11,8 @@ namespace TranKyLoanThe.GameServer.Persistence;
 public sealed record ResolvedVictory(Guid BattleId,long CharacterId,long Revision,string ConfigRevision,
     int ChapterId,int StageId,long[] Formation,int Stars,int EliteBits,int? ConfirmedElitePassed=null,
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? LevelRevision=null,
-    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? DeploymentRevision=null);
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? DeploymentRevision=null,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] long? AttemptsValidUntil=null);
 public sealed record VictoryUpdate(int Passed,int BestStars,int BestBits,int Cost,int Remaining,
     MainHeroProgress? Progress);
 public sealed record SavedCombatant(long Hero,int Template,int Prototype);
@@ -60,8 +61,21 @@ public sealed partial class SqliteAssetRepository
                     template=row.GetInt32(0);
                     exp=row.GetInt64(1);
                 }
-                var change=evaluate(SqliteCampaignReader.Read(db,tx,account,time),template,exp,saved);
+                var snapshot=SqliteCampaignReader.Read(db,tx,account,time);
+                if (result.AttemptsValidUntil!=snapshot.DailyUntil) throw new GameFault(409,"campaign_window_changed");
+                var change=evaluate(snapshot,template,exp,saved);
                 long now=time.GetUtcNow().ToUnixTimeSeconds();
+                if (snapshot.DailyUntil is long until)
+                {
+                    if (GameCalendar.Boundary(now)!=until) throw new GameFault(409,"campaign_window_changed");
+                    Execute(db,tx,"""
+                        UPDATE campaign_daily_windows SET valid_until=$until WHERE character_id=$id;
+                        INSERT OR IGNORE INTO campaign_chapters VALUES($id,$chapter,0);
+                        INSERT INTO campaign_attempts VALUES($id,$chapter,$stage,0,0,$until)
+                        ON CONFLICT(character_id,stage_id) DO UPDATE SET passes=0,resets=0,valid_until=$until
+                        WHERE chapter_id=$chapter AND valid_until<=$now;
+                        """,("$id",id),("$chapter",result.ChapterId),("$stage",result.StageId),("$now",now),("$until",until));
+                }
                 using var attempt=Command(db,tx,"""
                     UPDATE campaign_attempts SET passes=passes+1
                     WHERE character_id=$id AND chapter_id=$chapter AND stage_id=$stage AND valid_until>$now

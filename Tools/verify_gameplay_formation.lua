@@ -2172,6 +2172,45 @@ do
         assert(portrait.sx==0.5 and portrait.anchor.y==125/portrait:getContentSize().height)
         assert(page:getUIByName("Label_lessNum").text=="2/3" and page:getUIByName("Label_executionNum").text=="5")
         assert(page:getUIByName("Label_gainExpNum").text=="21")
+        do
+            local currentStage=older.stages[1]
+            local original=currentStage.quote
+            local clock={serverTime=57599,attemptsValidUntil=57600,revision="100",level=1,
+                configRevision=view.configRevision,chapters={older}}
+            local timer,reply,live,reads=nil,nil,true,0
+            local root={runAction=function(_,fn) timer=fn end}
+            local source={request=function(method,args,signature,done)
+                assert(method=="beginCampaignRead")
+                reads=reads+1
+                reply=done
+            end,bridge=function() return payload.campaignProgress end}
+            local warning
+            m.watchAttempts(source,root,clock,function() return live end,previous.refreshAttempts,
+                function(text) warning=text end)
+            local first=timer
+            first()
+            assert(reads==1 and page:getUIByName("Label_lessNum").text=="—" and not page:getUIByName("Button_sweep").visible)
+            local fresh={id=102,open=true,stars=2,limit=3,remaining=3,quote={winCost=5,sweepLabel=3,playerExp="21"}}
+            payload.campaignProgress={status="ok",serverTime=57600,attemptsValidUntil=144000,revision="100",
+                level=1,configRevision=view.configRevision,chapters={{id=older.id,open=older.open,passed=older.passed,stages={fresh}}}}
+            reply("ok")
+            assert(not warning and timer~=first and page:getUIByName("Label_lessNum").text=="3/3",warning)
+            assert(page:getUIByName("Button_sweep").text=="Sweep 3")
+            first()
+            assert(reads==1)
+            timer()
+            payload.campaignProgress.revision="101"
+            payload.campaignProgress.serverTime=144000
+            payload.campaignProgress.attemptsValidUntil=230400
+            reply("ok")
+            assert(warning and page:getUIByName("Label_lessNum").text=="—" and currentStage.quote==nil)
+            live=false
+            timer()
+            assert(reads==2)
+            currentStage.remaining,currentStage.quote=2,original
+            previous.refreshAttempts()
+            payload.campaignProgress=view
+        end
         assert(page:getUIByName("Button_sweep").text=="Sweep 2" and not page:getUIByName("Button_sweep2").visible)
         local possible=page:getUIByName("ListView_drop").children
         assert(#possible==3,diagnostic)

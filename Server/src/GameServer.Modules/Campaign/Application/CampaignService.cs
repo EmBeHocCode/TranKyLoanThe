@@ -173,7 +173,7 @@ public sealed partial class CampaignService(SqliteCampaignReader reader, AssetCa
             }
         }
         var result=new List<CampaignChapter>();
-        int knownScores=0;
+        int knownScores=0,knownCounters=0;
         foreach (var c in rules.Chapters)
         {
             // CopyData.checkCopyChapterHasOpen uses level OR peak force, after prerequisite checks.
@@ -193,6 +193,7 @@ public sealed partial class CampaignService(SqliteCampaignReader reader, AssetCa
                 int? remaining=null;
                 if (state.Attempts.TryGetValue(stage.Id,out var counter))
                 {
+                    knownCounters++;
                     long available=(counter.Resets+1L)*stage.Limit-counter.Passes;
                     if (counter.ChapterId!=c.Id || available is <0 or >int.MaxValue)
                         return Unknown("progress_mismatch");
@@ -200,6 +201,8 @@ public sealed partial class CampaignService(SqliteCampaignReader reader, AssetCa
                 }
                 // pass_strongh grants visibility through the first unpassed stage.
                 bool visible=passed.ContainsKey(c.Id) && i<=done || stageLinks.Contains(stage.Id);
+                if (state.DailyUntil!=null && visible && open==true && stage.Id!=100001)
+                    remaining??=stage.Limit;
                 state.Best.TryGetValue(stage.Id,out var best);
                 if (best!=null)
                 {
@@ -217,9 +220,10 @@ public sealed partial class CampaignService(SqliteCampaignReader reader, AssetCa
             }
             result.Add(new(c.Id,c.Kind,open,done,stages,total,c.Scores));
         }
-        if (knownScores!=state.Best.Count || result.Sum(c=>c.Stages.Count(s=>s.Remaining.HasValue))!=state.Attempts.Count)
+        if (knownScores!=state.Best.Count || knownCounters!=state.Attempts.Count)
             return Unknown("progress_mismatch");
         return new(state.Revision,source.Revision,"ok",state.Level,completed,milestone,result.ToArray())
-            {SweepRevision=rules.SweepRevision};
+            {SweepRevision=rules.SweepRevision,AttemptsValidUntil=state.DailyUntil,
+                ServerTime=state.DailyUntil.HasValue ? state.ServerTime : null};
     }
 }

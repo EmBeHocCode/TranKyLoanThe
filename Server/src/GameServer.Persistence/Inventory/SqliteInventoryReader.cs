@@ -42,7 +42,7 @@ public sealed class SqliteInventoryReader(SqliteDatabase database,TimeProvider? 
         using (var uses=Command(db,tx,"""
             SELECT item_template_id,COUNT(*) FROM item_daily_uses WHERE character_id=$id AND game_day=$day
             GROUP BY item_template_id
-            """,("$id",owner),("$day",DirectUseRule.GameDay(view.ServerTime))))
+            """,("$id",owner),("$day",GameCalendar.GameDay(view.ServerTime))))
         using (var used=uses.ExecuteReader())
             while (used.Read()) view.DailyUses.Add(used.GetInt32(0),used.GetInt32(1));
         foreach (int bag in checkBags??[])

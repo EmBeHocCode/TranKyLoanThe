@@ -33,17 +33,19 @@ GAMEPLAY_FORMATION = {
 GROWTH_SLICES = {
     "button:2/3": "Original top menu group 2. Activity entry and node 4 checked with LuaJIT widgets.",
     "panel:activityPanel": "Activity 2 only. Baseline common menu and growth tab, no claim without a verified catalog.",
-    "module:main/activity": "Growth rewards only. Verified synthetic cutoff, gates, ownership, claims and rollback.",
-    "scope:base/activity/actGrowUp": "24 indexed tiers. Synthetic rewards only, original list and cell handlers. Native render pending.",
+    "module:main/activity": "Growth only. Synthetic cutoff, gates, type 35 frame grants, duplicate conversion and atomic settlement tested.",
+    "scope:base/activity/actGrowUp": "24 indexed tiers. HeadFrameNode in growth cells. Verified synthetic claim, frame reuse, mixed inventory rewards. Native render pending.",
 }
 GAMEPLAY_SLICES = {
     **GAMEPLAY_FORMATION,
     **GROWTH_SLICES,
-    "operation:avatar-frame": "Internal entitlement settlement, selection and reset tested. No verified live grant source.",
-    "panel:changeHeadFramePanel": "Server entitlement and Lua callback tests. Cocos rendering pending.",
-    "panel:bagItemPanel": "Stacks, filters and type 12 composition tested with synthetic recipe. No general use or sale.",
+    "operation:avatar-frame": "Type 35 activity grants, equip, reset and recycle_item on duplicates. Synthetic tiers only. VIP and Top King pending.",
+    "panel:changeHeadFramePanel": "Entitlement, selection and Lua callbacks tested. JVM verified frame after reward. Native render pending.",
+    "panel:bagItemPanel": "Filters, stack composition and fixed direct item use with synthetic rules. Other uses, expiry and sale pending.",
+    "panel:baseItemBatchUsePanel": "Original batch callbacks in the item bag. Synthetic fixed payouts. Tested cancel, bounds, replay, overflow and restart. Native render pending.",
+    "operation:item-use": "Fixed direct-use rules only. Single, batch, duplicate requests and atomic ledger tested via JVM and HTTP. No verified original drops.",
     "panel:bagSoulPanel": "Formation marker by template or prototype, soul composition and expansion with synthetic limits.",
-    "scope:base/bag": "Three recipe families and two VIP 0 expansions tested with fixtures. Baseline prices and quantities unavailable.",
+    "scope:base/bag": "Three recipe families, VIP 0 expansion and direct single/batch use tested with fixtures. Actual prices, quantities and drops unavailable.",
     "panel:bagArmPanel": "Equipment, fragments, expansion and shared arm detail. Refinement marker separate from reinforcement. No native screen acceptance.",
     "panel:spendGoldPanel": "Bag expansion only. Confirm, cancel, insufficient gold and idempotent debit tested separately in Lua and HTTP.",
     "panel:bagFragmentCompose": "Baseline quantity callbacks, denied request and synthetic success.",
@@ -65,7 +67,8 @@ LINKS = {
              "UI_activity_levelGiftCell") for key in GROWTH_SLICES},
     "panel:changeHeadFramePanel": ("UI_head_avatarBox", "UI_head_avatarBox_item"),
     "panel:bagItemPanel": ("UI_Bag_ItemPanel", "UI_Bag_ItemCell", "UI_Bag_ItemPanel_quality",
-                           "UI_Bag_ArmFragmentCell", "UI_emptyBag_Bg"),
+                           "UI_Bag_ArmFragmentCell", "UI_emptyBag_Bg", "UI_Bag_ItemUsePanel"),
+    "panel:baseItemBatchUsePanel": ("UI_Bag_ItemUsePanel",),
     "panel:bagSoulPanel": ("UI_Bag_heroPanel", "UI_Bag_heroCell", "UI_Bag_heroFragmentCell", "UI_Bag_hecheng", "UI_current_buy"),
     "panel:bagArmPanel": ("UI_Bag_ArmPanel", "UI_Bag_ArmCell", "UI_Bag_ArmFragmentCell", "UI_Bag_hecheng", "UI_current_buy", *ARM_DETAIL),
     "panel:spendGoldPanel": ("UI_current_buy",),
@@ -132,7 +135,8 @@ def mapped_state(row, matches, names, packaged):
         if key in GROWTH_SLICES or key in {"operation:hero-level", "operation:hero-evolve",
                    "panel:formationHeroDetail", "operation:item-craft", "operation:equipment", "module:main/arm",
                    "panel:bagFragmentCompose", "panel:armSelect", "panel:armExtMain", "panel:spendGoldPanel",
-                   "panel:bagSoulPanel", "panel:bagArmPanel", "scope:base/bag"}:
+                   "panel:bagSoulPanel", "panel:bagArmPanel", "scope:base/bag", "panel:bagItemPanel",
+                   "panel:baseItemBatchUsePanel", "panel:changeHeadFramePanel", "operation:avatar-frame", "operation:item-use"}:
             logic = "FIXTURE_VERIFIED_PARTIAL"
         integrated = "CLIENT_AND_API_TESTED_SEPARATELY" if count else "SERVER_ONLY"
 

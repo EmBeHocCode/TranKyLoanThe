@@ -84,7 +84,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | IX.2 | Tách Lua, Android, cấu hình bảo mật mạng, tooling và resource refs | COMPLETED | `Client/src`, `Client/Config`, `Client/Tooling`, manifest Resources. |
 | IX.3 | Địa chỉ server tập trung, localhost/LAN | COMPLETED | BuildClient đọc URL tập trung. Gameplay có loopback/LAN. Bản preview dùng package riêng và bỏ quyền INTERNET. |
 | IX.4 | HUD, menu, panel và màn hình đã có | COMPLETED | Cây Dev 03 được chuyển nguyên. APK baseline khớp payload và phần đổi tên giữ panel UI_head_changeName. |
-| IX.5 | Hoàn thiện toàn bộ giao diện client gốc được phép tái sử dụng | PARTIAL | APK gameplay giữ 59 module Lua và 70 layout khớp byte. LuaJIT kiểm widget trên 42 layout. Còn 20/70 vướng phụ thuộc tĩnh và 1.015/3.915 trong kho nền. Chưa kiểm native Cocos. |
+| IX.5 | Hoàn thiện toàn bộ giao diện client gốc được phép tái sử dụng | PARTIAL | APK gameplay giữ 62 module Lua và 71 layout khớp byte. LuaJIT kiểm widget trên 43 layout. Còn 20/71 vướng phụ thuộc tĩnh và 1.015/3.915 trong kho nền. Chưa kiểm native Cocos. |
 | X.1 | BuildServer và RunServer | COMPLETED | Release, host fixture và log tách. |
 | X.2 | StopServer | COMPLETED | Đã kiểm tra quyền sở hữu PID và thực thi thành công khi restart fixture. |
 | X.3 | RunTests | COMPLETED | 18 test và 20 ca LuaJIT chạy qua một lệnh. |
@@ -108,8 +108,8 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 
 | ID | Yêu cầu con | Trạng thái | Bằng chứng hoặc phần còn lại |
 |---|---|---|---|
-| XII.1 | Character đầy đủ | PARTIAL | Đổi tên phí 0/100, cấp khung qua settlement nội bộ, chọn và gỡ có revision và kiểm chủ sở hữu. Thiếu nguồn cấp khung thật, avatar, giới tính, từ cấm và MSI. |
-| XII.2 | Economy và Inventory | PARTIAL | Ghép 3 nhóm mảnh, mua ô VIP 0 và nhận mốc hoạt động 2 trong transaction. Chưa có giá, định mức và quà đã duyệt. Còn dùng, bán, rương và hạn dùng. |
+| XII.1 | Character đầy đủ | PARTIAL | Đổi tên phí 0/100, cấp khung sự kiện loại 35, chọn, gỡ và đổi khung trùng qua recycle_item trên fixture. Chưa có nguồn thưởng thật, VIP, Top King, avatar cá nhân, giới tính, từ cấm và MSI. |
+| XII.2 | Economy và Inventory | PARTIAL | Ghép 3 nhóm mảnh, mua ô VIP 0 và nhận mốc hoạt động 2 trong transaction. Dùng đơn và hàng loạt vật phẩm trả thưởng cố định trên fixture, có ledger và replay. Chưa có giá và phần thưởng gốc. Còn vật phẩm chọn, giới hạn ngày, bán, rương và hạn dùng. |
 | XII.3 | Roster nhiều tướng | PARTIAL | Nhận tướng qua mốc tăng cấp, ghép, mở túi và đánh dấu ra trận theo template hoặc prototype trên fixture. Thiếu dữ liệu thật, duyên, animation và MSI. |
 | XII.4 | Formation nhiều vị trí | PARTIAL | 6 ô chính, đặt, thay, đổi vị trí, rút từ cấp 30, chuyển đồ giữa tướng và trả đồ cũ về túi. Còn kéo thả, ô phụ, duyên, hiệu ứng và MSI. |
 | XII.5 | Attribute Calculator | PARTIAL | 7 chỉ số theo cấp, tiến cấp, thiên phú tướng, đồ thường và thiên phú cường hóa và tinh luyện khi mặc. LuaJIT kiểm trọng số thô và mốc thưởng. Thiếu hệ số thật, sao, duyên, bộ đồ, danh hiệu và nguồn nâng cao. |
@@ -226,3 +226,10 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - Server 930a7f6, client bd0a1b7, V4 migration 011. Build/RefinementV4. SHA-256 rút gọn Host 58ae59a0cb0c, Modules 9015a8b9c987, Persistence b20c9527699d, Protocol c1b52e2e644c, Configuration e2a21038c64f. APK Gameplay-V4-refinement-hold-unsigned.apk 7b77aef436df. Revision thử refinement dc85acb8e1ad, growth bdbc66fcbf58, attributes 2603f21babd2, function_node 8f6463dda027.
 - Release 42/42 tại Build/Tests/20261216-075321415. Fixture riêng cấp 35. JVM LocalServer → HTTP → SQLite, đăng nhập lại và replay. Chỉ số Roster và Formation khớp 27 → 37 → 67 → 70 → 15. Sau restart có 4 biên nhận, tinh luyện 12 với 120 EXP, cường hóa 5. FK, integrity và phục hồi V3 (13 bảng, 10 dòng), V4 (24 bảng, 51 dòng) trên bản sao đạt.
 - APK 3.155 mục CRC. LuaJIT thử nút 1/10, nhấn giữ và hủy trên widget mô phỏng. Chưa kiểm Cocos. Không thao tác MSI, chưa ký hay triển khai. Còn thiếu giá thật, luật EXP dư và VIP dương. Tiếp theo kiểm nguồn cấp avatar, khung và dùng vật phẩm.
+
+## Checkpoint IX.5 và XII.1–2 · 16/12/2026 · Khung sự kiện và dùng vật phẩm
+
+- ad6815f khung, 3d9996b server, 9d046f1 client. Build/DirectUseV4. SHA-256 rút gọn Host de77c76a7dbb, Modules 39d38daa506c, Persistence 0a564205c167, Protocol fa441e164bfd, Configuration b424390fe0bc, Gameplay-V4-direct-use-unsigned.apk 1ed725e6e54e. V4 đến 011, thêm bảng config direct_use_rules. Revision thử direct_use a558773d66b0, growth 3142bd7545c6, refinement dc85acb8e1ad, function_node 8f6463dda027.
+- Release 44/44 tại Build/Tests/20261216-081413588. HTTP hai tài khoản, chống nhận trùng, giữ khung đeo, chặn giao dịch thiếu quy đổi. Sau restart trừ 4 món qua 2 biên nhận, 4 dòng cộng thưởng và 17 vàng. Integrity và FK đạt trên DB thử. JVM LocalServer thử đăng nhập, nhận khung, dùng 3+1, replay, đội hình, mặc, cường hóa, tinh luyện và đăng nhập lại. Mọi phần thưởng và điều kiện cấp thử là dữ liệu tổng hợp.
+- 3.159 mục CRC, 51/71 layout khớp tĩnh. LuaJIT đối chiếu UserData.addActHeadFrameId và HeadFrameProxy.getIsCanUseFrame, kiểm callback BaseItemBatchUsePanel. Chưa kiểm Cocos, nhập số bằng bàn phím hay hiệu ứng trên MSI. Đã dừng 5107. Không thấy 5104 lắng nghe lúc kiểm, không tự bật hoặc triển khai.
+- Tiếp theo đối chiếu BagItemChoosePanel, choose và select_max_num, nguồn thưởng cho từng lựa chọn và điều kiện dùng. Giữ khóa khi thiếu dữ liệu. Còn chờ ký APK, backup mới, thử rollback cùng bộ build và quyền MSI.

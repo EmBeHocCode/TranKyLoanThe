@@ -49,3 +49,11 @@ Nhóm `reinforcement` có factor từ level_limit dòng 1, templateCurves nối 
 [Migration 011](Migrations/011-equipment-refinement.sql) lưu cấp và EXP tích lũy riêng trong `equipment_refinement`, lịch sử trong `refinement_history`. GET và POST `/api/local-dev/v1/equipment/refinement` dùng revision hồ sơ, trang bị và cấu hình. Server xác minh chủ, node 22, giới hạn và vật liệu trước khi trừ kho, ghi tiến trình và biên nhận trong một transaction. Thưởng chỉ cộng khi mặc.
 
 Bản chiếu reader chỉ cung cấp số liệu. Cần chính sách `manualItemsOnly=true` đã duyệt để dùng nguyên liệu thủ công hoặc `payments` khớp đúng EXP cho nút 1/10. Chưa xác minh chi phí gốc, cách xử lý EXP vượt trần và VIP dương. Chỉ thử với cấu hình tổng hợp tách riêng.
+
+## Quyền khung và vật phẩm trực tiếp trên V4
+
+Trong growth, type 35 dùng một khung sự kiện có ID trong avatar_box và frameClass 3. Type 995 dùng cho hiển thị. UserData.addActHeadFrameId đổi khung trùng qua recycle_item. Chỉ tính tiền hoặc stack được hỗ trợ. Thiếu quy đổi thì chặn cả mốc. Đọc khung và revision cùng snapshot, xác minh lại revision dưới khóa ghi. Không suy ra quyền VIP hay Top King từ ID.
+
+GET `/api/local-dev/v1/inventory/bag` trả revision, useRevision, useMax và batch. POST `/api/local-dev/v1/inventory/use` nhận templateId, count, revision, configRevision bằng useRevision và requestId. Bảng config direct_use_rules dùng nhóm directUse đã duyệt. Chế độ fixedUnrestricted chỉ dành cho vật phẩm cố định không có điều kiện khác ngoài minimumLevel, maximumLevelExclusive và limitUse. BagItemProxy.calcuUseMax đặt trần 99.999 cho nhánh thường. Không tự cấp quy tắc từ ID. Chưa có danh sách phần thưởng thật.
+
+Tận dụng bảng V4 hiện có. Trừ kho trong asset_changes, ghi biên nhận asset_receipts và cộng tiền hoặc vật phẩm thường qua reward_grants và economy_entries cùng transaction. Không thêm bảng người chơi. Chưa hỗ trợ EXP, quà ngẫu nhiên, lựa chọn, thời hạn hay hạn mức ngày.

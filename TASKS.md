@@ -65,8 +65,8 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | VII.1 | Tổ chức khu vực Battle và Formulas | COMPLETED | LuaBattleMath trong Formulas, prototype trong phạm vi riêng. |
 | VII.2 | Models/Attributes/Skills/Buffs/Targets/Effects/TurnSystem/Random/Simulation/Reports/Replay | PARTIAL | Công thức có bằng chứng đã giữ. Các nhóm mô phỏng đầy đủ chờ dữ kiện theo XII. |
 | VII.2a | Models/Attributes/Formulas | PARTIAL | Mô hình thử cô lập, các hàm đã xác minh ở Formulas. Hợp nhất toàn bộ thuộc tính và snapshot chờ catalog. |
-| VII.2b | Skills/Buffs/Targets/Effects | BLOCKED | Thiếu các bảng ID, hệ số, priority và ca xác minh từng nguồn hiệu ứng. |
-| VII.2c | TurnSystem/Random/Simulation | BLOCKED | Đã xác nhận tag RNG trong ca nhỏ. Chưa có trace toàn trận để đối chiếu. |
+| VII.2b | Skills/Buffs/Targets/Effects | PARTIAL | Đã thử khởi tạo, kích hoạt và chọn mục tiêu bằng dữ liệu tổng hợp. Chưa có đủ config thật, thứ tự buff và ca xác minh từng nguồn hiệu ứng. |
+| VII.2c | TurnSystem/Random/Simulation | PARTIAL | Đối chiếu 7.168 lần sinh số với lib.RandomSeed. RNG dùng chung khi chọn mục tiêu, xét kích hoạt và đánh trúng. Chưa có trace toàn trận để đối chiếu. |
 | VII.2d | Reports/Replay | PARTIAL | Lưu mã trận, SHA-256, sao và chi phí cho kết quả thắng do server cấp. API chỉ đọc lịch sử của chủ sở hữu. Chưa có nguồn chiến báo thật, xác thực hoặc phát lại. |
 | VII.3 | Bảo toàn thứ tự tính, làm tròn, RNG và chạy lại 20 ca LuaJIT | COMPLETED | Script `RunTests.ps1 -LuaParity` tái tạo JSON và chạy BattleTests đạt. |
 | VII.4 | Kiểm thử nguyên trận và replay | BLOCKED | 68 chuyển trạng thái sao đã đối chiếu LuaJIT. Kiểm nguyên trận vẫn thiếu config, snapshot, trace RNG và chiến báo chuẩn cùng revision. |
@@ -360,3 +360,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - PARTIAL. Sau 4965c6d, thêm phạm vi sống, đã chết, quân sư, chủ tướng, xếp theo thuộc tính, khoảng cách, hàng, cột, RNG R_1/R_2 và mặt nạ 9×9. Kết quả 98 ca LuaJIT trùng ID vị trí và giới hạn RNG. BindRanges lưu theo đối tượng, không quay lại khi xử lý sự kiện. Chặn thứ tự trùng vị trí chưa xác minh, chọn ngẫu nhiên hai cột và special 22–25.
 - Gameplay-targets-unsigned.apk (71841d1236ce) có 3.863 mục, 78 layout, 53 hợp đồng widget. Dùng JSON tổng hợp do chính Lua trong APK xuất qua bộ thử để nhập vào SQLite riêng, đọc lại và chọn mục tiêu C#. Chỉ mục thật có 88 ID target dương. Chưa xác minh payload và reader native. Build/Tests/20261216-123021069 đạt 62/62. Không thao tác MSI, DB thật hay host chính.
 - Cập nhật ba dòng bằng chứng và một dòng trạng thái công khai. Tiếp theo đối chiếu nguồn số ngẫu nhiên của trận và kiểm thứ tự dùng số. CONFIG-01 vẫn chặn dữ liệu thật.
+
+## VII.2b–c và XII.9 · 16/12/2026 · RNG theo đợt
+
+- PARTIAL. Sau 9787261, BattleRandom nhận seed 32 bit không dấu theo chỉ số đội địch từ 1. Đối chiếu SHA-256 chuỗi thứ tự, trạng thái, cận, nhãn và giá trị của 7 × 1.024 lần lấy số với lib.RandomSeed trong LuaJIT. Kiểm độ dài và sai khác khi chạy lại. Chưa có nguồn arrSeed của trận thật.
+- Ca tổng hợp dùng chung một luồng cho R_2, R_5 và R_7. Build/Tests/20261216-123352883 đạt 65/65, host thử 5107 đã dừng. Ma trận chỉ đổi scope:shared/lib. Không dùng RNG chiến đấu để phát thưởng hoặc xác thực kết quả.
+- Tiếp theo kiểm điều kiện buff có thể chặn hàng đợi, nối phần đủ bằng chứng với SkillTriggers. Chưa đủ điều kiện xác minh trận hoàn chỉnh hoặc triển khai thật.

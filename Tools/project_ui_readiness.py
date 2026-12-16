@@ -159,7 +159,7 @@ def mapped_state(row, matches, names, packaged):
             logic = "FIXTURE_VERIFIED_PARTIAL"
         integrated = "CLIENT_AND_API_TESTED_SEPARATELY" if count else "SERVER_ONLY"
     if key in {"operation:copy-pass", "scope:shared/game/battle/skill", "scope:shared/game/battle/fight",
-               "scope:shared/game/battle/unit"}:
+               "scope:shared/game/battle/unit", "scope:shared/lib"}:
         logic = "FIXTURE_VERIFIED_PARTIAL"
         integrated = "SERVER_ONLY"
     if key == "scope:shared/game/dbReader":
@@ -227,6 +227,11 @@ def main():
                 row["milestone2_evidence"] = (
                     "LuaJIT sendTriggerEvent on synthetic teams, 11 consecutive events. Roll and buff order, "
                     "round limits, owner break and motion queues checked. 98 selector cases. Caller supplies buff checks. No complete battle.")
+            if row["id"] == "scope:shared/lib":
+                row["milestone2_status"] = "PARTIAL"
+                row["milestone2_evidence"] = (
+                    "RandomSeed only: 7168 LuaJIT draws checked with seven synthetic wave seeds. "
+                    "Target, trigger and hit share a stream. No full battle replay.")
             if row["id"] == "scope:shared/game/battle/unit":
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (

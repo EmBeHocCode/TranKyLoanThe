@@ -3442,7 +3442,7 @@ scope:shared/game/struct/trialRoad,source_scope,shared/game/struct/trialRoad,NOT
 scope:shared/game/struct/worldChampion,source_scope,shared/game/struct/worldChampion,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
 scope:shared/i18n/en_US,source_scope,shared/i18n/en_US,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
 scope:shared/i18n/zh_CN,source_scope,shared/i18n/zh_CN,NOT_ASSESSED,NONE,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,4503,0,4503
-scope:shared/lib,source_scope,shared/lib,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
+scope:shared/lib,source_scope,shared/lib,PARTIAL,NO_LINK,NO_STATIC_LAYOUT_LINKED,FIXTURE_VERIFIED_PARTIAL,SERVER_ONLY,0,0,0,0
 scope:shared/observer,source_scope,shared/observer,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
 scope:shared/stat,source_scope,shared/stat,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
 scope:shared/system,source_scope,shared/system,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0

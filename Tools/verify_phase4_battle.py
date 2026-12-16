@@ -1,5 +1,6 @@
 """Generate synthetic inputs and expected values by executing reference 1.4.4199 Lua slices."""
 import argparse
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -339,12 +340,38 @@ selectors+=[(3,special,1,0,1,scenario,0,1) for special in (7,10,17,19,20,21) for
 selectors+=[(1,0,1,0,caster,0,1,1) for caster in (1,2)]
 selectors+=[(area,0,2,0,1,0,0,2) for area in (2,3,4)]+[(1,0,1,0,3,0,0,1)]
 targets=[[*case,select_targets(*case).decode('ascii')] for case in selectors]
+random_vm=LuaRuntime(encoding=None)
+random_source=(args.assets/'lib/RandomSeed.lua').read_bytes()
+random_vm.execute(random_source[random_source.index(b'm = math.pow'):])
+random_trace=random_vm.execute(b"""
+return function(seed,steps)
+    local rng=setmetatable({},{__index=_G})
+    rng:setSeed(seed)
+    local trace={}
+    for i=1,steps do
+        local bounds={{1,6,'R_2'},{1,5,'R_2'},{0,10000,'R_5'},{0,10000,'R_7'},
+            {2,4,'R_1'},{1,1},{-3,3,'test'},{0,10000,'R_8'}}
+        local row=bounds[(i-1)%#bounds+1]
+        local value=rng:next(unpack(row))
+        local data=rng.randomSeed_list[i]
+        assert(value==data.value and data.num==i and rng:getNum()==i)
+        trace[i]=table.concat({data.num,data.temp,row[1],row[2],data.des,value},'/')
+    end
+    return table.concat(trace,',')
+end
+""")
+streams=[]
+for seed in (0,1,100000,123456789,2147483647,2147483648,4294967295):
+    encoded=random_trace(seed,1024)
+    streams.append([seed,1024,hashlib.sha256(encoded).hexdigest()])
 with args.output.open('x',encoding='utf8') as file:
     json.dump({'data_kind':'synthetic_inputs_original_luajit_outputs','cases':cases,
                'power':{'terms':terms,'expected':fc},'chapterStars':stars,'endings':endings,
-               'playerProgress':progress,'skillSetup':skills,'triggerEvents':triggers,'targetSelection':targets},file,indent=2)
+               'playerProgress':progress,'skillSetup':skills,'triggerEvents':triggers,'targetSelection':targets,
+               'randomStreams':streams},file,indent=2)
     file.write('\n')
 print(f'{len(cases)+1} formula cases, {len(stars)} chapter transitions, {len(endings)} endings, {len(progress)} player EXP cases')
 print(f'{len(skills)} skill initialization cases with synthetic rows')
 print(f'{len(triggers)} consecutive trigger events with synthetic teams')
 print(f'{len(targets)} target selection cases with synthetic roles')
+print(f'{len(streams)} streams of 1024 original LuaJIT draws')

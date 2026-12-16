@@ -266,6 +266,13 @@ public sealed partial class OwnedAssetTests
         Assert.Equal(3,target.LevelRules()!.Curves[1].Length);
         var originalLevels=target.LevelRules()!;
         Assert.Equal(3,originalLevels.PlayerLevelLimit);
+        var curveRevision=target.Levels()!.Revision;
+        foreach (var changed in new[]{"[1,20,35]","[0,19,36]","[0,20,34,1]"})
+        {
+            File.WriteAllText(input,valid.Replace("[0,20,35]",changed));
+            Assert.Throws<InvalidDataException>(()=>target.Initialize(directory,input));
+            Assert.Equal(curveRevision,target.Levels()!.Revision);
+        }
         foreach (var replacement in new[]{"","\"playerLevelLimit\":0,","\"playerLevelLimit\":2,"})
         {
             File.WriteAllText(input,valid.Replace("\"playerLevelLimit\":3,",replacement));
@@ -283,6 +290,22 @@ public sealed partial class OwnedAssetTests
         Costs(exact,multi);
         var levelRevision=target.Levels()!.Revision;
         Costs(multi,exact);
+        Assert.Equal(levelRevision,target.Levels()!.Revision);
+        var options=exact with {AlternativeCosts=[new(){[10010]=10},new(){[10012]=5}]};
+        Costs(options,multi);
+        var optionsRevision=target.Levels()!.Revision;
+        Assert.NotEqual(levelRevision,optionsRevision);
+        Costs(multi,options with {AlternativeCosts=options.AlternativeCosts!.Reverse().ToArray()});
+        Assert.NotEqual(optionsRevision,target.Levels()!.Revision);
+        Costs(multi,options);
+        foreach (var invalid in new SortedDictionary<int,int>[][] {
+            [],[null!],[new()],[new(){[10010]=11}],[new(){[10010]=0,[10012]=5}],
+            [new(){[999]=10}],[exact.ItemCost],[new(){[10010]=10},new(){[10010]=10}]})
+        {
+            Assert.Throws<InvalidDataException>(()=>Costs(exact with {AlternativeCosts=invalid},multi));
+            Assert.Equal(optionsRevision,target.Levels()!.Revision);
+        }
+        Costs(exact,multi);
         Assert.Equal(levelRevision,target.Levels()!.Revision);
         Assert.Throws<InvalidDataException>(()=>Costs(exact));
         foreach (var bad in new[] {exact with {ItemCost=new(){[10010]=11}},exact with {ItemsOnly=null},
@@ -2515,6 +2538,60 @@ public sealed partial class OwnedAssetTests
         using var db=database.Open();
         using var ledger=Command(db,null,"SELECT sum(new_exp-old_exp) FROM hero_level_changes WHERE hero_id=$hero",("$hero",hero.Id));
         Assert.Equal(36L,ledger.ExecuteScalar());
+    }
+
+    [Fact]
+    public async Task LevelOptionsBindTheFirstAffordableReviewedCostToTheReceipt()
+    {
+        Limits();
+        rewards.Grant(id,new("fixture","options","1"),new([],[new(10010,10),new(10012,5)],[new("hero",500,1,500)]));
+        var hero=profiles.ReadRoster(account).Heroes.Single(x=>!x.IsMain);
+        var rules=new LevelRules([10000,1,9],new(){{10010,2},{10012,4},{10014,8},{10015,16}},
+            new(){{500,1}},new(){{1,[0,20,16]}}) {Payments=[
+            new(500,1,0,"auto",2,true,new(){[10010]=10}) {
+                AlternativeCosts=[new(){[10010]=2,[10012]=4},new(){[10012]=5}]}]};
+        using (var config=new SqliteDatabase(path+".catalog.sqlite3").Open())
+        using (var tx=config.BeginTransaction())
+        {
+            Execute(config,tx,"""
+                INSERT INTO hero_level_rules VALUES($r,$rules);
+                INSERT INTO active_config VALUES('hero_exp',$r);
+                """,("$r",Revision),("$rules",System.Text.Json.JsonSerializer.Serialize(rules)));
+            tx.Commit();
+        }
+        HeroProgression Service()=>new(new SqliteAssetRepository(new SqliteDatabase(path)),catalog);
+        var quote=Service().Check(account,hero.Id);
+        var wire=System.Text.Json.JsonSerializer.SerializeToElement(quote,System.Text.Json.JsonSerializerOptions.Web);
+        Assert.Equal(hero.Id.ToString(),wire.GetProperty("heroId").GetString());
+        Assert.Equal(500,wire.GetProperty("templateId").GetInt32());
+        Assert.Equal(0,Assert.Single(quote.Offers).CostIndex);
+        var request=new LevelHero(hero.Id,"auto",quote.Revision,Revision,Guid.NewGuid(),0);
+        Reject("level_payment_unavailable",()=>Service().LevelUp(account,request with {CostIndex=null}));
+        Reject("level_payment_unavailable",()=>Service().LevelUp(account,request with {CostIndex=1}));
+        Reject("invalid_level_request",()=>Service().LevelUp(account,request with {CostIndex=-1}));
+        // Simulate a stale quote even if the inventory writer failed to advance revision.
+        Change("UPDATE inventory_stacks SET quantity=3 WHERE character_id=$id AND item_template_id=10010");
+        Reject("level_payment_unavailable",()=>Service().LevelUp(account,request));
+        var option=Assert.Single(Service().Check(account,hero.Id).Offers);
+        Assert.Equal(1,option.CostIndex);
+        Assert.Equal(2,option.ItemCost[10010]);
+        Assert.Equal(4,option.ItemCost[10012]);
+        Reject("level_payment_unavailable",()=>Service().LevelUp(account,request with {CostIndex=2}));
+        request=request with {CostIndex=1};
+        var results=await Task.WhenAll(Enumerable.Range(0,4).Select(_=>Task.Run(()=>Service().LevelUp(account,request))));
+        Assert.All(results,result=>Assert.True(result.Exp==20 && result.Revision==quote.Revision+1 &&
+            result.ItemCost.SequenceEqual(option.ItemCost)));
+        Reject("request_conflict",()=>Service().LevelUp(account,request with {CostIndex=2}));
+        CharacterMigration.Apply(database);
+        Assert.Equal(20,Service().LevelUp(account,request).Exp);
+        var after=Service().Check(account,hero.Id);
+        Assert.Equal(2,after.Level);
+        Assert.All(after.Materials.Where(m=>m.TemplateId is 10010 or 10012),m=>Assert.Equal(1,m.Quantity));
+        var stock=new LevelInputs(1,500,false,1,0,new Dictionary<int,long>{{10012,5}});
+        Assert.Equal(2,Assert.Single(HeroProgression.Evaluate(stock,rules).Offers).CostIndex);
+        var unpriced=stock with {Quantities=new Dictionary<int,long>{{10014,3}},LotQuantities=new Dictionary<int,decimal>{{10010,10}}};
+        Assert.True(HeroProgression.Evaluate(unpriced,rules).Eligible);
+        Assert.Empty(HeroProgression.Evaluate(unpriced,rules).Offers);
     }
 
     [Fact]

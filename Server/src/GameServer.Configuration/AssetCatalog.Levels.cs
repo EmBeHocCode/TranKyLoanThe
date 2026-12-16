@@ -21,7 +21,7 @@ public sealed record LevelRules(int[] Factor, Dictionary<int,int> ItemExp, Dicti
 
     // HeroInfo.updateLevel adds the reported delta. A material list alone
     // never authorizes carry, rounding, clipping or crossing another level.
-    public long? ResolveTotal(LevelPayment payment,int[] curve,int limit)
+    public long? ResolveTotal(LevelPayment payment,int[] curve,int limit,SortedDictionary<int,int> cost)
     {
         int level=payment.Level,target=payment.TargetLevel;
         if (level<1 || target<=level || target>limit || target>curve.Length ||
@@ -30,7 +30,7 @@ public sealed record LevelRules(int[] Factor, Dictionary<int,int> ItemExp, Dicti
         if (steps.Any(x=>x<=0)) return null;
         long needed=steps.Sum(x=>(long)x)-earned;
         long granted=payment.GrantedExp??needed;
-        if (granted<needed || payment.ItemCost.Sum(x=>(decimal)x.Value*ItemExp[x.Key])!=granted)
+        if (granted<needed || cost.Sum(x=>(decimal)x.Value*ItemExp[x.Key])!=granted)
             return null;
         if (granted>needed && (target>=limit || target>=curve.Length || granted-needed>=curve[target]))
             return null;
@@ -63,11 +63,17 @@ public sealed partial class AssetCatalog
                 payment.TargetLevel<=payment.Level || payment.TargetLevel>rules.Curves[curveId].Length ||
                 payment.TargetLevel>rules.Factor[2] ||
                 (payment.Mode=="single" && payment.TargetLevel!=payment.Level+1) ||
-                payment.ItemCost is not {Count:>0 and <=4} ||
-                payment.ItemCost.Any(x=>x.Value<=0 || !rules.ItemExp.ContainsKey(x.Key)))
+                payment.AlternativeCosts is {Length:0})
                 throw new InvalidDataException("Invalid level payment.");
-            if (rules.ResolveTotal(payment,rules.Curves[curveId],rules.Factor[2])==null)
-                throw new InvalidDataException("Unverified level cost, EXP grant or target interval.");
+            var costs=new HashSet<string>(StringComparer.Ordinal);
+            foreach (var cost in (payment.AlternativeCosts??[]).Prepend(payment.ItemCost))
+            {
+                if (cost is not {Count:>0 and <=4} ||
+                    cost.Any(x=>x.Value<=0 || !rules.ItemExp.ContainsKey(x.Key)) ||
+                    !costs.Add(JsonSerializer.Serialize(cost)) ||
+                    rules.ResolveTotal(payment,rules.Curves[curveId],rules.Factor[2],cost)==null)
+                    throw new InvalidDataException("Unverified or repeated level cost, EXP grant or target interval.");
+            }
         }
         using var current = Command(db,tx,"""
             SELECT rules_json FROM hero_level_rules WHERE revision_id=(
@@ -81,9 +87,18 @@ public sealed partial class AssetCatalog
             if (prior.Payments?.Any(p=>!keys.Contains((p.TemplateId,p.Level,p.CurrentExp,p.Mode)))==true)
                 throw new InvalidDataException("Incomplete replacement level costs.");
             foreach (var (id,curve) in prior.HeroCurves)
+            {
+                var previous=prior.Curves[curve];
                 if (!rules.HeroCurves.TryGetValue(id,out var replacement) ||
-                    rules.Curves[replacement].Length < prior.Curves[curve].Length)
+                    rules.Curves[replacement].Length < previous.Length)
                     throw new InvalidDataException("Incomplete replacement EXP curves.");
+                // Player and companion rows store cumulative EXP. A new price or a new
+                // curve ID is safe only if earned thresholds keep their old meaning.
+                // Reader exports may have trailing zeroes reserved for future levels.
+                int used=Math.Max(1,Array.FindLastIndex(previous,x=>x>0)+1);
+                if (!previous.AsSpan(0,used).SequenceEqual(rules.Curves[replacement].AsSpan(0,used)))
+                    throw new InvalidDataException("Changing established EXP thresholds requires a player migration.");
+            }
         }
         // Lua pairs() has no ordering guarantee. An equivalent export must keep its revision.
         var bytes = JsonSerializer.SerializeToUtf8Bytes(rules with {

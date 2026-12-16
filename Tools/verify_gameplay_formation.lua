@@ -1381,7 +1381,7 @@ end
 local arm=payload.ownedAssets.equipment[1]
 arm.revision,arm.equipType="3",2
 arm.level,arm.baseAttributes=3,{["1"]=12,["11"]=250}
-payload.levelCheck={level=6,limit=30,expNeeded=7,expHeld=8,currentExp=3,levelExp=10}
+payload.levelCheck={heroId=first,templateId=795,level=6,limit=30,expNeeded=7,expHeld=8,currentExp=3,levelExp=10}
 payload.levelCheck.revision,payload.levelCheck.configRevision="42",string.rep("b",64)
 payload.levelCheck.materials={}
 for i,id in ipairs({10010,10012,10014,10015}) do
@@ -1699,13 +1699,21 @@ do
     single.grantedExp,single.totalExp=nil,60
     quote.currentExp,quote.expNeeded,quote.expHeld=2,8,10
     quote.materials[1].quantity="5"
-    quote.offers[2]={mode="auto",targetLevel=8,totalExp=62,itemCost={["10010"]=5}}
+    quote.offers[2]={mode="auto",targetLevel=8,totalExp=62,itemCost={["10010"]=5},costIndex=2}
+    for _,bad in ipairs({{second,795,0},{first,796,0},{first,795,-1},{first,795,0.5},{first,795,2147483648}}) do
+        quote.heroId,quote.templateId,single.costIndex=unpack(bad)
+        reload()
+        before=#requests
+        levels.events.Button_levelUp()
+        assert(#requests==before)
+    end
+    quote.heroId,quote.templateId,single.costIndex=first,795,0
     reload()
     failure="stale_profile"
     levels.events.Button_levelUpFive()
     local req=requests[#requests]
     assert(req[1]=="beginLevelUp" and req[2][1]==first and req[2][2]=="auto")
-    assert(req[2][3]=="42" and req[2][4]==quote.configRevision)
+    assert(req[2][3]=="42" and req[2][4]==quote.configRevision and req[2][5]==2)
     before=#requests
     levels.events.Button_levelUp()
     assert(#requests==before and not detail.root.removed)
@@ -1713,7 +1721,8 @@ do
     reload()
     local original,complete=host.request
     host.request=function(method,args,signature,done)
-        assert(not complete and method=="beginLevelUp" and args[2]=="single")
+        assert(not complete and method=="beginLevelUp" and args[2]=="single" and args[5]==0)
+        assert(signature:match("String;I%)Z$"))
         complete=done
     end
     levels.events.Button_levelUp()

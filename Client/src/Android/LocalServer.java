@@ -273,12 +273,15 @@ final class LocalServer {
             return new Result("ok",null,readProfile(session));
         });
     }
-    synchronized boolean levelUp(String hero, String mode, String revision, String config) {
+    synchronized boolean levelUp(String hero, String mode, String revision, String config, int costIndex) {
         String session = bearer;
-        if (session == null || !("single".equals(mode) || "auto".equals(mode))) return false;
-        return begin(() -> mutate(session, ROSTER + "/level-up",new JSONObject()
-            .put("heroId",Long.parseLong(hero)).put("mode",mode)
-            .put("revision",Long.parseLong(revision)).put("configRevision",config)));
+        if (session == null || costIndex < -1 || !("single".equals(mode) || "auto".equals(mode))) return false;
+        return begin(() -> {
+            JSONObject payload=new JSONObject().put("heroId",Long.parseLong(hero)).put("mode",mode)
+                .put("revision",Long.parseLong(revision)).put("configRevision",config);
+            if (costIndex >= 0) payload.put("costIndex",costIndex);
+            return mutate(session, ROSTER + "/level-up",payload);
+        });
     }
 
     synchronized boolean levelCheck(String hero) {

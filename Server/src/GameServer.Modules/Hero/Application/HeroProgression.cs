@@ -47,12 +47,14 @@ public sealed class HeroProgression(SqliteAssetRepository assets, AssetCatalog c
         var state = assets.ReadLevelInputs(account,heroId);
         if (state.IsMain) throw new GameFault(409,"main_hero");
         var policy = catalog.Levels() ?? throw new GameFault(503,"level_policy_unavailable");
-        return Evaluate(state,policy.Rules) with {Revision=state.Revision,ConfigRevision=policy.Revision};
+        return Evaluate(state,policy.Rules) with {HeroId=heroId,TemplateId=state.TemplateId,
+            Revision=state.Revision,ConfigRevision=policy.Revision};
     }
 
     public LevelResult LevelUp(string account, LevelHero request)
     {
-        if (request.HeroId<1 || request.Mode is not ("single" or "auto") || request.ConfigRevision?.Length!=64)
+        if (request.HeroId<1 || request.Mode is not ("single" or "auto") || request.ConfigRevision?.Length!=64 ||
+            request.CostIndex is <0)
             throw new GameFault(400,"invalid_level_request");
         var policy=catalog.Levels();
         return assets.LevelUp(account,request,state=>
@@ -61,7 +63,7 @@ public sealed class HeroProgression(SqliteAssetRepository assets, AssetCatalog c
             if (policy==null || request.ConfigRevision!=policy.Revision) throw new GameFault(409,"catalog_changed");
             var check=Evaluate(state,policy.Rules);
             if (!check.Eligible) throw new GameFault(409,check.Reason!);
-            return check.Offers.SingleOrDefault(x=>x.Mode==request.Mode)
+            return check.Offers.SingleOrDefault(x=>x.Mode==request.Mode && x.CostIndex==request.CostIndex)
                 ?? throw new GameFault(409,"level_payment_unavailable");
         });
     }
@@ -96,10 +98,18 @@ public sealed class HeroProgression(SqliteAssetRepository assets, AssetCatalog c
         foreach (var p in rules.Payments ?? [])
         {
             if (p.TemplateId!=hero.TemplateId || p.Level!=hero.Level || p.CurrentExp!=earned ||
-                p.TargetLevel>limit || p.ItemsOnly!=true ||
-                p.ItemCost.Any(x=>hero.Quantities.GetValueOrDefault(x.Key)<x.Value)) continue;
-            if (rules.ResolveTotal(p,curve,limit) is not long total) continue;
-            offers.Add(new(p.Mode,p.TargetLevel,total,p.ItemCost,p.GrantedExp));
+                p.TargetLevel>limit || p.ItemsOnly!=true) continue;
+            int index=0;
+            foreach (var cost in (p.AlternativeCosts??[]).Prepend(p.ItemCost))
+            {
+                if (cost.All(x=>hero.Quantities.GetValueOrDefault(x.Key)>=x.Value))
+                {
+                    if (rules.ResolveTotal(p,curve,limit,cost) is long total)
+                        offers.Add(new(p.Mode,p.TargetLevel,total,cost,p.GrantedExp,p.AlternativeCosts==null ? null : index));
+                    break;
+                }
+                index++;
+            }
         }
         return new(hero.Level,limit,remaining,available,available>=remaining,available<remaining ? "item_limit" : null)
             { CurrentExp=earned,LevelExp=required,Materials=materials,Offers=offers };

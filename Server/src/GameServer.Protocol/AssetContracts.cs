@@ -60,10 +60,17 @@ public sealed record LevelInputs(int CharacterLevel, int TemplateId, bool IsMain
 }
 public sealed record LevelPayment(int TemplateId, int Level, int? CurrentExp, string Mode, int TargetLevel,
     bool? ItemsOnly, SortedDictionary<int,int> ItemCost,
-    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] long? GrantedExp=null);
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] long? GrantedExp=null)
+{
+    // Optional reviewed substitutions, in billing order. Not exported by the reader.
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public SortedDictionary<int,int>[]? AlternativeCosts { get; init; }
+}
 public sealed record LevelOffer(string Mode, int TargetLevel, long TotalExp, SortedDictionary<int,int> ItemCost,
-    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] long? GrantedExp=null);
-public sealed record LevelHero(long HeroId, string Mode, long Revision, string ConfigRevision, Guid RequestId);
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] long? GrantedExp=null,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? CostIndex=null);
+public sealed record LevelHero(long HeroId, string Mode, long Revision, string ConfigRevision, Guid RequestId,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? CostIndex=null);
 public sealed record LevelResult(long Revision, long HeroId, int OldLevel, int NewLevel, long Exp,
     SortedDictionary<int,int> ItemCost,
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] long? GrantedExp=null);
@@ -75,6 +82,8 @@ public sealed record LevelMaterial(int TemplateId, string Table, int UnitExp,
 }
 public sealed record LevelCheck(int Level, int Limit, long? ExpNeeded, decimal? ExpHeld, bool Eligible, string? Reason)
 {
+    [JsonNumberHandling(JsonNumberHandling.WriteAsString)] public long HeroId { get; init; }
+    public int TemplateId { get; init; }
     public long? CurrentExp { get; init; }
     public int? LevelExp { get; init; }
     public IReadOnlyList<LevelMaterial> Materials { get; init; } = [];

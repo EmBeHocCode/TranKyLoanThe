@@ -280,12 +280,13 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                     message("Dữ liệu đã thay đổi. Hãy mở lại thông tin tướng.")
                 else message("Chưa xác nhận tăng cấp. Hãy thử lại.") end
             end
-            host.request("beginLevelUp",{hero.id,mode,quote.revision,quote.configRevision},
-                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z",finish,finish)
+            host.request("beginLevelUp",{hero.id,mode,quote.revision,quote.configRevision,quote.authorized[mode]},
+                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)Z",finish,finish)
         end
         local function validateOffers(result)
             if result.eligible~=true or type(result.offers)~="table" or #result.offers==0 then return end
-            assert(result.level==hero.level and result.revision:match("^%d+$") and #result.configRevision==64)
+            assert(result.heroId==hero.id and result.templateId==hero.templateId and result.level==hero.level)
+            assert(result.revision:match("^%d+$") and #result.configRevision==64)
             if type(hero.attributes)=="table" then assert(hero.attributes.ownerRevision==result.revision) end
             local curve=assert(tonumber(record.exp_id))
             local reader=setmetatable({getRowById=function(_,id)
@@ -314,7 +315,9 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                     assert(offer.totalExp>threshold and offer.totalExp<threshold+reader:getNextLevelNeedExpById(curve,target))
                 end
                 assert(reader:getLevelByTotalExp(offer.totalExp,hero.level,curve)==target)
-                allowed[offer.mode]=true
+                local index=offer.costIndex
+                assert(index==nil or type(index)=="number" and index>=0 and index<=2147483647 and index==math.floor(index))
+                allowed[offer.mode]=index or -1
             end
             result.authorized=allowed
         end

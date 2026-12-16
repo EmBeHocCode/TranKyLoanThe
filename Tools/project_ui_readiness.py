@@ -87,7 +87,7 @@ GAMEPLAY_SLICES = {
     "operation:formation-remove": "Level 30, receipt, automatic standard gear return and full-bag rollback.",
     "operation:item-craft": "Exact set count, owner bag space, stale requests, replay and delayed outputs tested with synthetic recipes. Original quantities pending.",
     "operation:equipment": "Grant and recipe levels, transfers, reinforcement, refinement and rollback. Config-defined fixture gear equipped on slot 2 through JVM and HTTP. CONFIG-01 and MSI-01 pending.",
-    "operation:hero-level": "Exact payments and explicit EXP carry below cap. New template via manifest, JVM, HTTP and SQLite verified 22 + 14, retry and restart. CONFIG-01 and MSI-01 pending.",
+    "operation:hero-level": "Exact payments and explicit EXP carry below cap. New template via manifest, JVM, HTTP and SQLite verified 22 + 14, retry and restart. Alternative costs verified on JVM and SQLite, including stale choice rejection and retry. CONFIG-01 and MSI-01 pending.",
 }
 ARM_DETAIL = ("UI_armAndTreasure_main", "UI_armAndTreasure_mainItem", "UI_Tips_ArmStrengthCell",
               "UI_Tips_ArmDesCell", "UI_armAndTreasure_strength", "UI_armAtt_cell", "UI_armAndTreasure_strength_0")

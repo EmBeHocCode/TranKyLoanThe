@@ -1161,11 +1161,13 @@ do
         if kind=="function_node" then return {require_lv=gates[id],require_strongh_id=id==62 and "100206" or ""} end
         if kind=="current_config" then return {current_version_copy=order,copy_fresher_reward="4|10010|1"} end
         if kind=="item_normal" and id==10010 then return {name="Chapter box",quality="3"} end
-        if kind=="strongh" then return {at_copy_id=bad and 0 or id==104 and 2001 or id+899,default_limit="3"} end
+        if kind=="strongh" then return {at_copy_id=bad and 0 or id==104 and 2001 or id+899,default_limit="3",
+            star_number="3",stamina_cost_win="5"} end
         assert(kind=="copy" or kind=="copy_elite")
         return {copy_type=id==2001 and 2 or 1,chapter="Chapter "..id,name="Name "..id,icon="building_hulaoguan",
             is_show=id==1000 and "0" or "1",image_name_word="1001",icon_offset="4|8",
             strongh_number=1,strongh_1=expected[id],level_require="1",next_copy=id==1001 and 1002 or nil,
+            score_require="1|2|3",open_function_name="jingjichang",
             open_copy_id=id==1001 and "1002" or "",require_copy_id=id==1002 and "1001" or ""}
     end
     CCArmature.create=function(_,key)
@@ -1176,6 +1178,8 @@ do
     local m=require("scripts/campaign")
     local projection=m.project()
     assert(#projection.chapters==4 and projection.chapters[2].opens[1]==1002)
+    local projected=projection.chapters[3]
+    assert(projected.scores[3]==3 and projected.stages[1].maxStars==3 and projected.stages[1].winCost==5)
     assert(projection.chapters[3].requires[1]==1001 and projection.chapters[4].stages[1].limit==3)
     bad=true
     assert(not pcall(m.project))
@@ -1253,6 +1257,29 @@ do
     view.chapters[2].passed=1
     p=enter(view)
     assert(opened.UI_cuplicate_chooseItem:getUIByName("Label_chapter").text=="Chapter 1002",diagnostic)
+    local c=view.chapters[3]
+    c.stages,c.passed,c.stars,c.scores={{id=103,open=true}},1,2,{1,2,3}
+    local function checkChapter(text,complete)
+        diagnostic=nil
+        p=enter(view)
+        local cell=opened.UI_cuplicate_chooseItem
+        assert(cell:getUIByName("Image_starBg").visible==(text~=nil),diagnostic)
+        assert(cell:getUIByName("Label_star").text==text,diagnostic)
+        assert(cell:getUIByName("Image_complete").visible==complete,diagnostic)
+        return cell
+    end
+    checkChapter("2/3",false)
+    c.stars=3
+    checkChapter("3/3",true)
+    c.scores={1,2,4}
+    checkChapter(nil,false)
+    c.stars,c.scores=nil,{1,2,3}
+    checkChapter(nil,false)
+    c.stars,c.passed=0,0
+    local activeCell=checkChapter("0/3",false)
+    assert(activeCell:getUIByName("Image_functionName").portrait=="gameImage/functionName/jingjichang.png")
+    assert(activeCell:getUIByName("Image_nameBg").children[1].y==210,diagnostic)
+    c.stars,c.passed=3,1
     order="1001|2001"
     diagnostic=nil
     p=enter(view)

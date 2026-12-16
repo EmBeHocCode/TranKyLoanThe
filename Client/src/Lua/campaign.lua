@@ -23,6 +23,16 @@ local function milestones()
     return result
 end
 
+local function scores(row)
+    local values=ids(row.score_require)
+    if not values then return end
+    assert(#values<=3)
+    for i,n in ipairs(values) do
+        assert(n>(values[i-1] or 0))
+    end
+    return values
+end
+
 -- Called only by the explicit local catalog export. Follow referenced stages
 -- in ordinal order and cross-check the reverse mapping before emitting numbers.
 function campaign.project()
@@ -35,11 +45,16 @@ function campaign.project()
             local chapter={id=id,kind=kind,level=assert(tonumber(row.level_require)),
                 peakForce=tonumber(row.fc_require),requires=ids(row.require_copy_id),
                 opens=ids(row.open_copy_id),stages={}}
+            local known,thresholds=pcall(scores,row)
+            if known then chapter.scores=thresholds end
             for i=1,count do
                 local sid=assert(tonumber(row["strongh_"..i]))
                 local stage=data.row("copy","strongh",sid)
                 assert(tonumber(stage.at_copy_id)==id and tonumber(stage.default_limit)>0)
                 chapter.stages[i]={id=sid,limit=tonumber(stage.default_limit),opens=ids(stage.open_strongh_id)}
+                local max,cost=tonumber(stage.star_number),tonumber(stage.stamina_cost_win)
+                if max and max>=1 and max<=3 and max%1==0 then chapter.stages[i].maxStars=max end
+                if cost and cost>=0 and cost<=2147483647 and cost%1==0 then chapter.stages[i].winCost=cost end
             end
             chapters[#chapters+1]=chapter
         end
@@ -63,7 +78,8 @@ local function chapterData(view,kind)
     local db,tableName=kind==1 and "copy" or "copy_small",kind==1 and "copy" or "copy_elite"
     local chapters,opened,records,complete={},{},{},{}
     for _,chapter in ipairs(view.chapters) do
-        if type(chapter.stages)=="table" and #chapter.stages>0 then
+        if type(chapter.stages)=="table" and #chapter.stages>0 and type(chapter.passed)=="number"
+            and chapter.passed%1==0 and chapter.passed>=0 and chapter.passed<=#chapter.stages then
             complete[chapter.id]=chapter.passed==#chapter.stages
         end
         if chapter.kind==kind then chapters[chapter.id]=chapter end
@@ -75,7 +91,22 @@ local function chapterData(view,kind)
         assert(tonumber(row.copy_type)==kind)
         local offset=data.fields(((row.icon_offset or ""):gsub(",","|")),"|")
         local nextId=tonumber(row.next_copy)
+        local known,limits=pcall(scores,row)
+        local chapter=chapters[id]
+        local stars
+        if known and limits and type(chapter.scores)=="table" and #limits==#chapter.scores
+            and type(chapter.stars)=="number" and chapter.stars>=0 and chapter.stars%1==0 then
+            stars=chapter.stars
+            for i,n in ipairs(limits) do if n~=chapter.scores[i] then stars=nil end end
+        end
+        local picture=row.open_function_name
+        if type(picture)=="string" and picture:match("^[%w_%-]+$") and picture~="0" then
+            local path="gameImage/functionName/"..picture..".png"
+            local found=CCFileUtils:sharedFileUtils():fullPathForFilename(path)
+            if not found or found=="" or found==path then picture=nil end
+        else picture=nil end
         records[id]={id=id,chapterName=row.chapter,nameWordImage=row.image_name_word,copyType=kind,
+            scores=known and limits or nil,stars=stars,openFuncNamePic=picture,
             nextChapterId=chapters[nextId] and nextId or nil,icon=row.icon,iconOffset={tonumber(offset[1]),tonumber(offset[2])},
             name=row.name,isShow=tonumber(row.is_show),level_limit=tonumber(row.level_require),
             requireChapters=ids(row.require_copy_id),fc_require=tonumber(row.fc_require)}
@@ -194,6 +225,8 @@ local function showMap(host,layout,modules,env,proxy,parent,view,kind,message,ac
         return complete[id]
     end
     proxy.getChapterIds=function() return visible,last end
+    proxy.getChapterStarNum=function(_,id) return records[id].stars end
+    local chapterDto=modules("CopyChapterDto")
     local dto=modules("ListViewUnfixedWidthDto")
     function dto:new() return setmetatable({},{__index=self}) end
     local function renderCell(root,entry,index)
@@ -205,6 +238,8 @@ local function showMap(host,layout,modules,env,proxy,parent,view,kind,message,ac
         local model=setmetatable({_container=container,_buildingImg=ImageView:create()},{__index=module})
         for key,name in pairs({_chapterLbl="Label_chapter",_chapterBgImg="Image_chapterBg",_nameImg="Image_name_word",
             _nameBgImg="Image_nameBg",_buildingPanel="Panel_building",_conditionLbl="Label_condition",
+            _starLbl="Label_star",_starBgImg="Image_starBg",_completeImg="Image_complete",
+            _openFuncPanel="Panel_function",_openFuncNameImg="Image_functionName",
             _conditionBgImg="Image_condition"}) do model[key]=cell:getUIByName(name) end
         model._buildingPanel:addChild(model._buildingImg)
         model._buildingImg:setAnchorPoint(ccp(0,0))
@@ -213,8 +248,21 @@ local function showMap(host,layout,modules,env,proxy,parent,view,kind,message,ac
             cell:getUIByName(key):setVisible(false)
         end
         function model:_updateJiBanLayer() end
+        -- Chest flags and tutorial state cannot be inferred from the star total.
+        function model:_checkHasBox() cell:getUIByName("Image_prompt"):setVisible(false) end
+        function model:updateGuide() end
+        function model:_addSwordArmature()
+            host.armature("copy/fubenjian")
+            module._addSwordArmature(self)
+        end
         function model:_changeHandler()
             local locked=not opened[self._chapterId]
+            if not locked and self._chapterDto.stars~=nil and complete[self._chapterId]~=nil then
+                self._chapterDto.getProgressMaxStarNum=chapterDto.getProgressMaxStarNum
+                module._changeHandler(self)
+                return
+            end
+            self:_showOpenFuncName()
             self._conditionBgImg:setVisible(locked)
             local label=""
             if locked then

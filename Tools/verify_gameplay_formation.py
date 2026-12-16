@@ -335,12 +335,17 @@ def verify(apk, assets):
         for relative in ("gameImage/priceIcon/coppericon.png", "gameImage/priceIcon/goldicon.png",
                          "gameImage/priceIcon/execution.png", "jsonUI/publicSource/main_button/activity_activity.png"):
             assert archive.read("assets/res/" + relative).startswith(b"\x89PNG\r\n\x1a\n"), relative
-        for extension in ("xmlb", "plistb", "pvr.ccz"):
-            path = f"res/ArmatureRes/bag/hechenganniuTX.{extension}"
-            source = assets / "exported" / path
-            if not source.exists():
-                source = assets / "assets" / path
-            assert archive.read("assets/" + path) == source.read_bytes(), path
+        for armature in ("bag/hechenganniuTX", "copy/fubenjian"):
+            for extension in ("xmlb", "plistb", "pvr.ccz"):
+                path = f"res/ArmatureRes/{armature}.{extension}"
+                source = assets / "exported" / path
+                if not source.exists():
+                    source = assets / "assets" / path
+                assert archive.read("assets/" + path) == source.read_bytes(), path
+        icons = list((assets / "exported/res/gameImage/functionName").glob("*.png"))
+        assert icons
+        for icon in icons:
+            assert archive.read("assets/res/gameImage/functionName/" + icon.name) == icon.read_bytes(), icon.name
         for fallback in ("image", "button"):
             assert archive.read(f"assets/res/GUI/{fallback}.png") == (assets / f"exported/res/GUI/{fallback}.png").read_bytes()
         for name in LAYOUTS:

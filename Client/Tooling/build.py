@@ -111,7 +111,7 @@ for loading_effect in ("shuaxindaiji", "chuchangyunTX", "loadingjindutiaoTX", "l
 RUNTIME_RESOURCES.update(f"ArmatureRes/main/tianmingqiuTX.{ext}" for ext in ("pvr.ccz", "plistb", "xmlb"))
 RUNTIME_RESOURCES.update(f"ArmatureRes/bag/hechenganniuTX.{ext}" for ext in ("pvr.ccz", "plistb", "xmlb"))
 RUNTIME_RESOURCES.update(f"gameImage/copyRoad/road_bg{i}.jpg" for i in range(1,6))
-for name in ("fubensuipianTX_1", "fubensuipianTX_2",
+for name in ("fubensuipianTX_1", "fubensuipianTX_2", "fubenjian",
              *(p.stem for p in (RES_RAW / "ArmatureRes/copy").glob("fubenjianzhu_*.xmlb"))):
     RUNTIME_RESOURCES.update(f"ArmatureRes/copy/{name}.{ext}" for ext in ("pvr.ccz","plistb","xmlb"))
 for effect in ("jiemianTX_yinbi", "jiemianTX_yuanbao"):
@@ -216,6 +216,7 @@ CONTROLLERS = (
     "game.struct.link.LinkDto",
     "game.modules.copy.CopyConsts",
     "game.modules.copy.CopyProxy",
+    "game.struct.copy.CopyChapterDto",
     "game.dbReader.CurrentConfigReader",
     "game.modules.copy.CopyFresherRewardPanel",
     "game.struct.item.TemplateItem",
@@ -379,7 +380,8 @@ def stage_assets(archive, probe_rules=False):
         archive.writestr(f"assets/{name}", main.read_bytes())
     archive.writestr("assets/scripts/login_sounds.lua", sound_script())
     staged_files = dict(asset_files(stage_controllers(archive)))
-    for folder in ("gameImage/copyBuilding","gameImage/copyRoad","gameImage/fresherReward","jsonUI/publicSource/copy_word"):
+    for folder in ("gameImage/copyBuilding","gameImage/copyRoad","gameImage/fresherReward",
+                   "gameImage/functionName","jsonUI/publicSource/copy_word"):
         for image in sorted((RES_OUTPUT / folder).glob("*.png")):
             if re.fullmatch(r"[A-Za-z0-9_.-]+",image.stem) and image.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
                 staged_files[f"res/{folder}/{image.name}"]=image

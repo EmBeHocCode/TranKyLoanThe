@@ -38,16 +38,26 @@ public sealed class DirectWaveReplay(AssetCatalog catalog)
         return Simulate(start,active.Revision,active.Definitions,active.Damage);
     }
 
+    // Reconstruct the exact request even after a config switch. Only an existing
+    // receipt can succeed with an archived revision (checked inside the write).
+    internal byte[] ForSettlement(WaveStart start,string revision)
+    {
+        if (revision is not {Length:64}) throw new InvalidDataException("Missing battle revision.");
+        var rules=catalog.BattleSkills(revision)??throw new InvalidDataException("Missing battle catalog.");
+        return Simulate(start,rules.Revision,rules.Definitions,rules.Damage);
+    }
+
     // The digest must come from the independent server-side store. Recompute
     // every turn from the original seed rather than consuming recorded draws.
     public (int Round,int Result,ReplayTurn[] Turns) Verify(ReadOnlySpan<byte> bytes,ReadOnlySpan<byte> expectedHash)
     {
         if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(bytes),expectedHash))
             throw new InvalidDataException("Recorded wave checksum mismatch.");
-        return Reproduce(bytes);
+        var replay=Reproduce(bytes);
+        return (replay.Round,replay.Result,replay.Turns);
     }
 
-    internal (int Round,int Result,ReplayTurn[] Turns) Reproduce(ReadOnlySpan<byte> bytes)
+    internal (int Round,int Result,ReplayTurn[] Turns,ReplayPosition[] Positions,bool Mapped) Reproduce(ReadOnlySpan<byte> bytes)
     {
         Recording saved;
         try
@@ -60,7 +70,12 @@ public sealed class DirectWaveReplay(AssetCatalog catalog)
         var old=catalog.BattleSkills(saved.Revision)??throw new InvalidDataException("Historical skill catalog unavailable.");
         var actual=Simulate(saved.Start,old.Revision,old.Definitions,old.Damage);
         if (!bytes.SequenceEqual(actual)) throw new InvalidDataException("Recorded wave diverges from simulation.");
-        return (saved.Round,saved.Result,saved.Turns);
+        // Use the verified initial positions and historical grid, never today's
+        // roster. Enemy cells are outside the player's FormationPanel.
+        var cells=old.Grid?.ToDictionary(p=>p.Value,p=>p.Key);
+        var positions=saved.Start.Fighters.Select(f=>new ReplayPosition(f.Id,f.Enemy,f.Position,
+            !f.Enemy && cells!=null && cells.TryGetValue(f.Position,out int cell) ? cell : null)).ToArray();
+        return (saved.Round,saved.Result,saved.Turns,positions,old.Grid!=null);
     }
 
     private static byte[] Simulate(WaveStart start,string revision,IReadOnlyDictionary<int,SkillDefinition> definitions,

@@ -1447,7 +1447,28 @@ public sealed partial class OwnedAssetTests
             Assert.Throws<InvalidDataException>(()=>ImportDamage(bad));
             Assert.Equal(combat.Revision,target.BattleSkills()!.Value.Revision);
         }
-        VerifyDirectReplay(target,combat.Revision,()=>ImportDamage(document.Replace("7100,4600","7200,4600")));
+        Assert.Null(combat.Grid);
+        string Grid(string value)=>document[..^1]+",\"battleGrid\":"+value+"}";
+        const string positions="[6,0,24,8,11,17]";
+        foreach (var invalid in new[]{"[]","null","[6,0,24,8,11]","[6,0,24,8,11,6]","[6,-1,24,8,11,17]",
+            "[6,0,25,8,11,17]","[6,0,24,8,11,true]","[6,0,24,8,11,17,18]","[6,0,24,8,11,\"17\"]"})
+        {
+            Assert.Throws<InvalidDataException>(()=>ImportDamage(Grid(invalid)));
+            Assert.Equal(combat.Revision,target.BattleSkills()!.Value.Revision);
+        }
+        Assert.Throws<InvalidDataException>(()=>ImportDamage(Grid(positions).Replace(",\"battleDamage\":"+damage,"")));
+        Assert.Throws<InvalidDataException>(()=>ImportDamage("{\"version\":\"1.4.4199\",\"battleGrid\":"+positions+"}"));
+        ImportDamage(Grid(positions));
+        var mapped=target.BattleSkills()!.Value;
+        Assert.NotEqual(combat.Revision,mapped.Revision);
+        Assert.Equal(6,mapped.Grid![3]);
+        Assert.Equal(0,mapped.Grid[6]);
+        Assert.Equal(24,mapped.Grid[9]);
+        Assert.Null(target.BattleSkills(combat.Revision)!.Value.Grid);
+        Assert.Throws<InvalidDataException>(()=>ImportDamage(document));
+        Assert.Equal(mapped.Revision,target.BattleSkills()!.Value.Revision);
+        VerifyDirectReplay(target,mapped.Revision,()=>ImportDamage(
+            Grid("[0,6,24,8,11,17]").Replace("7100,4600","7200,4600")));
     }
 
     private void VerifyDirectReplay(AssetCatalog target,string revision,Action activateNext)

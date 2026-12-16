@@ -523,3 +523,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - PARTIAL. Nút Bố trận mở UI_lineUp_main và UI_lineUp_lock. Đã nối controller kéo, đổi chỗ, chuyển ô và lưu khi quay lại. Bản nháp Dev đề xuất vị trí theo thứ tự ô trống, chưa xác minh cách server gốc xếp mặc định. Không có lịch mở ô thì chỉ xem, không lưu. Trận pháp node 110 chưa có nghiệp vụ.
 - C# dùng formation_slots mode battle, tách khỏi main và trang bị. 93/93 test ở Build/Tests/20261216-175553480. Java → 5137 → SQLite thử lịch tổng hợp, chặn ID trùng và ô khóa, lưu hai vị trí 3 và 6, gửi lại, restart, hai DB qua integrity và FK. Đã dừng host.
 - BattleCellsFinal-unsigned.apk có 5.877 mục qua CRC, 112 controller, 90 layout khớp byte, 66 hợp đồng widget. LuaJIT kiểm kéo thả, vị trí đã lưu, ID trên 2^53, khóa và chống gửi trùng. 68 layout đạt tĩnh, 22 còn phụ thuộc, gồm nền public_big_zhenfa.jpg. Chưa kiểm native. Tiếp theo đối chiếu vị trí đã lưu với trận PvE và replay.
+
+## XII.4, XII.9–10, A3 · 17/12/2026 · Đối chiếu bố trận PvE
+
+- PARTIAL. Kiểm tướng theo ô, cấp mở, revision và bảng battleGrid trước khi chi lượt và thể lực. Khi tải lại replay, lấy vị trí từ trận đã xác minh theo revision cũ. Không trả ID sở hữu. Giữ byte biên nhận cũ và schema V4. CONFIG-01 còn thiếu ánh xạ thật.
+- Build/Tests/20261216-181214849 qua 94/94, LuaParity và build .NET sạch. Python kiểm nhóm nhập có phụ thuộc. Fixture đổi ô, đổi catalog, thử lại, ép lỗi ghi và ba lệnh đồng thời. HTTP 5139 trên bản sao fixture trả 401/404/200 theo quyền, ba lượt và vị trí đúng. Hai DB đạt integrity/FK. Host thử đã dừng.
+- Ma trận giữ 3.538 ID, cập nhật bằng chứng operation:copy-pass, chưa tăng trạng thái nghiệm thu. Tiếp theo nối dữ liệu đội hình vào khâu chuẩn bị trận phía server, vẫn chặn đầu vào chiến đấu chưa xác minh.

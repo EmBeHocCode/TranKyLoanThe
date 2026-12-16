@@ -8,7 +8,11 @@ namespace TranKyLoanThe.GameServer.Configuration;
 
 public sealed record FormationSlotRule(int Slot, int MinLevel);
 public sealed record FormationSchedule(string Revision, IReadOnlyList<FormationSlotRule> Slots);
-public sealed record BattlePositionPolicy(string Revision, IReadOnlyDictionary<int,int> Levels);
+public sealed record BattlePositionPolicy(string Revision, IReadOnlyDictionary<int,int> Levels)
+{
+    // FormationData.attack_sep_list is the panel and wire order, not combat initiative.
+    public static IReadOnlyList<int> Cells { get; } = Array.AsReadOnly<int>([3,6,9,2,5,8]);
+}
 
 public sealed class FormationPolicyCatalog(SqliteDatabase catalog)
 {
@@ -36,7 +40,7 @@ public sealed class FormationPolicyCatalog(SqliteDatabase catalog)
                         !int.TryParse(pair[1],NumberStyles.None,CultureInfo.InvariantCulture,out var pos) ||
                         !positions.TryAdd(pos,level)) throw new InvalidDataException("Invalid arrangement entry.");
                 }
-                if (!positions.Keys.SequenceEqual(new[]{2,3,5,6,8,9}))
+                if (!positions.Keys.SequenceEqual(BattlePositionPolicy.Cells.Order()))
                     throw new InvalidDataException("Incomplete battle position schedule.");
                 var hash=Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { positions })));
                 Execute(db,tx,"INSERT OR IGNORE INTO catalog_revisions VALUES($id,'1.4.4199','current_config-1-arrangement')",("$id",hash));

@@ -14,6 +14,8 @@ public sealed record CampaignEnd(long[] ActiveHeroes,int ActiveEnemies,int Allie
 
 public sealed partial class CampaignService
 {
+    private sealed record Deployment(int Actor,long Hero,int Cell,int Position);
+
     public VictoryHistory[] History(string account,int stageId) => reader.History(account,stageId);
 
     // Server battle integration only. No HTTP endpoint accepts a client verdict,
@@ -44,13 +46,20 @@ public sealed partial class CampaignService
             !instances.Values.Order().SequenceEqual(result.Formation.Where(id=>id>0).Order()))
             throw new GameFault(409,"formation_changed");
         var engine=new DirectWaveReplay(catalog);
-        var report=engine.Run(start,skillRevision);
+        var report=engine.ForSettlement(start,skillRevision);
         var actual=engine.Reproduce(report);
+        Deployment[]? lineup=null;
+        if (actual.Mapped)
+        {
+            lineup=actual.Positions.Where(f=>!f.Enemy).OrderBy(f=>f.Actor).Select(f=>
+                f.Cell is int cell ? new Deployment(f.Actor,instances[f.Actor],cell,f.Position) :
+                    throw new GameFault(409,"battle_position_unmapped")).ToArray();
+        }
         if (actual.Result!=FightConclusion.Win) throw new GameFault(409,"battle_lost");
         var survivors=actual.Turns[^1].After.Where(r=>!r.Dead && instances.ContainsKey(r.Id))
             .Select(r=>instances[r.Id]).ToArray();
         var end=new CampaignEnd(survivors,0,0,actual.Round,start.Limit,false,false,0,0);
-        return Settle(account,result,end,report,true);
+        return Settle(account,result,end,report,true,skillRevision,lineup);
     }
 
     public CampaignReplay Replay(string account,Guid battle)
@@ -62,13 +71,14 @@ public sealed partial class CampaignService
         {
             var replay=new DirectWaveReplay(catalog).Reproduce(saved.Recording);
             if (replay.Result!=FightConclusion.Win) throw new GameFault(409,"replay_invalid");
-            return new CampaignReplay(battle,saved.Stage,replay.Round,replay.Turns);
+            return new CampaignReplay(battle,saved.Stage,replay.Round,replay.Turns,replay.Positions);
         }
         catch (Exception e) when (e is InvalidDataException or ArgumentException or JsonException or NotSupportedException)
         { throw new GameFault(409,"replay_unverified"); }
     }
 
-    private VictoryReceipt Settle(string account,ResolvedVictory result,CampaignEnd end,ReadOnlySpan<byte> report,bool archive)
+    private VictoryReceipt Settle(string account,ResolvedVictory result,CampaignEnd end,ReadOnlySpan<byte> report,bool archive,
+        string? skillRevision=null,Deployment[]? lineup=null)
     {
         if (report.IsEmpty || result.CharacterId<1 || result.StageId<1 || result.ChapterId<1 ||
             result.ConfigRevision?.Length!=64 || result.Formation is not {Length:6} ||
@@ -89,11 +99,29 @@ public sealed partial class CampaignService
         catch (ArgumentOutOfRangeException) { throw new GameFault(409,"invalid_wave"); }
         if (verdict!=FightConclusion.Win)
             throw new GameFault(409,verdict==FightConclusion.Loss ? "battle_lost" : "battle_not_finished");
-        var boundary=JsonSerializer.SerializeToUtf8Bytes(end);
+        // Keep the original bytes of pre-grid receipts. For mapped battles the
+        // digest also binds actor IDs to their actual owned instances and cells.
+        var boundary=lineup==null ? JsonSerializer.SerializeToUtf8Bytes(end) :
+            JsonSerializer.SerializeToUtf8Bytes(new {end,lineup});
         string digest=Digest(report,boundary,archive ? result.BattleId : null);
         var levels=result.LevelRevision==null ? null : catalog.Levels();
-        return inventory.SettleVictory(account,result,digest,(state,template,exp)=>
+        return inventory.SettleVictory(account,result,digest,(state,template,exp,saved)=>
         {
+            var current=catalog.BattleSkills();
+            if (archive && current?.Revision!=skillRevision) throw new GameFault(409,"battle_catalog_changed");
+            if (lineup==null)
+            {
+                if (saved.Count!=0 || current?.Grid!=null || placement?.BattlePositions()!=null)
+                    throw new GameFault(409,"battle_grid_unverified");
+            }
+            else
+            {
+                if (saved.Count!=lineup.Length || lineup.Any(p=>!saved.TryGetValue(p.Cell,out var hero) || hero!=p.Hero))
+                    throw new GameFault(409,"battle_lineup_changed");
+                var gates=placement?.BattlePositions()??throw new GameFault(409,"arrangement_unverified");
+                if (lineup.Any(p=>!gates.Levels.TryGetValue(p.Cell,out var min) || state.Level<min))
+                    throw new GameFault(409,"slot_locked");
+            }
             var view=Evaluate(state,policy);
             if (view.Status!="ok") throw new GameFault(409,view.Status);
             if (view.ConfigRevision!=result.ConfigRevision) throw new GameFault(409,"catalog_changed");

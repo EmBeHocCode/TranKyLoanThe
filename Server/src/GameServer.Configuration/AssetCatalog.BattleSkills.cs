@@ -11,7 +11,17 @@ namespace TranKyLoanThe.GameServer.Configuration;
 public sealed partial class AssetCatalog
 {
     private sealed record BattleRules(SkillDefinition[] Skills,BuffRule[] Buffs,
-        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] PveDamageRules? Damage=null);
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] PveDamageRules? Damage=null,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int[]? Grid=null);
+
+    private static IReadOnlyDictionary<int,int> MapPositions(int[]? grid)
+    {
+        var cells=BattlePositionPolicy.Cells;
+        if (grid==null || grid.Length!=cells.Count || grid.Any(p=>p is <0 or >24) ||
+            grid.Distinct().Count()!=cells.Count)
+            throw new InvalidDataException("Expected six distinct 5x5 positions in FormationPanel order.");
+        return cells.Zip(grid).ToDictionary(p=>p.First,p=>p.Second);
+    }
 
     // Keep hashes of catalogs created before the optional numeric rage projection.
     private static readonly Lazy<JsonSerializerOptions> BattleJson = new(CreateBattleJson);
@@ -79,6 +89,14 @@ public sealed partial class AssetCatalog
             catch (Exception error) when (error is JsonException or ArgumentException)
             { throw new InvalidDataException("Invalid PvE damage configuration.",error); }
         }
+        int[]? grid=null;
+        if (root.TryGetProperty("battleGrid",out var gridSection))
+        {
+            if (damage==null) throw new InvalidDataException("Battle positions require matching damage rules.");
+            try { grid=gridSection.Deserialize<int[]>(ContentJson); }
+            catch (JsonException error) { throw new InvalidDataException("Invalid battle grid.",error); }
+            MapPositions(grid);
+        }
         BuffRule[] states=[];
         var stateIds=new HashSet<int>();
         if (root.TryGetProperty("battleBuffs",out var stateSection))
@@ -118,6 +136,7 @@ public sealed partial class AssetCatalog
         if (previous.ExecuteScalar() is string json)
         {
             var old=ReadBattleRules(json);
+            if (old.Grid!=null && grid==null) throw new InvalidDataException("Missing replacement battle grid.");
             if (old.Damage!=null && (damage==null || old.Skills.Where(s=>s.Attack!=null && s.Target!=null)
                 .Any(s=>!rows.Any(r=>r.Id==s.Id && r.Attack!=null && r.Target!=null))))
                 throw new InvalidDataException("Incomplete direct attack replacement.");
@@ -127,7 +146,7 @@ public sealed partial class AssetCatalog
         // Only the outer lookup is unordered. Preserve duplicates and order within each definition.
         var ordered=rows.OrderBy(r=>r.Id).ToArray();
         var bytes=states.Length==0 && damage==null ? JsonSerializer.SerializeToUtf8Bytes(ordered,BattleJson.Value) :
-            JsonSerializer.SerializeToUtf8Bytes(new BattleRules(ordered,states.OrderBy(r=>r.Id).ToArray(),damage),BattleJson.Value);
+            JsonSerializer.SerializeToUtf8Bytes(new BattleRules(ordered,states.OrderBy(r=>r.Id).ToArray(),damage,grid),BattleJson.Value);
         var revision=Convert.ToHexStringLower(SHA256.HashData(bytes));
         Execute(db,tx,"""
             INSERT OR IGNORE INTO catalog_revisions VALUES($r,'1.4.4199','battle-skills');
@@ -138,7 +157,7 @@ public sealed partial class AssetCatalog
     }
 
     public (string Revision,IReadOnlyDictionary<int,SkillDefinition> Definitions,IReadOnlyDictionary<int,BuffRule> Buffs,
-        PveDamageRules? Damage)? BattleSkills(string? revision=null)
+        PveDamageRules? Damage,IReadOnlyDictionary<int,int>? Grid)? BattleSkills(string? revision=null)
     {
         using var db=catalog.Open();
         using var query=Command(db,null,"""
@@ -151,6 +170,7 @@ public sealed partial class AssetCatalog
         var actual=Convert.ToHexStringLower(SHA256.HashData(bytes));
         if (actual!=row.GetString(0)) throw new InvalidDataException("Battle skill revision does not match stored rules.");
         var values=ReadBattleRules(row.GetString(1));
-        return (actual,values.Skills.ToDictionary(rule=>rule.Id),values.Buffs.ToDictionary(rule=>rule.Id),values.Damage);
+        return (actual,values.Skills.ToDictionary(rule=>rule.Id),values.Buffs.ToDictionary(rule=>rule.Id),values.Damage,
+            values.Grid==null ? null : MapPositions(values.Grid));
     }
 }

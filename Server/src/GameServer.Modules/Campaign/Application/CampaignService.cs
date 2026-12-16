@@ -8,7 +8,7 @@ using TranKyLoanThe.GameServer.Protocol;
 namespace TranKyLoanThe.GameServer.Modules.Campaign;
 
 public sealed partial class CampaignService(SqliteCampaignReader reader, AssetCatalog catalog,
-    SqliteAssetRepository inventory, ConfigCatalog unlocks)
+    SqliteAssetRepository inventory, ConfigCatalog unlocks, FormationPolicyCatalog? placement=null)
 {
     public OpponentView Opponents(string account,int stageId)
     {

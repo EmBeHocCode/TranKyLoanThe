@@ -26,6 +26,13 @@ class GameplayInputTests(unittest.TestCase):
             result=review(sample)
             self.assertEqual(["direct_use","item_sales"],result["heads"])
             self.assertEqual("baseline",review(sample.replace("authored","baseline"))["origin"])
+            mapped='{"version":"1.4.4199","origin":"authored","battleSkills":[],"battleDamage":{},"battleGrid":[6,0,24,8,11,17]}'
+            self.assertEqual(["battle_skills"],review(mapped)["heads"])
+            for invalid in (mapped.replace('"battleDamage":{},',''),mapped.replace('"battleSkills":[],',''),
+                            mapped.replace('0,24','0,25'),mapped.replace('6,0','6,6'),mapped.replace('6,0','6'),
+                            mapped.replace('6,0','true,0'),mapped.replace('6,0','-1,0')):
+                with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                    review(invalid)
             with self.assertRaises(ValueError):
                 review(sample+" ",result["sha256"])
             for rejected in (sample.replace('authored','fixture'),sample.replace('4199','4264'),

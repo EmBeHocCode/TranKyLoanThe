@@ -17,7 +17,8 @@ public sealed record VictoryUpdate(int Passed,int BestStars,int BestBits,int Cos
 public sealed partial class SqliteAssetRepository
 {
     public VictoryReceipt SettleVictory(string account,ResolvedVictory result,string digest,
-        Func<CampaignSnapshot,int,long,VictoryUpdate> evaluate,(byte[] Recording,byte[] Boundary)? replay=null) =>
+        Func<CampaignSnapshot,int,long,IReadOnlyDictionary<int,long>,VictoryUpdate> evaluate,
+        (byte[] Recording,byte[] Boundary)? replay=null) =>
         Write<VictoryReceipt>(account,result.BattleId,result.Revision,"campaign_victory",
             JsonSerializer.Serialize(new {result,digest}),result.ConfigRevision,(db,tx,id,_)=>
             {
@@ -26,11 +27,20 @@ public sealed partial class SqliteAssetRepository
                 using var seen=Command(db,tx,"SELECT 1 FROM campaign_victories WHERE battle_id=$key",("$key",key));
                 if (seen.ExecuteScalar()!=null) throw new GameFault(409,"battle_already_settled");
                 var formation=new long[6];
+                var saved=new Dictionary<int,long>();
                 using var slots=Command(db,tx,"""
-                    SELECT slot,hero_instance_id FROM formation_slots WHERE character_id=$id AND mode='main'
+                    SELECT slot,hero_instance_id,mode FROM formation_slots
+                    WHERE character_id=$id AND mode IN ('main','battle')
                     """,("$id",id));
                 using (var rows=slots.ExecuteReader())
-                    while (rows.Read()) formation[rows.GetInt32(0)-1]=rows.GetInt64(1);
+                    while (rows.Read())
+                    {
+                        int slot=rows.GetInt32(0);
+                        long hero=rows.GetInt64(1);
+                        if (rows.GetString(2)=="battle") saved.Add(slot,hero);
+                        else if (slot is >=1 and <=6) formation[slot-1]=hero;
+                        else throw new GameFault(409,"formation_changed");
+                    }
                 if (!formation.SequenceEqual(result.Formation)) throw new GameFault(409,"formation_changed");
                 var time=clock??TimeProvider.System;
                 // Ownership and the protagonist flag determine who earns EXP, never a slot index.
@@ -47,7 +57,7 @@ public sealed partial class SqliteAssetRepository
                     template=row.GetInt32(0);
                     exp=row.GetInt64(1);
                 }
-                var change=evaluate(SqliteCampaignReader.Read(db,tx,account,time),template,exp);
+                var change=evaluate(SqliteCampaignReader.Read(db,tx,account,time),template,exp,saved);
                 long now=time.GetUtcNow().ToUnixTimeSeconds();
                 using var attempt=Command(db,tx,"""
                     UPDATE campaign_attempts SET passes=passes+1

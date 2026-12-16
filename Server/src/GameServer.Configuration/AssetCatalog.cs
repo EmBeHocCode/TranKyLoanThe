@@ -95,7 +95,8 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                     ImportOpponents(db,tx,directory,opponents);
                 if (root.TryGetProperty("battleSkills",out var skills))
                     ImportBattleSkills(db,tx,directory,skills,root);
-                else if (root.TryGetProperty("battleBuffs",out _) || root.TryGetProperty("battleDamage",out _))
+                else if (root.TryGetProperty("battleBuffs",out _) || root.TryGetProperty("battleDamage",out _) ||
+                    root.TryGetProperty("battleGrid",out _))
                     throw new InvalidDataException("Battle modifiers require their matching skill projection.");
                 if (root.TryGetProperty("directUse",out var useRules))
                     ImportDirectUse(db,tx,normal,item,useRules,heroes,arms,rules,extraItems,prototypes,

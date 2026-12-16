@@ -53,7 +53,7 @@ RULE_HEADS = {
     "equipment":"equipment", "reinforcement":"reinforcement", "refinement":"refinement",
     "levels":"hero_exp", "fragments":"fragments"
 }
-RULE_DEPENDENCIES = {"battleBuffs":"battleSkills", "battleDamage":"battleSkills",
+RULE_DEPENDENCIES = {"battleBuffs":"battleSkills", "battleDamage":"battleSkills", "battleGrid":"battleDamage",
                      "oneClickBoxes":"directUse", "fragmentGroups":"fragments"}
 
 
@@ -84,6 +84,10 @@ def release_rules(path, expected_hash):
     require(groups and not groups.difference(RULE_HEADS, RULE_DEPENDENCIES), "unknown gameplay group")
     for child, parent in RULE_DEPENDENCIES.items():
         require(child not in groups or parent in groups, "missing gameplay dependency " + parent)
+    if "battleGrid" in groups:
+        grid=doc["battleGrid"]
+        require(isinstance(grid,list) and len(grid)==6 and all(type(p) is int and 0<=p<=24 for p in grid)
+                and len(set(grid))==6, "invalid battleGrid positions")
     return {"sha256":digest, "origin":doc["origin"], "groups":sorted(groups),
             "heads":sorted(RULE_HEADS[key] for key in groups if key in RULE_HEADS)}
 

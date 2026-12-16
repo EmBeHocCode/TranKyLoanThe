@@ -304,7 +304,9 @@ def main():
                 row["milestone2_evidence"] = (
                     "Server terminal wave appraisal verified on 70 LuaJIT cases. Atomic attempts, stamina, stars and owner history. "
                     "42 LuaJIT player EXP cases, cap and retry verified. One direct synthetic wave persisted with the receipt, "
-                    "recomputed using its historical skill catalog and read by the owner over HTTP. No live wave inputs, "
+                    "recomputed using its historical skill catalog and read by the owner over HTTP. Saved formation cells "
+                    "and gates checked before charging. Historical positions survive lineup and grid changes in fixtures. "
+                    "No verified baseline grid, live wave inputs, "
                     "client verdict endpoint, native playback, drops or loss settlement.")
             matches = [layout for key in sorted(names) for layout in by_name[key]]
             axes = mapped_state(row, matches, names, packaged)

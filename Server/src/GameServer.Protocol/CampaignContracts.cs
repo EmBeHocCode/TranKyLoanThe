@@ -38,4 +38,5 @@ public sealed record ReplayState(int Id,double Hp,double Power,bool Dead);
 public sealed record ReplayHit(int Id,int Flags,double Damage,double Cure,double Applied,double Gain,double Drain,double KillPower);
 public sealed record ReplayTurn(int Round,int Actor,int Skill,int Index,bool Fired,double CostDelta,double Gain,
     double Drain,ReplayHit[] Hits,int DrawCount,ReplayState[] After);
-public sealed record CampaignReplay(Guid BattleId,int StageId,int Round,ReplayTurn[] Turns);
+public sealed record ReplayPosition(int Actor,bool Enemy,int Position,int? Cell);
+public sealed record CampaignReplay(Guid BattleId,int StageId,int Round,ReplayTurn[] Turns,ReplayPosition[] Positions);

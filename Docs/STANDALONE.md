@@ -35,3 +35,14 @@ Không chuyển dữ liệu thật sang gói khác revision nếu chưa thử mi
 Ở checkout nguồn, có thể truyền thêm `-GameplayRules <tệp JSON>` và `-GameplayRulesSha256 <64 ký tự hex>` cho BuildRelease. Dùng hash lưu khi duyệt nội dung. Nguồn phải có `version` khớp baseline, `origin` là `baseline` hoặc `authored` và chỉ các nhóm đã hỗ trợ trong [hướng dẫn về DB trong kho nguồn](https://github.com/EmBeHocCode/TranKyLoanThe/blob/main/Database/README.md). Không dùng tệp quan sát, fixture hoặc đầu ra reader chưa duyệt. Nhãn nguồn và hash không tự chứng minh quyền sử dụng hay tính chính xác của dữ liệu.
 
 Kiểm trước bằng `python Tools/content.py rules <tệp JSON> --sha256 <hash đã duyệt>`. Lệnh kiểm cấu trúc nhóm, nguồn và hash. Khi build, C# đối chiếu lại hash trên chính byte nhập, kiểm ID và điều kiện nghiệp vụ bằng importer hiện có. Bản đóng gói chứa quy tắc trong seed SQLite, chỉ ghi hash, nguồn và danh sách nhóm trong deployment.json. Khi thay đổi quy tắc, tạo gói mới và thử trên DB riêng. Standalone không nhận tham số nhập quy tắc lúc khởi động.
+
+### Nâng cấp kiểm thử V4-016 sang V4-017
+
+Áp dụng cho hai gói có cùng revision nội dung, catalog và baseline. Chỉ dùng dữ liệu thử. Giữ riêng bản gốc, gói cũ và backup đã đối chiếu SHA-256.
+
+1. Khôi phục cặp backup bằng script của đúng gói cũ vào thư mục mới và giữ bản này cho rollback. Sao chép Runtime vừa khôi phục sang một thư mục trống dưới Build.
+2. Dùng Scripts/RunServer.ps1 của workspace với Environment Testing, cổng thử riêng, đường dẫn PlayerDatabase và CatalogDatabase của bản sao, ArtifactsPath trỏ đến đúng build tạo gói đích. Không nhập thêm catalog. Kiểm tra health rồi dừng host thử.
+3. Đối chiếu playerSchemaSha256 với gói đích, kiểm integrity_check, foreign_key_check và so sánh hai chiều toàn bộ bảng cũ. Hai bảng recruitment_counters và recruitment_rules phải trống với gói chưa có config chiêu mộ.
+4. Sao chép cặp DB đã kiểm vào Runtime chưa tồn tại của một bản gói đích riêng. Kiểm tra khởi động và health. Khi rollback, dừng bản mới rồi mở bản phục hồi ở bước 1. Không dùng chung thư mục dữ liệu hoặc sửa manifest để đổi phiên bản.
+
+Đã kiểm trên gói 3b04e8d và e8183f6. Không dùng quy trình này khi revision nội dung đã đổi hoặc đã có ghi mới cần hợp nhất.

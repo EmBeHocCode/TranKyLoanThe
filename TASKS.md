@@ -304,8 +304,8 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | A3.3 | PARTIAL | Nhập thử battleSkills, battleDamage và battleBuffs cùng revision, kiểm buffer, buff_condition và target. campaignOpponents gắn với revision campaign, kiểm liên kết monster và skill. Chưa có bản ghi thật. Catalog effect, NPC, campaign, dungeon, recruitment, reward, drop, shop, mission, achievement, activity và VIP theo mức xác minh từng module trong XII. |
 | A4.1 | PARTIAL | Import JSON, CSV, SQL giới hạn theo schema, export từng module. Kiểm ID, kiểu, liên kết và resource. Đồng bộ revision giữa server và APK. Kiểm hash đầu vào gameplay trước build và trước transaction nhập. |
 | A4.2 | PARTIAL | Ví dụ item, tướng, trang bị tự tạo dùng resource thử hợp lệ, kiểm seed, migration, backup và rollback. |
-| A5 | PARTIAL | Release sạch 3b04e8d đã chạy V4-016, kiểm 60 checksum và phục hồi hồ sơ qua HTTP. Chưa ký APK hoặc thử native. Không dùng DB người chơi hiện tại hoặc file nghiên cứu tạm. |
-| A6 | PARTIAL | Đã đối chiếu hồ sơ, ví, revision, integrity và FK sau khôi phục V4-016 trên DB thử. Đã chặn sai nội dung catalog dù revision vẫn đúng. Còn kiểm native và migration thật. Không nghiệm thu chỉ bằng cấu trúc thư mục. |
+| A5 | PARTIAL | Release sạch e8183f6 đã chạy V4-017, kiểm 60 checksum và phục hồi hồ sơ qua HTTP. Chưa ký APK hoặc thử native. Không dùng DB người chơi hiện tại hoặc file nghiên cứu tạm. |
+| A6 | PARTIAL | Đã đối chiếu hồ sơ, ví, revision, integrity và FK sau khôi phục V4-017 và rollback V4-016 trên DB thử. Đã chặn sai nội dung catalog dù revision vẫn đúng. Còn kiểm native và migration thật. Không nghiệm thu chỉ bằng cấu trúc thư mục. |
 | A7 | IN_PROGRESS | Duy trì AGENTS, TASKS, ma trận và commit theo nhóm. Không mở MSI, triển khai thật, chạm bản gốc hoặc đẩy dữ liệu riêng. |
 
 ## A1–A7, IX.5 và XII · 16/12/2026 · Nội dung theo config
@@ -616,3 +616,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - PARTIAL. Chỉ đọc các ID công khai trong raffle và vip. Bổ sung bản chiếu số Dev, import có revision, migration 017, GET recruitment theo chủ sở hữu. Không backfill, không rút tướng. Bộ đếm và định mức đều là fixture. Mốc hiển thị không xác định giải thưởng.
 - 3/3 test trọng tâm, 108/108 .NET và LuaParity tại Build/Tests/20261216-201005251, 0 lỗi và cảnh báo .NET. 15/15 test content. Build/HudGate/recruitment-http-56bf709a trên 5157 đã kiểm 401, 404, thiếu bộ đếm, đọc có dữ liệu và đọc lại sau restart. Bản sao V4-016 còn đủ các dòng cũ tại 5 bảng sau migration, integrity và FK đạt. Hai host thử đã dừng.
 - RecruitmentRead-unsigned.apk qua 6.010 CRC, 96 layout, 127 module, 72 hợp đồng widget và 10 ca LuaJIT dùng cùng dữ liệu với C#. 3.538 ID chỉ cập nhật operation:recruit. Còn 23 layout chờ, 3 atlas chưa đọc, Java 8. Chưa nghiệm thu native, chưa triển khai host chính. Tiếp theo kiểm bản phát hành sạch có migration 017 và khôi phục trong môi trường tách biệt.
+
+## A5–A6 · 17/12/2026 · Standalone V4-017 và đường lui V4-016
+
+- PARTIAL. Release/Local-e8183f6 từ Git archive sạch, cổng 5158. SHA-256 deployment.json b1716d43dba93c14940b647748b0a7d4f583c2ce6443752c9d36465e5fd82ed0. 60 checksum, 6.010 CRC. Build/Tests/clean-e8183f6/roundtrip-e151dd71 khởi tạo, backup, khôi phục vào thư mục mới rồi đăng nhập lại, khớp UID, ví, roster và 6 ô. Thiếu catalog chiêu mộ trả 503. Không cấp lượt. Cấu trúc sai bị chặn trước migration và backup, không đổi SHA-256 DB.
+- upgrade-af312e73 từ bản sao thử của 3b04e8d. Khôi phục trực tiếp khác gói bị từ chối. Migration trên bản sao với binary đích qua 5159, so sánh hai chiều 35 bảng player và 25 bảng config, hai bảng mới rỗng, FK và integrity đạt. Gói mới và bản rollback khởi động độc lập trên 5158 và 5153, đều đã dừng. Ma trận giữ nguyên trạng thái 3.538 ID. Chưa ký, mở MSI hay thay host chính.
+- Tiếp theo kiểm phí hiển thị chiêu mộ theo số dư của chính nhân vật và điều kiện lần đầu. Giữ chặn thanh toán, không coi mốc hiển thị là tỷ lệ hay cam kết thưởng.

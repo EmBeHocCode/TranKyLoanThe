@@ -1,5 +1,7 @@
 # Cây source chính thức
 
+[Chuẩn đích](TARGET_STRUCTURE.md) quy định quyền sở hữu và tiêu chí nghiệm thu. Hiện các môi trường Development và Testing ở trực tiếp trong Config để giữ đường dẫn khởi chạy. Standalone dùng Config/Server. Ví dụ tổng hợp ở Config/Gameplay/Examples tách khỏi dữ liệu vận hành. Tiến cấp dùng chung nghiệp vụ Hero khi chưa cần module độc lập. Runtime Dev giữ đường dẫn hiện hành để bảo toàn dữ liệu. Release dùng thư mục Runtime riêng. Chỉ tạo thư mục module khi có nội dung được kiểm chứng.
+
 ```text
 C:\GameRebuild
 ├── Client/                  Cocos/Lua Dev 03, Android HTTP adapter và tooling build

@@ -1,5 +1,6 @@
 # Trận Ký Loạn Thế
 
+- Đọc [chuẩn kiến trúc](Docs/TARGET_STRUCTURE.md) cùng checkpoint cuối TASKS.md và PENDING_USER_ACTIONS.md khi mở nhóm việc hoặc sau khi thu gọn ngữ cảnh.
 - Tiếp tục I–XIV trong TASKS.md. Tra FEATURE_MATRIX.csv ở root, Docs/SOURCE_STRUCTURE.md và đúng phần báo cáo giai đoạn 3–4 liên quan. Reports/FEATURE_MATRIX.csv chỉ lưu bằng chứng cục bộ. Tránh audit lại, refactor diện rộng, project và công cụ thừa.
 - Duy trì một client gameplay Cocos/Lua. Dùng lại runtime, Lua, controller, layout, HUD, menu, animation, điều hướng và điều kiện mở khóa từ nguồn được phép của 1.4.4199. Giữ màn hình khi thiếu backend, báo rõ thao tác chưa hỗ trợ. Preview chỉ dùng thử UI.
 - Server/TranKyLoanThe.sln dùng .NET 10, Modular Monolith và SQLite tách config khỏi người chơi. C# quyết định trạng thái. Ưu tiên Character → Economy → Inventory → Hero → Formation → Equipment → Progression → Recruitment → Battle → Campaign → ma trận còn lại.

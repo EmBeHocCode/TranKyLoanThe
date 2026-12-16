@@ -43,6 +43,26 @@ class CatalogTests(unittest.TestCase):
             with self.subTest(change=change),self.assertRaises(ValueError):
                 content.compile_pack(doc,content.root())
 
+    def test_motion_is_case_sensitive_bound_to_hero_and_part_of_revision(self):
+        hero=next(t for t in self.pack["templates"] if t["kind"]=="hero")
+        self.assertRegex(hero["motionSha256"],r"^[0-9a-f]{64}$")
+        for change in ({"motionKey":"../hero"},{"motionKey":hero["motionKey"].upper()},
+                       {"motionKey":"nanzhu_ZB26"},{"modelDisplay":{"bag":{"scale":2}}},
+                       {"modelDisplay":{"detail":{"crop":[0,0,2,2]}}}):
+            doc=copy.deepcopy(self.source)
+            doc["templates"][1].update(change)
+            with self.subTest(change=change),self.assertRaises(ValueError):
+                content.compile_pack(doc,content.root())
+        with tempfile.TemporaryDirectory() as work:
+            invalid=Path(work)/"tampered.json"
+            hero["motionSha256"]="0"*64
+            invalid.write_text(content.canonical(self.pack),encoding="utf8")
+            with self.assertRaisesRegex(ValueError,"changed resource"):
+                content.verified(invalid)
+        self.source["templates"][0]["motionKey"]="nanzhu"
+        with self.assertRaisesRegex(ValueError,"requires hero"):
+            content.compile_pack(self.source,content.root())
+
     def test_corruption_and_sql(self):
         with tempfile.TemporaryDirectory() as work:
             dest=Path(work)/"example.sql"
@@ -76,7 +96,12 @@ class CatalogTests(unittest.TestCase):
             local=folder/"local"
             local.mkdir()
             db=folder/"index.sqlite3"
-            icon=self.pack["templates"][0]
+            icon=next(t for t in self.pack["templates"] if t["kind"]=="hero")
+            paths=resource_index.motion_paths(icon["motionKey"])
+            for path in paths:
+                dest=source/"assets/res"/path
+                dest.parent.mkdir(parents=True,exist_ok=True)
+                dest.write_bytes((content.root()/"assets/res"/path).read_bytes())
             rel=icon["path"]
             original=source/"assets/res"/rel
             original.parent.mkdir(parents=True)
@@ -105,6 +130,8 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(1,len(search(template=icon["templateId"],key=icon["key"],
                 name=icon["name"],module=icon["kind"],category=content.category(rel))))
             self.assertEqual([],search(key="' OR 1=1 --"))
+            references=search(key=icon["key"])[0]["links"]
+            self.assertEqual(set(paths),{x["target"] for x in references if x["kind"]=="hero_motion"})
             hud={"version":content.SOURCES["baselineVersion"],"entries":{
                  "button:1/1":{"name":"town","node":133,"paths":[rel,"missing.png"]}}}
             before=hashlib.sha256(db.read_bytes()).digest()
@@ -129,6 +156,39 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(["b","c"],result["missing"])
         self.assertEqual(["b"],result["directIdle"])
         self.assertIsNone(resource_index.unresolved_frames(motion,"actor",idle,{"a.png","b.png","c.png"}))
+        idle={"tracks":[]}
+        motion["textures"]=[{"name":"already.png"}]
+        self.assertIsNone(resource_index.unresolved_frames(motion,"actor",idle,{"already.png"}))
+        self.assertIsNotNone(resource_index.unresolved_frames(motion,"actor",idle,{"Already.png"}))
+        motion["textures"].append({"name":"extra.png"})
+        self.assertIsNone(resource_index.unresolved_frames(motion,"actor",idle,{"already.png","extra.png.png"}))
+        with self.assertRaises(ValueError):
+            resource_index.unresolved_frames(motion,"actor",idle,{"already.png","extra.png","extra.png.png"})
+        motion["textures"].append({"name":"extra"})
+        self.assertIsNone(resource_index.unresolved_frames(motion,"actor",idle,{"already.png","extra.png","extra.png.png"}))
+        self.assertEqual(["extra.png"],resource_index.unresolved_frames(
+            motion,"actor",idle,{"already.png","extra.png"})["missing"])
+
+    def test_idle_tracks_follow_explicit_children_and_terminate_cycles(self):
+        def arm(name,displays):
+            return dict(name=name,bones=[dict(name="part",displays=displays)])
+        def clip(name,frames):
+            return dict(name=name,tracks=[dict(bone="part",frames=frames)])
+        idle=clip("STAND",[[0,"swing"],[0,""],[-1,"hidden"]])
+        child=clip("swing",[[0,""],[1,"STAND"]])
+        motion=dict(textures=[dict(name="tail")],frame_columns=["display_index","extra_string"],
+            armatures=[arm("hero",[dict(name="cape",type=1)]),
+                       arm("cape",[dict(name="tail",type=0),dict(name="hero",type=1)])],
+            animations=[dict(name="hero",movements=[idle]),dict(name="cape",movements=[child])])
+        check=lambda frames:resource_index.unresolved_frames(motion,"hero",idle,frames)
+        result=check(set())
+        self.assertEqual(["tail"],result["nestedIdle"])
+        self.assertEqual([],result["directIdle"])
+        self.assertEqual(["cape"],result["implicitChildren"])
+        self.assertEqual(1,result["childClips"])
+        self.assertIsNone(check({"tail.png"}))
+        idle["tracks"][0]["frames"].extend([[0,"missing"],[2,""]])
+        self.assertEqual(["cape/missing","hero/part#2"],check({"tail.png"})["unresolvedSelectors"])
 
     def test_hud_projection_ignores_unrelated_data_and_guards_identifiers(self):
         with tempfile.TemporaryDirectory() as work:
@@ -176,6 +236,34 @@ class CatalogTests(unittest.TestCase):
         with self.assertRaises(ValueError): check(icon,"stale")
         with self.assertRaises(ValueError): check(b"bad png")
         with self.assertRaises(KeyError): check(None)
+
+    def test_layout_atlas_links_preserve_opaque_texture_state(self):
+        rows=[dict(path="jsonUI/head.pb",dependencies=[]),
+              dict(path="main.plist",status="frame_bounds_checked",frames={"head.png":{}},dependencies=["main.pvr.ccz"]),
+              dict(path="main.pvr.ccz",status="opaque")]
+        link=dict(plist="main.plist",texture="main.pvr.ccz",frame="head.png")
+        ref="jsonUI/uiSource/main/head.png"
+        links={"jsonUI/head.pb":{ref:link}}
+        content.link_layout_frames(rows,links)
+        self.assertEqual("opaque",rows[0]["atlasFrames"][ref]["textureStatus"])
+        self.assertEqual(["main.plist","main.pvr.ccz"],rows[0]["dependencies"])
+        with self.assertRaises(ValueError):
+            content.link_layout_frames(rows,{"jsonUI/head.pb":{ref.replace("/main/","/other/"):link}})
+        for field,bad in (("frame","Head.png"),("texture","other.pvr.ccz"),("plist","missing.plist")):
+            with self.subTest(field=field),self.assertRaises(ValueError):
+                content.link_layout_frames(rows,{"jsonUI/head.pb":{ref:dict(link,**{field:bad})}})
+
+    def test_legacy_icon_only_csv_still_compiles(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target=Path(folder)/"legacy.csv"
+            with target.open("w",encoding="utf8",newline="") as out:
+                writer=csv.DictWriter(out,fieldnames=content.COLUMNS[:-2])
+                writer.writeheader()
+                row=dict(self.source["templates"][0],origin="fixture",version=self.source["version"])
+                row["display"]=json.dumps(row["display"])
+                writer.writerow(row)
+            self.assertEqual([next(t for t in self.pack["templates"] if t["kind"]=="item")],
+                             content.compile_pack(content.read_source(target),content.root())["templates"])
 
     def test_unsafe_index_references(self):
         for name in ("../file","/root/file","C:/file","folder\\item","a/../item",""):

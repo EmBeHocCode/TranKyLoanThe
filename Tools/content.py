@@ -21,7 +21,7 @@ SPECS = {
     "equipment": ("item", "item_arm", "equipType", 4, ("EquipSmall", "ArmSmall")),
 }
 COLUMNS = ["version", "origin", "kind", "templateId", "name", "quality", "key", "path",
-           "prototypeId", "bagType", "equipType", "display"]
+           "prototypeId", "bagType", "equipType", "display", "motionKey", "modelDisplay"]
 
 
 def root():
@@ -52,12 +52,12 @@ def read_source(path):
     if path.suffix == ".csv":
         with path.open(encoding="utf-8-sig", newline="") as stream:
             reader = csv.DictReader(stream)
-            require(reader.fieldnames == COLUMNS, "unexpected CSV columns")
+            require(reader.fieldnames in (COLUMNS,COLUMNS[:-2]), "unexpected CSV columns")
             rows = []
             for line in reader:
                 require(None not in line and None not in line.values(), "malformed CSV")
                 rows.append({k: json.loads(v, object_pairs_hook=unique) if k in
-                    ("templateId","quality","prototypeId","bagType","equipType","display") else v
+                    ("templateId","quality","prototypeId","bagType","equipType","display","modelDisplay") else v
                     for k,v in line.items() if v != ""})
     else:
         require(path.suffix == ".sql", "expected JSON, CSV or SQL")
@@ -90,8 +90,9 @@ def export(data, target, module=None):
             if target.suffix == ".sql":
                 out.write("INSERT INTO content_input(payload) VALUES('" + canonical(row).replace("'","''") + "');\n")
             else:
-                if "display" in row:
-                    row["display"] = canonical(row["display"])
+                for field in ("display","modelDisplay"):
+                    if field in row:
+                        row[field] = canonical(row[field])
                 writer.writerow(row)
 
 
@@ -133,10 +134,12 @@ def image_path(relative):
     raise ValueError("missing resource: "+relative)
 
 
-def display_rules(views,w,h):
-    require(type(views) is dict and set(views)<= {"bag","roster","equipment","formation","battle","lobby","reward"}, "unknown view")
+def display_rules(views,w,h,model=False):
+    contexts={"lobby","formation","detail"} if model else {"bag","roster","equipment","formation","battle","lobby","reward"}
+    require(type(views) is dict and set(views)<=contexts, "unknown view")
     for rule in views.values():
         require(type(rule) is dict and set(rule)<= {"scale","offset","anchor","crop","size","aspect"}, "unknown transform")
+        require(not model or "crop" not in rule,"cannot crop an armature")
         require(rule.get("aspect","fit") in ("fit","fill","stretch"), "unknown aspect")
         for key,count,low,high in (("scale",1,0.001,100),("offset",2,-8192,8192),
                                    ("anchor",2,0,1),("size",2,1,8192),("crop",4,0,4096)):
@@ -154,12 +157,20 @@ def compile_pack(data, source, check_ids=True):
     require(set(data)=={"version","origin","templates"} and data["version"]==SOURCES["baselineVersion"]
             and data["origin"] in ("authored","fixture") and type(data["templates"]) is list
             and 0<len(data["templates"])<=10000, "invalid catalog header")
-    seen, keys, compiled = set(), set(), []
+    seen, keys, compiled, motions = set(), set(), [], {}
     for row in data["templates"]:
         kind, tid = row["kind"], row["templateId"]
         db,table,field,maximum,folders=SPECS[kind]
         required={"kind","templateId","key","path","name","quality",field}
-        require(required<=set(row)<=required|{"display"}, "unexpected fields")
+        require(required<=set(row)<=required|{"display","motionKey","modelDisplay"}, "unexpected fields")
+        if "modelDisplay" in row:
+            require("motionKey" in row,"model display requires motion")
+            display_rules(row["modelDisplay"],None,None,model=True)
+        if "motionKey" in row:
+            from resource_index import motion_paths
+            require(kind=="hero","motion requires hero")
+            motion_paths(row["motionKey"])
+            motions[row["motionKey"]]=None
         require(type(tid) is int and 0<tid<=2147483647 and (kind,tid) not in seen and
                 (kind!="item" or 10000<tid<=20000) and (kind!="equipment" or 100000<tid<=180000),
                 f"invalid or duplicate template {tid}")
@@ -183,13 +194,23 @@ def compile_pack(data, source, check_ids=True):
         seen.add((kind,tid))
         keys.add(row["key"])
         compiled.append(dict(row,width=w,height=h,sha256=hashlib.sha256(raw).hexdigest()))
+    if motions:
+        from resource_index import hero_models,motion_digest
+        raw=source/SOURCES["referenceResources"]
+        valid,pending=hero_models(raw,source/SOURCES["processedMetadata"],motions)
+        for key in motions:
+            require(key in valid,"unavailable hero motion "+key+": "+pending.get(key,{}).get("reason","missing"))
+            motions[key]=motion_digest(key,lambda path:(raw/path).read_bytes())
+        for row in compiled:
+            if "motionKey" in row:
+                row["motionSha256"]=motions[row["motionKey"]]
     return dict(data,templates=sorted(compiled,key=lambda r:(r["kind"],r["templateId"])))
 
 
 def verified(path):
     raw=path.read_bytes()
     pack=json.loads(raw,object_pairs_hook=unique)
-    plain=[{k:v for k,v in row.items() if k not in ("sha256","height","width")} for row in pack["templates"]]
+    plain=[{k:v for k,v in row.items() if k not in ("sha256","height","width","motionSha256")} for row in pack["templates"]]
     expected=compile_pack(dict(pack,templates=plain),root())
     require(raw==canonical(expected).encode(),"noncanonical pack or changed resource")
     return pack,hashlib.sha256(raw).hexdigest()
@@ -270,6 +291,52 @@ def checked_plist(path,raw):
     return dependency,dict(size=[width,height],frames=frames)
 
 
+def link_layout_frames(rows,links):
+    by_path={row["path"]:row for row in rows}
+    for layout,refs in links.items():
+        require(layout.endswith(".pb") and layout in by_path,"missing linked layout")
+        owner=by_path[layout]
+        owner["atlasFrames"]={}
+        for relative,link in refs.items():
+            plist,texture,frame=(link[k] for k in ("plist","texture","frame"))
+            atlas=by_path.get(plist,{})
+            folder=Path(plist).stem.removeprefix("UI_")
+            require(relative=="jsonUI/uiSource/"+folder+"/"+frame and
+                    ".." not in relative.split("/") and "\\" not in relative
+                    and atlas.get("status")=="frame_bounds_checked" and frame in atlas["frames"]
+                    and atlas["dependencies"]==[texture] and texture in by_path,
+                    "invalid layout frame binding: "+relative)
+            status=by_path[texture]["status"]
+            owner["atlasFrames"][relative]=dict(link,textureStatus=status)
+            owner["dependencies"]=sorted(set(owner["dependencies"])|{plist,texture})
+
+
+def packaged_layout_states(archive):
+    """Recheck layout bindings without trusting the package's own status flags."""
+    if "assets/layout-frames.json" not in archive.namelist():
+        return {}
+    links=json.loads(archive.read("assets/layout-frames.json"),object_pairs_hook=unique)
+    rows={}
+    for layout,refs in links.items():
+        require(refs and archive.read("assets/res/"+layout),"empty linked layout")
+        rows[layout]=dict(path=layout,dependencies=[])
+        for link in refs.values():
+            plist=link["plist"]
+            if plist in rows:
+                continue
+            texture,info=checked_plist(plist,archive.read("assets/res/"+plist))
+            image=archive.read("assets/res/"+texture)
+            require(image,"empty atlas texture")
+            status="opaque" if image.startswith(b"\xfe"*4) else "unverified"
+            if texture.endswith(".png") and status!="opaque":
+                require(list(png(image))==info["size"],"atlas size mismatch "+plist)
+                status="png_checked"
+            rows[texture]=dict(path=texture,status=status)
+            rows[plist]=dict(path=plist,dependencies=[texture],status="frame_bounds_checked",**info)
+    link_layout_frames(rows.values(),links)
+    return {Path(path).stem:{v["textureStatus"] for v in rows[path]["atlasFrames"].values()} for path in links}
+
+
 def manifest(apk,target):
     rows,hashes,issues=[],{},[]
     with zipfile.ZipFile(apk) as z:
@@ -277,7 +344,7 @@ def manifest(apk,target):
         names=set(files)
         require(len(set(p.casefold() for p in files))==len(files),"duplicate APK resource path")
         require(z.testzip() is None,"APK CRC mismatch")
-        from resource_index import packaged_hud
+        from resource_index import packaged_hud,motion_digest
         hud,hud_states=packaged_hud(z,png)
         visuals=json.loads(z.read("assets/hero-models.json")) if "assets/hero-models.json" in z.namelist() else None
         if visuals:
@@ -290,6 +357,11 @@ def manifest(apk,target):
         raw=z.read("assets/content.json") if "assets/content.json" in z.namelist() else b""
         templates=json.loads(raw)["templates"] if raw else []
         for t in templates:
+            if "motionKey" in t or "motionSha256" in t:
+                key=t.get("motionKey")
+                require(t["kind"]=="hero" and visuals and key in visuals["models"] and
+                        motion_digest(key,lambda path:z.read("assets/res/"+path))==t.get("motionSha256"),
+                        "missing or changed hero motion: "+t["key"])
             if t["path"] not in names or hashlib.sha256(z.read("assets/res/"+t["path"])).hexdigest()!=t["sha256"]:
                 issues.append([t["key"],"template resource missing or changed"])
         for path in sorted(names):
@@ -337,6 +409,8 @@ def manifest(apk,target):
             rows.append(dict(path=path,group=category(path),bytes=len(data),sha256=digest,
                              duplicateOf=hashes.get(digest),dependencies=deps,status=status,**extra))
             hashes.setdefault(digest,path)
+        if "assets/layout-frames.json" in z.namelist():
+            link_layout_frames(rows,json.loads(z.read("assets/layout-frames.json"),object_pairs_hook=unique))
     with target.open("x",encoding="utf8") as out:
         json.dump(dict(revision=hashlib.sha256(raw).hexdigest() if raw else None,
                        templates=templates,resources=rows,issues=issues,hud=hud,hudStatus=hud_states,heroVisuals=visuals),out,ensure_ascii=False)

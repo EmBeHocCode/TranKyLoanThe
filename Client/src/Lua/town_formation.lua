@@ -13,7 +13,10 @@ local function bindSlots(host,character,slots,original,stroke)
                 local ok,row=pcall(data.row,"hero","hero",id)
                 if ok and row then
                     state.actor=models.create(host,row)
-                    if state.actor then visual:addNode(state.actor,-4) end
+                    if state.actor then
+                        models.place(state.actor,row,"lobby",0,0,1)
+                        visual:addNode(state.actor,-4)
+                    end
                     if row.name and row.name~="" then
                         local plate=host.loadLayout("UI_main_name2")
                         local label=plate:getUIByName("Label_name")

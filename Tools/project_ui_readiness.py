@@ -7,7 +7,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from zipfile import ZipFile
 
-from content import png
+from content import png,packaged_layout_states
 from resource_index import packaged_hud
 
 
@@ -31,7 +31,7 @@ GAMEPLAY_FORMATION = {
     "operation:formation-place": "Main slot, vacant slot and guarded replacement. JVM placed a chapter reward hero in slot 2 and equipped it. Restart preserved both links on fixture.",
     "operation:formation-swap": "Selector dispatches the swap; local HTTP and SQLite restart checks passed.",
     "panel:formationHeroChoose": "Baseline panel and item layout, Lua callback fixture, authenticated API.",
-    "module:main/heroFormation": "Occupied town slot opens details and vacant slot opens selection. Formation, detail and standard gear tested with LuaJIT widgets. 586 motion triplets checked statically. Native animation and auxiliary positions pending.",
+    "module:main/heroFormation": "Occupied town slot opens details and vacant slot opens selection. Template motion and display settings tested with LuaJIT widgets. Native animation and auxiliary positions pending.",
 }
 GROWTH_SLICES = {
     "button:2/3": "Original top menu group 2. Activity entry and node 4 checked with LuaJIT widgets.",
@@ -193,11 +193,13 @@ def main():
         raise ValueError("Expected the local evidence matrix with unique feature IDs and layout column")
     packaged = None
     hud = {}
+    atlas_states = {}
     if args.gameplay_apk:
         with ZipFile(args.gameplay_apk) as apk:
             if "assets/scripts/ui_preview_index.lua" in apk.namelist() or "assets/scripts/lobby_controls.lua" not in apk.namelist():
                 raise ValueError("Use the gameplay APK, not UI Preview")
             _,hud = packaged_hud(apk,png)
+            atlas_states=packaged_layout_states(apk)
             if hud.keys()-ids:
                 raise ValueError("HUD keys missing from feature matrix")
             packaged = {Path(path).stem for path in apk.namelist()
@@ -284,6 +286,11 @@ def main():
             matches = [layout for key in sorted(names) for layout in by_name[key]]
             axes = mapped_state(row, matches, names, packaged)
             axes["HUD_ASSET"] = hud.get(row["id"], "")
+            if not axes["HUD_ASSET"]:
+                states=set().union(*(atlas_states.get(name,set()) for name in names))
+                if states:
+                    axes["HUD_ASSET"]=("ATLAS_OPAQUE_DEPENDENCY" if "opaque" in states else
+                        "ATLAS_PNG_CHECKED" if states=={"png_checked"} else "ATLAS_UNVERIFIED")
             for axis in counts:
                 counts[axis][axes[axis]] += 1
             writer.writerow(row | axes)

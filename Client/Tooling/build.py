@@ -4,7 +4,6 @@ import argparse
 import ipaddress
 import json
 import os
-import plistlib
 import re
 import shutil
 import ssl
@@ -22,6 +21,7 @@ SOURCES = json.loads((REBUILD / "Resources/sources.json").read_text(encoding="ut
 sys.path.insert(0, str(REBUILD / "Tools"))
 import content
 from resource_index import hud_mapping, hud_revision, hero_models
+from ui_preview import dependencies, asset_path
 WORKSPACE = content.root()
 DEVELOPMENT = json.loads((REBUILD / "Config/Development.json").read_text(encoding="utf-8"))
 DEFAULT_ENDPOINT = DEVELOPMENT["urls"]
@@ -258,23 +258,40 @@ def stage_controllers(archive):
     return sorted(layouts)
 
 
-def asset_files(layouts, hud_paths):
+def asset_files(layouts, hud_paths, layout_frames):
     for script in LUA.glob("*.lua"):
         yield f"scripts/{script.name}", script
     for name in ORIGINAL_SCRIPTS:
         yield f"scripts/{name}", LUA_REFERENCE / name
     resources = set()
-    atlas_frames = set()
+    atlas_frames = {}
     for name, (folder, extension) in ATLAS_FOLDERS.items():
         stem = f"jsonUI/uiSourcePkg/{name}"
         resources.update((stem + ".plist", stem + extension))
-        with (RES_RAW / (stem + ".plist")).open("rb") as file:
-            atlas_frames.update(f"jsonUI/uiSource/{folder}/{frame}" for frame in plistlib.load(file)["frames"])
+        plist=stem+".plist"
+        texture,atlas=content.checked_plist(plist,(RES_RAW/plist).read_bytes())
+        if texture!=stem+extension:
+            raise ValueError("UI atlas texture mismatch: "+name)
+        for frame in atlas["frames"]:
+            reference=f"jsonUI/uiSource/{folder}/{frame}"
+            if reference in atlas_frames:
+                raise ValueError("Ambiguous UI atlas reference: "+reference)
+            atlas_frames[reference]={"plist":plist,"frame":frame,"texture":texture}
     for name in layouts:
         path = f"jsonUI/{name}.pb"
         yield f"res/{path}", RES_RAW / path
         parsed = json.loads((LAYOUTS_OUTPUT / (path + ".json")).read_text(encoding="utf-8"))
         resources.update(layout_images(parsed["widgetTree"]))
+        for kind,reference in dependencies(parsed):
+            ref=asset_path(reference)
+            if kind not in (0,1) or not ref:
+                continue
+            relative=ref if ref.startswith("jsonUI/") else "jsonUI/"+ref
+            if relative not in atlas_frames:
+                continue
+            if kind==0 and any((base/relative).is_file() for base in (RES_OUTPUT,RES_RAW)):
+                continue
+            layout_frames.setdefault(path,{})[relative]=atlas_frames[relative]
     resources.update((
         "jsonUI/uiSource/chat/chat_inputBg.png",
         "spineRes/effect/Loading11.json",
@@ -369,11 +386,13 @@ def sound_script():
 def stage_assets(archive, probe_rules=False, pack=None, revision="", skill_reader=False, opponent_reader=False):
     main = LUA / "entry.lua"
     for name in ("main.lua", "scripts/main.lua"):
-        archive.writestr(f"assets/{name}", main.read_bytes())
+        archive.writestr(f"assets/{name}", main.read_bytes().replace(b"\r\n",b"\n"))
     archive.writestr("assets/scripts/login_sounds.lua", sound_script())
     hud = hud_mapping(WORKSPACE / SOURCES["runtimeUnlockExport"], SOURCES["baselineVersion"])
     hud_paths = {path for entry in hud["entries"].values() for path in entry["paths"]}
-    staged_files = dict(asset_files(stage_controllers(archive), hud_paths))
+    layout_frames={}
+    staged_files = dict(asset_files(stage_controllers(archive), hud_paths, layout_frames))
+    archive.writestr("assets/layout-frames.json",content.canonical(layout_frames),compress_type=zipfile.ZIP_DEFLATED)
     missing = sorted(p for p in hud_paths if "res/"+p not in staged_files)
     if missing:
         raise ValueError("Missing HUD assets: "+str(missing))
@@ -440,6 +459,8 @@ def stage_assets(archive, probe_rules=False, pack=None, revision="", skill_reade
             raise ValueError("Refusing to replace a baseline resource: "+relative)
         staged_files[entry]=path
         if row["kind"]=="hero":
+            if "motionKey" in row and row["motionKey"] not in models:
+                raise ValueError("Unverified hero motion: "+row["motionKey"])
             portraits[relative[len("gameImage/icon/"):-4]]=relative
     archive.writestr("assets/scripts/content_manifest.lua",content.lua_manifest(pack,revision,hud["unlockRevision"]))
     if pack:
@@ -461,6 +482,11 @@ def stage_assets(archive, probe_rules=False, pack=None, revision="", skill_reade
             end
         end""")
             archive.writestr("assets/" + name, lua, compress_type=zipfile.ZIP_DEFLATED)
+            continue
+        # Only normalize the project's Lua sources. Baseline resource bytes stay intact.
+        if file.parent==LUA and file.suffix==".lua":
+            archive.writestr("assets/"+name,file.read_bytes().replace(b"\r\n",b"\n"),
+                             compress_type=zipfile.ZIP_DEFLATED)
             continue
         compression = zipfile.ZIP_STORED if name.endswith(".mp3") else zipfile.ZIP_DEFLATED
         archive.write(file, f"assets/{name}", compress_type=compression)

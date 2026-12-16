@@ -4,6 +4,10 @@
 
 ## Thêm template vào các cơ chế đã hỗ trợ
 
+Với tướng, `motionKey` là tên bộ chuyển động có sẵn, đúng chữ hoa và thường, không kèm đường dẫn hoặc phần mở rộng. Importer kiểm STAND và atlas, rồi gắn `motionSha256` cho cả XMLB, PLISTB và PVR.CCZ. Chỉ khai báo khóa có trong thư viện được phép. Khóa bị thiếu, mơ hồ hoặc trỏ tới chuyển động con chưa khớp sẽ chặn import. Template cũ chỉ có icon vẫn dùng được.
+
+`modelDisplay` điều chỉnh riêng model ở `lobby`, `formation` và `detail`. Dùng `scale` tương đối với tỷ lệ của màn hình, `offset` theo tọa độ cục bộ và `anchor` trong khoảng 0–1. Nếu dùng `size`, kích thước khung thay tỷ lệ gốc trước khi nhân `scale`, với `aspect` là `fit`, `fill` hoặc `stretch`. Crop chỉ dành cho texture trong `display`. Không cắt xương, đổi pivot hoặc ghi lại ảnh gốc. Tham chiếu model trong ví dụ dưới là dữ liệu thử, chưa xác minh quan hệ giữa tướng và trang phục gốc.
+
 1. Dùng biến môi trường TRANKY_ASSET_ROOT, kế đến Resources/Baseline nếu có, cuối cùng là sources.json. Tài nguyên bổ sung riêng đặt dưới Resources/Local với đường dẫn gameImage/icon tương ứng. Không ghi đè file baseline. File gốc và các manifest chi tiết không đưa lên Git.
 2. [Ví dụ thử](../Config/Gameplay/Examples/loadout.fixture.json) khai báo item thường 19999, tướng 900001 và trang bị 179999. Mỗi template cần key duy nhất, ảnh đúng loại, tên và chất lượng. bagType định tuyến túi, prototypeId định danh dòng tướng, equipType định tuyến ô trang bị. [Ví dụ thưởng](../Config/Gameplay/Examples/rewards.fixture.json) chỉ dành cho Testing, cần chương, lượt và kết quả server hợp lệ. Việc nhập template không cấp quyền sở hữu.
 3. Từ repo, dùng thư mục thử mới. Export có thể chọn --module item, hero hoặc equipment. SQL chỉ nhận câu INSERT literal vào content_input theo mẫu exporter, không chạy SQL tùy ý.

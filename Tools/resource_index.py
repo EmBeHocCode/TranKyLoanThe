@@ -168,33 +168,100 @@ def packaged_hud(archive, png):
     return doc,states
 
 
-def unresolved_frames(motion,key,idle,frames):
-    missing={t["name"] for t in motion["textures"] if t["name"]+".png" not in frames}
-    if not missing:
+def idle_dependencies(motion,key,idle):
+    """Trace explicit child movement names only. Empty selectors depend on native state."""
+    arms={a["name"]:{b["name"]:b["displays"] for b in a["bones"]} for a in motion["armatures"]}
+    clips={(a["name"],m["name"]):m for a in motion.get("animations",[]) for m in a["movements"]}
+    columns=motion["frame_columns"]
+    index=columns.index("display_index")
+    selector=columns.index("extra_string") if "extra_string" in columns else None
+    direct,nested,implicit,unresolved=set(),set(),set(),set()
+    queue=[(key,idle)]
+    seen={(key,"STAND")}
+    while queue:
+        arm,clip=queue.pop()
+        for track in clip["tracks"]:
+            choices=arms[arm][track["bone"]]
+            for frame in track["frames"]:
+                slot=frame[index]
+                if slot<0:
+                    continue
+                if slot>=len(choices):
+                    unresolved.add(f'{arm}/{track["bone"]}#{slot}')
+                    continue
+                display=choices[slot]
+                name=display["name"]
+                if display["type"]==0:
+                    (direct if clip is idle else nested).add(name)
+                elif display["type"]==1:
+                    child=frame[selector] if selector is not None else ""
+                    if not child:
+                        implicit.add(name)
+                    elif name not in arms or (name,child) not in clips:
+                        unresolved.add(name+"/"+child)
+                    elif (name,child) not in seen:
+                        seen.add((name,child))
+                        queue.append((name,clips[name,child]))
+                else:
+                    unresolved.add(f'{arm}/{name}:type{display["type"]}')
+    return direct,nested,dict(childClips=len(seen)-1,implicitChildren=sorted(implicit),
+                              unresolvedSelectors=sorted(unresolved))
+
+
+def unresolved_frames(motion,key,idle,frames,details=None):
+    # Both literal ".png" and exported ".png.png" keys occur in a single atlas.
+    # Resolve each texture separately. Never rename a frame or guess by basename.
+    missing=set()
+    names={t["name"] for t in motion["textures"]}
+    aliases=set()
+    for name in sorted(names):
+        # If both "x" and "x.png" are declared, the former already requires
+        # x.png. A second pivot must not silently reuse that same frame.
+        literal=name.endswith(".png") and name in frames and name[:-4] not in names
+        appended=name+".png" in frames
+        if literal and appended:
+            raise ValueError("ambiguous texture frame")
+        if literal:
+            aliases.add(name)
+        if not (literal or appended):
+            missing.add(name)
+    direct,nested,trace=idle_dependencies(motion,key,idle)
+    missing.update((direct|nested)-names)
+    if details is not None:
+        details.update(trace,literalFrames=sorted(aliases))
+    if not missing and not trace["unresolvedSelectors"]:
         return
     # The runtime may preload every display, including nested armatures. Absence
     # from the root STAND tracks is insufficient to approve a partial atlas.
     root=next(a for a in motion["armatures"] if a["name"]==key)
-    displays={b["name"]:b["displays"] for b in root["bones"]}
-    column=motion["frame_columns"].index("display_index")
-    direct=set()
-    for track in idle["tracks"]:
-        choices=displays[track["bone"]]
-        for frame in track["frames"]:
-            index=frame[column]
-            if 0<=index<len(choices):
-                display=choices[index]
-                if display["type"]==0 and display["name"] in missing:
-                    direct.add(display["name"])
-    return {"reason":"missing texture frame","missing":sorted(missing),"directIdle":sorted(direct)}
+    markers={bone["name"] for bone in root["bones"] if bone["name"] in ("mode_head","mode_body","mode_bullet")}
+    return {"reason":"missing texture frame" if missing else "unresolved idle selector",
+            "missing":sorted(missing),"directIdle":sorted(direct & missing),
+            "nestedIdle":sorted(nested & missing),"alsoUsedAsBone":sorted(missing & markers),**trace}
 
 
-def hero_models(raw, metadata):
+def motion_paths(key):
+    if not isinstance(key,str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}",key):
+        raise ValueError("invalid hero motion key")
+    return [f"ArmatureRes/hero/{key}.{ext}" for ext in ("xmlb","plistb","pvr.ccz")]
+
+
+def motion_digest(key,read):
+    # Bind the paths and individual digests in a fixed order, preserving original bytes.
+    digest=hashlib.sha256()
+    for path in motion_paths(key):
+        digest.update(path.encode("ascii")+b"\0"+hashlib.sha256(read(path)).digest())
+    return digest.hexdigest()
+
+
+def hero_models(raw, metadata, requested=None):
     """Validate the idle clip and its original atlas before exposing a motion key to Lua."""
     folder="ArmatureRes/hero/"
     accepted, pending={},{}
     for source in sorted((raw/folder).glob("*.xmlb")):
         key=source.stem
+        if requested is not None and key not in requested:
+            continue
         if not re.fullmatch(r"[a-zA-Z0-9_-]+",key):
             raise ValueError("invalid hero motion key")
         base=folder+key
@@ -212,7 +279,8 @@ def hero_models(raw, metadata):
             frames={f["name"] for f in atlas["frames"]}
             if not frames or len(frames)!=len(atlas["frames"]):
                 raise ValueError("empty or duplicate frames")
-            missing=unresolved_frames(motion,key,idle[0],frames)
+            details={}
+            missing=unresolved_frames(motion,key,idle[0],frames,details)
             if missing:
                 pending[key]=missing
                 continue
@@ -236,10 +304,11 @@ def hero_models(raw, metadata):
                     raise ValueError("frame outside texture")
             if not (raw/(base+".plistb")).stat().st_size or not source.stat().st_size:
                 raise ValueError("empty hero stream")
-            accepted[key]={"frames":len(frames),"idleDuration":idle[0]["duration"]}
+            accepted[key]={"frames":len(frames),"idleDuration":idle[0]["duration"],
+                           "width":width,"height":height,**details}
         except (OSError,KeyError,IndexError,TypeError,ValueError,zlib.error,struct.error) as error:
             pending[key]={"reason":str(error) if type(error) is ValueError else type(error).__name__}
-    if not {"nanzhu","nvzhu"}<=accepted.keys():
+    if requested is None and not {"nanzhu","nvzhu"}<=accepted.keys():
         raise ValueError("starter armature not verified")
     return accepted,pending
 
@@ -388,6 +457,12 @@ def build_index(target, root, local, sources, pack, revision, category, png, che
             if not db.execute("SELECT 1 FROM resources WHERE path=? AND sha256=? AND layer IN ('processed','local')",
                               (t["path"],t["sha256"])).fetchone():
                 raise ValueError("template mismatch "+t["key"])
+            if "motionKey" in t:
+                key=t["motionKey"]
+                if motion_digest(key,lambda path:layers["baseline"][path].read_bytes())!=t["motionSha256"]:
+                    raise ValueError("motion mismatch "+key)
+                for path in motion_paths(key):
+                    link(t["path"],path,"hero_motion",t["key"])
         db.execute("""CREATE VIEW duplicate_streams AS SELECT sha256,count(*) AS copies FROM resources
                       WHERE bytes>0 AND sha256 IS NOT NULL GROUP BY sha256 HAVING count(*)>1""")
         fingerprint=hashlib.sha256()

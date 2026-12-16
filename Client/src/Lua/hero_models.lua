@@ -23,6 +23,14 @@ end
 
 models.anchoredNpc=anchoredNpc
 
+function models.place(node,record,context,x,y,scale)
+    node:setPosition(ccp(x,y))
+    node:setScale(scale)
+    if record.resourceKey then
+        require("scripts/content_assets").model(node,record.resourceKey,context)
+    end
+end
+
 -- Only base motion_id and the protagonist's default fashion have confirmed sources.
 -- Skip unknown or incomplete motions before calling the native loader.
 function models.create(host,record,mainId)

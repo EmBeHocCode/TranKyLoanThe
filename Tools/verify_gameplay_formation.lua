@@ -174,14 +174,17 @@ do
         function layer:setContentSize(s) self.size=s end
         return layer
     end}
+    local expected
     CCArmature={create=function(_,key)
-        assert(key=="nanzhu" or key=="nvzhu")
+        assert(key=="nanzhu" or key=="nvzhu" or key==expected)
         created=created+1
         local actor=widget()
         function actor:getAnimation() return {play=function(_,clip) assert(clip=="STAND") end} end
         return actor
     end}
-    local host={armature=function(key) assert(key=="hero/nanzhu" or key=="hero/nvzhu") end,loadLayout=layout}
+    local host={armature=function(key)
+        assert(key=="hero/nanzhu" or key=="hero/nvzhu" or (expected and key=="hero/"..expected))
+    end,loadLayout=layout}
     data.row=function(db,_,id)
         if db=="fashion" then return {model="nanzhu,nvzhu"} end
         return {name="Test"..id,motion_id=({[7]="nanzhu",[8]="nvzhu"})[id]}
@@ -216,6 +219,29 @@ do
     assert(not slot.plate and slot.item.plusIcon and slot.item.fazhen.visible)
     assert(models.create(host,{},1) and created==3)
     assert(not models.create(host,{motion_id="../unknown"}) and created==3)
+    data.row=nativeRow
+    for _,entry in ipairs(require("scripts/content_manifest").templates) do
+        if entry.motionKey then
+            expected=entry.motionKey
+            local record=nativeRow("hero","hero",entry.templateId)
+            assert(record.motion_id==expected)
+            local saved=entry.modelDisplay
+            entry.modelDisplay={lobby={offset={1,2}},detail={scale=0.8},formation={size={60,40},aspect="fit"}}
+            profile.townHeroes={{slot=3,templateId=entry.templateId}}
+            refresh()
+            assert(slot.actor and slot.actor.position.x==1 and slot.actor.position.y==2)
+            local detail=assert(models.create(host,record))
+            models.place(detail,record,"detail",165,12,1.25)
+            assert(detail.sx==1 and detail.sy==1 and detail.position.x==165 and detail.position.y==12)
+            local formation=assert(models.create(host,record))
+            models.place(formation,record,"formation",160,-80,1.38)
+            assert(formation.sx==0.4 and formation.sy==0.4 and formation.position.y==-80)
+            profile.townHeroes={}
+            refresh()
+            assert(not slot.actor and not slot.plate)
+            entry.modelDisplay=saved
+        end
+    end
     data.row,CCLayer,CCArmature=oldRow,oldLayer,oldArmature
 end
 

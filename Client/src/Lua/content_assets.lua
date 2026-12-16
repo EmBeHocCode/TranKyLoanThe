@@ -17,12 +17,22 @@ function module.row(database,tableName,id)
     local row={id=tostring(id),name=entry.name,quality=tostring(entry.quality),resourceKey=entry.key}
     if entry.kind=="hero" then
         row.head_pic,row.init_quality,row.prototype=icon,row.quality,tostring(entry.prototypeId)
+        row.motion_id=entry.motionKey
     elseif entry.kind=="equipment" then
         row.small_pic,row.type,row.if_exp,row.if_not_equip=icon,tostring(entry.equipType),"0","0"
     else
         row.small_pic,row.type,row.bag_type=icon,"1",entry.bagType.."|1"
     end
     return row
+end
+
+function module.model(node,key,context)
+    local entry=keys[key]
+    local rule=entry and entry.modelDisplay and entry.modelDisplay[context]
+    if not rule then return end
+    local size=node:getContentSize()
+    if rule.size and (size.width<=0 or size.height<=0) then return false end
+    return module.apply(node,rule,size.width,size.height)
 end
 
 function module.apply(node,rule,width,height)

@@ -11,26 +11,32 @@ public sealed partial class AssetCatalog
 {
     private sealed record ContentPack(string Version,string Origin,Template[] Templates);
     private sealed record Template(string Kind,int TemplateId,string Key,string Path,string Name,
-        int Quality,int Width,int Height,string Sha256,int? BagType,int? EquipType,int? PrototypeId,JsonElement? Display);
+        int Quality,int Width,int Height,string Sha256,int? BagType,int? EquipType,int? PrototypeId,JsonElement? Display,
+        string? MotionKey,string? MotionSha256,JsonElement? ModelDisplay);
     private static readonly JsonSerializerOptions ContentJson = new(JsonSerializerDefaults.Web) {
         PropertyNameCaseInsensitive=false, NumberHandling=JsonNumberHandling.Strict,
         AllowDuplicateProperties=false, UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow
     };
     public string? ContentRevision { get; private set; }
 
-    private static void ValidateDisplay(Template template)
+    private static void ValidateDisplay(Template template,bool model=false)
     {
-        if (template.Display is not JsonElement display) return;
+        if ((model ? template.ModelDisplay : template.Display) is not JsonElement display) return;
+        if (model && template.MotionKey==null)
+            throw new InvalidDataException("Model display requires a motion.");
         if (display.ValueKind!=JsonValueKind.Object)
             throw new InvalidDataException("Invalid display rules.");
         foreach (var view in display.EnumerateObject())
         {
-            if (view.Name is not ("bag" or "roster" or "equipment" or "formation" or "battle" or "lobby" or "reward")
-                || view.Value.ValueKind!=JsonValueKind.Object)
+            var known=model ? view.Name is "lobby" or "formation" or "detail"
+                : view.Name is "bag" or "roster" or "equipment" or "formation" or "battle" or "lobby" or "reward";
+            if (!known || view.Value.ValueKind!=JsonValueKind.Object)
                 throw new InvalidDataException("Invalid display context.");
             foreach (var property in view.Value.EnumerateObject())
             {
                 var value=property.Value;
+                if (model && property.Name=="crop")
+                    throw new InvalidDataException("Cannot crop an armature.");
                 if (property.Name=="aspect")
                 {
                     if (value.ValueKind!=JsonValueKind.String || value.GetString() is not ("fit" or "fill" or "stretch"))
@@ -112,7 +118,12 @@ public sealed partial class AssetCatalog
             };
             if (!Regex.IsMatch(t.Path??"",@"\AgameImage/icon/"+folder+@"/[A-Za-z0-9_-]+\.png\z"))
                 throw new InvalidDataException("Unexpected asset path.");
+            if ((t.MotionKey!=null || t.MotionSha256!=null) &&
+                (t.Kind!="hero" || !Regex.IsMatch(t.MotionKey??"", @"\A[A-Za-z0-9_-]{1,96}\z") ||
+                 !Regex.IsMatch(t.MotionSha256??"", @"\A[0-9a-f]{64}\z")))
+                throw new InvalidDataException("Invalid hero motion binding.");
             ValidateDisplay(t);
+            ValidateDisplay(t,model:true);
             if (previous.Remove((t.Kind,t.TemplateId),out var oldRow) &&
                 (oldRow.EquipType!=t.EquipType || oldRow.PrototypeId!=t.PrototypeId || oldRow.Key!=t.Key))
                 throw new InvalidDataException("Cannot reinterpret an existing template.");

@@ -370,7 +370,7 @@ def verify(apk, assets, skill_fixture=None):
         assert len(entries) == len(set(entries)), "Duplicate APK entries"
         assert archive.testzip() is None, "An APK member failed CRC"
         assert "assets/scripts/ui_preview_index.lua" not in entries
-        from resource_index import hud_mapping, packaged_hud
+        from resource_index import hud_mapping, packaged_hud, motion_digest
         from content import png, SOURCES
         hud,statuses=packaged_hud(archive,png)
         assert hud["mapping"]==hud_mapping(assets/SOURCES["runtimeUnlockExport"],SOURCES["baselineVersion"])
@@ -441,12 +441,26 @@ def verify(apk, assets, skill_fixture=None):
         for icon in guide_icons:
             assert archive.read(icon) == (assets / "exported" / icon[len("assets/"):]).read_bytes()
         lua_files.extend(["content_manifest","content_assets","hero_models","hero_visuals","town_formation"])
+        links=json.loads(archive.read("assets/layout-frames.json"))
+        for name in ("UI_main_bottom","UI_main_head","UI_main_resource"):
+            refs=links["jsonUI/"+name+".pb"]
+            assert len(refs)==3 and all(v["plist"]=="jsonUI/uiSourcePkg/UI_main.plist" for v in refs.values())
         visual=json.loads(archive.read("assets/hero-models.json"))
         allowed=runtime.execute(archive.read("assets/scripts/hero_visuals.lua").decode("utf8"))
         assert set(visual["models"])==set(allowed["models"].keys())
         assert set(visual["badges"])==set(allowed["badges"].keys())
         assert not set(visual["models"]).intersection(visual["pending"])
         assert {"nanzhu","nvzhu"}<=set(visual["models"])
+        if "assets/content.json" in entries:
+            import hashlib
+            pack=archive.read("assets/content.json")
+            manifest=runtime.execute(archive.read("assets/scripts/content_manifest.lua").decode("utf8"))
+            assert manifest["revision"]==hashlib.sha256(pack).hexdigest()
+            for index,row in enumerate(json.loads(pack)["templates"],1):
+                if "motionKey" in row:
+                    key=row["motionKey"]
+                    assert key in visual["models"] and manifest["templates"][index]["motionKey"]==key
+                    assert motion_digest(key,lambda path:archive.read("assets/res/"+path))==row["motionSha256"]
         for badge in visual["badges"]:
             path="gameImage/"+badge.split("_")[0]+"/"+badge+".png"
             assert archive.read("assets/res/"+path)==(assets/SOURCES["processedResources"]/path).read_bytes()

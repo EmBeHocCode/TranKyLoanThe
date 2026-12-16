@@ -234,8 +234,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         models.badges(base,panel,record)
         local model=models.create(host,record,hero.isMain and hero.templateId)
         if model then
-            model:setPosition(ccp(165,12))
-            model:setScale(1.25)
+            models.place(model,record,"detail",165,12,1.25)
             field("Panel_hero"):addNode(model)
         end
         field("Label_levelValue"):setText(tostring(hero.level))
@@ -641,8 +640,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         local ok,record=pcall(require("scripts/client_data").row,"hero","hero",hero.templateId)
         local model=ok and models.create(host,record,hero.isMain and hero.templateId)
         if model then
-            model:setPosition(ccp(160,-80))
-            model:setScale(1.38)
+            models.place(model,record,"formation",160,-80,1.38)
             touch:addNode(model)
         end
         for i=1,9 do

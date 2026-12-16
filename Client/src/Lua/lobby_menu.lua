@@ -34,9 +34,10 @@ return function(profile)
         local ok,row=pcall(data.row,"function_node","function_node",node)
         if not ok or not row then return nil end
         local level=tonumber(row.require_lv)
-        if not level or level<1 or tonumber(row.require_strongh_id) or tonumber(row.vip) then return nil end
+        if not level or level<1 or tonumber(row.require_strongh_id) or tonumber(row.vip)
+            or tonumber(row.require_mission_id) then return nil end
         if level>profile.level then return false,level end
-        if matched and opened[node] then return true end
+        if matched and opened[node] then return true,level end
         -- Compatibility with the previously deployed Dev host, which has no snapshot.
         if profile.levelUnlocks==nil and node==4 then return true end
         return nil

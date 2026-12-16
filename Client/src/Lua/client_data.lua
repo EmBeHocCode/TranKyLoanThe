@@ -15,13 +15,13 @@ local function configTable(database, tableName)
         "database/" .. database .. ".db", tableName), tableName)
 end
 
-local function ids(database, tableName, condition)
+local function ids(database, tableName, condition, stringKeys)
     local source = configTable(database, tableName)
     local values = tolua.cast(source:getIdsByConditionStr(condition or 'id != "0"'), "CCArray")
     local result = {}
     if values then
         for index = 0, values:count() - 1 do
-            local id = tonumber(field(values, index))
+            local id = stringKeys and field(values,index) or tonumber(field(values, index))
             if id then result[#result + 1] = id end
         end
     end

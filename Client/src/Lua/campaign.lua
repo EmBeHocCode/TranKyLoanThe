@@ -538,13 +538,32 @@ function campaign.open(host,layout,open,close,current,profile,notify,unavailable
                             unavailable()
                         elseif not parent then formation()
                         else
-                            formation(parent,visible,function(changed)
+                            formation(parent,visible,function(changed,savedFrom)
                                 if not showing() or not visible() then return end
-                                finish(changed)
-                                if changed then
-                                    if sync and not sync() then close(); message("Cần tải lại hồ sơ."); return end
-                                    campaign.open(host,layout,open,close,current,profile,notify,unavailable,sync,panel,formation)
+                                if not changed then finish(false); return end
+                                if not sync or not sync() then close(); message("Cần tải lại hồ sơ."); return end
+                                -- Only a confirmed lineup mutation at this exact revision can
+                                -- retain the stage dialog. Reject stale or unrelated snapshots.
+                                if savedFrom==view.revision and profile.level==view.level then
+                                    campaign.read(host,function(fresh)
+                                        if not showing() or not visible() then return end
+                                        if fresh and fresh.revision==tostring(profile.revision)
+                                            and fresh.configRevision==view.configRevision and fresh.level==view.level
+                                            and fresh.sweepRevision==view.sweepRevision
+                                            and fresh.attemptsValidUntil==view.attemptsValidUntil
+                                            and fresh.completed==view.completed then
+                                            view.revision=fresh.revision
+                                            finish(false)
+                                            scene.refreshAttempts()
+                                        else
+                                            finish(true)
+                                            campaign.open(host,layout,open,close,current,profile,notify,unavailable,sync,panel,formation)
+                                        end
+                                    end)
+                                    return
                                 end
+                                finish(true)
+                                campaign.open(host,layout,open,close,current,profile,notify,unavailable,sync,panel,formation)
                             end)
                         end
                     end

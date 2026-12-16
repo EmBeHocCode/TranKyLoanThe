@@ -552,8 +552,93 @@ local function project(folder)
     assert(os.rename(target .. ".tmp",target))
 end
 
+-- Local, explicit observation only. No path, SQL, or field names come from the request.
+local function appearance(folder)
+    local request=io.open(folder.."appearance_catalog.request","rb")
+    if not request then return end
+    local nonce=request:read(33)
+    request:close()
+    if not nonce or #nonce~=32 or not nonce:match("^[a-f0-9]+$") then return end
+    local target=folder.."appearance-catalog-"..nonce..".json"
+    for _,path in ipairs({target,target..".tmp"}) do
+        local old=io.open(path,"rb")
+        if old then old:close(); return end
+    end
+    local data=require("scripts/client_data")
+    local result={version=require("scripts/version").script,tables={},missing={}}
+    assert(result.version=="1.4.4199")
+    local sources={
+        fashion={"fashion","fashion_book","fashion_book_point"},
+        dress_hero={"dress_hero","dress_herobook","dress_heroStory_book","dress_herobook_point"},
+        player_title={"player_title","hero_title","hero_title_lvUp","hero_title_config",
+            "title_collection_config","achievement_playerTitle"},
+        avatar_box={"avatar_box"},skin={"heroSkin_config"},hero_model={"hero_model"},
+        brightBook={"bright_book_attr","bright_book_gift","bright_book_map","bright_book_tab"},
+        hero={"hero"},item_normal={"item_normal"},item={"item_direct","item_fragment","item_virtual"},
+        current_config={"current_config"}
+    }
+    local function selectRows(db,name)
+        local rows={}
+        for _,id in ipairs(data.ids(db,name,nil,db=="hero_model")) do
+            local raw=data.row(db,name,id)
+            local row={id=id}
+            for key,value in pairs(raw) do
+                local k=key:lower()
+                if key~="id" and value~="" and key:match("^[%w_]+$") and
+                    not k:find("url") and not k:find("token") and not k:find("password") and
+                    not k:find("secret") and not k:find("private") and not k:find("babeltime") and
+                    (db~="current_config" or k:find("dress") or k:find("fashion") or k:find("skin") or
+                        k:find("title") or k:find("avatar") or k:find("upgrade_limit") or
+                        k=="button_show_pre_level" or k=="pill_open_level" or k=="awake_open_lv") and
+                    (db~="hero" or k:find("dress") or k:find("skin") or k:find("motion") or
+                        k:find("model") or k:find("pic") or k:find("spine") or k:find("effect") or
+                        k:find("transform") or k:find("open") or k:find("atk") or k=="name" or
+                        k=="prototype" or k=="init_quality" or k=="lh_id" or k=="qualification") then
+                    row[key]=value
+                end
+            end
+            rows[#rows+1]=row
+        end
+        return rows
+    end
+    for db,names in pairs(sources) do
+        for _,name in ipairs(names) do
+            local ok,rows=pcall(selectRows,db,name)
+            if ok then result.tables[name]=rows else result.missing[#result.missing+1]=name end
+        end
+    end
+    -- Resolve only the hero gift IDs referenced by the appearance tables.
+    local ids,seen={},{}
+    local function add(value)
+        local id=tonumber(value)
+        if id and id>0 and not seen[id] then ids[#ids+1]=id; seen[id]=true end
+    end
+    for _,name in ipairs({"fashion","dress_hero","fashion_book_point","dress_herobook_point"}) do
+        for _,entry in ipairs(result.tables[name] or {}) do
+            add(entry.hero_gift_id)
+            for id in (entry.strength_gift or ""):gmatch("%d+|(%d+)") do add(id) end
+        end
+    end
+    table.sort(ids)
+    result.tables.herogift={}
+    for _,id in ipairs(ids) do
+        local ok,gift=pcall(data.row,"herogift","herogift",id)
+        if ok and gift and tonumber(gift.id)==id then
+            table.insert(result.tables.herogift,{id=id,attri_ids=gift.attri_ids,
+                add_all_attri_type=gift.add_all_attri_type,add_all_attri=gift.add_all_attri})
+        else
+            table.insert(result.missing,"herogift/"..id)
+        end
+    end
+    local payload=(cjson or require("cjson")).encode(result)
+    local output=assert(io.open(target..".tmp","wb"))
+    assert(output:write(payload))
+    assert(output:close())
+    assert(os.rename(target..".tmp",target))
+end
+
 return function(revision, folder)
-    if folder then return project(folder) end
+    if folder then appearance(folder); return project(folder) end
     local marker = directory .. "feature_catalog.request"
     local request = io.open(marker, "rb")
     if not request then return end

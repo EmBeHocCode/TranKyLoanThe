@@ -94,6 +94,8 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
     local function sync()
         local ok, value = pcall(profileOptions.read)
         if not ok or value.status ~= "ok" or value.uid ~= profile.uid then return false end
+        -- A missing schedule must invalidate old open nodes, even at the same level.
+        profile.levelUnlocks=value.levelUnlocks
         for key, field in pairs(value) do profile[key] = field end
         profileOptions.refresh()
         return true

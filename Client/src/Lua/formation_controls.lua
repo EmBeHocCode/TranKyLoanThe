@@ -1,6 +1,7 @@
 local describeHero = require("scripts/hero_view")
 local controllers = require("scripts/controller")
 local models = require("scripts/hero_models")
+local visibility = require("scripts/hero_visibility")
 
 local function bind(host, open, layout, closePanel, profile, avatarPath, notify, unavailable, syncProfile, jump)
     local controller = controllers()
@@ -24,6 +25,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
     local function dismiss()
         closeGuide()
         if not chooser then return false end
+        if chooser.onDismiss then chooser.onDismiss() end
         chooser.root:removeFromParentAndCleanup(true)
         chooser = nil
         return true
@@ -190,18 +192,14 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         local tabs = require("scripts/ui/TabButtonList")
         local data = require("scripts/client_data")
         local ok, record = pcall(data.row,"hero","hero",hero.templateId)
-        if not ok then record={} end
-        local function opened(_,node)
-            local found, gate = pcall(data.row,"function_node","function_node",node)
-            return found and tonumber(gate.require_lv)~=nil and not tonumber(gate.require_strongh_id)
-                and not tonumber(gate.vip) and profile.level>=tonumber(gate.require_lv)
-        end
-        local environment = {priceTypeConst=controller("PriceTypeConst"),openSwitchConst={NODE_29=29},
+        if not ok or not record then record={} end
+        local context=visibility.bind(profile,hero,record)
+        local environment = {priceTypeConst=controller("PriceTypeConst"),openSwitchConst=context.env.openSwitchConst,
             resPathConst=setmetatable({GameImage="gameImage/"},{__index=g.resPathConst}),
             itemIconSizeTypeConst=controller("ItemIconSizeTypeConst"),
-            mainData={openSwitchData={isAlreadyOpen=opened}},guideManager={nextStep=function() end}}
+            mainData=context.env.mainData,guideManager={nextStep=function() end}}
         -- No verified upgrade_level in the local profile yet. Keep wash locked.
-        local policy = {ins=function(self) return self end,checkOpenWash=function() return false end}
+        local policy = context.policy
         local modules = controllers({["game.modules.hero.HeroProxy"]=policy,
             ["game.modules.heroFormation.AttrCalculateUtil"]={getAttr=function(_,info,id) return info:getAttr(id) end},
             ["ui.TabButtonList"]={new=function()
@@ -441,15 +439,14 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         local state = {panel=panel, type=slot and base.TYPE_FORMATION or base.TYPE_DEFAULT,
             is_show_only_page_info=infoOnly,
             button_evaluate=field("Button_evaluate"),setTabBtnListVisible=base.setTabBtnListVisible,
-            heroInfo={isProtagonist=hero.isMain,quality=tonumber(record.init_quality) or 0,
-                record={hero_destiny_ids=record.hero_destiny_ids~="" and record.hero_destiny_ids or nil},
-                isCanProgress=function() return type(record.progress_id)=="string" and record.progress_id~="" end}}
+            heroInfo=context.info}
         local progressPage,infoPage
         function state:_tabBtnsHandler(page)
             if infoOnly then
                 if sourceGuide~=panel or page~=base.PAGE_INFO then return end
             elseif chooser~=panel then return
             else closeGuide() end
+            self:refreshMenu(page)
             sources,levelIds={},{}
             levelRequest=levelRequest+1
             levelQuote=nil
@@ -490,13 +487,18 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         end
         local actions = base.createEventTable(state)
         for key in pairs(actions) do
-            if key ~= "Button_change" and key ~= "Button_takeOff" then actions[key] = unavailable end
+            if key ~= "Button_change" and key ~= "Button_takeOff" and key~="Button_group" and key~="Button_zhankai" then actions[key] = unavailable end
         end
+        local collapse=visibility.detail(panel,state,base,context,actions,function()
+            return chooser==panel or sourceGuide==panel
+        end,unavailable)
         actions.Button_back = function()
+            if collapse() then return end
             if infoOnly then
                 if sourceGuide==panel then closeGuide() end
             elseif chooser==panel then dismiss() end
         end
+        panel.back=actions.Button_back
         panel:addEvent(actions)
         panel:addTouchBeginSoundMap(base.createTabSound())
         base.initTabButtons(state,base.PAGE_INFO)
@@ -534,20 +536,33 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                     end
                 end,readFailed)
         end
-        local inventory
-        local function allowed(_,node)
-            if node~=3 or not inventory or type(inventory.equipmentLevel)~="number" then unavailable(); return false end
+        local inventory=snapshot.inventory
+        local ok,record=pcall(function() return hero and require("scripts/client_data").row("hero","hero",hero.templateId) end)
+        local context=visibility.bind(profile,hero,ok and record or {})
+        local function allowed(_,node,tips)
+            if node~=3 or not tips then
+                local isOpen,level=context.gate(node)
+                if tips and not isOpen then
+                    if level then message("Mở ở cấp "..level..".") else unavailable() end
+                end
+                return isOpen==true
+            end
+            if not inventory or type(inventory.equipmentLevel)~="number" then unavailable(); return false end
             if profile.level < inventory.equipmentLevel then
                 message("Trang bị mở ở cấp "..inventory.equipmentLevel.."."); return false
             end
             return true
         end
-        local env = {openSwitchConst={NODE_3=3},mainData={openSwitchData={isAlreadyOpen=allowed},
-            heroFormationData={position={[slot.slot]=hero and hero.id}}}}
+        local env=context.env
+        env.mainData.openSwitchData.isAlreadyOpen=allowed
+        env.mainData.heroFormationData={position={[slot.slot]=hero and hero.id}}
+        local noReminder={ins=function(self) return self end,checkRedPoint=function() return false end}
         local effects=setmetatable({}, {__index=function(_,key)
             return require("scripts/ui/UIEffectUtil")[key]
         end})
-        local modules = controllers({["ui.UIEffectUtil"]=effects},{
+        local modules = controllers({["ui.UIEffectUtil"]=effects,["game.modules.hero.HeroProxy"]=context.policy,
+            ["game.modules.heroPill.main.HeroPillProxy"]=noReminder,
+            ["game.modules.heroFormation.FormationUtil"]={getPositionSpiritRpState=function() return false end}},{
             g=setmetatable(env,{__index=g}),AudioEngine={playEffectByID=host.playEffect}})
         local group = modules("HeroArmSlotGroup")
         local original = modules("FormationDetailView")
@@ -664,7 +679,6 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         touch:setTouchEnabled(true)
         local model
         if hero then
-            local ok,record=pcall(require("scripts/client_data").row,"hero","hero",hero.templateId)
             model=ok and models.create(host,record,hero.isMain and hero.templateId)
             if model then models.place(model,record,"formation",160,-80,1.38) end
         else
@@ -706,20 +720,29 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             actions.Panel_touch=nil
             original.addEventPanelHero(gesture)
         end
+        visibility.position(view,context,modules,actions,function() return active() and not chooser end,
+            unavailable,message,layout,function(child)
+                chooser=child
+                parent.root:addChild(child.root,20)
+            end,function(child) if active() and chooser==child then dismiss() end end)
         for i=1,9 do
             local key="Image_slot"..i
-            view:getUIByName(key):setTouchEnabled(true)
+            local exposed=i<=6 or i==7 and context.preview(55) or i==8 and context.preview(74)
+                or i==9 and context.open(nil,94)
+            view:getUIByName(key):setTouchEnabled(exposed)
             view:getUIByName("Image_slot_red"..i):setVisible(false)
             actions[key]=function()
-                if active() and not chooser then
-                    if not hero or i>4 then unavailable(); return end
-                    group.onTouchSlot({currentPosition=slot.slot,showArmView=selectArm},i)
+                if exposed and active() and not chooser then
+                    if not hero then unavailable(); return end
+                    if i>4 then
+                        local node=({[5]=56,[6]=56,[7]=55,[8]=74,[9]=94})[i]
+                        if allowed(nil,node,true) then unavailable() end
+                    else group.onTouchSlot({currentPosition=slot.slot,showArmView=selectArm},i) end
                 end
             end
         end
         view:addEvent(actions)
         view:addTouchBeginSoundMap(original.createTabSound())
-        inventory=snapshot.inventory
         if hero and inventory then
             for _, item in ipairs(inventory.equipment) do
                 if item.heroId==hero.id and group.arm2Slot[item.position] then
@@ -862,10 +885,10 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             local heroes=configure(snapshot,roster)
             if not heroes then failed(); return end
             local function current(child) return valid() and child==chooser end
-            local function leave(changed)
+            local function leave(changed,savedFrom)
                 if not valid() then return end
                 dismiss()
-                finished(changed)
+                finished(changed,savedFrom)
             end
             local ok,child=pcall(require("scripts/battle_lineup"),host,layout,profile,snapshot,heroes,
                 current,leave,message,unavailable)

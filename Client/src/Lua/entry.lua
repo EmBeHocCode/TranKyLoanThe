@@ -29,6 +29,12 @@ end
 
 local function onClick(widget, handler, sound)
     widget:addTouchEventListener(function(_, event)
+        -- A menu can collapse or be replaced between touch begin and end.
+        local parent=widget
+        while parent do
+            if not parent:isVisible() then return end
+            parent=parent:getParent()
+        end
         if event == TOUCH_EVENT_BEGAN and sound then
             playEffect(sound())
         elseif event == TOUCH_EVENT_ENDED then

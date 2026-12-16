@@ -189,12 +189,18 @@ return function(view,hero,heroes,snapshot,layout,active,attach,close,unavailable
         local ok,name=pcall(function() return affix:getName(entry.key) end)
         state["label_name"..i]:setText(ok and name or "—")
         state["label_attr"..i]:setText(ok and tostring(entry.current) or "—")
+        attributes.fitLabel(state["label_name"..i],state["label_attr"..i])
     end
     local summary=setmetatable({},{__index=modules("FormationDetailUnionView")})
     summary:initLayout()
     state.listView_union:pushBackCustomItem(summary.panel.root)
     local function setup()
         local record=data.row("hero","hero",hero.templateId)
+        if not record.awake_arm or record.awake_arm=="" then
+            state.skill_slot3:setVisible(false)
+            state.skill_slot1:setPositionX(93)
+            state.skill_slot2:setPositionX(165)
+        end
         local info,rows,groups,states=project(hero,record,modules)
         if not next(rows) then return end
         local original=modules("FormationDetailUnionView")

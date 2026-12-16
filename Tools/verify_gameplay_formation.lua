@@ -1509,6 +1509,28 @@ assert(opened.UI_heroDetail_attr:getUIByName("Label_attr1").text==100)
 assert(lobby.close())
 slot(2)
 local position=opened.UI_heroFormation_hero3
+do
+    for _,key in ipairs({"Panel_brochure","Panel_bingfu","Panel_bingshu","Panel_jobskill",
+        "Panel_hunshi","Panel_hunyu","Button_morale","Button_soulSkill","Button_fushen",
+        "Image_arrow_levelUp","Image_arrow_progress","Image_arrow_awake","Image_slot_arrow1"}) do
+        assert(position:getUIByName(key).visible==false,key)
+    end
+    assert(not position:getUIByName("Image_brochure_slot1").touch)
+    position.events.Button_equip()
+    local equipment=opened.UI_heroFormation_hero3_equip_cell
+    assert(equipment and not equipment:getUIByName("Image_armMasterRed").visible)
+    assert(position:getUIByName("Image_equip_xuanzhong").visible)
+    assert(lobby.close() and equipment.root.removed)
+    assert(not position:getUIByName("Image_equip_xuanzhong").visible)
+    position.events.Button_train()
+    local train=opened.UI_heroFormation_hero3_train_cell
+    assert(train and train:getUIByName("Button_starSoul").visible==false)
+    assert(not train:getUIByName("Button_starSoul").touch)
+    assert(not position:getUIByName("Image_train_xuanzhong").visible)
+    assert(notices[#notices]:find("Bồi Dưỡng",1,true))
+    position.events.Button_equip()
+    assert(lobby.close() and opened.UI_heroFormation_hero3_equip_cell.root.removed)
+end
 position.events.Image_slot1()
 assert(notices[#notices]:find("cấp 7",1,true))
 profile.level=7
@@ -1718,6 +1740,29 @@ do
 end
 opened.UI_heroFormation_hero3.events.Panel_touch()
 local detail=opened.UI_heroDetail_main
+assert(not detail:getUIByName("Image_zhankai").visible and not detail:getUIByName("Button_group").visible)
+assert(not detail:getUIByName("Button_gold").touch and not detail:getUIByName("Button_left").visible)
+detail.events.Button_group()
+assert(not detail:getUIByName("Image_zhankai").visible)
+do
+    local old=data.row
+    data.row=function(db,t,id)
+        if db=="function_node" and id==121 then return {require_lv="7"} end
+        if db=="hero" then
+            local row=old(db,t,id)
+            row.hero_gold_open="1"
+            return row
+        end
+        return old(db,t,id)
+    end
+    local menu=require("scripts/hero_visibility")
+    local p={level=7,levelUnlocks={level=7,revision=require("scripts/content_manifest").unlockRevision,open={121}}}
+    local ctx=menu.bind(p,{level=7,templateId=1,isMain=true},{hero_gold_open="1",init_quality="5"})
+    assert(ctx.info:isCanUpGold())
+    p.levelUnlocks.revision="stale"
+    assert(not menu.bind(p,{level=7,templateId=1,isMain=true},{hero_gold_open="1"}).info:isCanUpGold())
+    data.row=old
+end
 assert(detail:getUIByName("Image_country").portrait=="gameImage/country/country_2.png")
 assert(detail:getUIByName("Image_career").portrait=="gameImage/career/career_3.png")
 assert(detail:getUIByName("Image_career").visible and detail:getUIByName("Image_country").visible)

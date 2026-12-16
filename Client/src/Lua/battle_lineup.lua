@@ -32,7 +32,7 @@ return function(host,layout,profile,snapshot,heroes,active,close,message,unavail
     local function finish(key,status)
         if not active(panel) or pending~=key then return end
         pending=false
-        if status=="ok" then close(true); return end
+        if status=="ok" then close(true,snapshot.revision); return end
         if status=="stale_profile" or status=="formation_changed" or status=="catalog_changed" then
             message("Đội hình hoặc điều kiện mở ô đã thay đổi. Đang tải lại.")
             close(true)

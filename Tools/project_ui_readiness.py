@@ -15,6 +15,18 @@ from resource_index import packaged_hud
 # Observations are tied to an installed binary. Packaging another APK cannot
 # transfer acceptance to a different build, even when layout names match.
 MSI_OBSERVATIONS = {
+    "b986ffa1dd4ec36a92a6ad388537d8aa4b1000fc4c55c94014d82abdf2b5ff87": {
+        "scene:mainScene": "Level 1 lobby and hero restored after Dev process restart. Higher levels pending.",
+        "panel:copySelectPanel": "Normal chapter 1001 selected. Other tabs unverified.",
+        "panel:copyPanel": "Opened chapter 1001 and selected the first opponent.",
+        "panel:copyInfo": "After saving a changed deployment, the original stage remained open at 99/99. No battle.",
+        "panel:formationPanel": "Dragged cell 6 to 5. SQLite revision 3 to 4 on Back only. Restored after login. Main slot 1 unchanged.",
+        "scene:formationScene": "Level 1 model, slot locks, equipment menu, hero detail and return to lobby.",
+        "module:main/heroFormation": "Base attributes and hero menus at level 1. No ownership or high-level verification.",
+        "panel:formationHeroDetail": "Level 1 main hero portrait, attribute columns and hidden rank group. No upgrade.",
+        "panel:formationDetailViewTrainPanel": "All six actions hidden at level 1. Empty overlay suppressed. Visible actions untested.",
+        "panel:formationDetailViewEquipPanel": "Three native buttons. Quick equip displayed the level 7 gate. No transaction.",
+    },
     "4fef57441c7383c093e81393af26107788b818cea09f154ac55889cf66a6a6cd": {
         "scene:mainScene": "Level 1 lobby, music and saved hero after sign-in. Power and other level gates pending.",
         "panel:copySelectPanel": "Opened normal chapter 1001 from the selector. Other chapter types pending.",
@@ -24,6 +36,11 @@ MSI_OBSERVATIONS = {
     }
 }
 
+
+APPEARANCE_RESEARCH = {
+    "module:main/fashion", "module:main/fashionBrightBook", "module:main/heroDress",
+    "module:main/heroSkin", "module:main/playerTitle", "module:main/headFrame",
+}
 
 UI_SLICES = {
     "operation:login", "operation:enter", "operation:formation-read", "operation:formation-place",
@@ -243,7 +260,8 @@ def main():
     atlas_states = {}
     if args.gameplay_apk:
         with args.gameplay_apk.open("rb") as binary:
-            observed = MSI_OBSERVATIONS.get(hashlib.file_digest(binary, "sha256").hexdigest(), {})
+            apk_hash = hashlib.file_digest(binary, "sha256").hexdigest()
+            observed = MSI_OBSERVATIONS.get(apk_hash, {})
         with ZipFile(args.gameplay_apk) as apk:
             if "assets/scripts/ui_preview_index.lua" in apk.namelist() or "assets/scripts/lobby_controls.lua" not in apk.namelist():
                 raise ValueError("Use the gameplay APK, not UI Preview")
@@ -370,11 +388,18 @@ def main():
                     "client verdict endpoint, native playback, drops or loss settlement.")
             matches = [layout for key in sorted(names) for layout in by_name[key]]
             axes = mapped_state(row, matches, names, packaged)
+            if row["id"] in APPEARANCE_RESEARCH:
+                row["milestone2_status"] = "PARTIAL"
+                row["milestone2_evidence"] = "Baseline reader and Lua references checked. Ownership, effects and persistence not accepted."
             if row["id"] in observed and axes["GAMEPLAY_LAYOUT_COUNT"]:
                 row["milestone2_status"] = "PARTIAL"
-                row["milestone2_evidence"] = "MSI V4 4fef5744. " + observed[row["id"]]
-                axes["UI_READY"] = "NATIVE_PARTIAL"
-                axes["INTEGRATED"] = "NATIVE_SAVE_PARTIAL" if row["id"] == "panel:formationPanel" else "NATIVE_READ_PARTIAL"
+                row["milestone2_evidence"] = f"MSI V4 {apk_hash[:8]}. " + observed[row["id"]]
+                if row["id"] == "panel:formationDetailViewTrainPanel":
+                    # Only the hidden state was observed. No expanded child or transaction was exercised.
+                    axes["UI_READY"] = "RUNTIME_UNVERIFIED"
+                else:
+                    axes["UI_READY"] = "NATIVE_PARTIAL"
+                    axes["INTEGRATED"] = "NATIVE_SAVE_PARTIAL" if row["id"] == "panel:formationPanel" else "NATIVE_READ_PARTIAL"
             axes["HUD_ASSET"] = hud.get(row["id"], "")
             if not axes["HUD_ASSET"]:
                 states=set().union(*(atlas_states.get(name,set()) for name in names))

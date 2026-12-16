@@ -2,6 +2,16 @@
 local data=require("scripts/client_data")
 local attributes={}
 
+-- Reserve the real text bounds, including the value anchor, in layout units.
+function attributes.fitLabel(label,value)
+    if not (label.getVirtualRenderer and label.getAnchorPoint and value.getAnchorPoint) then return end
+    local width=label:getVirtualRenderer():getContentSize().width
+    local gap=value:getPositionX()-label:getPositionX()
+    local room=gap-value:getContentSize().width*value:getAnchorPoint().x-8
+    local used=width*(1-label:getAnchorPoint().x)
+    if used>room and room>0 then label:setScale(math.min(label:getScaleX(),room/used)) end
+end
+
 local function numeric(text)
     local n=tonumber(text)
     assert(n and math.abs(n)<=2147483647)
@@ -228,6 +238,13 @@ function attributes.bind(hero,record,modules,environment,layout)
             item:setHtid(hero.templateId)
             list:pushBackCustomItem(attr.root)
         end
+        -- Translated labels can exceed their design width. Fit the actual
+        -- glyphs inside the original columns without moving the value labels.
+        for i=1,7 do
+            local label=attr:getUIByName("Label_name"..i)
+            local value=attr:getUIByName("Label_attr"..i)
+            attributes.fitLabel(label,value)
+        end
         local title=attr:getUIByName("Label_title")
         attr:getUIByName("Image_title"):setVisible(false)
         title:setVisible(true)
@@ -246,6 +263,7 @@ function attributes.bind(hero,record,modules,environment,layout)
     end
     local function reveal(state)
         for i=1,4 do
+            attributes.fitLabel(state["label_attrName"..i],state["label_attr"..i])
             for _,name in ipairs({"attrName","attr","attrAdd"}) do state["label_"..name..i]:setVisible(true) end
         end
     end

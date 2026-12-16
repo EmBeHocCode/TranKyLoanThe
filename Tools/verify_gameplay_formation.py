@@ -29,6 +29,7 @@ LAYOUTS = (
     "UI_heroDetail_main", "UI_heroDetail_levelUpBg", "UI_heroDetail_progress",
     "UI_heroDetail_detailBg", "UI_heroDetail_attr",
     "UI_heroFormation_hero3", "UI_heroFormation_armChoose", "UI_heroFormation_armChooseItem",
+    "UI_heroFormation_hero3_train_cell", "UI_heroFormation_hero3_equip_cell",
     "UI_heroFormation_hero3_list_cell", "UI_heroFormation_hero_union", "UI_heroFormation_unionPop", "UI_heroFormation_unionItem",
     "UI_heroFormation_union_group",
     "UI_lineUp_main", "UI_lineUp_lock",
@@ -768,7 +769,7 @@ def verify(apk, assets, skill_fixture=None):
         assert guide_icons
         for icon in guide_icons:
             assert archive.read(icon) == (assets / "exported" / icon[len("assets/"):]).read_bytes()
-        lua_files.extend(["content_manifest","content_assets","hero_models","hero_visuals","town_formation"])
+        lua_files.extend(["content_manifest","content_assets","hero_models","hero_visuals","town_formation","hero_visibility"])
         links=json.loads(archive.read("assets/layout-frames.json"))
         reward=links["jsonUI/UI_cuplicate_InfoPanel_elite.pb"]["jsonUI/uiSource/cuplicate/cuplicate_bg_reward.png"]
         assert reward["plist"]=="jsonUI/uiSourcePkg/UI_cuplicate.plist" and reward["frame"]=="cuplicate_bg_reward.png"

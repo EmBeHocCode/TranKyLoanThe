@@ -29,9 +29,9 @@ function detail.prices(id)
     return prices
 end
 
-local function gift(record,level)
+local function gift(record,level,field)
     local nextId,nextLevel
-    for _,pair in ipairs(data.fields(record.strength_gift or "",",")) do
+    for _,pair in ipairs(data.fields(record[field or "strength_gift"] or "",",")) do
         local target,id=pair:match("^(%d+)|(%d+)$")
         target=tonumber(target)
         if target and target>level and (not nextLevel or target<nextLevel) then
@@ -73,7 +73,8 @@ local messages={
 
 function detail.bind(host,layout,info,item,record,inventory,profile,opt)
     local tabs=require("scripts/ui/TabButtonList")
-    local env={openSwitchConst={NODE_3=3},mainData={openSwitchData={isAlreadyOpen=function(_,node)
+    local env={openSwitchConst={NODE_3=3,NODE_22=22},mainData={openSwitchData={isAlreadyOpen=function(_,node)
+        if node==22 then return type(inventory.refinementUnlock)=="number" and profile.level>=inventory.refinementUnlock end
         return node==3 and type(inventory.equipmentLevel)=="number" and profile.level>=inventory.equipmentLevel
     end}},baseJsonUI={new=function(_,name)
         local panel=layout(name)
@@ -82,14 +83,19 @@ function detail.bind(host,layout,info,item,record,inventory,profile,opt)
         return panel
     end},guideManager={getCurStepName=function() return nil end}}
     local modules=require("scripts/controller")({
+        ["ui.BaseUI"]={ctor=function(icon)
+            icon.root=Layout:create()
+            function icon:addChild(child) self.root:addChild(child) end
+            function icon:setSize(size) self.root:setSize(size) end
+        end},
         ["ui.TabButtonList"]={new=function()
             return setmetatable({_playTouchBeginSound=function() host.playEffect(5) end},{__index=tabs})
         end},
         ["ui.ListViewWithBaseCellAdapter"]={new=function() return attributeList(layout) end}
-    },{g=setmetatable(env,{__index=g})})
+    },{g=setmetatable(env,{__index=g}),CCSize=CCSizeMake,CCPoint=ccp})
     local base,const=modules("ArmExtMainPanel"),modules("ArmConst")
     local state={panel=info,arm_type=tonumber(item.equipType) or tonumber(record.type),closeHandler=opt.dismiss,
-        arm={dbItem={en_id=tonumber(record.en_id)}},
+        arm={dbItem={en_id=tonumber(record.en_id),if_progress=tonumber(record.if_progress)}},
         disChangeArmHandler=opt.takeOff or opt.unavailable,changeArmHanlder=opt.change or opt.unavailable}
     local actions=base.createEventTable(state)
     for key in pairs(actions) do
@@ -98,9 +104,18 @@ function detail.bind(host,layout,info,item,record,inventory,profile,opt)
     info:addEvent(actions)
     info:addTouchBeginSoundMap(base.createTabSound())
     info:getUIByName("Label_name"):setText(record.name or ("#"..item.templateId))
-    info:getUIByName("Label_owner"):setText(opt.owner or "")
-    info:getUIByName("Label_gradeNum"):setText(type(item.level)=="number" and tostring(item.level) or "")
-    info:getUIByName("Label_pinzhi"):setVisible(false)
+    info:getUIByName("Label_owner"):setText(opt.owner and string.format(lang("arm_equiped_hero"),opt.owner) or "")
+    info:getUIByName("Label_gradeNum"):setText(record.item_class or "")
+    local colours=modules("QualityColourConst")
+    local quality=tonumber(record.quality)
+    local qualityName=quality and colours.getQualityNameById(quality)
+    local qualityLabel=info:getUIByName("Label_pinzhi")
+    qualityLabel:setVisible(qualityName~=nil)
+    if qualityName then
+        qualityLabel:setText(string.format(lang("arm_19"),qualityName))
+        qualityLabel:setColor(ccc3(colours.getColourByQualityId(quality)))
+        info:getUIByName("Label_name"):setColor(ccc3(colours.getColourByQualityId(quality)))
+    end
     info:getUIByName("Button_discharge"):setVisible(opt.takeOff~=nil)
     info:getUIByName("Button_change"):setVisible(opt.change~=nil)
     info.root:setTouchEnabled(true)
@@ -122,7 +137,8 @@ function detail.bind(host,layout,info,item,record,inventory,profile,opt)
         info:getUIByName("Panel_layer"):addChild(panel.root)
     end
     local function restore()
-        state.tabButtons:setDefaultSelect(selected==const.OP_INFO and state._btn_info or state._btn_strength)
+        state.tabButtons:setDefaultSelect(selected==const.OP_INFO and state._btn_info
+            or selected==const.OP_PROGRESS and state._btn_advance or state._btn_strength)
     end
     local function showInfo()
         local adapter=setmetatable({},{__index=modules("ArmInfoUIAdapter")})
@@ -142,6 +158,18 @@ function detail.bind(host,layout,info,item,record,inventory,profile,opt)
             local ok,f=pcall(detail.limits)
             if ok then level=level.."/"..math.min(math.floor(f[1]/10000*profile.level+f[2]),f[3]) end
             baseCell:setData(rows,nil,lang("strength_level")..":",level)
+        end
+        if base.checkCanAdvance(state) and type(item.refinementLevel)=="number" then
+            local refine=require("scripts/equipment_refinement")
+            local ok,values=pcall(refine.rows,record,item.refinementLevel)
+            local known,limit=pcall(refine.cap,quality,profile.level)
+            if ok and known then
+                env.databaseManager.affixReader=require("scripts/hero_attributes").reader(modules)
+                local progress=cell("ArmDetailCell")
+                progress:setButtonStatus(true)
+                progress:setData(values,lang("advance")..lang("hero_shuxing"),lang("advance_level")..":",
+                    item.refinementLevel.."/"..limit)
+            end
         end
         cell("ArmDetailInfoCell"):setData(record.des or "")
         display(adapter.panel,const.OP_INFO)
@@ -213,11 +241,26 @@ function detail.bind(host,layout,info,item,record,inventory,profile,opt)
     end
     function state:showSubPanel(mode)
         if not opt.active() then return end
-        if mode~=const.OP_STRENGTH and mode~=const.OP_INFO then restore(); opt.unavailable(); return end
+        if mode~=const.OP_STRENGTH and mode~=const.OP_INFO and mode~=const.OP_PROGRESS then
+            restore(); opt.unavailable(); return
+        end
         generation=generation+1
         local token=generation
         if mode==const.OP_INFO then
             if not pcall(showInfo) then problem("unknown") end
+            return
+        end
+        if mode==const.OP_PROGRESS then
+            if not base.checkCanAdvance(self) then restore(); opt.message("Trang bị này chưa hỗ trợ tinh luyện."); return end
+            if not base.checkOpenAdvance(self) then
+                restore()
+                opt.message(type(inventory.refinementUnlock)=="number" and
+                    ("Tinh luyện mở ở cấp "..inventory.refinementUnlock..".") or "Chưa xác minh điều kiện mở tinh luyện.")
+                return
+            end
+            require("scripts/equipment_refinement").open(host,modules,env,item,record,inventory,profile,opt,
+                function() return opt.active() and generation==token end,
+                function(panel) display(panel,mode) end,restore,gift)
             return
         end
         if not base.checkOpenStrength(self) then problem("equipment_locked"); return end
@@ -245,6 +288,7 @@ function detail.bind(host,layout,info,item,record,inventory,profile,opt)
     function state:nextGuide() end
     function state:changeResouceUI() end
     base.initButtons(state,1)
+    if tonumber(record.if_progress)==0 then state.tabButtons:setBtnVisible({[const.OP_PROGRESS]=true}) end
     state:showSubPanel(const.OP_INFO)
 end
 

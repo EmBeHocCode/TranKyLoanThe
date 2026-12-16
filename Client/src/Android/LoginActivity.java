@@ -45,6 +45,12 @@ public final class LoginActivity extends Cocos2dxActivity {
     public static boolean beginLevelUp(String hero, String mode, String revision, String config) {
         return server.levelUp(hero,mode,revision,config);
     }
+    public static boolean beginRefinementRead(String item) { return server.readRefinement(item); }
+    public static String refinementQuote() { return server.refinementResult(); }
+    public static boolean beginRefine(String item, String itemRevision, int steps, int material, int count,
+                                      String revision, String config) {
+        return server.refine(item,itemRevision,steps,material,count,revision,config);
+    }
     public static boolean beginReinforcementRead(String item) { return server.readReinforcement(item); }
     public static String reinforcementQuote() { return server.reinforcementResult(); }
     public static boolean beginReinforce(String item, String itemRevision, String mode, String revision, String config) {

@@ -193,6 +193,8 @@ local function project(folder)
     local reinforcement=require("scripts/equipment_detail")
     local prices={templateCurves={},curves={}}
     local haveLimits,limits=pcall(reinforcement.limits)
+    local refine=require("scripts/equipment_refinement")
+    local haveRefine,refineRules=pcall(refine.catalog)
     local hasGear = pcall(function()
         for _, id in ipairs(data.ids("item","item_arm")) do
             local row = data.row("item","item_arm",id)
@@ -212,10 +214,17 @@ local function project(folder)
                     if valid then arms[tostring(id)]=factors
                     else result.armAttributeSkipped=(result.armAttributeSkipped or 0)+1 end
                 end
+                if haveRefine and exp==0 and blocked==0 and tonumber(row.if_progress)==1 then
+                    if not pcall(refine.add,refineRules,id,row) then
+                        result.refinementSkipped=(result.refinementSkipped or 0)+1
+                    end
+                end
             end
         end
     end)
     if hasGear and #gear > 0 then result.equipment = gear else result.equipmentUnavailable=true end
+    if hasGear and haveRefine and next(refineRules.arms) then result.refinement=refineRules
+    else result.refinementUnavailable=true end
     if hasGear and next(prices.templateCurves) then
         prices.factor=limits
         result.reinforcement=prices

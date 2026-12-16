@@ -65,20 +65,30 @@ local function armBase(row)
     return {base=assert(map(row.base_ids)),grow=map(row.grow_ids)}
 end
 
-function attributes.arm(row)
-    local factors=armBase(row)
+local function projectGifts(text)
     local gifts={}
-    for _,pair in ipairs(pairsOf(row.strength_gift or "") or {}) do
+    for _,pair in ipairs(pairsOf(text or "") or {}) do
         local level,id=pair[1],key(pair[2])
         assert(level>=0 and level==math.floor(level) and not gifts[tostring(level)])
         local gift=data.row("herogift","herogift",id)
         gifts[tostring(level)]={id=id,additions=assert(pairsOf(gift.attri_ids))}
     end
-    factors.strengthGifts=next(gifts) and gifts or nil
+    return next(gifts) and gifts or nil
+end
+
+function attributes.arm(row)
+    local factors=armBase(row)
+    factors.strengthGifts=projectGifts(row.strength_gift)
     return factors
 end
 
-local function reader(modules)
+function attributes.refinement(row)
+    assert(tonumber(row.if_progress)==1)
+    return {ifProgress=1,quality=key(row.quality),curveId=key(row.progress_exp_id),
+        gains=assert(pairsOf(row.progress_add)),gifts=projectGifts(row.advanced_gift)}
+end
+
+function attributes.reader(modules)
     local affix=modules("AffixReader")
     function affix:getRowById(id)
         local row=data.row("affix","affix",id)
@@ -90,7 +100,7 @@ local function reader(modules)
 end
 
 function attributes.armRows(modules,gear,record)
-    local affix=reader(modules)
+    local affix=attributes.reader(modules)
     local factors=armBase(record)
     local rows={}
     for _,entry in ipairs(pairsOf(record.base_ids)) do
@@ -116,14 +126,15 @@ end
 function attributes.bind(hero,record,modules,environment,layout)
     local display=keys(record.show_base_attr,4)
     local tri=keys(data.row("hero_interface","hero_interface",1).tri_attr_base,3)
-    local affix=reader(modules)
+    local affix=attributes.reader(modules)
     local view=hero.attributes
     local owned=type(view)=="table"
     local current,grow={},{}
     local info={level=hero.level,record={show_base_attr=display,grow_attrs_map=grow},
         getShowBaseAttr=function() return display end}
     if owned then
-        assert(view.scope=="hero_base" or view.scope=="hero_and_arm_base" or view.scope=="hero_arm_and_strength_gifts")
+        assert(view.scope=="hero_base" or view.scope=="hero_and_arm_base" or view.scope=="hero_arm_and_strength_gifts"
+            or view.scope=="hero_and_refined_arm")
         assert(#view.values==7 and type(view.ownerRevision)=="string")
         for i,entry in ipairs(view.values) do
             local id=display[i] or tri[i-4]

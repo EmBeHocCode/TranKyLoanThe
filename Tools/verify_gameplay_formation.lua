@@ -31,6 +31,7 @@ local function widget()
     function node:setItemsMargin() end
     function node:removeAllItems() self.children = {} end
     function node:runAction(action) action() end
+    function node:stopAllActions() self.stopped=true end
     function node:addNode(child) self:addChild(child) end
     function node:getContentSize() return self:getSize() end
     function node:setTouchEnabled(value) self.touch = value end
@@ -70,6 +71,7 @@ CCSprite = {create = widget,createWithSpriteFrameName=widget}
 Label = {create=widget}
 CCFileUtils = {sharedFileUtils = function() return {fullPathForFilename = function(_, path) return "/" .. path end} end}
 CCSequence = {createWithTwoActions = function(_, _, cb) return cb end}
+CCRepeatForever = {create = function(_,tick) return function() tick(); tick() end end}
 CCDelayTime = {create = function() return 0 end}
 CCCallFunc = {create = function(_, cb) return cb end}
 
@@ -277,16 +279,30 @@ package.preload["scripts/profile_controls"] = function()
     return function() return {close = function() return false end} end
 end
 local readItem = data.row
+local oldIds=data.ids
+data.ids=function(db,kind,condition)
+    if kind=="item_normal" and condition=='type = "10"' then return {10201,10202,10203,10204} end
+    return oldIds(db,kind,condition)
+end
 data.row = function(db, kind, id)
     if db=="hero_interface" then return {tri_attr_base="2|3|6"} end
     if db=="level_up_exp" then
+        if id==3 then
+            local row={}
+            for i=0,11 do row["exp_"..i]="10" end
+            return row
+        end
         assert(id==1)
         return {exp_0="0",exp_1="10",exp_2="10",exp_3="10",exp_4="10",exp_5="10",exp_6="10",exp_7="2",exp_8="20"}
     end
     if db=="affix" then return {display_name="Attribute "..id,type=id==11 and "2" or "1"} end
     if kind=="item_arm" then return {name="Arm",base_ids="11|250,1|8",grow_ids="1|2",type="2",
-        des="Fixture equipment",en_id="1",strength_gift="8|1002,2|1001,5|1003"} end
-    if kind=="level_limit" then return {item_enhance_lv_factor="12500|1|10"} end
+        des="Fixture equipment",en_id="1",strength_gift="8|1002,2|1001,5|1003",
+        quality="4",item_class="16",if_progress="1",progress_exp_id="3",progress_add="4|3",advanced_gift="1|1003"} end
+    if kind=="level_limit" then return {item_enhance_lv_factor="12500|1|10",
+        item_progress_lv_factor="5000|1|12",red_arm_progress_lv="0|1,35|2,45|5"} end
+    if kind=="item_normal" and id>=10201 and id<=10204 then return {quality="3",small_pic="item/exp"..id,
+        progress_exp=tostring(({2,5,10,20})[id-10200])} end
     if kind=="herogift" then assert(id==1003); return {name="Next",des="Fixture"} end
     if kind=="equip_lv_up" then assert(id==1); return {en_lv_3="2|9",en_lv_4="3|4",en_lv_5="5"} end
     if db=="hero_progress" then
@@ -484,10 +500,77 @@ assert(wear[1]=="beginChangeEquipment" and wear[2][1]==2 and wear[2][2]==first a
 assert(wear[2][4]=="42" and wear[2][5]=="3" and wear[2][6]==1)
 arm.heroId,arm.position,arm.revision=first,2,"4"
 do
+    arm.refinementLevel,arm.refinementTotalExp=0,"0"
+    payload.ownedAssets.refinementUnlock=35
+    opened.UI_heroFormation_hero3.events.Image_slot1()
+    local window=opened.UI_armAndTreasure_main
+    local tab=window:getUIByName("Button_label2")
+    assert(window:getUIByName("Label_gradeNum").text=="16")
+    local count=#requests
+    press(tab)
+    assert(#requests==count and notices[#notices]:find("35",1,true))
+    profile.level=35
+    local quote={equipmentId=arm.id,equipmentRevision="4",revision="42",templateId=arm.templateId,
+        configRevision=string.rep("c",194),level=0,limit=12,currentExp=0,levelExp=10,manual=true,singleLevel=35,
+        multiVip=0,materials={},offers={{steps=1,materials={["10201"]=5},affordable=true},
+            {steps=10,materials={["10204"]=5},affordable=true}}}
+    for i,n in ipairs({2,5,10,20}) do
+        quote.materials[i]={templateId=10200+i,unitExp=n,quantity=i==2 and "1" or "5"}
+    end
+    payload.refinementQuote=quote
+    failure="refinement_unverified"
+    press(tab)
+    local page=assert(opened.UI_armAndTreasure_strength_0,notices[#notices])
+    assert(page:getUIByName("Label_level").text=="0/12" and page:getUIByName("Label_exp").text=="0/10")
+    page.events.Button_refine_one()
+    assert(#requests==count+1)
+    failure=nil
+    press(window:getUIByName("Button_label3"))
+    press(tab)
+    page=opened.UI_armAndTreasure_strength_0
+    assert(page:getUIByName("Label_add4").text=="+20" and page:getUIByName("Label_talent").text:find("Next"))
+    assert(opened.UI_armAtt_cell:getUIByName("Label_add_att").text=="+3")
+    local icon=page:getUIByName("Image_cost2").children[1]
+    count=#requests
+    local hold=page:getUIByName("Image_cost1").children[1]
+    hold.click(hold,TOUCH_EVENT_BEGAN)
+    assert(page:getUIByName("Label_exp").text=="6/10")
+    hold.click(hold,TOUCH_EVENT_CANCELED)
+    assert(page:getUIByName("Label_exp").text=="0/10" and #requests==count)
+    quote.multiVip=2
+    page.events.Button_refine_five()
+    assert(#requests==count and notices[#notices]:find("VIP",1,true))
+    quote.multiVip=0
+    quote.singleLevel=40
+    page.events.Button_refine_one()
+    assert(#requests==count and notices[#notices]:find("Chưa đạt cấp",1,true))
+    quote.singleLevel=35
+    icon.click(icon,TOUCH_EVENT_BEGAN)
+    icon.click(icon,TOUCH_EVENT_CANCELED)
+    assert(#requests==count)
+    failure="insufficient_materials"
+    icon.click(icon,TOUCH_EVENT_BEGAN)
+    press(icon)
+    local sent=requests[#requests]
+    assert(sent[1]=="beginRefine" and sent[2][3]==0 and sent[2][4]==10202 and sent[2][5]==1)
+    assert(sent[2][1]==arm.id and sent[2][2]=="4" and sent[2][6]=="42" and sent[2][7]==quote.configRevision)
+    assert(notices[#notices]:find("Không đủ",1,true))
+    page.events.Button_refine_five()
+    assert(requests[#requests][2][3]==10 and requests[#requests][2][4]==0)
+    failure=nil
+    count=#requests
+    page.events.Button_refine_one()
+    assert(requests[count+1][2][3]==1 and window.root.removed)
+    count=#requests
+    page.events.Button_refine_one()
+    assert(#requests==count)
+    profile.level=7
+end
+do
     opened.UI_heroFormation_hero3.events.Image_slot1()
     local window=opened.UI_armAndTreasure_main
     local info=opened.UI_armAndTreasure_mainItem
-    assert(#info:getUIByName("ListView_info").children==2)
+    assert(#info:getUIByName("ListView_info").children==3)
     assert(not opened.UI_Tips_ArmStrengthCell:getUIByName("Button_strength").visible)
     local price={equipmentId=arm.id,templateId=arm.templateId,equipmentRevision="4",revision="42",
         configRevision=string.rep("a",194),level=3,limit=9,currentCost=2,offers={},reason="reinforcement_outcome_unknown"}
@@ -753,6 +836,8 @@ marker="../invalid"
 project(nil,"fixture/")
 assert(not written)
 data.ids=function(_,kind,condition)
+    if kind=="item_normal" and condition=='type = "10"' then return {10201,10202,10203,10204} end
+    if kind=="vip" and not condition then return {1000} end
     if kind=="hero" then return {500,501} end
     if kind=="activity_grow_up" then local ids={}; for i=1,24 do ids[i]=i end; return ids end
     if kind=="vip" then assert(condition=='vip_level = "0"'); return {1000} end
@@ -771,13 +856,18 @@ data.row=function(_,kind,id)
     end
     if kind=="activity" then assert(id==2); return {function_node_id="4"} end
     if kind=="activity_grow_up" then return {lv=tostring(id),open_lv="1",reward="1|0|8",reward_after="5|500|1,4|50001|6"} end
-    if kind=="level_limit" then assert(id==1); return {hero_lv_factor="12500|1|30",item_enhance_lv_factor="15000|1|10"} end
+    if kind=="level_limit" then assert(id==1); return {hero_lv_factor="12500|1|30",item_enhance_lv_factor="15000|1|10",
+        item_progress_lv_factor="5000|1|12",red_arm_progress_lv="0|1,35|2,45|5"} end
+    if kind=="level_up_exp" and id==3 then return {exp_0="10",exp_1="12"} end
+    if kind=="item_normal" and id>=10201 and id<=10204 then return {progress_exp="5"} end
     if kind=="equip_lv_up" then assert(id==1); return {en_lv_0="2|7",en_lv_1="3",en_lv_2="",unrelated="omitted"} end
     if kind=="bag" then return {base_bag_storage="6",buy_storage="2",buy_storage_limit="3",
         buy_storage_price="1|2,3|5"} end
-    if kind=="vip" then assert(id==1000); return {increase_hero_storage="0",increase_arm_storage="2"} end
+    if kind=="vip" then assert(id==1000); return {increase_hero_storage="0",increase_arm_storage="2",
+        open_refine_five="1",vip_level="0"} end
     if kind=="item_arm" then return {type="2",if_exp="0",if_not_equip=id==1 and "0" or nil,en_id="1",
-        base_ids="1|8",grow_ids="1|2",strength_gift="3|1001"} end
+        base_ids="1|8",grow_ids="1|2",strength_gift="3|1001",quality="4",if_progress="1",
+        progress_exp_id="3",progress_add="4|3",advanced_gift="1|1001"} end
     return {composit_hero_id="500",prototype="501",progress_id=id==500 and "701" or "702",exp_id="1",frag_count="3",composit_id="113001",
         show_base_attr="1|4|5|9",base_attrs="1|100,4|15",grow_attrs="1|2.5",progress_attrs="1|4.25",
         hero_upgrade_base="1|1",gift_ids=id==500 and "1|1001" or "invalid",
@@ -792,6 +882,9 @@ assert(encoded.levels.itemExp["10010"]==7 and encoded.levels.curves["1"][2]==20)
 assert(encoded.levels.heroCurves["501"]==1 and not encoded.levels.payments)
 assert(encoded.levels.factor[1]==12500 and encoded.levels.factor[2]==1)
 assert(encoded.reinforcement.templateCurves["1"]==1 and encoded.reinforcement.factor[1]==15000)
+assert(encoded.refinement.itemExp["10201"]==5 and encoded.refinement.curves["3"][1]==10)
+assert(encoded.refinement.arms["1"].gifts["1"].additions[2][2]==3 and encoded.refinement.multiVip==0)
+assert(not encoded.refinement.payments and not encoded.refinement.arms["1"].manualItemsOnly)
 assert(encoded.reinforcement.curves["1"]["0"]==2 and encoded.reinforcement.curves["1"]["1"]==3)
 assert(not encoded.reinforcement.outcomes and not encoded.reinforcement.curves["1"].unrelated)
 assert(#encoded.evolution==1 and encoded.evolutionSkipped==1 and encoded.evolution[1].ruleId==701)

@@ -36,6 +36,8 @@ final class LocalServer {
     private String level;
     private String evolution;
     private String reinforcement;
+    private String refinement;
+    private static final String REFINEMENT="/api/local-dev/v1/equipment/refinement";
     private static final String REINFORCEMENT="/api/local-dev/v1/equipment/reinforcement";
     private String growth;
 
@@ -133,6 +135,34 @@ final class LocalServer {
     synchronized String levelResult() { return level; }
     synchronized String evolutionResult() { return evolution; }
     synchronized String reinforcementResult() { return reinforcement; }
+    synchronized String refinementResult() { return refinement; }
+
+    synchronized boolean readRefinement(String item) {
+        String session=bearer;
+        if (session==null) return false;
+        return begin(() -> {
+            JSONObject quote=request("GET",REFINEMENT+"?equipmentId="+Long.parseLong(item),session,null);
+            for (String key : new String[]{"equipmentId","equipmentRevision","revision"})
+                quote.put(key,Long.toString(quote.getLong(key)));
+            Result result=new Result("ok",null,null);
+            result.refinement=quote.toString();
+            return result;
+        });
+    }
+
+    synchronized boolean refine(String item, String itemRevision, int steps, int material, int count,
+                                String revision, String config) {
+        String session=bearer;
+        if (session==null || (steps!=0 && steps!=1 && steps!=10) ||
+            (steps==0 ? material<1 || count<1 : material!=0 || count!=0)) return false;
+        return begin(() -> {
+            JSONObject data=new JSONObject().put("equipmentId",Long.parseLong(item))
+                .put("equipmentRevision",Long.parseLong(itemRevision)).put("steps",steps)
+                .put("revision",Long.parseLong(revision)).put("configRevision",config);
+            if (steps==0) data.put("materials",new JSONObject().put(Integer.toString(material),count));
+            return mutate(session,REFINEMENT,data);
+        });
+    }
 
     synchronized boolean readReinforcement(String item) {
         String session=bearer;
@@ -385,6 +415,7 @@ final class LocalServer {
                 growth = null;
                 evolution = null;
                 reinforcement = null;
+                refinement = null;
             }
             if (result.bearer != null) bearer = result.bearer;
             if (result.profile != null) profile = result.profile;
@@ -396,6 +427,7 @@ final class LocalServer {
             if (result.growth != null) growth = result.growth;
             if (result.evolution != null) evolution = result.evolution;
             if (result.reinforcement != null) reinforcement = result.reinforcement;
+            if (result.refinement != null) refinement = result.refinement;
             return result.status;
         } catch (InterruptedException failure) {
             Thread.currentThread().interrupt();
@@ -419,6 +451,7 @@ final class LocalServer {
         growth = null;
         evolution = null;
         reinforcement = null;
+        refinement = null;
         if (pending != null) pending.cancel(true);
         pending = null;
         if (ending != null) {
@@ -541,6 +574,7 @@ final class LocalServer {
         String growth;
         String evolution;
         String reinforcement;
+        String refinement;
 
         Result(String status, String bearer, String profile) {
             this(status, bearer, profile, null);

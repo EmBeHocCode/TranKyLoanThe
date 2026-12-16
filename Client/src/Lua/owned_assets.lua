@@ -269,7 +269,10 @@ return function(host, controller, layout, open, close, notify, unavailable, curr
                     cell:getUIByName("Label_name"):setText(record.name or ("#" .. entry.templateId))
                     cell:getUIByName("Label_level"):setText(type(entry.level)=="number" and ("LV." .. entry.level) or "")
                     cell:getUIByName("Label_tips"):setVisible(type(entry.heroId)=="string")
-                    cell:getUIByName("Label_breakLevel"):setVisible(false)
+                    local refinement=cell:getUIByName("Label_breakLevel")
+                    local lv=tonumber(entry.refinementLevel) or 0
+                    refinement:setVisible(lv>0)
+                    if lv>0 then refinement:setText(string.format(lang("bag_advance"),lv)) end
                     cell:getUIByName("Panel_attribute"):setVisible(false)
                     icon(cell:getUIByName("Image_icon"),record.small_pic)
                     cell:addEvent({Panel_87=function()

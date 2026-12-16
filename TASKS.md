@@ -421,3 +421,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - PARTIAL. PveWave dùng chung trạng thái của tướng cho lượt, nộ, máu hai phe, bỏ lượt khi bị hạ và kết thúc đợt. Từ chối mục tiêu trùng, thiếu, đã bị hạ hoặc giá trị không hợp lệ trước khi trừ nộ. Giới hạn ở kỹ năng trực tiếp, không có kỹ năng con, bị động hay buff kèm theo.
 - Khớp LuaJIT 48 kịch bản với cùng mục tiêu và sát thương tổng hợp, gồm thắng, thua và chuyển đợt. Chưa tự chọn mục tiêu hoặc tính sát thương trong PveWave. Không nhận phán quyết từ HTTP, không kết toán Campaign. Build/Tests/20261216-132643396 đạt 79/79, .NET sạch. Đã tắt host thử 5107. Ma trận 3.538 dòng giữ trạng thái, cập nhật bằng chứng fight.
 - Tiếp theo đưa quy tắc chọn mục tiêu của kỹ năng chủ động từ reader số vào catalog, kiểm phản ứng và RNG trên cùng đợt. Thiếu đầu vào thật, thế thân, kỹ năng phức tạp và replay. CONFIG-01, APK-01, MSI-01 và HOST-01 giữ nguyên.
+
+## VII.2c, XII.9 và A3.3 · 16/12/2026 · Chọn mục tiêu chủ động
+
+- PARTIAL. Reader Dev xuất target_id của loại 1 và 2 khi đọc được. Catalog kiểm ID và xung đột với trigger.target, giữ revision cũ. PveWave lấy vị trí chiến đấu từ lưới 5×5, đảo trục X phe địch, xét HP, nộ, chỉ số và trạng thái sống tại lượt đang xử lý. Khóa thứ tự đích khi chờ phản ứng, từ chối đổi đích mà không rút RNG lần nữa.
+- Khớp 46 đợt chọn mục tiêu bằng LuaJIT với sát thương tổng hợp, thêm ca nhiều mục tiêu và nhập SQLite. Build/Tests/20261216-133326426 đạt 81/81, .NET sạch. APK Dev chưa ký Gameplay-directtarget-unsigned qua 3.866 mục CRC, 78 layout, 53 hợp đồng widget. Ma trận cập nhật bằng chứng fight và skill, không nâng UI_READY.
+- Tiếp theo nối determineAttack theo thứ tự bạo kích, đỡ và trúng. Đầu vào chiến đấu thật, thế thân, đổi mục tiêu bằng buff và replay còn thiếu. Giữ CONFIG-01, APK-01, MSI-01 và HOST-01.

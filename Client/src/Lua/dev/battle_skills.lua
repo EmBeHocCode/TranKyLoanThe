@@ -34,8 +34,7 @@ local function attributes(data,raw)
     return array(pairs)
 end
 
-local function targetRule(data,row)
-    local id=row.trigger_target_range=="" and 101 or integer(row.trigger_target_range,1)
+local function targetRule(data,id)
     local rule=data.row("fightBaseData","target",id)
     assert(integer(rule.id,1)==id)
     local kind=integer(rule.type,1)
@@ -71,7 +70,9 @@ local function numericTrigger(data,row,handlers)
         if row.is_oppose_debuff=="" then override=',"opposeDebuff":0'
         elseif tonumber(row.is_oppose_debuff) then override=',"opposeDebuff":1' end
     end
-    local ok,target=pcall(targetRule,data,row)
+    local ok,target=pcall(function()
+        return targetRule(data,row.trigger_target_range=="" and 101 or integer(row.trigger_target_range,1))
+    end)
     return string.format(',"trigger":{"condition":%d,"damageType":%d,"revive":%d,"motion":%d%s%s}',
         event,damage,revive,motion,limit..override,ok and target or "")
 end
@@ -122,7 +123,13 @@ return function(data,requested)
         if kind==1 and row.channel and row.rage_cost and row.channel~="" and row.rage_cost~="" then
             rage=',"channel":'..integer(row.channel,0)..',"rageCost":'..integer(row.rage_cost,0)
         end
-        records[id]='{"id":'..id..',"type":'..kind..limit..trigger..rage..
+        local direct=""
+        if (kind==1 or kind==2) and row.target_id and row.target_id~="" then
+            -- A direct attack has no trigger-range fallback. Omit unsupported selectors.
+            local ok,rule=pcall(function() return targetRule(data,integer(row.target_id,1)) end)
+            if ok then direct=rule end
+        end
+        records[id]='{"id":'..id..',"type":'..kind..limit..trigger..rage..direct..
             ',"before":'..ids(row.pre_add_buffers)..',"after":'..ids(row.final_add_buffers)..
             ',"phases":'..array(phases)..',"children":'..ids(row.child_skill_id,true)..
             ',"initial":'..attributes(data,row.attribute_init)..',"growth":'..attributes(data,row.attribute_grow)..'}'

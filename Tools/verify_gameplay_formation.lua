@@ -1768,7 +1768,7 @@ do
         if db=="skill" then assert(kind=="skill"); return {11,12} end
         return oldIds(db,kind,...)
     end
-    local handler
+    local handler,commonTarget
     data.row=function(db,kind,id,handlers)
         if db=="fightBaseData" then
             assert(kind=="target" and id==tonumber(targetRow.id))
@@ -1779,7 +1779,7 @@ do
         handlers.is_oppose_debuff=handler
         assert(kind=="skill" and (id==11 or id==12))
         if id==11 then return row end
-        return {id="12",type="2",pre_add_buffers="",final_add_buffers="",child_skill_id="",
+        return {id="12",type="2",target_id=commonTarget,pre_add_buffers="",final_add_buffers="",child_skill_id="",
             phase_coef="",attribute_init="",attribute_grow="",execute_count=""}
     end
     cjson.encode=function(obj) encoded=obj; return '{"version":"1.4.4199"}' end
@@ -1796,6 +1796,15 @@ do
         row.channel,row.rage_cost="3","120"
         project(nil,"fixture/")
         rageFixture=written
+        row.target_id,commonTarget="101","101"
+        project(nil,"fixture/")
+        directFixture=written
+        for _,bad in ipairs({"","0","1+1","999"}) do
+            row.target_id,commonTarget=bad,bad
+            project(nil,"fixture/")
+            assert(written==rageFixture)
+        end
+        row.target_id,commonTarget=nil,nil
         row.rage_cost="1+1"
         project(nil,"fixture/")
         assert(encoded.battleSkillsUnavailable and not written:find("battleSkills"))

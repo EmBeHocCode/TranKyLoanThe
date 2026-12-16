@@ -1235,6 +1235,23 @@ public sealed class OwnedAssetTests
         Assert.Same(moves.Angry,queue.Next().Skill);
         Assert.Equal((true,-120d),queue.ResolveCast(1,null));
         Assert.Equal(30d,role.Power);
+        const string selector="""
+            "target":{"id":102,"type":1,"area":3,"removeCaster":0,"special":7,"number":1,"range":[]}
+            """;
+        var direct=WithRage(firstSkill,rage+","+selector)+","+WithRage(childSkill,selector);
+        ImportSkills(direct);
+        var targeted=target.BattleSkills()!.Value;
+        Assert.NotEqual(loaded.Revision,targeted.Revision);
+        Assert.Equal(102,targeted.Definitions[11].Target!.Id);
+        Assert.Equal(7,targeted.Definitions[12].Target!.Special);
+        foreach (var bad in new[]{direct.Replace("102","103"),direct.Replace("\"area\":3","\"area\":6"),
+            WithRage(firstSkill,rage+","+selector)+","+WithRage(childSkill,selector.Replace("\"number\":1","\"number\":2")),
+            direct.Replace("\"range\":[]","\"range\":[1]")})
+        {
+            Assert.Throws<InvalidDataException>(()=>ImportSkills(bad));
+            Assert.Equal(targeted.Revision,target.BattleSkills()!.Value.Revision);
+        }
+        ImportSkills(WithRage(firstSkill,rage)+","+childSkill);
         foreach (var bad in new[]{WithRage(firstSkill,"\"channel\":3")+","+childSkill,
             WithRage(firstSkill,"\"rageCost\":120")+","+childSkill,
             WithRage(firstSkill,rage.Replace("120","-1"))+","+childSkill,
@@ -1256,6 +1273,9 @@ public sealed class OwnedAssetTests
             "type":3,"trigger":{"condition":9,"damageType":1,"roundLimit":1,"revive":0,"motion":0,"opposeDebuff":0,"target":{"id":101,"type":1,"area":1,"removeCaster":0,"range":[]}}
             """;
         var numeric=firstSkill.Replace("\"type\":1",trigger)+","+childSkill;
+        Assert.Throws<InvalidDataException>(()=>ImportSkills(WithRage(firstSkill.Replace("\"type\":1",trigger),selector)+","+childSkill));
+        Assert.Throws<InvalidDataException>(()=>ImportSkills(firstSkill.Replace("\"type\":1",trigger)+","+
+            WithRage(childSkill,selector.Replace("102","101"))));
         ImportSkills(numeric);
         var revisedSkills=target.BattleSkills()!.Value;
         Assert.NotEqual(skillCatalog.Revision,revisedSkills.Revision);

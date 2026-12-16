@@ -13,18 +13,23 @@ namespace TranKyLoanThe.GameServer.Battle
         private readonly bool moreWaves,auto;
         private readonly double[] total=new double[2],health=new double[2];
         private PveRoundQueue queue;
+        private readonly BattleRandom? random;
+        private readonly Dictionary<PreparedSkill,TargetRule> rules=new Dictionary<PreparedSkill,TargetRule>();
+        public IReadOnlyList<int>? SelectedTargets { get; private set; }
         private (RoleHealth Actor,PreparedSkill Skill)? pending;
         public int Round { get; private set; }=1;
         public int Result { get; private set; }=FightConclusion.Fighting;
         public bool AwaitingCast=>pending.HasValue;
 
-        public PveWave(IEnumerable<RoleHealth> roles,int attackTurn,int roundLimit,bool moreWaves,bool autoAttack)
+        public PveWave(IEnumerable<RoleHealth> roles,int attackTurn,int roundLimit,bool moreWaves,bool autoAttack,
+            BattleRandom? random=null)
         {
             if (roundLimit<1) throw new ArgumentOutOfRangeException(nameof(roundLimit));
             this.attackTurn=attackTurn;
             limit=roundLimit;
             this.moreWaves=moreWaves;
             auto=autoAttack;
+            this.random=random;
             roster=roles.ToDictionary(r=>r.Role.Id);
             var teams=new TeamShield?[2];
             foreach (var member in roster.Values)
@@ -35,6 +40,19 @@ namespace TranKyLoanThe.GameServer.Battle
                     member.Role.Skills.Ordered.Any(s=>s.Before.Length!=0 || s.After.Length!=0) ||
                     member.Role.Skills.Ordered.Count!=(member.Role.Skills.Angry==null ? 1 : 2))
                     throw new NotSupportedException("Expected active ordinary roles with direct skills only.");
+                foreach (var skill in member.Role.Skills.Ordered)
+                {
+                    if (random==null && skill.Target==null) continue;
+                    if (random==null || skill.Target==null || member.Role.Position>24 ||
+                        member.Role.Protagonist==null || member.Role.Attributes==null)
+                        throw new ArgumentException("A targeted wave requires a complete roster, selectors and wave RNG.");
+                    var rule=skill.Target;
+                    rule.Validate();
+                    if (rule.Type!=1 || rule.Area is 7 or 8 || rule.Special==18 && rule.Number==null ||
+                        rule.Area==4 && (rule.Special==21 || roster.Values.Select(m=>m.Role.Position).Distinct().Count()!=roster.Count))
+                        throw new NotSupportedException("Unsupported direct selector for an ordinary PvE wave.");
+                    rules[skill]=rule.Copy();
+                }
                 teams[side]??=member.Team;
                 if (teams[side]!=member.Team) throw new ArgumentException("Inconsistent team shield.");
                 total[side]+=member.Maximum;
@@ -43,6 +61,27 @@ namespace TranKyLoanThe.GameServer.Battle
             if (teams[0]==null || teams[1]==null || teams[0]==teams[1] || !total.All(double.IsFinite))
                 throw new ArgumentException("Expected two distinct teams.");
             queue=new PveRoundQueue(roster.Values.Select(h=>h.Role),attackTurn);
+        }
+
+        private IReadOnlyList<int> Select(RoundRole caster,PreparedSkill skill)
+        {
+            // FightConfig uses the zero-based 5x5 position, not a formation slot.
+            // Rebuild from live values before every cast so deaths, HP and rage are visible.
+            var byId=new Dictionary<int,TargetRole>();
+            var ids=new Dictionary<TargetRole,int>();
+            foreach (var h in roster.Values)
+            {
+                var r=h.Role;
+                if (r.Dead) continue;
+                int x=5-r.Position/5, y=5-r.Position%5;
+                var target=new TargetRole(r.Position,r.Enemy ? 11-x : x,y,r.Enemy,r.Protagonist!.Value,
+                    false,h.Current,h.Maximum,r.Power,r.Attributes!);
+                byId.Add(r.Id,target);
+                ids.Add(target,r.Id);
+            }
+            var board=new BattleTargets(byId.Values,Array.Empty<TargetRole>(),Array.Empty<TargetRole>());
+            var selected=board.Select(byId[caster.Id],rules[skill],random!.Next);
+            return Array.AsReadOnly(selected.Select(r=>ids[r]).ToArray());
         }
 
         public double HealthPercent(bool enemy)
@@ -80,7 +119,11 @@ namespace TranKyLoanThe.GameServer.Battle
                 queue.QueueRage(auto,HealthPercent(false),HealthPercent(true));
             }
             var turn=queue.Next();
-            if (turn.CanAct) pending=(roster[turn.Role.Id],turn.Skill);
+            if (turn.CanAct)
+            {
+                if (random!=null) SelectedTargets=Select(turn.Role,turn.Skill);
+                pending=(roster[turn.Role.Id],turn.Skill);
+            }
             return (turn.Role,turn.Skill,turn.AttackIndex,turn.CanAct);
         }
 
@@ -91,6 +134,8 @@ namespace TranKyLoanThe.GameServer.Battle
         {
             var (actor,skill)=pending??throw new InvalidOperationException("No wave action.");
             var targets=reactions.ToArray();
+            if (SelectedTargets!=null && !SelectedTargets.SequenceEqual(targets.Select(t=>t.Id)))
+                throw new ArgumentException("Reactions do not match the selected target order.");
             var ids=new HashSet<int>();
             foreach (var (id,delta) in targets)
             {
@@ -100,6 +145,7 @@ namespace TranKyLoanThe.GameServer.Battle
             }
             var cast=queue.ResolveCast(targets.Length,reducedRageCost);
             pending=null;
+            SelectedTargets=null;
             var hits=new List<(int,double,double,bool)>();
             if (cast.Fired)
             {

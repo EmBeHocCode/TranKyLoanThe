@@ -17,9 +17,11 @@ namespace TranKyLoanThe.GameServer.Battle
         public double RageBase { get; }
         public bool Dead { get; set; }
         public double Power { get; private set; }
+        public bool? Protagonist { get; }
+        public LuaBattleMath.Attribute? Attributes { get; }
 
         public RoundRole(int id,int position,bool enemy,SkillSetup skills,CombatRestrictions restrictions,
-            double power,double rageBase,int? rageLimit)
+            double power,double rageBase,int? rageLimit,bool? protagonist=null,LuaBattleMath.Attribute? attributes=null)
         {
             if (id<=0 || position<0 || rageLimit<0) throw new ArgumentException("Invalid round role.");
             Skills=skills??throw new ArgumentNullException(nameof(skills));
@@ -34,6 +36,8 @@ namespace TranKyLoanThe.GameServer.Battle
             Power=power;
             RageBase=rageBase;
             RageLimit=rageLimit??1;
+            Protagonist=protagonist;
+            Attributes=attributes;
         }
 
         public double ChangePower(double delta,bool gainBlocked)

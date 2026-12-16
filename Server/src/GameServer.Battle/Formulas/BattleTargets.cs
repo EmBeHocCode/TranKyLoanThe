@@ -16,6 +16,9 @@ namespace TranKyLoanThe.GameServer.Battle
         public int? RemoveCaster { get; set; }
         public int[] Range { get; set; } = null!;
 
+        internal TargetRule Copy()=>new TargetRule { Id=Id,Type=Type,Area=Area,Special=Special,
+            Number=Number,RemoveCaster=RemoveCaster,Range=(int[])Range.Clone() };
+
         public void Validate()
         {
             if (Id<=0 || Type is not (1 or 2) || Area is not (1 or 2 or 3 or 4 or 7 or 8 or 9 or 10) ||

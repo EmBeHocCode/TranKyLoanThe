@@ -223,7 +223,7 @@ def main():
                 row["milestone2_evidence"] = (
                     "Numeric catalog, direct children, buffer levels and attributes verified with 16 LuaJIT cases "
                     "on synthetic inputs. Numeric triggers checked across 11 events. Optional rage cost and channel "
-                    "checked in the Dev reader and SQLite. No live definitions, script evaluation or full execution.")
+                    "and direct selectors checked in the Dev reader and SQLite. No live definitions, script evaluation or full execution.")
             if row["id"] == "scope:shared/game/battle/fight":
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (
@@ -231,7 +231,8 @@ def main():
                     "round limits, owner break and motion queues checked. 98 selector cases, 56 PvE dispatch traces "
                     "and 72 cast and power changes. 158 HP traces and 42 server versus client phase cases. "
                     "128 two-round traces for energy effects 139/141. 48 ordinary waves with synthetic targets and "
-                    "HP deltas. No full battle, substitutes or replay.")
+                    "HP deltas. 46 further waves select targets from current HP, rage, mirrored grid and wave RNG. "
+                    "No full battle, substitutes or replay.")
             if row["id"] == "scope:shared/game/battle/buffs":
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (

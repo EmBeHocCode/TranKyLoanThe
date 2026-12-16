@@ -6,20 +6,85 @@ namespace TranKyLoanThe.GameServer.Tests.BattleTests;
 
 public class PveWaveTests
 {
-    private static RoleHealth[] Team()
+    private static RoleHealth[] Team(TargetRule? target=null)
     {
         var definitions=new[]
         {
             new SkillDefinition{Id=11,Type=1,Channel=1,RageCost=100,Before=[],After=[],Initial=[],Growth=[],Phases=[],Children=[]},
             new SkillDefinition{Id=12,Type=2,Before=[],After=[],Initial=[],Growth=[],Phases=[],Children=[]}
         }.ToDictionary(s=>s.Id);
+        foreach (var definition in definitions.Values) definition.Target=target;
         var shields=new[]{new TeamShield(0),new TeamShield(0)};
         return Enumerable.Range(1,4).Select(id=>
         {
             var skills=new SkillSetup(definitions,[new SkillInput{Id=11},new SkillInput{Id=12}]);
-            var role=new RoundRole(id,id,id>2,skills,new CombatRestrictions(),id%2==1 ? 100 : 0,100,null);
+            int pos=target==null ? id : new[]{6,12,8,13}[id-1];
+            var role=new RoundRole(id,pos,id>2,skills,new CombatRestrictions(),id%2==1 ? 100 : 0,100,null,
+                false,key=>(pos*key+7)%17);
             return new RoleHealth(role,shields[id>2 ? 1 : 0],100,100,0,0);
         }).ToArray();
+    }
+
+    [Fact]
+    public void SelectedTargetsFollowLiveHpPowerGridAndSeedAcrossDeaths()
+    {
+        using var fixture=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory,"battle-luajit-4199.json")));
+        var cases=fixture.RootElement.GetProperty("directWaves");
+        Assert.Equal(46,cases.GetArrayLength());
+        foreach (var row in cases.EnumerateArray())
+        {
+            var rule=new TargetRule{Id=102,Type=1,Area=3,RemoveCaster=0,Special=row[1].GetInt32(),Number=1,Range=[]};
+            var roles=Team(rule);
+            var random=new BattleRandom([row[2].GetUInt32()],1);
+            var wave=new PveWave(roles,row[0].GetInt32(),3,false,true,random);
+            var trace=new List<string>();
+            while (wave.Next() is { } turn)
+            {
+                int target=0;
+                if (turn.CanAct)
+                {
+                    target=Assert.Single(wave.SelectedTargets!);
+                    var result=wave.Resolve([(target,-55)],null);
+                    Assert.Equal(target,Assert.Single(result.Hits).Id);
+                }
+                Assert.Null(wave.SelectedTargets);
+                double Total(bool enemy)=>roles.Where(r=>r.Role.Enemy==enemy).Sum(r=>r.Current);
+                trace.Add($"{wave.Round}:{turn.Actor.Id}:{turn.Skill.Id}:{turn.AttackIndex}:{target}:"+
+                    $"{turn.Actor.Power}:{Total(false)}:{Total(true)}");
+                Assert.True(trace.Count<50);
+            }
+            var draws=string.Concat(random.Trace.Select(d=>$"/{d.Tag}:{d.Value}"));
+            Assert.Equal(row[3].GetString(),string.Join(",",trace)+"/"+wave.Result+draws);
+        }
+    }
+
+    [Fact]
+    public void BoundSelectorsRejectRetargetingAndDoNotRerollAfterInvalidInput()
+    {
+        var rule=new TargetRule{Id=102,Type=1,Area=3,RemoveCaster=0,Special=7,Number=1,Range=[]};
+        var roles=Team(rule);
+        var random=new BattleRandom([1],1);
+        Assert.Throws<ArgumentException>(()=>new PveWave(roles,1,3,false,true));
+        Assert.Throws<ArgumentException>(()=>new PveWave(Team(),1,3,false,true,random));
+        var wave=new PveWave(roles,1,3,false,true,random);
+        rule.Number=2;
+        var turn=wave.Next()!.Value;
+        int chosen=Assert.Single(wave.SelectedTargets!);
+        Assert.Throws<ArgumentException>(()=>wave.Resolve([(chosen==3 ? 4 : 3,-80)],null));
+        Assert.Throws<ArgumentException>(()=>wave.Resolve([],null));
+        Assert.Throws<InvalidOperationException>(()=>wave.Next());
+        Assert.Equal(100,turn.Actor.Power);
+        Assert.Equal(chosen,Assert.Single(wave.SelectedTargets!));
+        Assert.True(wave.Resolve([(chosen,null)],null).Fired);
+        Assert.Single(random.Trace);
+        Assert.Equal(0,turn.Actor.Power);
+        Assert.Equal(100,wave.HealthPercent(true));
+        var multi=new PveWave(Team(rule),1,3,false,true,random);
+        multi.Next();
+        Assert.Equal([3,4],multi.SelectedTargets);
+        Assert.Throws<ArgumentException>(()=>multi.Resolve([(4,-50),(3,-40)],null));
+        Assert.Equal(2,multi.Resolve([(3,-40),(4,-50)],null).Hits.Length);
+        Assert.Single(random.Trace);
     }
 
     [Fact]

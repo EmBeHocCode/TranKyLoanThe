@@ -18,7 +18,7 @@ public sealed partial class AssetCatalog
         {
             if (info.Type!=typeof(SkillDefinition)) return;
             foreach (var p in info.Properties)
-                if (p.Name is "rageCost" or "channel") p.ShouldSerialize=(_,v)=>v!=null;
+                if (p.Name is "rageCost" or "channel" or "target") p.ShouldSerialize=(_,v)=>v!=null;
         })
     };
 
@@ -51,7 +51,7 @@ public sealed partial class AssetCatalog
             catch (ArgumentException error) { throw new InvalidDataException("Unsupported skill definition.",error); }
             if (row.Before.Concat(row.After).Any(id=>!buffs.Contains(id)))
                 throw new InvalidDataException("Unknown skill buffer.");
-            if (row.Trigger?.Target is { } target)
+            if ((row.Trigger?.Target ?? row.Target) is { } target)
             {
                 var value=JsonSerializer.Serialize(target,ContentJson);
                 if (!targets.Contains(target.Id) ||

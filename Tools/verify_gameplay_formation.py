@@ -425,6 +425,9 @@ def verify(apk, assets, skill_fixture=None):
         numeric=json.loads(runtime.globals().skillFixture)
         numeric["battleSkills"][0].update(channel=3,rageCost=120)
         assert json.loads(runtime.globals().rageFixture)==numeric
+        for direct in numeric["battleSkills"]:
+            direct["target"]=dict(id=101,type=1,area=1,removeCaster=0,special=0,range=[])
+        assert json.loads(runtime.globals().directFixture)==numeric
         trigger=json.loads(runtime.globals().triggerFixture)["battleSkills"][0]
         assert trigger["trigger"].pop("target")==dict(id=101,type=1,area=1,removeCaster=0,special=0,range=[])
         assert trigger["type"]==3 and trigger["trigger"]==dict(condition=9,damageType=1,revive=0,motion=1,roundLimit=0)

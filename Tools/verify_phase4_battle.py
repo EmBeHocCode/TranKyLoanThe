@@ -283,12 +283,13 @@ events=[(8,1,1,0,0,0,0),(9,1,2,0,8000,12,14),(9,1,3,6,7999,0,0),(9,1,4,7,7999,0,
         (9,2,9,0,7999,0,0),(9,3,10,0,0,0,0),(9,4,11,0,6999,0,0)]
 triggers=[[*event,dispatch(*event).decode('ascii')] for event in events]
 target_vm=LuaRuntime(encoding=None)
-for path,methods in [
+selector_methods=[
     ('FightConfig',['getDistancePriorityByX','getDistancePriorityByY']),
     ('FightRole',['getHPPercentage','getSkillPower','getHP','getGeneralAtkBase','getMeleeDefBase']),
     ('FightTargetsSelecter',['getTargets','sortTargets','getTargetsByBaseTargetArea','getTargetByMatrix',
         'getTargetByHealthOrAnger','getTargetByDistance','getTargetByDistance2','getTargetByRandom',
-        'getTargetByRandomTowRow','getTargetByFirstColumn','getTargetByBackColumn'])]:
+        'getTargetByRandomTowRow','getTargetByFirstColumn','getTargetByBackColumn'])]
+for path,methods in selector_methods:
     code=(args.assets/'game/battle/fight'/(path+'.lua')).read_bytes()
     for method in methods:
         target_vm.execute(re.search(rb'^function '+method.encode()+rb'\(.*?^end\b',code,re.M|re.S)[0])
@@ -749,13 +750,23 @@ round_vm.execute(slices('battle/fight/FightOperateLogic',[
     'isBattleOver','isFightOver','getFightResultData','resetHeroTrigerCurRound','resetHeroTrigerCurSkill']))
 round_vm.execute(slices('battle/fight/FightRole',['changeHealth','changeGildedEnergyPower','isDeath',
     'updataNumOfBeDamage','updataNumOfDamage','updataNumOfCure']))
+for path,methods in selector_methods:
+    round_vm.execute(slices('battle/fight/'+path,methods))
+config_source=(args.assets/'game/battle/fight/FightConfig.lua').read_bytes()
+round_vm.execute(slices('battle/fight/FightConfig',['fightPoint']))
+round_vm.execute(re.search(rb'^fightPositionInGrid = \{\}.*?^end\b',config_source,re.M|re.S)[0])
+grid_setup=re.search(rb'    self.positionInGrid = fightPositionInGrid.*?^    end\b',
+    (args.assets/'game/battle/fight/FightRole.lua').read_bytes(),re.M|re.S)[0]
+round_vm.execute(b'function place(self)\n'+grid_setup+b'\nend')
+round_vm.execute(b'local next\n'+random_source[random_source.index(b'm = math.pow'):]+
+    b'\nfightRandomSeed={setSeed=setSeed,next=next,_doNext=_doNext}')
 wave_trace=round_vm.execute(b"""
 local function noop() end
 local function wrap(t) return setmetatable(t,{__index=_G}) end
 FightReportCreater.getReport=function() return {} end
 FightTeamAttrManager={getOwnTeamAllAttrByHero=function() return 0 end}
-g.fightConst={FST_DEATH=2}
-return function(turn,auto,limit,more,damage)
+g.fightConst={FST_DEATH=2,FTT_SELF=1}
+return function(turn,auto,limit,more,damage,special,seed)
     local s=wrap({roleArray={},isReamDirty=true,round=0,round_limit=limit,skillIndex=0,attackRoundNum=0,
         teamArrayData={ret={atkTurn=turn},arrTeam2={[2]=more==1 and {} or nil}},currentEnemyID=1,
         fightConditionInfo={0,0},nomalSkillQueue={},angrySkillQueue={},autoAttack=auto==1,
@@ -767,6 +778,17 @@ return function(turn,auto,limit,more,damage)
     _FIGHTLOGIC=s
     local selected
     FightTargetsSelecter={getTargets=function() return {selected} end}
+    if special then
+        fightRandomSeed:setSeed(seed)
+        local rule={id=102,base_target_area=3,special=special,number=1,is_remove_caster=0,range={},type=1}
+        g.databaseManager={targetReader={getInfoById=function(_,id) assert(id==102); return rule end}}
+        FightTargetsSelecter.getTargets=function(_,hero,id,live,dead,skill)
+            local found=getTargets(_G,hero,id,live,dead,skill)
+            assert(#found==1)
+            selected=found[1]
+            return found
+        end
+    end
     for id=1,4 do
         local v=wrap({hid=id,position=id,isEnemy=id>2,maxGildedEnergy=0,SkillPower=id%2==1 and 100 or 0,
             fireNumOfAngerSkill=0,fireNumOfNomalSkill=0,changeRageEffectType=noop,health=100,hp_base=100,
@@ -775,6 +797,14 @@ return function(turn,auto,limit,more,damage)
             deathAction=function(r) s.roleArray[r.hid]=nil; s.isReamDirty=true end,removeTotalDemegeLabel=noop,
             realCom_atk={record={id=12,type=2,channel=1}},
             realAngry_atk={record={id=11,type=1,channel=1,rage_cost=100}}})
+        if special then
+            v.position=({6,12,8,13})[id]
+            v.teamId=id<=2 and 1 or 2
+            place(v)
+            v.heroUnit={getAttr=function(_,key) return (v.position*key+7)%17 end}
+            v.realCom_atk.record.target_id=102
+            v.realAngry_atk.record.target_id=102
+        end
         s.roleArray[id]=v
     end
     local trace={}
@@ -801,18 +831,25 @@ return function(turn,auto,limit,more,damage)
         assert(#trace<50)
     end
     local result=s:isFightOver() and s:getFightResultData().fightReport.appraisal or 1
-    return table.concat(trace,',')..'/'..result
+    local out=table.concat(trace,',')..'/'..result
+    if special then
+        for _,d in ipairs(fightRandomSeed.randomSeed_list) do out=out..'/'..d.des..':'..d.value end
+    end
+    return out
 end
 """)
 waves=[[turn,auto,limit,more,damage,wave_trace(turn,auto,limit,more,damage).decode('ascii')]
        for turn in (1,2) for auto in (0,1) for limit in (1,3) for more in (0,1) for damage in (15,55,110)]
+direct_waves=[[turn,special,seed,wave_trace(turn,1,3,0,55,special,seed).decode('ascii')]
+              for turn in (1,2) for special in (1,2,3,4,5,6,7,8,9,11,12,13,14,15,16,17,18,19,20,21)
+              for seed in ((0,1,2147483647,4294967295) if special==7 else (7,))]
 with args.output.open('x',encoding='utf8') as file:
     json.dump({'data_kind':'synthetic_inputs_original_luajit_outputs','cases':cases,
                'power':{'terms':terms,'expected':fc},'chapterStars':stars,'endings':endings,
                'playerProgress':progress,'skillSetup':skills,'triggerEvents':triggers,'targetSelection':targets,
                'randomStreams':streams,'buffStates':buffs,'buffTiming':timings,'buffStack':stacks,
                'pveRounds':turns,'rageChanges':powers,'healthChanges':health_cases,'phases':phase_cases,
-               'gildedEnergy':energy_cases,'pveWaves':waves},file,indent=2)
+               'gildedEnergy':energy_cases,'pveWaves':waves,'directWaves':direct_waves},file,indent=2)
     file.write('\n')
 print(f'{len(cases)+1} formula cases, {len(stars)} chapter transitions, {len(endings)} endings, {len(progress)} player EXP cases')
 print(f'{len(skills)} skill initialization cases with synthetic rows')
@@ -828,3 +865,4 @@ print(f'{len(health_cases)} health, shield and lethal traces with synthetic role
 print(f'{len(phase_cases)} server, simple and multi-phase client comparisons')
 print(f'{len(energy_cases)} two-round energy and bypass traces')
 print(f'{len(waves)} ordinary PvE waves with synthetic reactions')
+print(f'{len(direct_waves)} PvE waves using the Lua selector and random seed')

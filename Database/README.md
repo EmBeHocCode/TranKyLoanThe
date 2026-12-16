@@ -120,6 +120,12 @@ Khối `trigger.target` theo bảng target của fightBaseData gồm `id`, `type
 
 Chỉ dùng trạng thái từng trận. Không ghi bộ đếm vào Player DB. BindRanges chọn một lần theo thứ tự đầu đợt và giữ đúng đối tượng vai trò. Thiếu phạm vi sẽ chặn bước này. Hệ thống gọi phải cung cấp thứ tự chủ sở hữu, dữ liệu đội đối thủ, trạng thái buff và RNG. Kiểm thử dùng đội tổng hợp. Chưa tự tạo các đầu vào này từ trận thật.
 
+### Mục tiêu của kỹ năng chủ động
+
+Kỹ năng loại 1 và 2 có thể khai báo `target` cùng cấu trúc với `trigger.target`. Reader đọc `target_id` tường minh, không thay bằng 101 khi thiếu. Khi nhập, các kỹ năng chủ động và kích hoạt dùng chung chỉ mục target và phải thống nhất định nghĩa cho mỗi ID. Catalog cũ không có trường mới giữ nguyên revision.
+
+Đợt PvE tự chọn mục tiêu cần đủ quy tắc cho mọi kỹ năng, vị trí chiến đấu 0–24, cờ chủ tướng, nguồn chỉ số và bộ sinh số của đợt. Tính lại theo HP, nộ và tướng còn sống trước mỗi chiêu. Server chỉ chấp nhận phản ứng nội bộ theo đúng ID và thứ tự đã chọn. Chưa hỗ trợ chọn xác, quân sư, thay mục tiêu bằng buff hoặc chọn ngẫu nhiên qua hai cột chưa rõ thứ tự.
+
 ### Kỹ năng nộ trong lượt PvE
 
 Với kỹ năng loại 1, có thể cung cấp đồng thời `channel` và `rageCost` là hai số nguyên không âm. Reader Dev chỉ xuất khi cả hai trường gốc có giá trị số. Thiếu cả hai vẫn đọc được catalog cũ và giữ mã SHA-256 cũ. Từ chối cặp thiếu một trường, giá trị âm hoặc khai báo cho loại khác. Không xếp hành động có kỹ năng nộ chưa rõ chi phí hoặc kênh.

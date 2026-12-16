@@ -12,6 +12,7 @@ namespace TranKyLoanThe.GameServer.Battle
         public int? ExecuteCount { get; set; }
         public int? RageCost { get; set; }
         public int? Channel { get; set; }
+        public TargetRule? Target { get; set; }
         public NumericTrigger? Trigger { get; set; }
         public int[] Phases { get; set; } = null!;
         public int[] Children { get; set; } = null!;
@@ -23,6 +24,8 @@ namespace TranKyLoanThe.GameServer.Battle
         public void Validate()
         {
             Trigger?.Validate(Type);
+            if (Target!=null && Type is not (1 or 2)) throw new ArgumentException("Expected a direct attack.");
+            Target?.Validate();
             if (RageCost.HasValue!=Channel.HasValue || RageCost<0 || Channel<0 || (RageCost.HasValue && Type!=1))
                 throw new ArgumentException("Incomplete or invalid rage rule.");
             bool Invalid(double[][] pairs) => pairs==null || pairs.Any(p=>p==null || p.Length!=2 ||
@@ -54,6 +57,7 @@ namespace TranKyLoanThe.GameServer.Battle
         public int ExecuteCount { get; }
         public int? RageCost { get; }
         public int? Channel { get; }
+        public TargetRule? Target { get; }
         private readonly int[] phases;
         public TriggerState? Trigger { get; }
         public double[] Attributes { get; } = new double[31]; // Lua indices 1..30
@@ -70,6 +74,7 @@ namespace TranKyLoanThe.GameServer.Battle
             ExecuteCount=definition.ExecuteCount??9999;
             RageCost=definition.RageCost;
             Channel=definition.Channel;
+            Target=definition.Target?.Copy();
             phases=(int[])definition.Phases.Clone();
             if (definition.Trigger!=null) Trigger=new TriggerState(definition.Trigger,ExecuteCount);
             foreach (var pair in definition.Initial) Attributes[(int)pair[0]]=pair[1];

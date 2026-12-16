@@ -72,6 +72,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         local heroes = {}
         for _, hero in ipairs(roster.heroes) do
             if type(hero.id) ~= "string" or type(hero.templateId) ~= "number" or type(hero.level) ~= "number" then return end
+            if heroes[hero.id] or (hero.isMain and profile.utid and profile.utid~=hero.templateId) then return end
             local name, portrait, prototype, quality, qualification, resourceKey = describeHero(hero, profile, avatarPath)
             heroes[hero.id] = {id = hero.id, name = name, portrait = portrait, prototype = prototype,
                 level = hero.level, isMain = hero.isMain, quality = quality, evolve = hero.evolveStep,
@@ -219,7 +220,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         local colored,r,green,b=pcall(modules("QualityColourConst").getColourByQualityId,quality)
         if colored then name:setColor(ccc3(r,green,b)) end
         models.badges(base,panel,record)
-        local model=models.create(host,record,hero.isMain and hero.templateId)
+        local model=models.create(host,record,hero.isMain and hero.templateId,profile)
         if model then
             models.place(model,record,"detail",165,12,1.25)
             field("Panel_hero"):addNode(model)
@@ -679,7 +680,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         touch:setTouchEnabled(true)
         local model
         if hero then
-            model=ok and models.create(host,record,hero.isMain and hero.templateId)
+            model=ok and models.create(host,record,hero.isMain and hero.templateId,profile)
             if model then models.place(model,record,"formation",160,-80,1.38) end
         else
             -- The baseline empty-slot sketch is a packed frame, not a loose PNG.
@@ -809,7 +810,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         slots:getUIByName("Image_red"):setVisible(false)
         slots:addEvent(callbacks)
         panel:getUIByName("ListView_hero"):pushBackCustomItem(slots.root)
-        panel:addEvent({Button_exit = function() if not chooser then closePanel() end end, Button_lineUp = function()
+        local function showLineup()
             if board~=panel or chooser then return end
             local function current(child) return board==panel and chooser==child end
             local function leave(reload)
@@ -825,9 +826,16 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             end
             chooser=child
             panel.root:addChild(child.root,20)
+        end
+        panel:addEvent({Button_exit = function() if not chooser then closePanel() end end, Button_lineUp = function()
+            if board~=panel or chooser then return end
+            -- A previous snapshot may predate a server restart with the
+            -- reviewed placement schedule. Re-read once on an explicit open.
+            if type(snapshot.lineup)~="table" then load(selected,"lineup") else showLineup() end
         end})
         panel:addTouchBeginSoundMap(controller("FormationScene").createTabSound())
-        if enterSlot and selected and selected > 1 then
+        local reopen=enterSlot=="lineup"
+        if enterSlot and not reopen and selected and selected > 1 then
             local slot = snapshot.slots[selected]
             if slot and slot.unlocked and enterSlot=="town" and heroes[slot.heroId] then
                 showPosition(panel,snapshot,slot,heroes,slots)
@@ -836,6 +844,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         elseif snapshot.slots[selected] and heroes[snapshot.slots[selected].heroId] then
             showPosition(panel,snapshot,snapshot.slots[selected],heroes,slots)
         end
+        if reopen then showLineup() end
     end
 
     load = function(selected, enterSlot)

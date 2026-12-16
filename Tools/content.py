@@ -47,7 +47,7 @@ def unique(pairs):
 
 # Names in the reviewed gameplay document and their heads in active_config.
 RULE_HEADS = {
-    "bags":"bags", "campaign":"campaign", "campaignOpponents":"campaign_opponents",
+    "defaultFashion":"default_fashion", "bags":"bags", "campaign":"campaign", "campaignOpponents":"campaign_opponents",
     "battleSkills":"battle_skills", "directUse":"direct_use", "itemSales":"item_sales",
     "growth":"growth", "evolution":"evolution", "attributes":"attributes",
     "equipment":"equipment", "reinforcement":"reinforcement", "refinement":"refinement",
@@ -56,6 +56,65 @@ RULE_HEADS = {
 RULE_DEPENDENCIES = {"battleBuffs":"battleSkills", "battleDamage":"battleSkills", "battleGrid":"battleDamage",
                      "battleHeroes":"battleSkills",
                      "oneClickBoxes":"directUse", "fragmentGroups":"fragments"}
+
+
+def default_fashion(path, expected_hash):
+    """Project reviewed reader rows into an isolated policy, never a player grant."""
+    raw=path.read_bytes()
+    require(expected_hash and hashlib.sha256(raw).hexdigest()==expected_hash.lower(), "appearance hash mismatch")
+    doc=json.loads(raw.decode("utf8"),object_pairs_hook=unique)
+    require(isinstance(doc,dict) and doc.get("version")==SOURCES["baselineVersion"]
+            and doc.get("missing") in ([],{}) and "error" not in doc, "incomplete appearance reader")
+    tables=doc.get("tables")
+    require(isinstance(tables,dict), "missing appearance tables")
+
+    def index(name):
+        records=tables.get(name)
+        require(isinstance(records,list) and records, "missing "+name)
+        result={}
+        for row in records:
+            require(isinstance(row,dict) and type(row.get("id")) is int and row["id"]>0
+                    and row["id"] not in result, "invalid or duplicate "+name+" ID")
+            result[row["id"]]=row
+        return result
+
+    def number(text):
+        require(isinstance(text,str) and re.fullmatch(r"[1-9][0-9]{0,9}",text)
+                and int(text)<=2147483647, "invalid appearance number")
+        return int(text)
+
+    cfg=index("current_config").get(1)
+    require(cfg is not None,"missing appearance defaults")
+    heroes,outfits=index("hero"),index("fashion")
+    def values(key):
+        raw=cfg.get(key)
+        require(isinstance(raw,str) and raw,"missing "+key)
+        return raw.split(",")
+    heads=[list(map(number,values(sex+"_hero_protagonist"))) for sex in ("male","female")]
+    male,female=heads
+    require(len(male)==len(female) and len(set(male+female))==2*len(male), "ambiguous protagonist pair")
+    by_quality={}
+    for item in values("default_fashion_map"):
+        pair=item.split("|")
+        require(len(pair)==2,"invalid appearance mapping")
+        quality,key=map(number,pair)
+        require(quality not in by_quality and key in outfits,"unknown or duplicate fashion mapping")
+        by_quality[quality]=key
+    defaults=list(map(number,values("default_fashion_ids")))
+    require(len(set(defaults))==len(defaults) and set(defaults)==set(by_quality.values()),"default fashion set mismatch")
+    rows=[]
+    for m,f in zip(male,female):
+        left,right=heroes.get(m,{}),heroes.get(f,{})
+        require(left.get("sex")=="1" and right.get("sex")=="2","protagonist sex mismatch")
+        q=number(left.get("init_quality"))
+        require(number(right.get("init_quality"))==q and q in by_quality,"protagonist quality mismatch")
+        item=outfits[by_quality[q]]
+        for field,pattern in (("model",r"[A-Za-z0-9_-]+"),("head_pic",r"[A-Za-z0-9_-]+/[A-Za-z0-9_-]+")):
+            value=item.get(field)
+            require(isinstance(value,str) and len(value.split(","))==2 and
+                    all(re.fullmatch(pattern,v) for v in value.split(",")), "invalid paired "+field)
+        rows.append(dict(maleTemplateId=m,femaleTemplateId=f,initialQuality=q,fashionId=by_quality[q]))
+    return dict(version=doc["version"],origin="baseline",defaultFashion=rows)
 
 
 def release_rules(path, expected_hash):
@@ -476,7 +535,7 @@ def manifest(apk,target):
 
 def main():
     cli=argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("action",choices=["import","export","validate","manifest","library","lookup","rules"])
+    cli.add_argument("action",choices=["import","export","validate","manifest","library","lookup","rules","default-fashion"])
     cli.add_argument("--sha256",help="Previously reviewed SHA-256 of gameplay rules")
     cli.add_argument("source",type=Path)
     cli.add_argument("target",type=Path,nargs="?")
@@ -498,6 +557,14 @@ def main():
         from resource_index import atlas_gaps
         result=atlas_gaps(args.source,root()/SOURCES["referenceResources"],SOURCES["baselineVersion"],checked_plist,args.path)
         print(json.dumps(result,ensure_ascii=True))
+        return
+    if args.action=="default-fashion":
+        if not args.target:
+            cli.error("target required")
+        raw=canonical(default_fashion(args.source,args.sha256)).encode()
+        with args.target.open("xb") as output:
+            output.write(raw)
+        print(hashlib.sha256(raw).hexdigest())
         return
     if args.action=="rules":
         print(canonical(release_rules(args.source,args.sha256)))

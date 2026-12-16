@@ -80,6 +80,44 @@ public sealed partial class OwnedAssetTests
         tx.Commit();
     }
 
+    private void VerifyDefaultFashion(string directory)
+    {
+        var db=new SqliteDatabase(path+".looks.sqlite3");
+        var target=new AssetCatalog(db);
+        target.Initialize(directory);
+        Assert.Empty(target.DefaultAppearances());
+        var input=Path.Combine(directory,"appearance.json");
+        var first=new {maleTemplateId=500,femaleTemplateId=511,initialQuality=2,fashionId=7};
+        var second=first with {maleTemplateId=512,femaleTemplateId=513,initialQuality=6,fashionId=9};
+        void Import(params object[] pairs)
+        {
+            File.WriteAllText(input,System.Text.Json.JsonSerializer.Serialize(new {version="1.4.4199",defaultFashion=pairs}));
+            target.Initialize(directory,input);
+        }
+        Import(second,first);
+        var loaded=target.DefaultAppearances();
+        Assert.Equal(4,loaded.Count);
+        Assert.Equal(1,loaded[500].Sex);
+        Assert.Equal(2,loaded[511].Sex);
+        Assert.Equal(9,loaded[513].FashionId);
+        Assert.Equal(64,loaded[513].Revision.Length);
+        Import(first,second);
+        Assert.Equal(loaded[513],new AssetCatalog(db).DefaultAppearances()[513]);
+        Assert.Throws<InvalidDataException>(()=>Import());
+        Assert.Throws<InvalidDataException>(()=>Import(first));
+        Assert.Throws<InvalidDataException>(()=>Import(first,first));
+        Assert.Throws<InvalidDataException>(()=>Import(first,second with {initialQuality=2}));
+        Assert.Throws<InvalidDataException>(()=>Import(first,second with {fashionId=800}));
+        Assert.Throws<InvalidDataException>(()=>Import(first,second with {femaleTemplateId=800}));
+        Assert.Throws<InvalidDataException>(()=>Import(first,second with {femaleTemplateId=512,maleTemplateId=513}));
+        Assert.Equal(loaded[513],target.DefaultAppearances()[513]);
+        using var connection=db.Open();
+        using var tx=connection.BeginTransaction();
+        Execute(connection,tx,"UPDATE protagonist_appearance_rules SET rules_json='[]'");
+        tx.Commit();
+        Assert.Throws<InvalidDataException>(()=>target.DefaultAppearances());
+    }
+
     private void Limits() => Change("INSERT INTO character_bag_limits VALUES($id,'hero',3),($id,'equipment',1)");
     private static void Reject(string error, Action action) => Assert.Equal(error,Assert.Throws<GameFault>(action).Code);
 
@@ -95,7 +133,8 @@ public sealed partial class OwnedAssetTests
             Execute(db,tx,sql);
             tx.Commit();
         }
-        Reference("hero","CREATE TABLE hero(id INTEGER); INSERT INTO hero VALUES(500)");
+        Reference("hero","CREATE TABLE hero(id INTEGER); INSERT INTO hero VALUES(500),(511),(512),(513)");
+        Reference("fashion","CREATE TABLE fashion(id INTEGER); INSERT INTO fashion VALUES(7),(9)");
         Reference("copy","""
             CREATE TABLE copy(id INTEGER,copy_type TEXT);
             INSERT INTO copy VALUES(1000,'1'),(1001,'1'),(1002,'1');
@@ -152,6 +191,7 @@ public sealed partial class OwnedAssetTests
             INSERT INTO item_fragment SELECT i+3113000,'113001' FROM n;
             """);
         var target=new AssetCatalog(new SqliteDatabase(path+".reviewed.sqlite3"));
+        VerifyDefaultFashion(directory);
         VerifyContentImport(directory);
         VerifySaleImport(directory);
         target.Initialize(directory);
@@ -2254,6 +2294,13 @@ public sealed partial class OwnedAssetTests
         File.WriteAllText(input,json);
         config.Initialize(input);
         var rule=config.BattlePositions()!;
+        var discharge=config.Discharge();
+        Assert.Throws<InvalidDataException>(()=>config.Initialize(path+".json"));
+        Assert.Equal(rule.Revision,config.BattlePositions()!.Revision);
+        File.WriteAllText(input,json.Replace("discharge_level_limit","omitted").Replace("10|9","9|9"));
+        Assert.Throws<InvalidDataException>(()=>config.Initialize(input));
+        Assert.Equal(rule.Revision,config.BattlePositions()!.Revision);
+        Assert.Equal(discharge,config.Discharge());
         foreach (var bad in new[]{"1|3","1|3,1|6,10|9,11|2,12|5,13|5","1|3,1|6,10|9,11|2,12|5,13|7"})
         {
             File.WriteAllText(input,json.Replace(schedule,bad));

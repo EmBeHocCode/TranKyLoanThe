@@ -193,7 +193,8 @@ do
         assert(key=="hero/nanzhu" or key=="hero/nvzhu" or (expected and key=="hero/"..expected))
     end,loadLayout=layout}
     data.row=function(db,_,id)
-        if db=="fashion" then return {model="nanzhu,nvzhu"} end
+        if db=="current_config" then return {male_hero_protagonist="1,13",female_hero_protagonist="2,14",default_fashion_map="2|1,6|6"} end
+        if db=="fashion" then return {model="nanzhu,nvzhu",head_pic="hero/man,hero/woman"} end
         return {name="Test"..id,motion_id=({[7]="nanzhu",[8]="nvzhu"})[id]}
     end
     local profile={level=1,townHeroes={}}
@@ -224,7 +225,29 @@ do
     profile.townHeroes={}
     refresh()
     assert(not slot.plate and slot.item.plusIcon and slot.item.fazhen.visible)
-    assert(models.create(host,{},1) and created==3)
+    assert(models.create(host,{init_quality="2",sex=1},1) and created==3)
+    -- Synthetic paired rows exercise the real reader. IDs are not sex indices.
+    local upgraded={init_quality="6",sex="2"}
+    local expectedLook={templateId=14,initialQuality=6,sex=2,fashionId=6,revision=string.rep("a",64)}
+    local owner={utid=14,defaultAppearance=expectedLook}
+    local look=assert(models.defaultFashion(upgraded,14,owner))
+    assert(look.head=="hero/woman" and look.model=="nvzhu" and look.id==6)
+    assert(models.defaultFashion({init_quality="6",sex=1},13).head=="hero/man")
+    assert(not models.defaultFashion(upgraded,13) and not models.defaultFashion({init_quality=6},14))
+    assert(not models.defaultFashion(upgraded,15) and not models.defaultFashion(upgraded,13,owner))
+    assert(not models.defaultFashion({init_quality=8},14))
+    for key,value in pairs({templateId=13,initialQuality=2,sex=1,fashionId=1,revision=string.rep("z",64)}) do
+        local old=expectedLook[key]
+        expectedLook[key]=value
+        assert(not models.defaultFashion(upgraded,14,owner),key)
+        expectedLook[key]=old
+    end
+    local invalid=data.row("current_config")
+    invalid.default_fashion_map="6|1,6|6"
+    assert(not models.defaultFashion(upgraded,14,nil,invalid))
+    invalid.default_fashion_map="6|6"
+    invalid.female_hero_protagonist="2,13"
+    assert(not models.defaultFashion(upgraded,14,nil,invalid))
     assert(not models.create(host,{motion_id="../unknown"}) and created==3)
     data.row=nativeRow
     for _,entry in ipairs(require("scripts/content_manifest").templates) do
@@ -371,8 +394,9 @@ do
     host.playEffect=function(id) assert(id==58); taps=taps+1 end
     host.armature=function(name) assert(name=="hero/nanzhu") end
     data.row=function(db,_,id)
-        if db=="fashion" then return {model="nanzhu,nvzhu"} end
-        return {name="Swipe"..id,motion_id="nanzhu"}
+        if db=="current_config" then return {male_hero_protagonist="1,13",female_hero_protagonist="2,14",default_fashion_map="2|1,6|6"} end
+        if db=="fashion" then return {model="nanzhu,nvzhu",head_pic="hero/man,hero/woman"} end
+        return {name="Swipe"..id,motion_id="nanzhu",init_quality="2",sex=1}
     end
     payload.formationBoard=slots(false,"1",first)
     controls.open(2,true)
@@ -438,13 +462,15 @@ do
         local function show()
             local previous=opened.UI_lineUp_main
             scene.events.Button_lineUp()
+            scene=opened.UI_heroFormation_main
             assert(opened.UI_lineUp_main~=previous,notices[#notices])
             return opened.UI_lineUp_main
         end
         local missing=show()
         assert(missing:getUIByName("Label_open_level_limit").text:find("Chưa có điều kiện",1,true))
         missing.events.Button_back()
-        assert(missing.root.removed and #requests==calls)
+        assert(missing.root.removed and #requests==calls+1 and requests[#requests][1]=="beginFormationRead")
+        calls=#requests
         local origin,returned={root=widget()},nil
         controls.campaignLineup(origin,function() return true end,function(changed) returned=changed end)
         local child=opened.UI_lineUp_main
@@ -456,8 +482,12 @@ do
         for i,pos in ipairs({3,6,9,2,5,8}) do
             rules.cells[i]={position=pos,requiredLevel=i<=3 and 1 or 10}
         end
+        local stale=scene
+        payload.formationBoard=slots(false,"1",first)
         payload.formationBoard.lineup=rules
         local ui=show()
+        assert(scene~=stale and #requests==calls+1 and requests[#requests][1]=="beginFormationRead")
+        calls=#requests
         local function frame(pos) return ui:getUIByName("Panel_frame"..pos) end
         assert(ui:getUIByName("Label_open_level_limit").text:find("đề xuất",1,true))
         assert(#frame(3).children==1 and #frame(6).children==1 and #frame(9).children==0)

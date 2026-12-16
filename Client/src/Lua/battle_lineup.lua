@@ -124,7 +124,7 @@ return function(host,layout,profile,snapshot,heroes,active,close,message,unavail
     local itemBase=modules("FormationItem")
     local function createItem(hero,source)
         local record=data.row("hero","hero",hero.templateId)
-        local actor,armature=models.create(host,record,hero.isMain and hero.templateId)
+        local actor,armature=models.create(host,record,hero.isMain and hero.templateId,profile)
         assert(actor and armature)
         local root=Layout:create()
         root:setSize(CCSizeMake(100,150))

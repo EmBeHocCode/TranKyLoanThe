@@ -20,8 +20,12 @@ internal static class LocalDevRoutes
         // The deployed catalog is immutable for the lifetime of this host. Never
         // introduce a second database read after a successful player mutation.
         var schedule = app.Services.GetRequiredService<ConfigCatalog>().LevelSchedule();
-        LocalProfile ForClient(LocalProfile profile) =>
-            profile with { LevelUnlocks = schedule?.ForLevel(profile.Level) };
+        var appearances = app.Services.GetRequiredService<AssetCatalog>().DefaultAppearances();
+        LocalProfile ForClient(LocalProfile profile) => profile with
+        {
+            LevelUnlocks = schedule?.ForLevel(profile.Level),
+            DefaultAppearance = appearances.GetValueOrDefault(profile.TemplateId)
+        };
         var api = app.MapGroup("/api/local-dev/v1").RequireAuthorization();
         api.MapGet("/recruitment", (ClaimsPrincipal user, RecruitmentService service) =>
             Results.Ok(service.Read(UserId(user))));

@@ -1,3 +1,7 @@
+CREATE TABLE IF NOT EXISTS protagonist_appearance_rules (
+    revision_id TEXT PRIMARY KEY REFERENCES catalog_revisions(id),
+    rules_json TEXT NOT NULL CHECK(json_valid(rules_json) AND json_type(rules_json)='array')
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS item_sale_rules (
     revision_id TEXT PRIMARY KEY REFERENCES catalog_revisions(id),
     rules_json TEXT NOT NULL CHECK(json_valid(rules_json))

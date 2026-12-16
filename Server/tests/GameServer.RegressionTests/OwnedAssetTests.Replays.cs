@@ -370,7 +370,14 @@ public sealed partial class OwnedAssetTests
             Reject("battle_lineup_changed",()=>Run(Move(0)));
             Reject("battle_grid_unverified",()=>Service().SettleVictory(account,request,
                 new([hero],0,0,2,3,false,false,0,0),"unmapped terminal"u8));
-            gates.Initialize(path+".json");
+            Assert.Throws<InvalidDataException>(()=>gates.Initialize(path+".json"));
+            // Simulate a lost head explicitly on this disposable fixture.
+            using (var connection=config.Open())
+            using (var tx=connection.BeginTransaction())
+            {
+                Execute(connection,tx,"DELETE FROM active_config WHERE feature='battle_positions'");
+                tx.Commit();
+            }
             Reject("arrangement_unverified",()=>Run(start));
             Schedule(10);
             Reject("slot_locked",()=>Run(start));

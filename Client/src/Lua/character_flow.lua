@@ -103,9 +103,11 @@ local function flow(host)
         local edgeOffset = (math.max(640, design.height) - 640) / 2
         local music = townBackground(layer)
         local current = data.row("current_config", "current_config", 1)
-        local fashion = data.row("fashion", "fashion", 1)
         local hero = data.row("hero", "hero", character.utid)
-        local appearance = data.fields(fashion.model, ",")[character.utid]
+        local outfit = assert(require("scripts/hero_models").defaultFashion(hero,character.utid,character,current),
+            "Default appearance and character catalog differ")
+        local appearance = outfit.model
+        assert(require("scripts/hero_visuals").models[appearance], "Missing verified protagonist motion")
         armature("hero/" .. appearance)
         local actor = assert(CCArmature:create(appearance), "Missing default character: " .. appearance)
         local controls
@@ -114,7 +116,7 @@ local function flow(host)
             function() return controls end, notify)
         local head = host.loadLayout("UI_main_head")
         head.root:setPosition(ccp(0, 515 + edgeOffset))
-        local iconPath = "gameImage/icon/" .. data.fields(fashion.head_pic, ",")[character.utid] .. ".png"
+        local iconPath = "gameImage/icon/" .. outfit.head .. ".png"
         local portrait = assert(CCSprite:create(iconPath), iconPath)
         portrait:setAnchorPoint(ccp(0, 0))
         portrait:setPosition(ccp(-5, -5))
@@ -163,7 +165,7 @@ local function flow(host)
         controls = require("scripts/lobby_controls")(
             host, layer, menu, character, iconPath, notify, armature, design, edgeOffset, {
                 serverId = serverId, config = current, hero = hero, musicId = music, avatarPath = iconPath,
-                notify = notify, read = profile, refresh = refreshProfile, names = creationNames[character.utid - 1],
+                notify = notify, read = profile, refresh = refreshProfile, names = creationNames[outfit.sex == 1 and 1 or 0],
                 setHudEffectsHidden = setHudEffectsHidden,
             })
         head:addEvent({Panel_touch = controls.profile, Button_change = controls.unavailable})

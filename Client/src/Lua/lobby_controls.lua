@@ -95,6 +95,18 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         local ok, value = pcall(profileOptions.read)
         if not ok or value.status ~= "ok" or value.uid ~= profile.uid then return false end
         -- A missing schedule must invalidate old open nodes, even at the same level.
+        -- The town scene owns its motion, portrait, name list and hit boxes.
+        -- A different protagonist needs a fresh scene, never a mixed snapshot.
+        if profile.utid and value.utid~=profile.utid then return false end
+        if profile.defaultAppearance and value.defaultAppearance==nil then return false end
+        if value.defaultAppearance~=nil then
+            local ok,look=pcall(function()
+                local row=require("scripts/client_data").row("hero","hero",value.utid)
+                return require("scripts/hero_models").defaultFashion(row,value.utid,value)
+            end)
+            if not ok or not look then return false end
+        end
+        profile.defaultAppearance=value.defaultAppearance
         profile.levelUnlocks=value.levelUnlocks
         for key, field in pairs(value) do profile[key] = field end
         profileOptions.refresh()

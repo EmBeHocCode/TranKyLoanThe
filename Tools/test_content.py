@@ -16,6 +16,33 @@ import resource_index
 
 
 class GameplayInputTests(unittest.TestCase):
+    def test_default_fashion_requires_matched_lists_heroes_and_art(self):
+        # Parser fixture only. Never added to a release or a player account.
+        cfg=dict(id=1,male_hero_protagonist="32",female_hero_protagonist="7",
+                 default_fashion_map="8|10",default_fashion_ids="10")
+        tables=dict(current_config=[cfg],hero=[dict(id=32,sex="1",init_quality="8"),
+            dict(id=7,sex="2",init_quality="8")],fashion=[dict(id=10,model="m,f",head_pic="hero/m,hero/f")])
+        with tempfile.TemporaryDirectory() as root:
+            file=Path(root)/"input.json"
+            def read(rows,missing=None):
+                raw=json.dumps(dict(version="1.4.4199",missing=missing or {},tables=rows)).encode()
+                file.write_bytes(raw)
+                return content.default_fashion(file,hashlib.sha256(raw).hexdigest())
+            self.assertEqual([dict(maleTemplateId=32,femaleTemplateId=7,initialQuality=8,fashionId=10)],
+                             read(tables)["defaultFashion"])
+            with self.assertRaises(ValueError):
+                content.default_fashion(file,"0"*64)
+            with self.assertRaises(ValueError):
+                read(tables,["fashion"])
+            for name,field,value in (("hero","sex","2"),("hero","init_quality","1"),
+                    ("fashion","head_pic","hero/f"),("fashion","model","m,../f"),
+                    ("current_config","default_fashion_map","8|10,8|10"),
+                    ("current_config","default_fashion_ids","8"),("current_config","female_hero_protagonist","32")):
+                bad=copy.deepcopy(tables)
+                bad[name][0][field]=value
+                with self.subTest(field=field),self.assertRaises(ValueError):
+                    read(bad)
+
     def test_review_requires_exact_bytes_origin_and_linked_groups(self):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/"rules.json"
@@ -38,6 +65,8 @@ class GameplayInputTests(unittest.TestCase):
             self.assertEqual("baseline",review(sample.replace("authored","baseline"))["origin"])
             mapped='{"version":"1.4.4199","origin":"authored","battleSkills":[],"battleDamage":{},"battleGrid":[6,0,24,8,11,17]}'
             self.assertEqual(["battle_skills"],review(mapped)["heads"])
+            self.assertEqual(["default_fashion"], review(
+                '{"version":"1.4.4199","origin":"baseline","defaultFashion":[]}')["heads"])
             self.assertEqual(["battle_skills"],review(mapped.replace('"battleDamage":{}','"battleHeroes":[],"battleDamage":{}'))["heads"])
             with self.assertRaises(ValueError):
                 review(sample.replace('directUse','battleHeroes').replace('"oneClickBoxes":{},',''))

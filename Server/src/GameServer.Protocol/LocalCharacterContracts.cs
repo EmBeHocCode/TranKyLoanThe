@@ -5,6 +5,9 @@ namespace TranKyLoanThe.GameServer.Protocol;
 // A presentation hint only. Mutations continue to check their own authoritative rules.
 public sealed record LevelUnlocks(string Revision, int Level, int[] Open);
 
+// A built-in visual only. Never grants a wardrobe item, an attribute or a skill.
+public sealed record DefaultAppearance(int TemplateId, int InitialQuality, int Sex, int FashionId, string Revision);
+
 public sealed record TownHero(int Slot, int TemplateId);
 
 public sealed record LocalProfile(long Uid, [property: JsonPropertyName("uname")] string Name,
@@ -15,6 +18,8 @@ public sealed record LocalProfile(long Uid, [property: JsonPropertyName("uname")
 {
     public string Status => "ok";
     public LevelUnlocks? LevelUnlocks { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public DefaultAppearance? DefaultAppearance { get; init; }
     public IReadOnlyList<TownHero> TownHeroes { get; init; } = Array.Empty<TownHero>();
     [JsonPropertyName("rename_count")] public int RenameCount { get; init; }
     [JsonPropertyName("head_frame")] public int HeadFrame { get; init; }

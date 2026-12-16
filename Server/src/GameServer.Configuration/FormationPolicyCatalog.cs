@@ -53,7 +53,7 @@ public sealed class FormationPolicyCatalog(SqliteDatabase catalog)
                     ON CONFLICT(feature) DO UPDATE SET revision_id=excluded.revision_id
                     """,("$id",hash));
             }
-            else Execute(db,tx,"DELETE FROM active_config WHERE feature='battle_positions'");
+            else RejectMissingActive("battle_positions","arrangement");
             if (fields.TryGetProperty("discharge_level_limit", out var discharge))
             {
                 if (!int.TryParse(discharge.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var level)
@@ -66,7 +66,17 @@ public sealed class FormationPolicyCatalog(SqliteDatabase catalog)
                     ON CONFLICT(feature) DO UPDATE SET revision_id=excluded.revision_id;
                     """, ("$id", id), ("$level", level));
             }
-            else Execute(db, tx, "DELETE FROM active_config WHERE feature='formation_discharge'");
+            else RejectMissingActive("formation_discharge","discharge_level_limit");
+
+            // A partial current_config is valid for a fresh client. It cannot
+            // silently disable a previously verified rule during a restart.
+            void RejectMissingActive(string feature,string field)
+            {
+                using var check=Command(db,tx,"SELECT 1 FROM active_config WHERE feature=$feature",("$feature",feature));
+                if (check.ExecuteScalar()!=null)
+                    throw new InvalidDataException($"Incomplete current_config. Restore {field} to keep {feature}.");
+            }
+
             var encodedSlots = fields.GetProperty("battle_number_limit").GetString() ?? "";
             var slots = new SortedDictionary<int,int>();
             foreach (string encoded in encodedSlots.Split(','))

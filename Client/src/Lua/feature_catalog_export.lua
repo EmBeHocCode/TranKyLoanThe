@@ -573,9 +573,15 @@ local function appearance(folder)
         player_title={"player_title","hero_title","hero_title_lvUp","hero_title_config",
             "title_collection_config","achievement_playerTitle"},
         avatar_box={"avatar_box"},skin={"heroSkin_config"},hero_model={"hero_model"},
+        spine={"spine","spine_lh","spine_effect"},
         brightBook={"bright_book_attr","bright_book_gift","bright_book_map","bright_book_tab"},
         hero={"hero"},item_normal={"item_normal"},item={"item_direct","item_fragment","item_virtual"},
         current_config={"current_config"}
+    }
+    local spineFields={
+        json=true,atlas=true,scale=true,effect=true,autio=true,lihui_bg=true,reversal=true,
+        spine_id=true,png_name=true,png_pos=true,effect_id=true,json_name=true,atlas_name=true,
+        effect_name=true,offset=true,opacity=true,flip=true,anchor_offset=true,layer=true
     }
     local function selectRows(db,name)
         local rows={}
@@ -587,13 +593,15 @@ local function appearance(folder)
                 if key~="id" and value~="" and key:match("^[%w_]+$") and
                     not k:find("url") and not k:find("token") and not k:find("password") and
                     not k:find("secret") and not k:find("private") and not k:find("babeltime") and
+                    (db~="spine" or spineFields[k]) and
                     (db~="current_config" or k:find("dress") or k:find("fashion") or k:find("skin") or
                         k:find("title") or k:find("avatar") or k:find("upgrade_limit") or
+                        k=="male_hero_protagonist" or k=="female_hero_protagonist" or
                         k=="button_show_pre_level" or k=="pill_open_level" or k=="awake_open_lv") and
                     (db~="hero" or k:find("dress") or k:find("skin") or k:find("motion") or
                         k:find("model") or k:find("pic") or k:find("spine") or k:find("effect") or
                         k:find("transform") or k:find("open") or k:find("atk") or k=="name" or
-                        k=="prototype" or k=="init_quality" or k=="lh_id" or k=="qualification") then
+                        k=="awake_lh_id" or k=="hero_ids" or k=="sex" or k=="prototype" or k=="init_quality" or k=="lh_id" or k=="qualification") then
                     row[key]=value
                 end
             end
@@ -606,6 +614,31 @@ local function appearance(folder)
             local ok,rows=pcall(selectRows,db,name)
             if ok then result.tables[name]=rows else result.missing[#result.missing+1]=name end
         end
+    end
+    -- HeroEffectSpineSprite resolves effect_id through fightBaseData, not
+    -- effect.db. Only the optional skill reader build carries that database.
+    local readerAvailable=pcall(require,"scripts/dev/battle_skills")
+    if readerAvailable then
+        local wanted={}
+        for _,entry in ipairs(result.tables.spine_effect or {}) do
+            local id=tonumber(entry.effect_id)
+            if id and id>0 and id==math.floor(id) then wanted[id]=true end
+        end
+        local ordered={}
+        for id in pairs(wanted) do ordered[#ordered+1]=id end
+        table.sort(ordered)
+        local effects={}
+        for _,id in ipairs(ordered) do
+            local ok,rec=pcall(data.row,"fightBaseData","effect",id)
+            if ok and rec and tonumber(rec.id)==id and rec.effect and rec.effect~="" then
+                effects[#effects+1]={id=id,effect=rec.effect}
+            else
+                result.missing[#result.missing+1]="effect/"..id
+            end
+        end
+        result.tables.effect=effects
+    else
+        result.missing[#result.missing+1]="effect/reader"
     end
     -- Resolve only the hero gift IDs referenced by the appearance tables.
     local ids,seen={},{}

@@ -9,11 +9,23 @@ param(
     [string]$ContentPack,
     [string]$GameplayRules,
     [string]$GameplayRulesSha256,
+    [string]$ProfileRules,
+    [string]$ProfileRulesSha256,
     [switch]$ImportBaseline,
     [string]$ArtifactsPath = 'Build/Server'
 )
 . "$PSScriptRoot/Common.ps1"
 if (Test-Path -LiteralPath (Get-GamePath 'deployment.json')) { $Environment='Standalone' }
+if ($ProfileRules -or $ProfileRulesSha256) {
+    if ($Environment -ne 'Testing' -or !$ImportBaseline -or !$ProfileRules -or !$CatalogDatabase -or
+        $ProfileRulesSha256 -notmatch '^[0-9a-f]{64}$') {
+        throw 'Reviewed current_config requires isolated Testing, ImportBaseline, catalog path and SHA-256.'
+    }
+    $profileFile=Get-GamePath $ProfileRules
+    if ((Get-FileHash -LiteralPath $profileFile -Algorithm SHA256).Hash -ne $ProfileRulesSha256) {
+        throw 'Reviewed current_config checksum mismatch.'
+    }
+}
 if ($GameplayRules -or $GameplayRulesSha256) {
     if ($Environment -ne 'Testing' -or !$ImportBaseline -or !$GameplayRules -or
         $GameplayRulesSha256 -notmatch '^[0-9a-f]{64}$' -or !$CatalogDatabase) {
@@ -83,6 +95,7 @@ if ($LanIp) {
     $url = "https://${LanIp}:$Port"
 }
 $runArgs = @($serverDll,'--SettingsFile',$settings,'--environment',$Environment,'--urls',$url)
+if ($ProfileRules) { $runArgs += @('--Catalog:ProfileRulesPath',$profileFile) }
 if ($GameplayRules) {
     $runArgs += @('--Catalog:VerifiedFragmentRules',(Get-GamePath $GameplayRules),
         '--Catalog:GameplayRulesSha256',$GameplayRulesSha256)

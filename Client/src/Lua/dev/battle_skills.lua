@@ -36,7 +36,27 @@ end
 
 -- Do not approximate a scripted condition with the default success chance.
 -- Missing script columns are also insufficient evidence for a numeric rule.
-local function numericTrigger(row)
+local function targetRule(data,row)
+    local id=row.trigger_target_range=="" and 101 or integer(row.trigger_target_range,1)
+    local rule=data.row("fightBaseData","target",id)
+    assert(integer(rule.id,1)==id)
+    local kind=integer(rule.type,1)
+    local area=integer(rule.base_target_area,1)
+    local remove=rule.is_remove_caster=="" and 0 or integer(rule.is_remove_caster,0)
+    local special=rule.special=="" and 0 or integer(rule.special,0)
+    assert(kind<=2 and (area<=4 or area>=7 and area<=10) and remove<=1 and special<=21)
+    local count=rule.number=="" and "" or ',"number":'..integer(rule.number,0)
+    local mask=list(data,rule.range)
+    assert(#mask==0 or #mask==81)
+    for i,bit in ipairs(mask) do
+        assert(bit=="0" or bit=="1")
+        mask[i]=tonumber(bit)
+    end
+    return string.format(',"target":{"id":%d,"type":%d,"area":%d,"removeCaster":%d,"special":%d%s,"range":%s}',
+        id,kind,area,remove,special,count,array(mask))
+end
+
+local function numericTrigger(data,row)
     if row.trigger_condition_lua~="" or row.act_success_lua~="" then return "" end
     local event=integer(row.trigger_condition,1)
     local damage=row.damage_type=="" and 0 or integer(row.damage_type,0)
@@ -44,8 +64,9 @@ local function numericTrigger(row)
     assert(revive<=1)
     local motion=row.motion_id=="" and 0 or (integer(row.motion_id,0) and 1)
     local limit=row.round_execute=="" and "" or ',"roundLimit":'..integer(row.round_execute,0)
-    return string.format(',"trigger":{"condition":%d,"damageType":%d,"revive":%d,"motion":%d%s}',
-        event,damage,revive,motion,limit)
+    local ok,target=pcall(targetRule,data,row)
+    return string.format(',"trigger":{"condition":%d,"damageType":%d,"revive":%d,"motion":%d%s%s}',
+        event,damage,revive,motion,limit,ok and target or "")
 end
 
 return function(data,requested)
@@ -86,7 +107,7 @@ return function(data,requested)
         if row.execute_count~="" then limit=',"executeCount":'..integer(row.execute_count,0) end
         local trigger=""
         if kind==3 then
-            local supported,numeric=pcall(numericTrigger,row)
+            local supported,numeric=pcall(numericTrigger,data,row)
             if supported then trigger=numeric end
         end
         records[id]='{"id":'..id..',"type":'..kind..limit..trigger..

@@ -281,11 +281,70 @@ events=[(8,1,1,0,0,0,0),(9,1,2,0,8000,12,14),(9,1,3,6,7999,0,0),(9,1,4,7,7999,0,
         (9,1,5,0,7999,0,0),(9,1,6,0,0,12,0),(9,2,7,0,10000,0,0),(9,2,8,0,0,11,0),
         (9,2,9,0,7999,0,0),(9,3,10,0,0,0,0),(9,4,11,0,6999,0,0)]
 triggers=[[*event,dispatch(*event).decode('ascii')] for event in events]
+target_vm=LuaRuntime(encoding=None)
+for path,methods in [
+    ('FightConfig',['getDistancePriorityByX','getDistancePriorityByY']),
+    ('FightRole',['getHPPercentage','getSkillPower','getHP','getGeneralAtkBase','getMeleeDefBase']),
+    ('FightTargetsSelecter',['getTargets','sortTargets','getTargetsByBaseTargetArea','getTargetByMatrix',
+        'getTargetByHealthOrAnger','getTargetByDistance','getTargetByDistance2','getTargetByRandom',
+        'getTargetByRandomTowRow','getTargetByFirstColumn','getTargetByBackColumn'])]:
+    code=(args.assets/'game/battle/fight'/(path+'.lua')).read_bytes()
+    for method in methods:
+        target_vm.execute(re.search(rb'^function '+method.encode()+rb'\(.*?^end\b',code,re.M|re.S)[0])
+select_targets=target_vm.execute(b"""
+FightUtils={fightLog=function() end,fightTagLog=function() end}
+function clone(t) local copy={} for k,v in pairs(t) do copy[k]=v end return copy end
+local point={__sub=function(a,b) return {x=a.x-b.x,y=a.y-b.y} end}
+local function role(pos,x,y,hp,base,power,enemy,main,mc)
+    local unit={getAttr=function(_,key) return (pos*key+7)%17 end}
+    return setmetatable({position=pos,positionInGrid=setmetatable({x=x,y=y},point),
+        health=hp,hp_base=base,SkillPower=power,isEnemy=enemy,record={isProtagonist=main and 1 or 0},
+        isMilitaryCounsellor=mc,heroUnit=unit},{__index=_G})
+end
+return function(area,special,num,remove,casterIndex,scenario,mask,typeId)
+    local a=role(6,4,2,60,100,3,false,true)
+    local b=role(7,4,3,70,140,1,false)
+    local c=role(11,3,2,20,200,3,false)
+    local d=role(12,7,2,30,60,4,true)
+    local e=role(13,7,3,30,100,4,true,scenario~=1)
+    local f=role(16,8,4,40,80,1,true)
+    local g1=role(17,8,3,90,100,2,true)
+    local m1,m2=role(20,1,3,10,10,1,false,false,true),role(21,10,3,10,10,1,true,false,true)
+    local live={f,b,g1,c,d,a,e}
+    if scenario==2 then live={f,b,g1,c,a} end
+    if scenario==3 then live={b,c,d,a,e} end
+    if scenario==4 then live={a,d} end
+    local dead={role(18,8,2,0,100,1,true),role(8,4,4,0,100,0,false)}
+    _FIGHTLOGIC={getMilitaryCounsellor=function() return {m1,m2} end}
+    local caster=({a,d,m1})[casterIndex]
+    local target={id=area==1 and 101 or 102,base_target_area=area,special=special,number=num,
+        is_remove_caster=remove,range={},type=typeId}
+    if mask==1 then for i=1,81 do target.range[i]=(i==41 or i==42 or i==50) and 1 or 0 end end
+    g={databaseManager={targetReader={getInfoById=function() return target end}}}
+    local trace={}
+    fightRandomSeed={next=function(_,lo,hi,tag)
+        table.insert(trace,tag..'/'..lo..'/'..hi)
+        return hi-1
+    end}
+    local results=getTargets(_G,caster,target.id,live,dead)
+    table.insert(trace,'T')
+    for _,role in ipairs(results) do table.insert(trace,role.position) end
+    return table.concat(trace,',')
+end
+""")
+selectors=[(area,0,2,remove,caster,1,0,1)
+           for area in (1,2,3,4,7,8,9,10) for remove in (0,1) for caster in (1,2)]
+selectors+=[(3,special,num,0,1,0,0,1) for special in range(1,22) for num in (1,2)]
+selectors+=[(3,special,1,0,1,scenario,0,1) for special in (7,10,17,19,20,21) for scenario in (2,3,4)]
+selectors+=[(1,0,1,0,caster,0,1,1) for caster in (1,2)]
+selectors+=[(area,0,2,0,1,0,0,2) for area in (2,3,4)]+[(1,0,1,0,3,0,0,1)]
+targets=[[*case,select_targets(*case).decode('ascii')] for case in selectors]
 with args.output.open('x',encoding='utf8') as file:
     json.dump({'data_kind':'synthetic_inputs_original_luajit_outputs','cases':cases,
                'power':{'terms':terms,'expected':fc},'chapterStars':stars,'endings':endings,
-               'playerProgress':progress,'skillSetup':skills,'triggerEvents':triggers},file,indent=2)
+               'playerProgress':progress,'skillSetup':skills,'triggerEvents':triggers,'targetSelection':targets},file,indent=2)
     file.write('\n')
 print(f'{len(cases)+1} formula cases, {len(stars)} chapter transitions, {len(endings)} endings, {len(progress)} player EXP cases')
 print(f'{len(skills)} skill initialization cases with synthetic rows')
 print(f'{len(triggers)} consecutive trigger events with synthetic teams')
+print(f'{len(targets)} target selection cases with synthetic roles')

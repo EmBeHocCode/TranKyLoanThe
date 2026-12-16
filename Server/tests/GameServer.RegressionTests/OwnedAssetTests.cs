@@ -1,4 +1,5 @@
 using TranKyLoanThe.GameServer.Configuration;
+using TranKyLoanThe.GameServer.Battle;
 using TranKyLoanThe.GameServer.Core;
 using TranKyLoanThe.GameServer.Modules.Formation;
 using TranKyLoanThe.GameServer.Modules.Economy;
@@ -94,7 +95,10 @@ public sealed class OwnedAssetTests
             """);
         Reference("copy_small","CREATE TABLE copy_elite(id INTEGER); INSERT INTO copy_elite VALUES(2001)");
         Reference("skill","CREATE TABLE skill(id INTEGER); INSERT INTO skill VALUES(11),(12)");
-        Reference("fightBaseData","CREATE TABLE buffer(id INTEGER); INSERT INTO buffer VALUES(41),(42)");
+        Reference("fightBaseData","""
+            CREATE TABLE buffer(id INTEGER); INSERT INTO buffer VALUES(41),(42);
+            CREATE TABLE target(id INTEGER); INSERT INTO target VALUES(101),(102);
+            """);
         Reference("avatar_box","CREATE TABLE avatar_box(id INTEGER); INSERT INTO avatar_box VALUES(9)");
         Reference("level_limit","CREATE TABLE level_limit(id INTEGER); INSERT INTO level_limit VALUES(1)");
         Reference("equip_lv_up","CREATE TABLE equip_lv_up(id INTEGER); INSERT INTO equip_lv_up VALUES(1)");
@@ -174,7 +178,7 @@ public sealed class OwnedAssetTests
         }
         Assert.Equal(committed,target.Read().Revision);
         const string trigger="""
-            "type":3,"trigger":{"condition":9,"damageType":1,"roundLimit":1,"revive":0,"motion":0}
+            "type":3,"trigger":{"condition":9,"damageType":1,"roundLimit":1,"revive":0,"motion":0,"target":{"id":101,"type":1,"area":1,"removeCaster":0,"range":[]}}
             """;
         var numeric=firstSkill.Replace("\"type\":1",trigger)+","+childSkill;
         ImportSkills(numeric);
@@ -185,11 +189,28 @@ public sealed class OwnedAssetTests
         Assert.Equal(9999,Assert.Single(actor.Triggers).Trigger!.Remaining);
         foreach (var invalid in new[]{numeric.Replace("\"type\":3","\"type\":2"),
             numeric.Replace("\"roundLimit\":1","\"roundLimit\":-1"),numeric.Replace("\"motion\":0","\"motion\":2"),
-            numeric.Replace("\"motion\":0","\"script\":1"),numeric.Replace("\"damageType\":1,","")})
+            numeric.Replace("\"motion\":0","\"script\":1"),numeric.Replace("\"damageType\":1,",""),
+            numeric.Replace("\"id\":101","\"id\":103"),numeric.Replace("\"range\":[]","\"range\":[1]"),
+            numeric.Replace("\"area\":1","\"area\":5"),numeric.Replace("\"type\":2",trigger.Replace("\"area\":1","\"area\":2"))})
         {
             Assert.Throws<InvalidDataException>(()=>ImportSkills(invalid));
             Assert.Equal(revisedSkills.Revision,target.BattleSkills()!.Value.Revision);
         }
+        // Exact JSON emitted by the opt-in APK using synthetic strings in the LuaJIT harness.
+        target.Initialize(directory,Path.Combine(AppContext.BaseDirectory,"Fixtures","skill-reader.fixture.json"));
+        var projected=target.BattleSkills()!.Value;
+        Assert.NotEqual(revisedSkills.Revision,projected.Revision);
+        var setup=new SkillSetup(projected.Definitions,[new SkillInput{Id=11,Level=2}]);
+        Assert.Equal([11,12,12],setup.Ordered.Select(x=>x.Id));
+        Assert.Equal(1.5,setup.Triggers.Single().Attributes[2]);
+        Assert.Equal(0,setup.Triggers.Single().Trigger!.Remaining);
+        var caster=new TargetRole(6,4,2,false,true,false,20,30,0,_=>0);
+        var enemy=new TargetRole(12,7,2,true,false,false,30,40,0,_=>0);
+        var owner=new TriggerOwner(setup,6,new Dictionary<int,int>(),new Dictionary<int,int>());
+        var binding=SkillTriggers.BindRanges(new BattleTargets([caster,enemy],[],[]),[(owner,caster)],
+            (_,_,_)=>throw new InvalidOperationException("Single target must not consume RNG."));
+        Assert.True(binding(enemy)(owner,setup.Triggers.Single()));
+        Assert.False(binding(caster)(owner,setup.Triggers.Single()));
         var campaign=new CampaignRules([
             new(1000,1,0,null,null,[new(102,3,MaxStars:3,WinCost:6,NormalPlayerReward:7),new(101,4)],Scores:[1,4,5]),
             new(1001,1,1,0,[1000],[new(103,3)]),

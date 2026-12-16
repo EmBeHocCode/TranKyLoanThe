@@ -386,6 +386,7 @@ def stage_assets(archive, probe_rules=False, pack=None, revision="", skill_reade
     if skill_reader:
         staged_files["scripts/dev/battle_skills.lua"] = LUA / "dev/battle_skills.lua"
         staged_files["res/database/skill.db"] = RES_RAW / "database/skill.db"
+        staged_files["res/database/fightBaseData.db"] = RES_RAW / "database/fightBaseData.db"
     for folder in ("gameImage/copyBuilding","gameImage/copyRoad","gameImage/fresherReward",
                    "gameImage/functionName","jsonUI/publicSource/copy_word"):
         for image in sorted((RES_OUTPUT / folder).glob("*.png")):

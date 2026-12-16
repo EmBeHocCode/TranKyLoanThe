@@ -1662,6 +1662,8 @@ end
 do
     local oldIds,oldRow=data.ids,data.row
     local reads=0
+    local targetRow={id="101",type="1",base_target_area="1",special="",number="",range="",
+        is_remove_caster="",private_field="omitted"}
     local row={id="11",type="1",pre_add_buffers="41,41",final_add_buffers="42",child_skill_id="12,12",
         phase_coef="4000\\~6000",attribute_init="2|9,2|-1.5",attribute_grow="2|3",execute_count="0",
         trigger_condition_lua="error('must not run')",private_field="omitted"}
@@ -1670,6 +1672,10 @@ do
         return oldIds(db,kind,...)
     end
     data.row=function(db,kind,id)
+        if db=="fightBaseData" then
+            assert(kind=="target" and id==tonumber(targetRow.id))
+            return targetRow
+        end
         if db~="skill" then return oldRow(db,kind,id) end
         reads=reads+1
         assert(kind=="skill" and (id==11 or id==12))
@@ -1698,8 +1704,21 @@ do
         project(nil,"fixture/")
         assert(not written:find('"trigger"') and not written:find("must not run"))
         row.trigger_condition_lua=""
+        row.trigger_target_range=""
         project(nil,"fixture/")
         triggerFixture=written
+        row.trigger_target_range="102"
+        targetRow.id,targetRow.base_target_area,targetRow.special,targetRow.number="102","3","7","1"
+        targetRow.range=string.rep("0,",40).."1"..string.rep(",0",40)
+        project(nil,"fixture/")
+        targetFixture=written
+        for key,bad in pairs({range="1,2",special="25",number="-1",base_target_area="6",type="3"}) do
+            local previous=targetRow[key]
+            targetRow[key]=bad
+            project(nil,"fixture/")
+            assert(written:find('"trigger"') and not written:find('"target"'))
+            targetRow[key]=previous
+        end
         for _,raw in ipairs({"return 0","0"}) do
             row.act_success_lua=raw
             project(nil,"fixture/")

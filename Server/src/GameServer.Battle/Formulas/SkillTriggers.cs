@@ -12,9 +12,11 @@ namespace TranKyLoanThe.GameServer.Battle
         public int? RoundLimit { get; set; }
         public int? Revive { get; set; }
         public int? Motion { get; set; }
+        public TargetRule? Target { get; set; }
 
         internal void Validate(int type)
         {
+            Target?.Validate();
             if (type!=3 || Condition<=0 || DamageType is null or <0 || RoundLimit<0 ||
                 Revive is not (0 or 1) || Motion is not (0 or 1))
                 throw new ArgumentException("Incomplete numeric trigger.");
@@ -25,6 +27,7 @@ namespace TranKyLoanThe.GameServer.Battle
     {
         internal readonly int Condition, DamageType, RoundLimit;
         internal readonly bool Revive, Motion;
+        internal readonly TargetRule? Target;
         public int Remaining { get; internal set; }
         public int? LastRound { get; internal set; }
         public int RoundUses { get; internal set; }
@@ -37,6 +40,7 @@ namespace TranKyLoanThe.GameServer.Battle
             RoundLimit=rule.RoundLimit??100000;
             Revive=rule.Revive==1;
             Motion=rule.Motion==1;
+            Target=rule.Target;
             Remaining=count;
         }
     }
@@ -73,6 +77,22 @@ namespace TranKyLoanThe.GameServer.Battle
     public static class SkillTriggers
     {
         public delegate bool Check(TriggerOwner owner,PreparedSkill skill);
+
+        // BaseUnit.setTriggerRange snapshots role identity at wave setup. An event
+        // lookup must never reroll a range or replace a dead role with its successor.
+        public static Func<TargetRole?,Check> BindRanges(BattleTargets board,
+            IReadOnlyList<(TriggerOwner Owner,TargetRole Caster)> actors,LuaBattleMath.BattleRoll roll)
+        {
+            if (actors.Any(a=>a.Caster.Position!=a.Owner.Position ||
+                a.Owner.Skills.Triggers.Any(s=>s.Trigger?.Target==null)) ||
+                actors.Select(a=>a.Owner).Distinct().Count()!=actors.Count)
+                throw new NotSupportedException("Missing trigger target rule or ambiguous caster.");
+            var ranges=new Dictionary<(TriggerOwner,PreparedSkill),HashSet<TargetRole>>();
+            foreach (var (owner,caster) in actors)
+                foreach (var skill in owner.Skills.Triggers)
+                    ranges.Add((owner,skill),new HashSet<TargetRole>(board.Select(caster,skill.Trigger!.Target!,roll)));
+            return causer=>(owner,skill)=>causer!=null && ranges[(owner,skill)].Contains(causer);
+        }
 
         public static IReadOnlyList<(TriggerOwner Owner,PreparedSkill Skill,bool Motion)> Collect(
             IReadOnlyList<TriggerOwner> owners,int eventId,int round,int attackRound,int? previousSkillType,

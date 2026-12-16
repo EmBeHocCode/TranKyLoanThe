@@ -18,6 +18,8 @@ public sealed partial class AssetCatalog
         using var combat=Reference(directory,"fightBaseData.db");
         var skills=Ids(source,"SELECT id FROM skill WHERE id>0");
         var buffs=Ids(combat,"SELECT id FROM buffer WHERE id>0");
+        var targets=Ids(combat,"SELECT id FROM target WHERE id>0");
+        var targetRules=new Dictionary<int,string>();
         var included=new HashSet<int>();
         foreach (var row in rows)
         {
@@ -27,6 +29,14 @@ public sealed partial class AssetCatalog
             catch (ArgumentException error) { throw new InvalidDataException("Unsupported skill definition.",error); }
             if (row.Before.Concat(row.After).Any(id=>!buffs.Contains(id)))
                 throw new InvalidDataException("Unknown skill buffer.");
+            if (row.Trigger?.Target is { } target)
+            {
+                var value=JsonSerializer.Serialize(target,ContentJson);
+                if (!targets.Contains(target.Id) ||
+                    targetRules.TryGetValue(target.Id,out var known) && known!=value)
+                    throw new InvalidDataException("Unknown or conflicting target definition.");
+                targetRules[target.Id]=value;
+            }
         }
         if (rows.Any(row=>row.Children.Any(id=>!included.Contains(id))))
             throw new InvalidDataException("Missing child skill.");

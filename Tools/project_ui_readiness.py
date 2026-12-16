@@ -158,7 +158,8 @@ def mapped_state(row, matches, names, packaged):
                    "panel:baseItemBatchUsePanel", "panel:bagItemChoosePanel", "panel:changeHeadFramePanel", "operation:avatar-frame", "operation:item-use"}:
             logic = "FIXTURE_VERIFIED_PARTIAL"
         integrated = "CLIENT_AND_API_TESTED_SEPARATELY" if count else "SERVER_ONLY"
-    if key in {"operation:copy-pass", "scope:shared/game/battle/skill", "scope:shared/game/battle/fight"}:
+    if key in {"operation:copy-pass", "scope:shared/game/battle/skill", "scope:shared/game/battle/fight",
+               "scope:shared/game/battle/unit"}:
         logic = "FIXTURE_VERIFIED_PARTIAL"
         integrated = "SERVER_ONLY"
     if key == "scope:shared/game/dbReader":
@@ -215,7 +216,7 @@ def main():
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (
                     "Opt-in Dev numeric skill projection tested on LuaJIT with synthetic native rows. "
-                    "Verified JSON arrays and failure isolation. Native reader and actual rows not verified.")
+                    "Synthetic JSON consumed by SQLite catalog and C# range binding. Native reader and actual rows not verified.")
             if row["id"] == "scope:shared/game/battle/skill":
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (
@@ -225,7 +226,12 @@ def main():
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (
                     "LuaJIT sendTriggerEvent on synthetic teams, 11 consecutive events. Roll and buff order, "
-                    "round limits, owner break and motion queues checked. Caller supplies range and buff checks. No complete battle.")
+                    "round limits, owner break and motion queues checked. 98 selector cases. Caller supplies buff checks. No complete battle.")
+            if row["id"] == "scope:shared/game/battle/unit":
+                row["milestone2_status"] = "PARTIAL"
+                row["milestone2_evidence"] = (
+                    "SkillSetup and per-wave trigger range binding use role identity. Synthetic Dev projection tested "
+                    "through SQLite and C#. No full unit simulation or native verification.")
             if row["id"] == "operation:copy-pass":
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (

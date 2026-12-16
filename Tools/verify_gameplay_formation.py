@@ -301,7 +301,7 @@ def verify_campaign(assets, path):
     print(json.dumps({"campaign_lua_matches": len(fixture["cases"])}))
 
 
-def verify(apk, assets):
+def verify(apk, assets, skill_fixture=None):
     verify_box_callbacks(assets)
     verify_attribute_math(assets)
     runtime = LuaRuntime()
@@ -372,8 +372,10 @@ def verify(apk, assets):
         lua_files.extend(["content_manifest","content_assets"])
         reader = "assets/scripts/dev/battle_skills.lua" in entries
         assert reader == ("assets/res/database/skill.db" in entries)
+        assert reader == ("assets/res/database/fightBaseData.db" in entries)
         if reader:
             assert archive.read("assets/res/database/skill.db") == (assets / "assets/res/database/skill.db").read_bytes()
+            assert archive.read("assets/res/database/fightBaseData.db") == (assets / "assets/res/database/fightBaseData.db").read_bytes()
             lua_files.append("dev/battle_skills")
         lua_files.extend(path[len("assets/scripts/"):-4] for path in entries
                          if path.startswith("assets/scripts/controllers/") and path.endswith(".lua"))
@@ -396,13 +398,25 @@ def verify(apk, assets):
     for name, source in sources.items():
         runtime.execute(f'package.preload["scripts/{name}"] = assert(loadstring(...))', source)
     runtime.execute((Path(__file__).with_name("verify_gameplay_formation.lua")).read_text(encoding="utf-8"))
+    if skill_fixture and not reader:
+        raise ValueError("The synthetic skill fixture requires a -SkillReader build")
     if reader:
         assert json.loads(runtime.globals().skillFixture) == {"version": "1.4.4199", "battleSkills": [
             dict(id=11,type=1,before=[41,41],after=[42],phases=[4000,6000],children=[12,12],
                  initial=[[2,9],[2,-1.5]],growth=[[2,3]],executeCount=0),
             dict(id=12,type=2,before=[],after=[],phases=[],children=[],initial=[],growth=[])]}
         trigger=json.loads(runtime.globals().triggerFixture)["battleSkills"][0]
+        assert trigger["trigger"].pop("target")==dict(id=101,type=1,area=1,removeCaster=0,special=0,range=[])
         assert trigger["type"]==3 and trigger["trigger"]==dict(condition=9,damageType=1,revive=0,motion=1,roundLimit=0)
+        target=json.loads(runtime.globals().targetFixture)["battleSkills"][0]["trigger"]["target"]
+        assert target==dict(id=102,type=1,area=3,removeCaster=0,special=7,number=1,range=[0]*40+[1]+[0]*40)
+        payload=runtime.globals().targetFixture
+        reference=Path(__file__).resolve().parents[1]/"Server/tests/GameServer.RegressionTests/Fixtures/skill-reader.fixture.json"
+        if skill_fixture:
+            with skill_fixture.open("x",encoding="utf-8",newline="") as output:
+                output.write(payload+"\n")
+        else:
+            assert reference.read_text(encoding="utf-8").strip()==payload, "Skill projection changed"
     print(json.dumps({"layout_byte_matches": len(packaged_layouts), "widget_contracts": len(LAYOUTS),
                       "portrait_png_signatures": len(portraits), "equipment_png_signatures": len(gear),
                       "complete_modules": len(list(modules.keys())), "item_png_signatures": len(icons),
@@ -416,7 +430,8 @@ if __name__ == "__main__":
     parser.add_argument("apk", type=Path)
     parser.add_argument("assets", type=Path)
     parser.add_argument("--campaign-cases", type=Path, help="Sanitized test inputs and HTTP responses")
+    parser.add_argument("--skill-fixture", type=Path, help="Write a new synthetic skill contract for review")
     args = parser.parse_args()
     if args.campaign_cases:
         verify_campaign(args.assets, args.campaign_cases)
-    verify(args.apk, args.assets)
+    verify(args.apk, args.assets, args.skill_fixture)

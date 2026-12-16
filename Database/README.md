@@ -106,7 +106,9 @@ Chỉ dùng các bản ghi đã được cấp quyền. Đầu ra chung `gamepla
 
 Với kỹ năng loại 3, chỉ thêm `trigger` khi cả `trigger_condition_lua` và `act_success_lua` đều là chuỗi rỗng tường minh. Các trường số gồm `condition` dương, `damageType` không âm, `revive` và `motion` bằng 0 hoặc 1, `roundLimit` không âm nếu có (mặc định 100.000). Motion biểu thị có ID, gồm cả ID 0 theo Lua. Reader bỏ khối trigger nếu chưa đủ căn cứ. C# từ chối xử lý cả sự kiện trước khi lấy số ngẫu nhiên nếu trong nhóm có kỹ năng kích hoạt thiếu khối này.
 
-Chỉ dùng trạng thái từng trận. Không ghi bộ đếm vào Player DB. Hệ thống gọi phải cung cấp thứ tự chủ sở hữu, dữ liệu đội đối thủ, phạm vi, trạng thái buff và RNG. Kiểm thử dùng đội tổng hợp. Chưa tự tạo các đầu vào này từ trận thật.
+Khối `trigger.target` theo bảng target của fightBaseData gồm `id`, `type` 1 hoặc 2, `area` 1–4 hoặc 7–10, `removeCaster` 0 hoặc 1, `special` 0–21, `number` tùy chọn và `range` rỗng hoặc 81 số nhị phân. Chỉ dùng ID 101 mặc định nếu trường phạm vi có mặt và rỗng. Một ID phải có cùng định nghĩa trong toàn bộ lần nhập. Không tự suy ra quy tắc từ ID. Bản Dev -SkillReader kèm cả skill.db và fightBaseData.db. Bản mặc định không đóng gói hai bảng này.
+
+Chỉ dùng trạng thái từng trận. Không ghi bộ đếm vào Player DB. BindRanges chọn một lần theo thứ tự đầu đợt và giữ đúng đối tượng vai trò. Thiếu phạm vi sẽ chặn bước này. Hệ thống gọi phải cung cấp thứ tự chủ sở hữu, dữ liệu đội đối thủ, trạng thái buff và RNG. Kiểm thử dùng đội tổng hợp. Chưa tự tạo các đầu vào này từ trận thật.
 
 ### EXP chủ tướng sau thắng ải thường
 

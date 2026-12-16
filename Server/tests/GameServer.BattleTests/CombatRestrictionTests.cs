@@ -6,6 +6,43 @@ namespace TranKyLoanThe.GameServer.Tests.BattleTests;
 
 public class CombatRestrictionTests
 {
+    [Fact]
+    public void IndependentBuffRollBoundsAndRoundExpiryFollowLua()
+    {
+        using var fixture=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory,"battle-luajit-4199.json")));
+        var cases=fixture.RootElement.GetProperty("buffTiming");
+        Assert.Equal(25,cases.GetArrayLength());
+        foreach (var row in cases.EnumerateArray())
+        {
+            var state=new CombatRestrictions();
+            var rule=new BuffRule {
+                Id=41,EffectState=4,SameCastType=1,EffectTrigger=0,Jingli=row[1].GetInt32(),
+                BanCommon=1,BanAngry=0,BanTrigger=1,Force=0,Durations=[[0,1],[2,3],[1,0],[3,2]]
+            };
+            var trace=new List<string>();
+            int Roll(int lo,int hi,string tag)
+            {
+                trace.Add($"{tag}/{lo}/{hi}");
+                return row[tag=="R_3" ? 2 : 3].GetInt32();
+            }
+            var buff=BuffTiming.TryApply(rule,state,1001,0,7,row[0].GetInt32(),Roll);
+            if (buff!=null)
+            {
+                foreach (var (round,position) in new[]{(1,49),(2,6),(2,7),(5,3),(5,4),(100,1)})
+                {
+                    buff.Advance(round,position);
+                    trace.Add($"{buff.AddedRound}/{buff.RoundsLeft}/{(buff.Active ? 1 : 0)}");
+                    Assert.Equal(buff.Active ? 1L : 0L,state.Trigger);
+                }
+                state.Remove(1001);
+                var error=Assert.Throws<ArgumentOutOfRangeException>(()=>state.Apply(1001,1,0,0,0));
+                Assert.Equal("key",error.ParamName);
+            }
+            Assert.Equal(row[4].GetString(),string.Join(",",trace));
+            Assert.Equal(0,state.ActiveCount);
+        }
+    }
+
     private static SkillSetup Skills(int? oppose)
     {
         SkillDefinition Def(int id,int kind,int? bypass=null)=>new() {

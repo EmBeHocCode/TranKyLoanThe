@@ -3397,7 +3397,7 @@ scope:shared/game/gamedata/joyClockFundData,source_scope,shared/game/gamedata/jo
 scope:shared/game/gamedata/shopData,source_scope,shared/game/gamedata/shopData,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
 scope:shared/game/gamedata/smallGameData,source_scope,shared/game/gamedata/smallGameData,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
 scope:shared/game/gamedata/timeMachineData,source_scope,shared/game/gamedata/timeMachineData,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
-scope:shared/game/manager,source_scope,shared/game/manager,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0
+scope:shared/game/manager,source_scope,shared/game/manager,PARTIAL,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,FIXTURE_VERIFIED_PARTIAL,SERVER_ONLY,0,1,1,0
 scope:shared/game/sprite,source_scope,shared/game/sprite,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0
 scope:shared/game/sprite/spineSprite,source_scope,shared/game/sprite/spineSprite,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
 scope:shared/game/struct,source_scope,shared/game/struct,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0

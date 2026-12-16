@@ -8,7 +8,17 @@ namespace TranKyLoanThe.GameServer.Configuration;
 
 public sealed partial class AssetCatalog
 {
-    private static void ImportBattleSkills(SqliteConnection db,SqliteTransaction tx,string directory,JsonElement section)
+    private sealed record BattleRules(SkillDefinition[] Skills,BuffRule[] Buffs);
+
+    private static BattleRules ReadBattleRules(string json)
+    {
+        // Preserve read access to skill-only revisions written before buff support.
+        return json.TrimStart().StartsWith('[')
+            ? new BattleRules(JsonSerializer.Deserialize<SkillDefinition[]>(json,ContentJson)!,[])
+            : JsonSerializer.Deserialize<BattleRules>(json,ContentJson)!;
+    }
+
+    private static void ImportBattleSkills(SqliteConnection db,SqliteTransaction tx,string directory,JsonElement section,JsonElement root)
     {
         SkillDefinition[]? rows;
         try { rows=section.Deserialize<SkillDefinition[]>(ContentJson); }
@@ -40,15 +50,44 @@ public sealed partial class AssetCatalog
         }
         if (rows.Any(row=>row.Children.Any(id=>!included.Contains(id))))
             throw new InvalidDataException("Missing child skill.");
+        BuffRule[] states=[];
+        var stateIds=new HashSet<int>();
+        if (root.TryGetProperty("battleBuffs",out var stateSection))
+        {
+            try { states=stateSection.Deserialize<BuffRule[]>(ContentJson)??[]; }
+            catch (JsonException error) { throw new InvalidDataException("Invalid battle buffs.",error); }
+            if (states.Length==0) throw new InvalidDataException("Empty battle buff projection.");
+            var conditions=Ids(combat,"SELECT id FROM buff_condition WHERE id>0");
+            var referenced=rows.SelectMany(r=>r.Before.Concat(r.After)).ToHashSet();
+            var effects=new Dictionary<int,(int?,int?,int?,int?)>();
+            foreach (var state in states)
+            {
+                if (state==null || !stateIds.Add(state.Id) || !referenced.Contains(state.Id) ||
+                    !conditions.Contains(state.EffectState))
+                    throw new InvalidDataException("Unknown, unreferenced or duplicate buff.");
+                try { state.Validate(); }
+                catch (ArgumentException error) { throw new InvalidDataException("Unsupported buff timing.",error); }
+                var delta=(state.BanCommon,state.BanAngry,state.BanTrigger,state.Force);
+                if (effects.TryGetValue(state.EffectState,out var other) && other!=delta)
+                    throw new InvalidDataException("Conflicting buff condition.");
+                effects[state.EffectState]=delta;
+            }
+            if (!referenced.SetEquals(stateIds)) throw new InvalidDataException("Missing buff definition.");
+        }
         using var previous=Command(db,tx,"""
             SELECT rules_json FROM battle_skill_rules WHERE revision_id=(
                 SELECT revision_id FROM active_config WHERE feature='battle_skills')
             """);
-        if (previous.ExecuteScalar() is string json &&
-            JsonSerializer.Deserialize<SkillDefinition[]>(json,ContentJson)!.Any(row=>!included.Contains(row.Id)))
-            throw new InvalidDataException("Incomplete replacement skill catalog.");
+        if (previous.ExecuteScalar() is string json)
+        {
+            var old=ReadBattleRules(json);
+            if (old.Skills.Any(row=>!included.Contains(row.Id)) || old.Buffs.Any(row=>!stateIds.Contains(row.Id)))
+                throw new InvalidDataException("Incomplete replacement skill catalog.");
+        }
         // Only the outer lookup is unordered. Preserve duplicates and order within each definition.
-        var bytes=JsonSerializer.SerializeToUtf8Bytes(rows.OrderBy(r=>r.Id).ToArray(),ContentJson);
+        var ordered=rows.OrderBy(r=>r.Id).ToArray();
+        var bytes=states.Length==0 ? JsonSerializer.SerializeToUtf8Bytes(ordered,ContentJson) :
+            JsonSerializer.SerializeToUtf8Bytes(new BattleRules(ordered,states.OrderBy(r=>r.Id).ToArray()),ContentJson);
         var revision=Convert.ToHexStringLower(SHA256.HashData(bytes));
         Execute(db,tx,"""
             INSERT OR IGNORE INTO catalog_revisions VALUES($r,'1.4.4199','battle-skills');
@@ -58,7 +97,7 @@ public sealed partial class AssetCatalog
             """,("$r",revision),("$json",System.Text.Encoding.UTF8.GetString(bytes)));
     }
 
-    public (string Revision,IReadOnlyDictionary<int,SkillDefinition> Definitions)? BattleSkills()
+    public (string Revision,IReadOnlyDictionary<int,SkillDefinition> Definitions,IReadOnlyDictionary<int,BuffRule> Buffs)? BattleSkills()
     {
         using var db=catalog.Open();
         using var query=Command(db,null,"""
@@ -67,7 +106,7 @@ public sealed partial class AssetCatalog
             """);
         using var row=query.ExecuteReader();
         if (!row.Read()) return null;
-        var values=JsonSerializer.Deserialize<SkillDefinition[]>(row.GetString(1),ContentJson)!;
-        return (row.GetString(0),values.ToDictionary(rule=>rule.Id));
+        var values=ReadBattleRules(row.GetString(1));
+        return (row.GetString(0),values.Skills.ToDictionary(rule=>rule.Id),values.Buffs.ToDictionary(rule=>rule.Id));
     }
 }

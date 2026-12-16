@@ -16,11 +16,14 @@ namespace TranKyLoanThe.GameServer.Battle
         }
 
         private readonly SortedDictionary<int,Entry> active=new SortedDictionary<int,Entry>();
+        private int lastKey;
         public long Common { get; private set; }
         public long Angry { get; private set; }
         public long Trigger { get; private set; }
         public long ForceDodge { get; private set; }
         public int ActiveCount=>active.Count;
+        internal bool Contains(int key)=>active.ContainsKey(key);
+        internal bool IsNew(int key)=>key>lastKey;
 
         public void Apply(int key,int common,int angry,int trigger,int force)
             =>Add(key,common,angry,trigger,force,false,null);
@@ -32,11 +35,12 @@ namespace TranKyLoanThe.GameServer.Battle
 
         private void Add(int key,int common,int angry,int trigger,int force,bool dodge,int? charges)
         {
-            if (key<1 || charges<0 || common<0 || angry<0 || trigger<0 || force<0)
+            if (!IsNew(key) || charges<0 || common<0 || angry<0 || trigger<0 || force<0)
                 throw new ArgumentOutOfRangeException(nameof(key),"Invalid state projection.");
             var entry=new Entry{Common=common,Angry=angry,Trigger=trigger,Force=force,
                 Dodge=dodge,Charges=charges,Runs=1};
             active.Add(key,entry);
+            lastKey=key;
             Common+=common;
             Angry+=angry;
             Trigger+=trigger;

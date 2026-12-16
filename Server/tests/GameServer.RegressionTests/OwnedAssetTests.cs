@@ -98,6 +98,7 @@ public sealed class OwnedAssetTests
         Reference("fightBaseData","""
             CREATE TABLE buffer(id INTEGER); INSERT INTO buffer VALUES(41),(42);
             CREATE TABLE target(id INTEGER); INSERT INTO target VALUES(101),(102);
+            CREATE TABLE buff_condition(id INTEGER); INSERT INTO buff_condition VALUES(4),(163);
             """);
         Reference("avatar_box","CREATE TABLE avatar_box(id INTEGER); INSERT INTO avatar_box VALUES(9)");
         Reference("level_limit","CREATE TABLE level_limit(id INTEGER); INSERT INTO level_limit VALUES(1)");
@@ -149,69 +150,8 @@ public sealed class OwnedAssetTests
         File.WriteAllText(input,valid);
         target.Initialize(directory,input);
         var committed=target.Read().Revision;
-        void ImportSkills(string rows)
-        {
-            File.WriteAllText(input,"{\"version\":\"1.4.4199\",\"battleSkills\":["+rows+"]}");
-            target.Initialize(directory,input);
-        }
-        const string firstSkill="""
-            {"id":11,"type":1,"before":[41],"after":[42],"phases":[4000,6000],"children":[12],"initial":[[2,9]],"growth":[[2,3]]}
-            """;
-        const string childSkill="""
-            {"id":12,"type":2,"before":[],"after":[],"phases":[],"children":[],"initial":[],"growth":[]}
-            """;
-        Assert.Null(target.BattleSkills());
-        ImportSkills(firstSkill+","+childSkill);
-        var skillCatalog=target.BattleSkills()!.Value;
-        var prepared=new TranKyLoanThe.GameServer.Battle.SkillSetup(skillCatalog.Definitions,
-            [new TranKyLoanThe.GameServer.Battle.SkillInput{Id=11,Level=3}]);
-        Assert.Equal(15,prepared.Angry!.Attributes[2]);
-        Assert.Equal(12,prepared.Ordered[1].Id);
-        ImportSkills(childSkill+","+firstSkill);
-        Assert.Equal(skillCatalog.Revision,target.BattleSkills()!.Value.Revision);
-        foreach (var invalid in new[]{firstSkill,childSkill,firstSkill+","+firstSkill,
-            firstSkill.Replace("[41]","[43]")+","+childSkill,firstSkill.Replace("6000","6001")+","+childSkill,
-            firstSkill.Replace("[2,9]","[31,9]")+","+childSkill,firstSkill.Replace("11","13")+","+childSkill})
-        {
-            Assert.Throws<InvalidDataException>(()=>ImportSkills(invalid));
-            Assert.Equal(skillCatalog.Revision,target.BattleSkills()!.Value.Revision);
-        }
+        VerifyBattleImport(target,directory,input);
         Assert.Equal(committed,target.Read().Revision);
-        const string trigger="""
-            "type":3,"trigger":{"condition":9,"damageType":1,"roundLimit":1,"revive":0,"motion":0,"opposeDebuff":0,"target":{"id":101,"type":1,"area":1,"removeCaster":0,"range":[]}}
-            """;
-        var numeric=firstSkill.Replace("\"type\":1",trigger)+","+childSkill;
-        ImportSkills(numeric);
-        var revisedSkills=target.BattleSkills()!.Value;
-        Assert.NotEqual(skillCatalog.Revision,revisedSkills.Revision);
-        var actor=new TranKyLoanThe.GameServer.Battle.SkillSetup(revisedSkills.Definitions,
-            [new TranKyLoanThe.GameServer.Battle.SkillInput{Id=11}]);
-        Assert.Equal(9999,Assert.Single(actor.Triggers).Trigger!.Remaining);
-        foreach (var invalid in new[]{numeric.Replace("\"type\":3","\"type\":2"),
-            numeric.Replace("\"roundLimit\":1","\"roundLimit\":-1"),numeric.Replace("\"motion\":0","\"motion\":2"),
-            numeric.Replace("\"motion\":0","\"script\":1"),numeric.Replace("\"damageType\":1,",""),
-            numeric.Replace("\"id\":101","\"id\":103"),numeric.Replace("\"range\":[]","\"range\":[1]"),
-            numeric.Replace("\"opposeDebuff\":0","\"opposeDebuff\":2"),
-            numeric.Replace("\"area\":1","\"area\":5"),numeric.Replace("\"type\":2",trigger.Replace("\"area\":1","\"area\":2"))})
-        {
-            Assert.Throws<InvalidDataException>(()=>ImportSkills(invalid));
-            Assert.Equal(revisedSkills.Revision,target.BattleSkills()!.Value.Revision);
-        }
-        // Exact JSON emitted by the opt-in APK using synthetic strings in the LuaJIT harness.
-        target.Initialize(directory,Path.Combine(AppContext.BaseDirectory,"Fixtures","skill-reader.fixture.json"));
-        var projected=target.BattleSkills()!.Value;
-        Assert.NotEqual(revisedSkills.Revision,projected.Revision);
-        var setup=new SkillSetup(projected.Definitions,[new SkillInput{Id=11,Level=2}]);
-        Assert.Equal([11,12,12],setup.Ordered.Select(x=>x.Id));
-        Assert.Equal(1.5,setup.Triggers.Single().Attributes[2]);
-        Assert.Equal(0,setup.Triggers.Single().Trigger!.Remaining);
-        var caster=new TargetRole(6,4,2,false,true,false,20,30,0,_=>0);
-        var enemy=new TargetRole(12,7,2,true,false,false,30,40,0,_=>0);
-        var owner=new TriggerOwner(setup,6,new Dictionary<int,int>(),new Dictionary<int,int>());
-        var binding=SkillTriggers.BindRanges(new BattleTargets([caster,enemy],[],[]),[(owner,caster)],
-            (_,_,_)=>throw new InvalidOperationException("Single target must not consume RNG."));
-        Assert.True(binding(enemy)(owner,setup.Triggers.Single()));
-        Assert.False(binding(caster)(owner,setup.Triggers.Single()));
         var campaign=new CampaignRules([
             new(1000,1,0,null,null,[new(102,3,MaxStars:3,WinCost:6,NormalPlayerReward:7),new(101,4)],Scores:[1,4,5]),
             new(1001,1,1,0,[1000],[new(103,3)]),
@@ -1195,6 +1135,111 @@ public sealed class OwnedAssetTests
         Assert.Null(fk.ExecuteScalar());
         using var changes = Command(db,null,"SELECT count(*) FROM asset_changes");
         Assert.Equal(8L,changes.ExecuteScalar());
+    }
+
+    private static void VerifyBattleImport(AssetCatalog target,string directory,string input)
+    {
+        void ImportSkills(string rows)
+        {
+            File.WriteAllText(input,"{\"version\":\"1.4.4199\",\"battleSkills\":["+rows+"]}");
+            target.Initialize(directory,input);
+        }
+        const string firstSkill="""
+            {"id":11,"type":1,"before":[41],"after":[42],"phases":[4000,6000],"children":[12],"initial":[[2,9]],"growth":[[2,3]]}
+            """;
+        const string childSkill="""
+            {"id":12,"type":2,"before":[],"after":[],"phases":[],"children":[],"initial":[],"growth":[]}
+            """;
+        Assert.Null(target.BattleSkills());
+        ImportSkills(firstSkill+","+childSkill);
+        var skillCatalog=target.BattleSkills()!.Value;
+        var prepared=new SkillSetup(skillCatalog.Definitions,
+            [new SkillInput{Id=11,Level=3}]);
+        Assert.Equal(15,prepared.Angry!.Attributes[2]);
+        Assert.Equal(12,prepared.Ordered[1].Id);
+        ImportSkills(childSkill+","+firstSkill);
+        Assert.Equal(skillCatalog.Revision,target.BattleSkills()!.Value.Revision);
+        foreach (var invalid in new[]{firstSkill,childSkill,firstSkill+","+firstSkill,
+            firstSkill.Replace("[41]","[43]")+","+childSkill,firstSkill.Replace("6000","6001")+","+childSkill,
+            firstSkill.Replace("[2,9]","[31,9]")+","+childSkill,firstSkill.Replace("11","13")+","+childSkill})
+        {
+            Assert.Throws<InvalidDataException>(()=>ImportSkills(invalid));
+            Assert.Equal(skillCatalog.Revision,target.BattleSkills()!.Value.Revision);
+        }
+        const string trigger="""
+            "type":3,"trigger":{"condition":9,"damageType":1,"roundLimit":1,"revive":0,"motion":0,"opposeDebuff":0,"target":{"id":101,"type":1,"area":1,"removeCaster":0,"range":[]}}
+            """;
+        var numeric=firstSkill.Replace("\"type\":1",trigger)+","+childSkill;
+        ImportSkills(numeric);
+        var revisedSkills=target.BattleSkills()!.Value;
+        Assert.NotEqual(skillCatalog.Revision,revisedSkills.Revision);
+        var actor=new SkillSetup(revisedSkills.Definitions,
+            [new SkillInput{Id=11}]);
+        Assert.Equal(9999,Assert.Single(actor.Triggers).Trigger!.Remaining);
+        foreach (var invalid in new[]{numeric.Replace("\"type\":3","\"type\":2"),
+            numeric.Replace("\"roundLimit\":1","\"roundLimit\":-1"),numeric.Replace("\"motion\":0","\"motion\":2"),
+            numeric.Replace("\"motion\":0","\"script\":1"),numeric.Replace("\"damageType\":1,",""),
+            numeric.Replace("\"id\":101","\"id\":103"),numeric.Replace("\"range\":[]","\"range\":[1]"),
+            numeric.Replace("\"opposeDebuff\":0","\"opposeDebuff\":2"),
+            numeric.Replace("\"area\":1","\"area\":5"),numeric.Replace("\"type\":2",trigger.Replace("\"area\":1","\"area\":2"))})
+        {
+            Assert.Throws<InvalidDataException>(()=>ImportSkills(invalid));
+            Assert.Equal(revisedSkills.Revision,target.BattleSkills()!.Value.Revision);
+        }
+        // Exact JSON emitted by the opt-in APK using synthetic strings in the LuaJIT harness.
+        target.Initialize(directory,Path.Combine(AppContext.BaseDirectory,"Fixtures","skill-reader.fixture.json"));
+        var projected=target.BattleSkills()!.Value;
+        Assert.NotEqual(revisedSkills.Revision,projected.Revision);
+        var setup=new SkillSetup(projected.Definitions,[new SkillInput{Id=11,Level=2}]);
+        Assert.Equal([11,12,12],setup.Ordered.Select(x=>x.Id));
+        Assert.Equal(1.5,setup.Triggers.Single().Attributes[2]);
+        Assert.Equal(0,setup.Triggers.Single().Trigger!.Remaining);
+        var caster=new TargetRole(6,4,2,false,true,false,20,30,0,_=>0);
+        var enemy=new TargetRole(12,7,2,true,false,false,30,40,0,_=>0);
+        var owner=new TriggerOwner(setup,6,new Dictionary<int,int>(),new Dictionary<int,int>());
+        var binding=SkillTriggers.BindRanges(new BattleTargets([caster,enemy],[],[]),[(owner,caster)],
+            (_,_,_)=>throw new InvalidOperationException("Single target must not consume RNG."));
+        Assert.True(binding(enemy)(owner,setup.Triggers.Single()));
+        Assert.False(binding(caster)(owner,setup.Triggers.Single()));
+        const string restrictions="""
+            {"id":41,"effectState":4,"sameCastType":1,"effectTrigger":0,"jingli":0,"banCommon":1,"banAngry":0,"banTrigger":1,"force":0,"durations":[[2,1]]}
+            """;
+        const string dodge="""
+            {"id":42,"effectState":163,"sameCastType":1,"effectTrigger":0,"jingli":1,"banCommon":0,"banAngry":0,"banTrigger":0,"force":1,"durations":[[1,1]],"unlimited":0,"charges":1}
+            """;
+        void Buffs(string entries)
+        {
+            File.WriteAllText(input,"{\"version\":\"1.4.4199\",\"battleSkills\":["+numeric+"],\"battleBuffs\":["+entries+"]}");
+            target.Initialize(directory,input);
+        }
+        Buffs(restrictions+","+dodge);
+        var timed=target.BattleSkills()!.Value;
+        Assert.Equal(2,timed.Buffs.Count);
+        var prior=timed.Revision;
+        Assert.NotEqual(projected.Revision,prior);
+        Buffs(dodge+","+restrictions);
+        Assert.Equal(prior,target.BattleSkills()!.Value.Revision);
+        var testState=new CombatRestrictions();
+        var random=new BattleRandom([1],1);
+        var preparedTrigger=new SkillSetup(timed.Definitions,[new SkillInput{Id=11}]).Triggers.Single();
+        int instance=1000;
+        foreach (var (id,_) in preparedTrigger.Before.Concat(preparedTrigger.After))
+            Assert.NotNull(BuffTiming.TryApply(timed.Buffs[id],testState,++instance,1,2,10000,random.Next));
+        Assert.Equal(["R_3","R_4","R_4"],random.Trace.Select(r=>r.Tag));
+        Assert.Equal(1,testState.Trigger);
+        Assert.True(testState.ConsumeForceDodge());
+        Assert.False(testState.ConsumeForceDodge());
+        Assert.Throws<InvalidDataException>(()=>ImportSkills(numeric));
+        foreach (var bad in new[]{restrictions,dodge,restrictions+","+restrictions,
+            restrictions+","+dodge.Replace("\"charges\":1","\"charges\":null"),
+            restrictions+","+dodge.Replace("\"unlimited\":0","\"unlimited\":1"),
+            restrictions.Replace("\"effectState\":4","\"effectState\":5")+","+dodge,
+            restrictions.Replace("[2,1]","[2,0]")+","+dodge,
+            restrictions.Replace("\"sameCastType\":1","\"sameCastType\":2")+","+dodge})
+        {
+            Assert.Throws<InvalidDataException>(()=>Buffs(bad));
+            Assert.Equal(prior,target.BattleSkills()!.Value.Revision);
+        }
     }
 
     private void VerifyContentImport(string directory)

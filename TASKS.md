@@ -301,7 +301,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | A2.3 | PARTIAL | LuaJIT đã thử scale, offset, anchor, crop và tỷ lệ. Đã nối túi, đội hình, danh sách tướng, trang bị và quà. Còn sảnh, chi tiết nhân vật, shop, chiến đấu, vòng đời texture và kiểm tra Cocos. |
 | A3.1 | PARTIAL | Tách config vận hành, Game Config DB, Player DB. Dùng lại schema, tách template và instance. Phân biệt baseline, authored và fixture. |
 | A3.2 | PARTIAL | Catalog item, tiền tệ, hero, tăng trưởng, equipment, resource và unlock. Thêm nội dung qua dữ liệu cho cơ chế đã hỗ trợ. |
-| A3.3 | PARTIAL | Đã nhập thử battleSkills theo revision và kiểm ID buffer. Chưa có bản ghi thật. Catalog buff, effect, monster, NPC, campaign, dungeon, recruitment, reward, drop, shop, mission, achievement, activity và VIP theo mức xác minh từng module trong XII. |
+| A3.3 | PARTIAL | Nhập thử battleSkills và battleBuffs cùng revision, kiểm buffer, buff_condition và target. Chưa có bản ghi thật. Catalog effect, monster, NPC, campaign, dungeon, recruitment, reward, drop, shop, mission, achievement, activity và VIP theo mức xác minh từng module trong XII. |
 | A4.1 | PARTIAL | Import JSON, CSV, SQL giới hạn theo schema, export từng module. Kiểm ID, kiểu, liên kết và resource. Đồng bộ revision giữa server và APK. |
 | A4.2 | PARTIAL | Ví dụ item, tướng, trang bị tự tạo dùng resource thử hợp lệ, kiểm seed, migration, backup và rollback. |
 | A5 | PARTIAL | Release sạch có server, config, database khởi tạo, tài nguyên và Build/Start/Stop. Không dùng DB người chơi hiện tại hoặc file nghiên cứu tạm. |
@@ -372,3 +372,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - PARTIAL. Sau d3408de, đối chiếu 21 bước với LuaJIT trên hiệu ứng tổng hợp. Kiểm cộng dồn, kích hoạt lại, gỡ, ưu tiên lớp né, bỏ qua né và giới hạn lượt. Đã nối với xét đánh trúng và hàng đợi kích hoạt. Reader chỉ chiếu cờ bỏ qua cấm khi biết cách chuyển kiểu.
 - Build/Tests/20261216-123933773 đạt 67/67, host thử 5107 đã dừng. Gameplay-gate-unsigned.apk (35f8a7f3f566) và Gameplay-buffs-unsigned.apk (fb44f1e96a2c) qua CRC, 78 layout và 53 hợp đồng widget. Chỉ đổi trạng thái công khai scope:shared/game/battle/buffs. Chưa ký, mở MSI hay thay host chính.
 - Tiếp theo nối dữ liệu buff với catalog theo ID, điều kiện và vòng đời đã xác minh. CONFIG-01 vẫn thiếu định mức thật, thứ tự hiệu ứng và chiến báo. Bản độc lập 2e87589 chưa có các thay đổi kỹ năng.
+
+## A3.3 và VII.2b · 16/12/2026 · Thời hạn buff độc lập
+
+- PARTIAL. Chỉ mục có 13.049 buffer và 160 buff_condition dương. Đã kiểm liên kết, revision và rollback trên DB thử. Với dữ liệu số tổng hợp, LuaJIT đối chiếu 25 ca xác suất R_3, trọng số R_4 và thời điểm hết hạn theo vòng và vị trí kỹ năng. Chưa có đầu vào thật, biểu thức động, miễn nhiễm và cơ chế thay thế.
+- Sửa ca thử dùng sai loại ngoại lệ khi phát lại khóa cũ. Build/Tests/20261216-124617459 đạt 68/68. Cổng thử 5107 đã dừng. Ma trận đổi trạng thái scope:shared/game/manager chỉ cho phần BuffManager. Giữ CONFIG-01.
+- Tiếp theo kiểm gói độc lập từ commit mới với schema catalog và APK mặc định, thử backup và khôi phục tách biệt khỏi dữ liệu thật.

@@ -112,6 +112,14 @@ Khối `trigger.target` theo bảng target của fightBaseData gồm `id`, `type
 
 Chỉ dùng trạng thái từng trận. Không ghi bộ đếm vào Player DB. BindRanges chọn một lần theo thứ tự đầu đợt và giữ đúng đối tượng vai trò. Thiếu phạm vi sẽ chặn bước này. Hệ thống gọi phải cung cấp thứ tự chủ sở hữu, dữ liệu đội đối thủ, trạng thái buff và RNG. Kiểm thử dùng đội tổng hợp. Chưa tự tạo các đầu vào này từ trận thật.
 
+### Buff độc lập có hiệu lực ngay
+
+Nhập `battleBuffs` cùng `battleSkills` trong một revision. Khi có nhóm buff, phải đủ chính xác tập ID trước và sau kỹ năng. Kiểm `id` ở buffer, `effectState` ở buff_condition. Không cho thay thế nhóm đã duyệt bằng bản thiếu ID. Định dạng cũ chỉ có danh sách kỹ năng vẫn đọc được.
+
+Hiện chỉ nhận bản chiếu số đã rà soát cho `sameCastType=1`, `effectTrigger=0`. Các trường cần có gồm jingli, banCommon, banAngry, banTrigger, force và durations theo thứ tự [số vòng, trọng số]. Giới hạn ở trạng thái cơ bản 1, 4, 5, 9, 10, 13 và né 163. Với 163, cần unlimited bằng 1 hoặc unlimited bằng 0 kèm charges. Ví dụ tổng hợp ở VerifyBattleImport trong OwnedAssetTests. Reader Dev chưa tự xuất nhóm này.
+
+BuffTiming nhận đầu vào sau khi đã kiểm miễn nhiễm và điều kiện thêm, chưa giải quyết các bước này. Không áp dụng cho biểu thức động, thay thế, tăng thời hạn, kích hoạt theo sự kiện, điều kiện xóa khác hoặc thay đổi thuộc tính. Không dùng dữ liệu thử để bật giao dịch thật.
+
 ### EXP chủ tướng sau thắng ải thường
 
 Trường `stage.normalPlayerReward` lấy từ `strongh.normal_player_reward`. Thiếu giá trị sẽ chặn quyết toán. Giá trị 0 tường minh cho phép thử lượt và thể lực không kèm EXP. Khi giá trị dương, đầu vào nội bộ phải gắn `LevelRevision` với bản `hero_exp` đang dùng. Dùng `levels.playerLevelLimit` từ `current_config.current_version_lv_limit`, tra đường EXP bằng template chủ tướng và `exp_id`. Chưa có quy tắc EXP tinh anh được xác minh.

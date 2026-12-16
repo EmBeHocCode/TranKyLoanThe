@@ -425,11 +425,43 @@ actions=[('add',1,2),('repeat',1,0),('add',2,0),('remove',1,0),('remove',2,0),('
          ('hit',0,0),('hit',0,0),('dodge',5,-1),('hit',0,0),('hit',0,0),('remove',5,0),
          ('dodge',6,0),('hit',0,0),('hit',0,0)]
 buffs=[[op,key,value,*state_step(op.encode(),key,value)] for op,key,value in actions]
+buff_vm.execute(slices('manager/BuffManager',['chackIsHitPercent']))
+buff_vm.execute(slices('battle/buffs/manualBuffs/BasicBuff',['createMaxRoundNum','undateRoundNum']))
+buff_vm.execute(slices('battle/fight/FightOperateLogic',['getSkillRateByTeamId']))
+manager=(args.assets/'game/manager/BuffManager.lua').read_bytes()
+mapped={int(x) for x in re.findall(rb'^manualBuffsMap\[(\d+)\]',manager,re.M)}
+assert not mapped.intersection({1,4,5,9,10,13}) and 163 in mapped
+buff_vm.execute(re.search(rb'^MAXNUM = \d+', (args.assets/'game/battle/buffs/manualBuffs/BasicBuff.lua').read_bytes(),re.M)[0])
+timed=buff_vm.execute(b"""
+return function(rate,jingli,hit,weight)
+    local trace={}
+    _FIGHTLOGIC={getSkillRateByTeamId=getSkillRateByTeamId,skillRate={['1']=rate}}
+    fightRandomSeed={next=function(_,lo,hi,tag)
+        table.insert(trace,tag..'/'..lo..'/'..hi)
+        return tag=='R_3' and hit or weight
+    end}
+    local data={last_rounds={{0,1},{2,3},{1,0},{3,2}},is_jingli_buff=jingli==1 or nil}
+    if chackIsHitPercent(data,{}, {teamId=1}, {},1) then
+        local buff={buffData=data,addRound=1,skillPosition=7}
+        local active=true
+        g.buffManager.removeBuffByID=function() active=false end
+        createMaxRoundNum(buff)
+        for _,tick in ipairs({{1,49},{2,6},{2,7},{5,3},{5,4},{100,1}}) do
+            if active then undateRoundNum(buff,unpack(tick)) end
+            table.insert(trace,buff.addRound..'/'..buff.last_rounds..'/'..(active and 1 or 0))
+        end
+    end
+    return table.concat(trace,',')
+end
+""")
+timings=[[rate,flag,hit,weight,timed(rate,flag,hit,weight).decode('ascii')]
+         for rate,flag,hit in [(0,0,0),(4500,0,4501),(4500,0,4500),(10000,0,10000),(0,1,9999)]
+         for weight in (1,2,4,5,6)]
 with args.output.open('x',encoding='utf8') as file:
     json.dump({'data_kind':'synthetic_inputs_original_luajit_outputs','cases':cases,
                'power':{'terms':terms,'expected':fc},'chapterStars':stars,'endings':endings,
                'playerProgress':progress,'skillSetup':skills,'triggerEvents':triggers,'targetSelection':targets,
-               'randomStreams':streams,'buffStates':buffs},file,indent=2)
+               'randomStreams':streams,'buffStates':buffs,'buffTiming':timings},file,indent=2)
     file.write('\n')
 print(f'{len(cases)+1} formula cases, {len(stars)} chapter transitions, {len(endings)} endings, {len(progress)} player EXP cases')
 print(f'{len(skills)} skill initialization cases with synthetic rows')
@@ -437,3 +469,4 @@ print(f'{len(triggers)} consecutive trigger events with synthetic teams')
 print(f'{len(targets)} target selection cases with synthetic roles')
 print(f'{len(streams)} streams of 1024 original LuaJIT draws')
 print(f'{len(buffs)} buff transitions with synthetic effect data')
+print(f'{len(timings)} independent buff hit and duration cases')

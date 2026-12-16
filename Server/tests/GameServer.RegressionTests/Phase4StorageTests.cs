@@ -178,6 +178,29 @@ public class Phase4StorageTests
     }
 
     [Fact]
+    public void StandaloneRequiresExactlyTheSeededActiveRevisions()
+    {
+        string path=NewDatabase();
+        string file=path+".json";
+        File.WriteAllText(file,"""
+            {"version":"1.4.4199","function_node":[{"id":106,"require_lv":"60"}]}
+            """);
+        var catalog=new ConfigCatalog(path);
+        catalog.Initialize(file);
+        var rule=Assert.IsType<UnlockRule>(catalog.FindUnlock(106));
+        void Check(Dictionary<string,string> expected)
+        {
+            File.WriteAllText(file,System.Text.Json.JsonSerializer.Serialize(new {catalog=expected}));
+            catalog.VerifyActiveRevisions(file);
+        }
+        Check(new() { ["function_node"]=rule.Revision });
+        Assert.Throws<InvalidDataException>(()=>Check(new()));
+        Assert.Throws<InvalidDataException>(()=>Check(new() { ["function_node"]="stale" }));
+        Assert.Throws<InvalidDataException>(()=>Check(new() { ["function_node"]=rule.Revision,["extra"]="absent" }));
+        Assert.Equal(rule,catalog.FindUnlock(106));
+    }
+
+    [Fact]
     public void StaticCatalogImportsAllowListedFieldsAndKeepsLastGoodRevision()
     {
         string path = NewDatabase();

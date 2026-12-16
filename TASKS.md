@@ -329,3 +329,10 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - PNG kiểm chunk, CRC và scanline đạt 22.662 file, gồm 17.577 trùng đường dẫn PNG gốc. Còn 1.015 layout có vấn đề tĩnh, 21 liên kết atlas thiếu đích, 2.307 file atlas opaque và 1.493 liên kết tới texture opaque. 224 cặp armature thiếu file cùng tên chỉ là nghi vấn. Không cộng các nhóm thành số file lỗi duy nhất.
 - C# kiểm display trước import và hoàn tác catalog sai. Release test 57/57 tại Build/Tests/20261216-115914981. APK Build/CampaignXP/Gameplay-4199-unsigned.apk SHA-256 f3b15d916dd5, 3.860 mục. Bản fixture 3.861 mục. LuaJIT kiểm 53 layout, ảnh quà giữ khung và số lượng, danh sách tướng và trang bị dùng đúng ngữ cảnh. Không nâng UI_READY. Ba dòng evidence cục bộ đổi, 3.538 ID và các trạng thái công khai giữ nguyên.
 - Tiếp theo chuẩn hóa bản phát hành thử độc lập theo mục IX của chuẩn đích, tách cấu hình vận hành khỏi file bất biến, giữ kiểm tra endpoint và revision. Chưa ký, chưa chạy MSI hay đổi host chính. Trở ngại CONFIG-01 vẫn còn.
+
+## A5–A7 · 16/12/2026 · Gói độc lập 2e87589
+
+- PARTIAL. Release/Local-2e875891 build từ git archive, cổng 5112. Đã kiểm 60 tệp bất biến, 5 revision config, V4-014, không có DB người chơi hay fixture trong gói. SHA-256 deployment.json là 881309d6c02da8f8b9122c6c039c0c24f2175549db07faa089a1191475f7d3e9.
+- Chạy ba BAT trong bản sao có dấu cách, không có đường dẫn tham chiếu. Hai ca HTTP đạt. Khôi phục vào gói mới, đổi mức log và chạy lại thành công. Khớp từng dòng 33 bảng người chơi và 20 bảng config, integrity và FK đạt. Từ chối backup hỏng, Runtime hiện có, file bất biến thay đổi và catalog thiếu revision. Dữ liệu thử ở Build/ReleaseVerify-2e875891.
+- 58/58 tại Build/Tests/20261216-120748191. Ma trận 3.538 dòng giữ nguyên vì mốc vận hành không bổ sung bằng chứng UI hoặc gameplay. Gói loopback chưa ký, chưa kiểm native, chưa triển khai host chính. [Danh sách chờ](PENDING_USER_ACTIONS.md) vẫn áp dụng.
+- Tiếp theo tiếp tục A3.3 và XII.9 với quan hệ đội hình quái, kỹ năng và reader. Đã thấy chỉ mục ID ở team, monster, monster_tmpl và skill. Chưa có dữ liệu đã xác minh để suy ra đội hình thật từ tên hoặc ID.

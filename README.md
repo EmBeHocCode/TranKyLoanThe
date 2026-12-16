@@ -36,10 +36,10 @@ Client đọc dữ liệu nền từ `C:\GameAssets` theo [manifest](Resources/s
 Từ checkout đã commit, dùng PowerShell 7, SDK .NET 10, Python 3.11+, JDK, Android build tools và kho [tài nguyên được phép](Resources/README.md). Lệnh build tạo catalog mới trên host thử 5107, dừng host rồi đóng gói APK chưa ký. Tên đích phải mới.
 
 ```powershell
-./Scripts/BuildRelease.ps1 -Name LocalCheck
+./Scripts/BuildRelease.ps1 -Name LocalCheck -LocalPort 5112
 ./Release/LocalCheck/Scripts/RunServer.ps1
-./Release/LocalCheck/Scripts/BackupDatabase.ps1
 ./Release/LocalCheck/Scripts/StopServer.ps1
+./Release/LocalCheck/Scripts/BackupDatabase.ps1
 ```
 
-Gói dùng runtime ASP.NET Core 10, PowerShell 7 và loopback 5108. Python chỉ cần cho backup khi chạy gói. Khi dùng từ thư mục khác, chạy các script bên trong gói. Không dùng APK chưa ký để cài. Không kết nối DB chính. Tệp deployment.json giữ commit, endpoint, revision và hash. Kiểm lần đầu tạo Runtime tách biệt. Phục hồi vào bản sao mới bằng cách đặt đúng cặp players.sqlite3 và catalog.sqlite3 từ cùng lần backup vào Runtime/Players và Runtime/Config trước khi chạy. Kiểm manifest, foreign key, integrity và dữ liệu sau khởi động.
+Cổng mặc định 5108, ví dụ trên dùng 5112. Gói cần ASP.NET Core 10, PowerShell 7 và Python 3.11+ cho sao lưu, khôi phục. Đọc [hướng dẫn trong gói](Docs/STANDALONE.md) để kiểm tra hash, đổi mức ghi log và phục hồi vào bản sao sạch. Chỉ có APK chưa ký. Giữ nguyên dữ liệu vận hành.

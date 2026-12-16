@@ -17,7 +17,7 @@ public sealed record CampaignRules(ChapterRule[] Chapters, CampaignMilestone[]? 
 {
     [JsonIgnore] public string? SweepRevision { get; init; }
 }
-public sealed record OpponentSlot(int Position,int MonsterId,int PrototypeId,int CommonSkill,int AngrySkill);
+public sealed record OpponentSlot(int Position,long MonsterId,int PrototypeId,int CommonSkill,int AngrySkill);
 public sealed record StageOpponents(int StageId,int TeamId,OpponentSlot[] Members);
 public sealed record OpponentView(string CampaignRevision,string OpponentRevision,StageOpponents Team);
 // First unmet condition only. These checks never authorize spending or a drop.
@@ -38,7 +38,7 @@ public sealed record CampaignStage(int Id, bool? Open, int Limit, int? Remaining
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] StageQuote? Quote=null);
 public sealed record CampaignChapter(int Id, int Kind, bool? Open, int Passed, CampaignStage[] Stages,
     int? Stars=null,int[]? Scores=null);
-public sealed record MainHeroProgress(int Level,int Exp,int AppliedExp);
+public sealed record MainHeroProgress(int Level,long Exp,long AppliedExp);
 public sealed record VictoryReceipt(long Revision,int ChapterId,int StageId,int Passed,int BestStars,
     int BestBits,int Remaining,long Execution,MainHeroProgress? Progress=null);
 public sealed record VictoryHistory(Guid BattleId,int ChapterId,int StageId,long Revision,int Stars,int EliteBits,

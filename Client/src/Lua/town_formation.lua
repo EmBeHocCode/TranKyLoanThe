@@ -58,9 +58,9 @@ local function bindSlots(host,character,slots,original,stroke)
 end
 
 local function bind(host, layer, character, config, actor, hero, currentControls, notify)
-    local stroke = function(label, color)
+    local stroke = function(label, color, size)
         local renderer = tolua.cast(label:getVirtualRenderer(), "CCLabelTTF")
-        if renderer then renderer:enableStroke(color, 1, true) end
+        if renderer then renderer:enableStroke(color or ccc3(0,0,0), size or 1, true) end
     end
     g.resPathConst.PublicSource = "jsonUI/publicSource/"
     g.resPathConst.UiSource = "jsonUI/uiSource/"

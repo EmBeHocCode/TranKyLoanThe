@@ -113,6 +113,8 @@ for loading_effect in ("shuaxindaiji", "chuchangyunTX", "loadingjindutiaoTX", "l
 RUNTIME_RESOURCES.update(f"ArmatureRes/bag/hechenganniuTX.{ext}" for ext in ("pvr.ccz", "plistb", "xmlb"))
 RUNTIME_RESOURCES.update(f"gameImage/copyRoad/road_bg{i}.jpg" for i in range(1,6))
 RUNTIME_RESOURCES.update(p.relative_to(RES_RAW).as_posix()
+                         for p in (RES_RAW / "gameImage/body").glob("*.pvr.ccz"))
+RUNTIME_RESOURCES.update(p.relative_to(RES_RAW).as_posix()
                          for p in (RES_RAW / "gameImage/copyBg").glob("*.jpg"))
 for source in (RES_RAW / "ArmatureRes/sceneEffect").glob("*.xmlb"):
     RUNTIME_RESOURCES.update(f"ArmatureRes/sceneEffect/{source.stem}.{ext}"

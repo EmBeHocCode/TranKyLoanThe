@@ -8,6 +8,14 @@
 - Luồng preview được thử bằng LuaJIT với các API Cocos mô phỏng. APK được build, xác minh chữ ký và kiểm manifest bằng aapt2. Giao diện của build mới vẫn chờ kiểm trực quan trên thiết bị.
 - HUD, hình nền, menu, panel, scene, popup, audio và animation đang có ở bản gameplay được giữ. Chuyển scene, Lua controller, timeline và tài nguyên animation theo từng màn cần ca runtime riêng.
 
+## Kiểm trực tiếp Dev V4 ngày 17/12/2026
+
+Bản ký có SHA-256 bắt đầu bằng 4fef5744. Chỉ gắn bằng chứng native cho đúng SHA-256 của APK. NATIVE_PARTIAL chỉ xác nhận phần đã quan sát trên MSI. NATIVE_READ_PARTIAL ghi nhận màn hình đọc dữ liệu, NATIVE_SAVE_PARTIAL ghi nhận một thao tác lưu đã kiểm lại trong SQLite và HTTP. Chưa đánh dấu các luồng này đã tích hợp đầy đủ.
+
+- Bản đồ 1001 từng thiếu model do chọn PNG, tiếp đó lỗi màu viền và thiếu kiểu ScrollView. Dùng biến thể PVR.CCZ, PictureOffsetReader và kiểu widget của BaseJsonUI. Ảnh 27-story, 30-chapter, 31-stage, 32-lineup và 33-save nằm trong Build/MSI/V4-ef5cfd1. Chỉ xác nhận hình đã hiện ở ải đầu. 203 tệp body được giữ nguyên, chưa kiểm thị giác từng tệp.
+- Quân Hoàng Cân 1 hiện 99/99, tiêu hao 5, EXP dự kiến 20. Chưa có kết quả trận. Trở về từ Bố Trận đã lưu nhưng đưa về chọn chương. Chưa xác nhận đúng ngăn xếp màn hình gốc. Còn nhãn Trung, lực chiến trống, hiệu ứng và mốc mở khóa ngoài cấp 1 chưa được kiểm trên thiết bị.
+- APK có 96 layout, 73 khớp tĩnh và 23 cần kiểm thêm. Các ghi chú lịch sử dưới đây mô tả các bản dựng trước.
+
 ## Đọc FEATURE_MATRIX
 
 Client gameplay ngày 16/12/2026 đóng gói 85 module Lua nguyên vẹn trong môi trường riêng. Dùng các bảng sự kiện gốc, TabButtonList và thứ tự ô của HeroConst. Các callback đã nối dùng HTTP/JSON. Proxy mạng gốc không được khởi tạo. Những phương thức phụ thuộc backend chưa có trả thông báo chưa hỗ trợ.
@@ -30,7 +38,7 @@ Menu Túi dùng nhóm 7 của `function_button`. Đã kiểm riêng callback gh�
 
 Túi và Đội hình dùng chung ArmExtMainPanel, TabButtonList, ArmInfoUIAdapter và ArmStrengthUIAdapter. Tab thường đọc phí bằng EquipLvUpReader. Khi thiếu chính sách server, client chỉ cho xem phí cục bộ nếu đọc được và không gửi lệnh tăng cấp. Đã thử riêng widget và API với dữ liệu tổng hợp. Nền big_bg_gongnengdi.jpg, big_bg_zhuangbei.jpg và hiệu ứng sau cường hóa chưa nghiệm thu. Tab tinh luyện dùng ArmAdvanceUIAdapter, MaterialIcon và ProgressBarAdapter. Node 22 và if_progress giới hạn thao tác. LuaJIT đã thử xem trước, hủy và nút 1/10. Còn chờ hiển thị Cocos. Các tab chưa nối báo chưa hỗ trợ.
 
-Chỉ khi có tệp `gameplay_catalog.request` gồm đúng 32 ký tự hex thường trong thư mục ngoài riêng của ứng dụng Dev, Lua mới yêu cầu reader hiện có đọc danh mục số. Kết quả `gameplay-catalog-<mã>.json` nằm cùng thư mục, không tự nhập vào server. Chưa chạy reader này trên MSI. Dữ liệu cần kiểm tra gồm sức chứa và bậc giá VIP 0, định mức ghép, thuộc tính trang bị, vật phẩm và đường EXP. Đọc đường EXP theo chỉ mục hero dùng chung với thuộc tính và tiến cấp, độc lập với item_soul. Bỏ đường EXP đứt đoạn và ghi số tướng bị bỏ qua trong levelSkipped. Không thu thập hồ sơ hoặc phiên đăng nhập.
+Chỉ khi có tệp `gameplay_catalog.request` gồm đúng 32 ký tự hex thường trong thư mục ngoài riêng của ứng dụng Dev, Lua mới yêu cầu reader hiện có đọc danh mục số. Kết quả `gameplay-catalog-<mã>.json` nằm cùng thư mục, không tự nhập vào server. Đã chạy reader trên MSI bằng bản Dev 1.4.4199, kiểm revision và nhập riêng 15 nhóm đã rà vào server thử 5169. Dữ liệu cần kiểm tra gồm sức chứa và bậc giá VIP 0, định mức ghép, thuộc tính trang bị, vật phẩm và đường EXP. Đọc đường EXP theo chỉ mục hero dùng chung với thuộc tính và tiến cấp, độc lập với item_soul. Bỏ đường EXP đứt đoạn và ghi số tướng bị bỏ qua trong levelSkipped. Không thu thập hồ sơ hoặc phiên đăng nhập.
 
 Kiểm lại danh sách 1.015 layout đang vướng cho thấy 753 lượt tham chiếu đến payload FE, 605 lượt chưa khớp file hoặc frame và 324 lượt ảnh mặc định của trình biên tập cần thử runtime. Một layout có thể có nhiều lượt. Nền Đội hình, Bố trận, Túi và đổi giới tính vẫn cần kiểm trực tiếp trên Cocos với dữ liệu được cấp quyền. [Trạng thái và bằng chứng](../Reports/DEVELOPMENT_STATUS.md)
 

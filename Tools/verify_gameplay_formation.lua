@@ -2556,7 +2556,7 @@ data.row=function(_,kind,id)
         show_base_attr="1|4|5|9",base_attrs="1|100,4|15",grow_attrs="1|2.5",progress_attrs="1|4.25",
         hero_upgrade_base="1|1",gift_ids=id==500 and "1|1001" or "invalid",union_arm_id="1|21",union_hero_id="22|23",
         composite_after="10010",composite_number="4",exp_item="10010|10012|10014|10015",current_version_lv_limit="7",
-        arrangement="1|3,1|6,10|9,11|2,12|5,13|8",max_hero="6",
+        arrangement="1|3,1|6,10|9,11|2,12|5,13|8,200|1,200|4,200|7",max_hero="6",
         bag_inputLimit="5",activity_decollate_time="20260501000000",hero_lv_factor="10000|0|30",exp_1="20",hero_provide_exp="7",private_field="omitted"}
 end
 marker=token
@@ -2706,6 +2706,7 @@ do
         if db=="team" then assert(kind=="team" and id==51); return team end
         if db=="monster" then
             if kind=="monster" then
+                if id==10001110101 then return monster end
                 assert(id==501 or id==502)
                 return id==501 and monster or {id="502",prototype_id="22"}
             end
@@ -2735,6 +2736,10 @@ do
             assert(slot.commonSkill==12 and slot.angrySkill==11)
         end
         opponentFixture=rows
+        team.monsters="10001110101|5"
+        monster.id="10001110101"
+        assert(request("102")[1].members[1].monsterId==10001110101)
+        monster.id="501"
         team.monsters="501|5\\~502|3"
         assert(#request("102")[1].members==2)
         for _,bad in ipairs({{team,"monsters","501|4"},{team,"monsters","501|5,502|5"},

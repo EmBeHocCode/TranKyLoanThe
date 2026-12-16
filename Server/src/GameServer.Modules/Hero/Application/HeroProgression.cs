@@ -24,18 +24,17 @@ public sealed class HeroProgression(SqliteAssetRepository assets, AssetCatalog c
             !rules.Curves.TryGetValue(curveId,out var curve) || cap>curve.Length ||
             curve[0]<0 || curve.Skip(1).Take(cap-1).Any(cost=>cost<=0))
             throw new GameFault(409,"player_curve_unverified");
-        if (level<1 || level>cap || exp<0 || exp>int.MaxValue)
+        if (level<1 || level>cap || exp<0)
             throw new GameFault(409,"player_exp_mismatch");
         long floor=curve.Take(level).Sum(n=>(long)n);
         if (exp<floor || (level==cap ? exp!=floor : exp>=floor+curve[level]))
             throw new GameFault(409,"player_exp_mismatch");
-        long total=exp+CampaignReward(level,reward);
+        long total=checked(exp+CampaignReward(level,reward));
         while (level<cap && total>=floor+curve[level])
             floor+=curve[level++];
         if (level==cap) total=floor;
-        // The current profile contract serializes cumulative EXP as Int32.
-        if (total>int.MaxValue) throw new GameFault(409,"player_exp_out_of_range");
-        return new(level,(int)total,(int)(total-exp));
+        // Curve entries fit Int32 individually, cumulative player EXP need not.
+        return new(level,total,total-exp);
     }
 
     public HeroMaterialStock Materials(string account,long heroId) => heroId>0

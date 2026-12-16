@@ -1,6 +1,7 @@
 """Track gameplay APK membership separately from static, API and runtime evidence."""
 import argparse
 import csv
+import hashlib
 import json
 import re
 from collections import Counter, defaultdict
@@ -9,6 +10,19 @@ from zipfile import ZipFile
 
 from content import png,packaged_layout_states
 from resource_index import packaged_hud
+
+
+# Observations are tied to an installed binary. Packaging another APK cannot
+# transfer acceptance to a different build, even when layout names match.
+MSI_OBSERVATIONS = {
+    "4fef57441c7383c093e81393af26107788b818cea09f154ac55889cf66a6a6cd": {
+        "scene:mainScene": "Level 1 lobby, music and saved hero after sign-in. Power and other level gates pending.",
+        "panel:copySelectPanel": "Opened normal chapter 1001 from the selector. Other chapter types pending.",
+        "panel:copyPanel": "Rendered chapter 1001 and selected its first opponent. No battle or chest verified.",
+        "panel:copyInfo": "First stage showed 99/99, cost 5 and 20 EXP. Opened formation. No actual drops or victory.",
+        "panel:formationPanel": "Level 1 locks shown. Back persisted battle cell 6, main slot 1 unchanged after server restart. No multi-hero acceptance.",
+    }
+}
 
 
 UI_SLICES = {
@@ -224,9 +238,12 @@ def main():
     if not features or len(ids) != len(features) or "layout" not in fields:
         raise ValueError("Expected the local evidence matrix with unique feature IDs and layout column")
     packaged = None
+    observed = {}
     hud = {}
     atlas_states = {}
     if args.gameplay_apk:
+        with args.gameplay_apk.open("rb") as binary:
+            observed = MSI_OBSERVATIONS.get(hashlib.file_digest(binary, "sha256").hexdigest(), {})
         with ZipFile(args.gameplay_apk) as apk:
             if "assets/scripts/ui_preview_index.lua" in apk.namelist() or "assets/scripts/lobby_controls.lua" not in apk.namelist():
                 raise ValueError("Use the gameplay APK, not UI Preview")
@@ -319,7 +336,8 @@ def main():
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (
                     "First team projection only. Synthetic LuaJIT slots checked against the SQLite import fixture. "
-                    "Server validates stage access and campaign revision. No native reader, waves or battle results verified.")
+                    "Server validates stage access and campaign revision. Dev reader exported 11 opponents for five "
+                    "stages in chapter 1001. No complete combat wave or battle result verified.")
             if row["id"] == "scope:shared/game/manager":
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (
@@ -340,7 +358,8 @@ def main():
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (
                     "Server terminal wave appraisal verified on 70 LuaJIT cases. Atomic attempts, stamina, stars and owner history. "
-                    "42 LuaJIT player EXP cases, cap and retry verified. Level revision checked before dispatch and settlement. One direct synthetic wave persisted with the receipt, "
+                    "42 fixture cases plus 2754 LuaJIT comparisons on the exported player curve, including 240 beyond Int32. "
+                    "Level revision checked before dispatch and settlement. One direct synthetic wave persisted with the receipt, "
                     "recomputed using its historical skill catalog and read by the owner over HTTP. Saved formation cells "
                     "and gates checked before charging. Deployment reads progress, balance, worn gear and formation "
                     "together and pins both schedules. Missing entry fee or level blocks dispatch and simulated wins. "
@@ -351,6 +370,11 @@ def main():
                     "client verdict endpoint, native playback, drops or loss settlement.")
             matches = [layout for key in sorted(names) for layout in by_name[key]]
             axes = mapped_state(row, matches, names, packaged)
+            if row["id"] in observed and axes["GAMEPLAY_LAYOUT_COUNT"]:
+                row["milestone2_status"] = "PARTIAL"
+                row["milestone2_evidence"] = "MSI V4 4fef5744. " + observed[row["id"]]
+                axes["UI_READY"] = "NATIVE_PARTIAL"
+                axes["INTEGRATED"] = "NATIVE_SAVE_PARTIAL" if row["id"] == "panel:formationPanel" else "NATIVE_READ_PARTIAL"
             axes["HUD_ASSET"] = hud.get(row["id"], "")
             if not axes["HUD_ASSET"]:
                 states=set().union(*(atlas_states.get(name,set()) for name in names))

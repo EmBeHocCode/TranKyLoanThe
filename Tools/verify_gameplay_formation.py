@@ -578,6 +578,12 @@ def verify_recruitment(assets, projection, data_source):
             return rows[id]
         end
         local projection=recruitment(data)
+        rows[2].free_raffle_cd,rows[2].free_raffle_recovery="",""
+        local empty=recruitment(data).pools[2]
+        assert(empty.cooldown==0 and empty.recovery==0)
+        rows[2].free_raffle_cd=nil
+        assert(not pcall(recruitment,data))
+        rows[2].free_raffle_cd,rows[2].free_raffle_recovery="2","20"
         rows[2].multi_raffle_item="10012|10,10010|1"
         assert(#recruitment(data).costs==1)
         rows[2].multi_raffle_item="10012|10"
@@ -739,6 +745,11 @@ def verify(apk, assets, skill_fixture=None):
         for jpg in backgrounds:
             assert archive.read(jpg.relative_to(assets).as_posix()) == jpg.read_bytes(), jpg.name
         print("Campaign background files:", len(backgrounds), "byte-matched, native render pending")
+        bodies=sorted((assets/"assets/res/gameImage/body").glob("*.pvr.ccz"))
+        assert bodies
+        for path in bodies:
+            assert archive.read(path.relative_to(assets).as_posix())==path.read_bytes(),path.name
+        print("Campaign portrait textures:",len(bodies),"byte-matched, native render pending")
         effects = sorted((assets / "assets/res/ArmatureRes/sceneEffect").glob("*.xmlb"))
         assert effects
         for effect in effects:

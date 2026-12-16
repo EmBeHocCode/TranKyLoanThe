@@ -11,7 +11,7 @@ public sealed record LocalProfile(long Uid, [property: JsonPropertyName("uname")
     [property: JsonPropertyName("utid")] int TemplateId,
     [property: JsonPropertyName("create_time")] long CreatedAt,
     [property: JsonPropertyName("formation_slot")] int? FormationSlot, long Revision,
-    [property: JsonPropertyName("guide_id")] int GuideId, int Level, int Exp, long Execution, long Copper, long Gold)
+    [property: JsonPropertyName("guide_id")] int GuideId, int Level, long Exp, long Execution, long Copper, long Gold)
 {
     public string Status => "ok";
     public LevelUnlocks? LevelUnlocks { get; init; }

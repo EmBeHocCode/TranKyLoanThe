@@ -26,12 +26,16 @@ public sealed partial class AssetCatalog
         using var monster=Reference(directory,"monster.db");
         using var skill=Reference(directory,"skill.db");
         var teams=Ids(team,"SELECT id FROM team WHERE id>0");
-        var monsters=Ids(monster,"SELECT id FROM monster WHERE id>0");
+        // 4199 includes ten- and eleven-digit monster IDs. Keep the full SQLite key.
+        var monsters=new HashSet<long>();
+        using (var command=Command(monster,null,"SELECT id FROM monster WHERE id>0"))
+        using (var reader=command.ExecuteReader())
+            while (reader.Read()) monsters.Add(reader.GetInt64(0));
         var prototypes=Ids(monster,"SELECT id FROM monster_tmpl WHERE id>0");
         var skills=Ids(skill,"SELECT id FROM skill WHERE id>0");
         var seen=new HashSet<int>();
         var rosters=new Dictionary<int,OpponentSlot[]>();
-        var references=new Dictionary<int,int>();
+        var references=new Dictionary<long,int>();
         var attacks=new Dictionary<int,(int,int)>();
         foreach (var entry in rows)
         {

@@ -38,7 +38,9 @@ local function onClick(widget, handler, sound)
 end
 
 local widgetTypes = {Button = "Button", Label = "Label", Image = "ImageView", Panel = "Layout", ListView = "ListView",
-    ProgressBar = "LoadingBar", CheckBox = "CheckBox", Slider = "Slider"}
+    ProgressBar = "LoadingBar", CheckBox = "CheckBox", Slider = "Slider",
+    ScrollView = "ScrollView", AtlasLabel = "LabelAtlas", BitmapLabel = "LabelBMFont",
+    TextField = "TextField", PagetView = "PageView"}
 
 local function findWidget(root, key)
     local widget = UIHelper:seekWidgetByName(root, key)

@@ -114,22 +114,28 @@ public sealed class ConfigCatalog(string path, string? configuredRevision = null
     public UnlockRule? FindUnlock(int nodeId)
     {
         using var db = database.Open();
-        using var command = Command(db, null, """
-            SELECT u.node_id,u.required_level,u.required_stage,u.required_vip,u.revision_id
-            FROM feature_unlocks u WHERE u.node_id=$id AND u.revision_id=COALESCE($revision,
-                (SELECT revision_id FROM active_config WHERE feature='function_node'))
-            """, ("$id", nodeId), ("$revision", string.IsNullOrWhiteSpace(configuredRevision) ? null : configuredRevision));
-        using var row = command.ExecuteReader();
-        return row.Read() ? new UnlockRule(row.GetInt32(0), Optional(1), Optional(2), Optional(3), row.GetString(4)) : null;
-
-        int? Optional(int index) => row.IsDBNull(index) ? null : row.GetInt32(index);
+        var snapshot=VerifiedUnlocks(db,null,configuredRevision);
+        if (snapshot is not { } source || !source.Rules.TryGetValue(nodeId,out var rule)) return null;
+        return new UnlockRule(nodeId,rule.Level,rule.Stage,rule.Vip,source.Revision);
     }
 
     // Project only gates decided by level alone. Stage/VIP state must not be inferred.
     public LevelUnlockSchedule? LevelSchedule()
     {
         using var db = database.Open();
-        using var cmd = Command(db, null, """
+        if (VerifiedUnlocks(db,null,configuredRevision) is not { } source) return null;
+        return new LevelUnlockSchedule(source.Revision,source.Rules.Where(r =>
+            r.Value is { Level: > 0, Stage: null, Vip: null })
+            .Select(r => (r.Key,r.Value.Level!.Value)).ToArray());
+    }
+
+    // The HUD and transaction gates must trust the same complete set of nodes.
+    // Reading only the target row would accept edited thresholds under an old hash.
+    private static (string Revision, SortedDictionary<int,(int? Level,int? Stage,int? Vip)> Rules)?
+        VerifiedUnlocks(SqliteConnection db,
+        SqliteTransaction? tx,string? configuredRevision)
+    {
+        using var cmd = Command(db, tx, """
             SELECT revision_id,node_id,required_level,required_stage,required_vip
             FROM feature_unlocks WHERE revision_id=COALESCE($revision,
                 (SELECT revision_id FROM active_config WHERE feature='function_node')) ORDER BY node_id
@@ -144,9 +150,7 @@ public sealed class ConfigCatalog(string path, string? configuredRevision = null
             rules.Add(row.GetInt32(1), (Read(2),Read(3),Read(4)));
         }
         if (revision is null || revision != UnlockRevision(rules)) return null;
-        return new LevelUnlockSchedule(revision,rules.Where(r =>
-            r.Value is { Level: > 0, Stage: null, Vip: null })
-            .Select(r => (r.Key,r.Value.Level!.Value)).ToArray());
+        return (revision,rules);
     }
 
     private static string UnlockRevision(SortedDictionary<int, (int? Level, int? Stage, int? Vip)> rules)
@@ -168,6 +172,10 @@ public sealed class ConfigCatalog(string path, string? configuredRevision = null
         foreach (var node in root.GetProperty("function_node").EnumerateArray())
         {
             int id = node.GetProperty("id").GetInt32();
+            // OpenSwitchReader also listens for task changes. An export that
+            // supplies a mission cannot be safely projected as a level-only gate.
+            if (ReadNumber(node,"require_mission_id") is not null)
+                throw new InvalidDataException("Mission unlocks require a verified mission policy.");
             var rule = (ReadNumber(node, "require_lv"), ReadNumber(node, "require_strongh_id"), ReadNumber(node, "vip"));
             if (id < 1 || !rules.TryAdd(id, rule))
                 throw new InvalidDataException("Invalid or duplicate function node.");
@@ -185,6 +193,8 @@ public sealed class ConfigCatalog(string path, string? configuredRevision = null
                     ("$revision", revision), ("$id", id), ("$level", (object?)rule.Level ?? DBNull.Value),
                     ("$stage", (object?)rule.Stage ?? DBNull.Value), ("$vip", (object?)rule.Vip ?? DBNull.Value));
         }
+        else if (VerifiedUnlocks(db,tx,revision) is null)
+            throw new InvalidDataException("Stored function nodes differ from the selected revision.");
 
         Execute(db, tx, """
             INSERT INTO active_config VALUES('function_node',$id)

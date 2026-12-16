@@ -239,9 +239,10 @@ public class Phase4StorageTests
             cmd.ExecuteNonQuery();
         }
         Change("UPDATE feature_unlocks SET required_level=1 WHERE node_id=106");
-        Assert.Equal(revision,catalog.FindUnlock(106)!.Revision);
+        Assert.Null(catalog.FindUnlock(106));
         Assert.Throws<InvalidDataException>(()=>catalog.VerifyActiveRevisions(file,seed));
         Change("UPDATE feature_unlocks SET required_level=60 WHERE node_id=106");
+        Assert.Equal(revision,catalog.FindUnlock(106)!.Revision);
         catalog.VerifyActiveRevisions(file,seed);
         Change("CREATE TABLE unexpected_rule(id INTEGER PRIMARY KEY)");
         Assert.Throws<InvalidDataException>(()=>catalog.VerifyActiveRevisions(file,seed));
@@ -305,6 +306,16 @@ public class Phase4StorageTests
         Execute(db,tx,"UPDATE feature_unlocks SET required_level=1 WHERE node_id=133");
         tx.Commit();
         Assert.Null(pinned.LevelSchedule());
+        Assert.Null(pinned.FindUnlock(133));
+        Assert.Null(pinned.FindUnlock(4));
+        Assert.Equal(2,catalog.FindUnlock(4)!.RequiredLevel);
+        File.WriteAllText(input, """
+            {"version":"1.4.4199","function_node":[{"id":133,"require_lv":"80"},
+              {"id":4,"require_lv":"1"},{"id":20,"require_strongh_id":"100105"},
+              {"id":12,"require_lv":"3","vip":"1"},{"id":15},{"id":17,"require_lv":"30"}]}
+            """);
+        Assert.Throws<InvalidDataException>(()=>catalog.Initialize(input));
+        Assert.Equal(2,catalog.FindUnlock(4)!.RequiredLevel);
     }
 
     [Fact]
@@ -328,5 +339,14 @@ public class Phase4StorageTests
             """);
         Assert.Throws<InvalidDataException>(() => catalog.Initialize(input));
         Assert.Equal(rule, new ConfigCatalog(path).FindUnlock(106));
+
+        File.WriteAllText(input, """
+            {"version":"1.4.4199","function_node":[{"id":106,"require_lv":1,"require_mission_id":"7"}]}
+            """);
+        Assert.Throws<InvalidDataException>(() => catalog.Initialize(input));
+        Assert.Equal(rule, catalog.FindUnlock(106));
+        Assert.Empty(catalog.LevelSchedule()!.ForLevel(59).Open);
+        Assert.Equal(new[]{106},catalog.LevelSchedule()!.ForLevel(60).Open);
+        Assert.Equal(new[]{106},catalog.LevelSchedule()!.ForLevel(61).Open);
     }
 }

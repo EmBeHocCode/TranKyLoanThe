@@ -22,14 +22,22 @@ end
 local function placement(data)
     local config=data.row("current_config","current_config",1)
     local expected={[2]=true,[3]=true,[5]=true,[6]=true,[8]=true,[9]=true}
+    local active,seen={},{}
     assert(number(config.max_hero)==6)
     for _,entry in ipairs(data.fields(config.arrangement,",")) do
         local level,pos=entry:match("^(%d+)|(%d+)$")
-        assert(number(level) and expected[number(pos)])
-        expected[number(pos)]=nil
+        pos=number(pos)
+        assert(number(level) and not seen[pos] and pos<=9)
+        seen[pos]=true
+        -- FormationData.attack_sep_list exposes only the six playable cells.
+        -- Retain the complete input in fieldObservations for independent review.
+        if expected[pos] then
+            active[#active+1]=entry
+            expected[pos]=nil
+        end
     end
     assert(not next(expected))
-    return {arrangement=config.arrangement,max_hero=config.max_hero}
+    return {arrangement=table.concat(active,","),max_hero=config.max_hero}
 end
 
 local function levels(data)
@@ -139,8 +147,10 @@ local function recruitment(data)
         end
         local multi=number(row.multi_raffle_number)
         assert(#intervals>0 and multi>1 and limits[id])
-        rules.pools[id]={id=id,freeLimit=limits[id],cooldown=nonnegative(row.free_raffle_cd),
-            recovery=nonnegative(row.free_raffle_recovery),baseCount=nonnegative(row.base_count),
+        -- RaffleData.getRaffleFreeTimeCD and getRaffleFreeRecoveryTime return
+        -- zero for empty DB values. Reject absent fields or malformed numbers.
+        rules.pools[id]={id=id,freeLimit=limits[id],cooldown=row.free_raffle_cd=="" and 0 or nonnegative(row.free_raffle_cd),
+            recovery=row.free_raffle_recovery=="" and 0 or nonnegative(row.free_raffle_recovery),baseCount=nonnegative(row.base_count),
             multiCount=multi,intervals=intervals}
         local ok,observed=pcall(price,id,row,types)
         if ok then
@@ -335,6 +345,30 @@ local function project(folder)
     local data = require("scripts/client_data")
     local result = {version=require("scripts/version").script}
     assert(result.version == "1.4.4199")
+    -- Field diagnostics only for an explicit Dev export. Do not return native
+    -- errors, arbitrary columns, text labels, or any account state.
+    local inspection={}
+    local function inspect(key,db,kind,id,allowed)
+        local methods,values={},{}
+        local ok,row=pcall(data.row,db,kind,id,methods)
+        if not ok or type(row)~="table" then return end
+        for _,field in ipairs(allowed) do
+            local raw=row[field]
+            local numeric=type(raw)=="string" and #raw<=512 and raw:match("^[%d|,;~%.%-]*$")
+            local method=methods[field]
+            values[field]={present=raw~=nil,numeric=numeric or nil,
+                format=type(method)=="string" and method:match("^[%a_0-9]+$") or nil}
+        end
+        inspection[key]=values
+    end
+    inspect("formation","current_config","current_config",1,{"max_hero","arrangement","sweep_item"})
+    inspect("vip","vip","vip",1000,{"raffle_free_limit","free_raffle_cd_release","open_first_pick"})
+    for id=1,2 do
+        inspect("raffle"..id,"raffle","raffle",id,{"free_raffle_cd","free_raffle_recovery",
+            "base_count","multi_raffle_number","count_drop","raffle_item","raffle_cost_token",
+            "multi_raffle_item","multi_raffle_cost_token","first_ten_token"})
+    end
+    result.fieldObservations=inspection
     local found,fields=pcall(placement,data)
     if found then result.lineupObservation=fields else result.lineupUnavailable=true end
     local skillJson,missing,damage,observe=selected(folder,nonce,"battle_skills",data)
@@ -421,7 +455,14 @@ local function project(folder)
     local hasGear = pcall(function()
         for _, id in ipairs(data.ids("item","item_arm")) do
             local row = data.row("item","item_arm",id)
+            if not inspection.equipment then
+                inspect("equipment","item","item_arm",id,{"type","if_exp","if_not_equip","en_id","if_progress"})
+            end
             local kind, exp, blocked = tonumber(row.type), tonumber(row.if_exp), tonumber(row.if_not_equip)
+            -- BagData.getArmsByType uses type alone for standard arms. The
+            -- optional exclusion flags apply to other categories. Do not
+            -- interpret malformed or partially supplied flags as permission.
+            if row.if_exp==nil and row.if_not_equip==nil then exp,blocked=0,0 end
             if kind and kind >= 1 and kind <= 4 and (exp==0 or exp==1) and (blocked==0 or blocked==1) then
                 gear[#gear+1] = {templateId=id,type=kind,ifExp=exp,ifNotEquip=blocked}
                 if haveLimits and exp==0 and blocked==0 and tonumber(row.en_id) then

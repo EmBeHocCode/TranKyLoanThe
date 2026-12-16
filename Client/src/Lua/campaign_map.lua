@@ -80,8 +80,12 @@ local function portrait(key)
     local function optional(v) return v and v~="" and pair(v) or {} end
     local pic={pic_id=path(raw.pic_id),pic_offset=pair(raw.pic_offset),pic_flip=tonumber(raw.pic_flip),
         scale=optional(raw.scale),centre_offset=optional(raw.centre_offset)}
-    local file="gameImage/"..pic.pic_id..".png"
-    assert(exists(file),file)
+    local stem="gameImage/"..pic.pic_id
+    pic.url=stem..".png"
+    if not exists(pic.url) then
+        pic.url=stem..".pvr.ccz"
+        assert(exists(pic.url),pic.url)
+    end
     return pic
 end
 
@@ -204,6 +208,12 @@ function map.render(host,layout,chapter,record,level,active,leave,message,unavai
     end
     db.backgroundReader=reader("BackgroundReader",model.tiles)
     db.pictureOffsetReader=reader("PictureOffsetReader",model.pictures)
+    local baselinePicture=db.pictureOffsetReader.getPictureInfoById
+    function db.pictureOffsetReader:getPictureInfoById(key)
+        local info=baselinePicture(self,key)
+        info.url=self:getRowById(key).url
+        return info
+    end
     env.priceTypeConst=modules("PriceTypeConst")
     db.copyStarConditionReader=setmetatable({getRowById=function(_,key)
         local condition=row("copy_small","get_star",key)

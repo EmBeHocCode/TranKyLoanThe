@@ -179,7 +179,7 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database,Ti
         using var row = query.ExecuteReader();
         return row.Read() ? new LocalProfile(row.GetInt64(0), row.GetString(1), row.GetInt32(2),
             row.GetInt64(3), row.IsDBNull(4) ? null : row.GetInt32(4), row.GetInt64(5), row.GetInt32(6),
-            row.GetInt32(7), row.GetInt32(8), row.GetInt64(9), row.GetInt64(10), row.GetInt64(11))
+            row.GetInt32(7), row.GetInt64(8), row.GetInt64(9), row.GetInt64(10), row.GetInt64(11))
             {
                 RenameCount = row.GetInt32(12),
                 HeadFrame = row.GetInt32(13),

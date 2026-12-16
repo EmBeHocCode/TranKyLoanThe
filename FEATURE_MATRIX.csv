@@ -412,7 +412,7 @@ panel:heroEvaluate,panel,base/heroFormation|shared/game/consts,NOT_ASSESSED,NONE
 panel:heroEvaluateInput,panel,base/heroFormation|shared/game/consts,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0,
 panel:godAnimalChoosePanel,panel,base/heroFormation|shared/game/consts,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0,
 panel:topAnimalChoosePanel,panel,base/heroFormation|shared/game/consts,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0,
-panel:formationPanel,panel,base/formation|shared/game/consts,PARTIAL,ALL_LINKED,RUNTIME_UNVERIFIED,FIXTURE_VERIFIED_PARTIAL,CLIENT_AND_API_TESTED_SEPARATELY,2,2,1,1,
+panel:formationPanel,panel,base/formation|shared/game/consts,PARTIAL,ALL_LINKED,NATIVE_PARTIAL,FIXTURE_VERIFIED_PARTIAL,NATIVE_SAVE_PARTIAL,2,2,1,1,
 panel:armDetail,panel,base/arm|shared/game/consts,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0,
 panel:armSelect,panel,base/arm|shared/game/consts,PARTIAL,ALL_LINKED,RUNTIME_UNVERIFIED,FIXTURE_VERIFIED_PARTIAL,CLIENT_AND_API_TESTED_SEPARATELY,3,3,3,0,
 panel:armExtMain,panel,base/arm|shared/game/consts,PARTIAL,ALL_LINKED,RUNTIME_UNVERIFIED,FIXTURE_VERIFIED_PARTIAL,CLIENT_AND_API_TESTED_SEPARATELY,10,10,9,1,
@@ -532,12 +532,12 @@ panel:dailyCopyUnlockPanel,panel,base/copy|shared/game/consts,NOT_ASSESSED,NONE,
 panel:dailyCopySelectPanel,panel,base/copy|shared/game/consts,NOT_ASSESSED,NONE,DEPENDENCY_PENDING,NOT_VERIFIED,NOT_VERIFIED,0,1,0,1,
 panel:copyEnterPanel,panel,base/copy|shared/game/consts,NOT_ASSESSED,NONE,DEPENDENCY_PENDING,NOT_VERIFIED,NOT_VERIFIED,0,1,0,1,
 panel:copyEndGetStarPanel,panel,base/copy|shared/game/consts,NOT_ASSESSED,NONE,DEPENDENCY_PENDING,NOT_VERIFIED,NOT_VERIFIED,0,1,0,1,
-panel:copySelectPanel,panel,base/copy|shared/game/consts,PARTIAL,ALL_LINKED,RUNTIME_UNVERIFIED,FIXTURE_VERIFIED_PARTIAL,CLIENT_AND_API_TESTED_SEPARATELY,3,3,2,1,
+panel:copySelectPanel,panel,base/copy|shared/game/consts,PARTIAL,ALL_LINKED,NATIVE_PARTIAL,FIXTURE_VERIFIED_PARTIAL,NATIVE_READ_PARTIAL,3,3,2,1,
 panel:copyStarRewardPanel,panel,base/copy|shared/game/consts,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0,
 panel:copyChapterFirstInPanel,panel,base/copy|shared/game/consts,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0,
-panel:copyPanel,panel,base/copy|shared/game/consts,PARTIAL,ALL_LINKED,RUNTIME_UNVERIFIED,FIXTURE_VERIFIED_PARTIAL,CLIENT_AND_API_TESTED_SEPARATELY,2,2,2,0,
+panel:copyPanel,panel,base/copy|shared/game/consts,PARTIAL,ALL_LINKED,NATIVE_PARTIAL,FIXTURE_VERIFIED_PARTIAL,NATIVE_READ_PARTIAL,2,2,2,0,
 panel:copyChangeSceneEffectPanel,panel,base/copy|shared/game/consts,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0,
-panel:copyInfo,panel,base/copy|shared/game/consts,PARTIAL,ALL_LINKED,RUNTIME_UNVERIFIED,FIXTURE_VERIFIED_PARTIAL,CLIENT_AND_API_TESTED_SEPARATELY,4,4,3,1,ATLAS_OPAQUE_DEPENDENCY
+panel:copyInfo,panel,base/copy|shared/game/consts,PARTIAL,ALL_LINKED,NATIVE_PARTIAL,FIXTURE_VERIFIED_PARTIAL,NATIVE_READ_PARTIAL,4,4,3,1,ATLAS_OPAQUE_DEPENDENCY
 panel:copySweepPanel,panel,base/copy|shared/game/consts,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0,
 panel:copyOneKeySweepConfigPanel,panel,base/copy|shared/game/consts,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0,
 panel:copyOneKeySweepPanel,panel,base/copy|shared/game/consts,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0,
@@ -2157,7 +2157,7 @@ panel:actTenYearsCardGetRewardPanel,panel,base/actTenYears|shared/game/consts,NO
 panel:actTenYearsCardFilterPanel,panel,base/actTenYears|shared/game/consts,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0,
 panel:actTenYearsCardFilterResultPanel,panel,base/actTenYears|shared/game/consts,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0,
 scene:mainTestScene,scene,base/main|shared/game/consts,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0,
-scene:mainScene,scene,base/main|shared/game/consts,PARTIAL,ALL_LINKED,RUNTIME_UNVERIFIED,FIXTURE_VERIFIED_PARTIAL,CLIENT_AND_API_TESTED_SEPARATELY,6,6,3,3,ATLAS_OPAQUE_DEPENDENCY
+scene:mainScene,scene,base/main|shared/game/consts,PARTIAL,ALL_LINKED,NATIVE_PARTIAL,FIXTURE_VERIFIED_PARTIAL,NATIVE_READ_PARTIAL,6,6,3,3,ATLAS_OPAQUE_DEPENDENCY
 scene:arenaScene,scene,base/arena|shared/game/consts,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0,
 scene:arenaCsApplyScene,scene,base/arenaCs|shared/game/consts,NOT_ASSESSED,NONE,DEPENDENCY_PENDING,NOT_VERIFIED,NOT_VERIFIED,0,1,0,1,
 scene:arenaCsMainScene,scene,base/arenaCs|shared/game/consts,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0,

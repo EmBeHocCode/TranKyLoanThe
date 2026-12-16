@@ -29,6 +29,15 @@ public sealed partial class OwnedAssetTests
     private AssetInventory Inventory => new(new SqliteAssetRepository(database), catalog);
     private static readonly string Revision = new('b',64);
 
+    private void ImportGate(int node,int? level,int? stage=null)
+    {
+        var input=path+".gate.json";
+        var rule=new { id=node, require_lv=level, require_strongh_id=stage };
+        File.WriteAllText(input,System.Text.Json.JsonSerializer.Serialize(
+            new { version="1.4.4199", function_node=new[]{rule} }));
+        new ConfigCatalog(path+".catalog.sqlite3").Initialize(input);
+    }
+
     public OwnedAssetTests()
     {
         var accounts = new SqliteAccountStore(path);
@@ -97,7 +106,7 @@ public sealed partial class OwnedAssetTests
         Reference("skill","CREATE TABLE skill(id INTEGER); INSERT INTO skill VALUES(11),(12)");
         Reference("team","CREATE TABLE team(id INTEGER); INSERT INTO team VALUES(51),(52)");
         Reference("monster","""
-            CREATE TABLE monster(id INTEGER); INSERT INTO monster VALUES(501),(502);
+            CREATE TABLE monster(id INTEGER); INSERT INTO monster VALUES(501),(502),(10001110101);
             CREATE TABLE monster_tmpl(id INTEGER); INSERT INTO monster_tmpl VALUES(21),(22);
             """);
         Reference("fightBaseData","""
@@ -816,11 +825,11 @@ public sealed partial class OwnedAssetTests
         {
             Execute(db,tx,"""
                 INSERT INTO growth_rules VALUES($r,$rules);
-                INSERT INTO active_config VALUES('growth',$r),('function_node',$r);
-                INSERT INTO feature_unlocks VALUES($r,4,1,NULL,NULL);
+                INSERT INTO active_config VALUES('growth',$r);
                 """,("$r",Revision),("$rules",System.Text.Json.JsonSerializer.Serialize(rules)));
             tx.Commit();
         }
+        ImportGate(4,1);
         Change("UPDATE characters SET level=5 WHERE id=$id");
         var view=service.Read(account);
         ClaimGrowth first=new(1,view.Revision,view.ConfigRevision);
@@ -870,11 +879,11 @@ public sealed partial class OwnedAssetTests
         {
             Execute(db,tx,"""
                 INSERT INTO growth_rules VALUES($r,$rules);
-                INSERT INTO active_config VALUES('growth',$r),('function_node',$r);
-                INSERT INTO feature_unlocks VALUES($r,4,2,NULL,NULL);
+                INSERT INTO active_config VALUES('growth',$r);
                 """,("$r",Revision),("$rules",System.Text.Json.JsonSerializer.Serialize(rules)));
             tx.Commit();
         }
+        ImportGate(4,2);
         Reject("server_open_time_unverified",()=>Service(null).Read(account));
         var service=Service("20260501000001");
         Reject("growth_locked",()=>service.Read(account));
@@ -993,13 +1002,13 @@ public sealed partial class OwnedAssetTests
         using (var tx=db.BeginTransaction())
         {
             Execute(db,tx,"""
-                INSERT INTO active_config VALUES('equipment',$r),('function_node',$r),('refinement',$r);
-                INSERT INTO feature_unlocks VALUES($r,22,35,NULL,NULL);
+                INSERT INTO active_config VALUES('equipment',$r),('refinement',$r);
                 INSERT INTO equipment_rules VALUES($r,113001,2,1);
                 INSERT INTO refinement_rules VALUES($r,$rules);
                 """,("$r",Revision),("$rules",System.Text.Json.JsonSerializer.Serialize(rules)));
             tx.Commit();
         }
+        ImportGate(22,35);
         rewards.Grant(id,new("fixture","materials","1"),new([], [new(10201,5),new(10202,2),new(10204,6)]));
         Change("INSERT INTO equipment_instances(character_id,template_id,level) VALUES($id,113001,3)");
         var item=Assert.Single(Inventory.Read(account).Equipment).Id;
@@ -1088,13 +1097,13 @@ public sealed partial class OwnedAssetTests
         using (var tx=db.BeginTransaction())
         {
             Execute(db,tx,"""
-                INSERT INTO active_config VALUES('equipment',$r),('function_node',$r),('reinforcement',$r);
-                INSERT INTO feature_unlocks VALUES($r,3,2,NULL,NULL);
+                INSERT INTO active_config VALUES('equipment',$r),('reinforcement',$r);
                 INSERT INTO equipment_rules VALUES($r,113001,2,1);
                 INSERT INTO reinforcement_rules VALUES($r,$rules);
                 """,("$r",Revision),("$rules",System.Text.Json.JsonSerializer.Serialize(rules)));
             tx.Commit();
         }
+        ImportGate(3,2);
         Reject("equipment_locked",()=>service.Quote(account,item));
         Change("UPDATE characters SET level=3 WHERE id=$id");
         var quote=service.Quote(account,item);
@@ -1242,6 +1251,9 @@ public sealed partial class OwnedAssetTests
         Assert.Equal(first.TeamId,projected.Team.TeamId);
         Save(first,second);
         var displayed=service.Opponents(account,102);
+        Save(first with {Members=[a with {MonsterId=10001110101},b]},second);
+        Assert.Equal(10001110101,service.Opponents(account,102).Team.Members[0].MonsterId);
+        Save(first,second);
         Assert.NotEqual(projected.OpponentRevision,displayed.OpponentRevision);
         Assert.Equal(revision,displayed.CampaignRevision);
         Assert.Equal(51,displayed.Team.TeamId);
@@ -1813,6 +1825,35 @@ public sealed partial class OwnedAssetTests
     }
 
     [Fact]
+    public void PlayerExpSurvivesInt32BoundaryAndSqliteReopen()
+    {
+        // Technical boundary fixture, not a substitute for a production curve.
+        var rules=PlayerCurve() with { Curves=new(){[2]=[0,20,int.MaxValue,80]} };
+        long cap=20L+int.MaxValue+80;
+        var atCap=HeroProgression.CampaignExp(rules,1,2,20,int.MaxValue);
+        Assert.Equal(new MainHeroProgress(4,cap,cap-20),atCap);
+        Assert.Equal(new MainHeroProgress(4,cap,0),HeroProgression.CampaignExp(rules,1,4,cap,1));
+        Assert.Equal(new MainHeroProgress(3,cap-80,2),HeroProgression.CampaignExp(rules,1,2,cap-82,1));
+        Reject("player_exp_mismatch",()=>HeroProgression.CampaignExp(rules,1,4,cap+1,0));
+        using (var db=database.Open())
+        using (var tx=db.BeginTransaction())
+        {
+            Execute(db,tx,"""
+                UPDATE characters SET level=4,exp=$exp WHERE id=$id;
+                UPDATE hero_instances SET level=4,exp=$exp WHERE character_id=$id AND is_main=1;
+                """,("$id",id),("$exp",cap));
+            tx.Commit();
+        }
+        var profile=new SqliteCharacterRepository(new SqliteDatabase(path)).Read(account)!;
+        Assert.Equal(cap,profile.Exp);
+        var json=System.Text.Json.JsonSerializer.Serialize(profile,System.Text.Json.JsonSerializerOptions.Web);
+        using var document=System.Text.Json.JsonDocument.Parse(json);
+        Assert.Equal(cap,document.RootElement.GetProperty("exp").GetInt64());
+        Assert.Equal(atCap,System.Text.Json.JsonSerializer.Deserialize<MainHeroProgress>(
+            System.Text.Json.JsonSerializer.Serialize(atCap)));
+    }
+
+    [Fact]
     public async Task CampaignExpIsAtomicAcrossMainHeroProfileQuotaAndRetry()
     {
         var clock=new GameClock(1000);
@@ -2007,12 +2048,12 @@ public sealed partial class OwnedAssetTests
             Execute(db,tx,"""
                 INSERT INTO campaign_rules VALUES($r,$rules);
                 INSERT INTO direct_use_rules VALUES($r,$boxes);
-                INSERT INTO active_config VALUES('campaign',$r),('function_node',$r),('direct_use',$r);
-                INSERT INTO feature_unlocks VALUES($r,62,NULL,100206,NULL);
+                INSERT INTO active_config VALUES('campaign',$r),('direct_use',$r);
                 """,("$r",Revision),("$rules",System.Text.Json.JsonSerializer.Serialize(rules)),
                 ("$boxes",System.Text.Json.JsonSerializer.Serialize(boxes)));
             tx.Commit();
         }
+        ImportGate(62,null,100206);
         var service=Service();
         formation.PlaceStarter(account,1,1);
         var before=service.Read(account);

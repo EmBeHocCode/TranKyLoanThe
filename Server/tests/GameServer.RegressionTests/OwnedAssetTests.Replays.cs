@@ -12,10 +12,8 @@ namespace TranKyLoanThe.GameServer.Tests.RegressionTests;
 
 public sealed partial class OwnedAssetTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task SimulatedWinArchivesOnePrivateReplayWithTheOriginalReceipt(bool mapped)
+    private static string WaveHash(string text)=>Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+    private string SeedWave(bool mapped)
     {
         // Synthetic one-wave trial, unrelated to the actual stage templates.
         const string legacy="""
@@ -27,8 +25,7 @@ public sealed partial class OwnedAssetTests
                "shatterDefense":0,"environmentLimit":0,"dodgeReduction":0}}
             """;
         string rules=mapped ? legacy[..^1]+",\"grid\":[6,0,24,8,11,17]}" : legacy;
-        static string Hash(string text)=>Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
-        var skills=Hash(rules);
+        var skills=WaveHash(rules);
         var chapters=new CampaignRules([new(1000,1,0,null,null,[new(100001,1)]),
             new(1001,1,1,null,null,[new(102,3,MaxStars:3,WinCost:5,NormalPlayerReward:0)]),
             new(2001,2,1,null,[1001],[new(104,3)])],null);
@@ -51,6 +48,77 @@ public sealed partial class OwnedAssetTests
             INSERT INTO campaign_attempts VALUES($id,1001,102,0,0,2000);
             UPDATE wallet_balances SET balance=100 WHERE character_id=$id AND currency_id='execution';
             """);
+        return rules;
+    }
+
+    [Fact]
+    public void DeploymentResolvesBothHeroesFromTheOwnersSavedCellsAndRejectsAnOutdatedWave()
+    {
+        SeedWave(true);
+        Limits();
+        var config=new SqliteDatabase(path+".catalog.sqlite3");
+        var gates=new FormationPolicyCatalog(config);
+        var json=File.ReadAllText(path+".json").Replace("\"fields\":{",
+            "\"fields\":{\"arrangement\":\"1|3,1|6,10|9,11|2,12|5,13|8\",\"max_hero\":\"6\",");
+        File.WriteAllText(path+".grid.json",json);
+        gates.Initialize(path+".grid.json");
+        var clock=new GameClock(1000);
+        var service=new CampaignService(new SqliteCampaignReader(database,clock),catalog,
+            new SqliteAssetRepository(database,clock),new ConfigCatalog(path+".catalog.sqlite3"),gates);
+        formation.PlaceStarter(account,1,1);
+        rewards.Grant(id,new("fixture","deployment","1"),new([],[],[new("hero",101,1,123),new("hero",102,1,124)]));
+        var roster=profiles.ReadRoster(account).Heroes;
+        long main=roster.Single(h=>h.IsMain).Id,ally=roster.Single(h=>h.TemplateId==101).Id;
+        var board=formation.PlaceHero(account,2,ally,3);
+        var configRevision=gates.BattlePositions()!.Revision;
+        var initial=formation.Arrange(account,new(Guid.NewGuid(),board.Revision,configRevision,[ally,main,0,0,0,0]));
+        var plan=service.PrepareDeployment(account,102);
+        Assert.Equal(initial.Revision,plan.Revision);
+        Assert.Equal([main,ally,0,0,0,0],plan.MainSlots());
+        Assert.Equal(2,plan.Heroes.Count);
+        WaveFighter Member(int actor,bool enemy)=>new(actor,8,enemy,100,100,0,100,1,actor,false,
+            10000,0,0,0,0,0,new(),new WaveSkill(12,1),null);
+        var wave=new WaveStart(1,3,false,true,[345],1,[Member(99,true),Member(40,false),Member(30,false)]);
+        var map=new Dictionary<int,long>{{30,main},{40,ally}};
+        var bound=plan.Bind(wave,map);
+        Assert.Equal([99,40,30],bound.Fighters.Select(f=>f.Id));
+        Assert.Equal([8,6,0],bound.Fighters.Select(f=>f.Position));
+        Assert.Equal([false,false,true],bound.Fighters.Select(f=>f.Protagonist));
+        Reject("formation_changed",()=>plan.Bind(wave,new Dictionary<int,long>{{30,main},{40,main}}));
+        Reject("formation_changed",()=>plan.Bind(wave,new Dictionary<int,long>{{30,main},{40,roster.Single(h=>h.TemplateId==102).Id}}));
+        var result=new ResolvedVictory(Guid.NewGuid(),plan.CharacterId,plan.Revision,plan.CampaignRevision,
+            plan.ChapterId,plan.StageId,plan.MainSlots(),2,0,DeploymentRevision:plan.DeploymentRevision);
+        var wrongMain=bound with {Fighters=bound.Fighters.Select(f=>f with {Protagonist=false}).ToArray()};
+        Reject("main_hero_mismatch",()=>service.SimulateVictory(account,result,wrongMain,plan.SkillRevision,map));
+        var swap=formation.Arrange(account,new(Guid.NewGuid(),plan.Revision,configRevision,[main,ally,0,0,0,0]));
+        Reject("stale_profile",()=>service.SimulateVictory(account,result,bound,plan.SkillRevision,map));
+        Assert.Empty(service.History(account,102));
+        var current=service.PrepareDeployment(account,102);
+        Assert.Equal(swap.Revision,current.Revision);
+        var refreshed=current.Bind(wave,map);
+        Assert.Equal([8,0,6],refreshed.Fighters.Select(f=>f.Position));
+        var settled=service.SimulateVictory(account,result with {Revision=swap.Revision},refreshed,current.SkillRevision,map);
+        Assert.Equal(95,settled.Execution);
+        var played=service.Replay(account,result.BattleId);
+        Assert.Equal(40,played.Turns[0].Actor);
+        Assert.Equal(6,played.Positions.Single(p=>p.Actor==40).Cell);
+        using var db=config.Open();
+        using var tx=db.BeginTransaction();
+        Execute(db,tx,"UPDATE main_formation_slot_rules SET min_level=88 WHERE slot=2");
+        tx.Commit();
+        Assert.Throws<InvalidDataException>(()=>service.PrepareDeployment(account,102));
+        Assert.Throws<InvalidDataException>(()=>formation.ReadMainSlots(account));
+        Assert.Equal(95,profiles.Read(account)!.Execution);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SimulatedWinArchivesOnePrivateReplayWithTheOriginalReceipt(bool mapped)
+    {
+        var rules=SeedWave(mapped);
+        var skills=WaveHash(rules);
+        var config=new SqliteDatabase(path+".catalog.sqlite3");
         var clock=new GameClock(1000);
         var gates=new FormationPolicyCatalog(config);
         CampaignService Service()=>new(new SqliteCampaignReader(database,clock),new AssetCatalog(config),
@@ -66,14 +134,16 @@ public sealed partial class OwnedAssetTests
         if (mapped)
         {
             Reject("battle_lineup_changed",()=>Run(start));
+            Reject("arrangement_unverified",()=>Service().PrepareDeployment(account,102));
             var original=File.ReadAllText(path+".json");
-            void Schedule(int level)
+            void Schedule(int level,int alternate=1)
             {
                 File.WriteAllText(path+".grid.json",original.Replace("\"fields\":{",
-                    "\"fields\":{\"arrangement\":\""+level+"|3,1|6,10|9,11|2,12|5,13|8\",\"max_hero\":\"6\","));
+                    "\"fields\":{\"arrangement\":\""+level+"|3,"+alternate+"|6,10|9,11|2,12|5,13|8\",\"max_hero\":\"6\","));
                 gates.Initialize(path+".grid.json");
             }
             Schedule(1);
+            Reject("battle_lineup_changed",()=>Service().PrepareDeployment(account,102));
             var receipt=formation.Arrange(account,new(Guid.NewGuid(),board.Revision,gates.BattlePositions()!.Revision,
                 [hero,0,0,0,0,0]));
             request=request with {Revision=receipt.Revision};
@@ -86,10 +156,45 @@ public sealed partial class OwnedAssetTests
             Reject("arrangement_unverified",()=>Run(start));
             Schedule(10);
             Reject("slot_locked",()=>Run(start));
+            Reject("slot_locked",()=>Service().PrepareDeployment(account,102));
             Schedule(1);
+            Reject("tutorial_battle_unverified",()=>Service().PrepareDeployment(account,100001));
+            Reject("stage_locked",()=>Service().PrepareDeployment(account,999));
+            Reject("stage_terms_unverified",()=>Service().PrepareDeployment(other,102));
+            Change("UPDATE campaign_attempts SET valid_until=1000 WHERE character_id=$id");
+            Reject("stage_terms_unverified",()=>Service().PrepareDeployment(account,102));
+            Change("UPDATE campaign_attempts SET valid_until=2000,passes=3 WHERE character_id=$id");
+            Reject("no_attempts",()=>Service().PrepareDeployment(account,102));
+            Change("""
+                UPDATE campaign_attempts SET passes=0 WHERE character_id=$id;
+                UPDATE wallet_balances SET balance=4 WHERE character_id=$id AND currency_id='execution';
+                """);
+            Reject("insufficient_execution",()=>Service().PrepareDeployment(account,102));
+            Change("UPDATE wallet_balances SET balance=100 WHERE character_id=$id AND currency_id='execution'");
+            var plan=Service().PrepareDeployment(account,102);
+            Assert.Equal((id,receipt.Revision,1001,102,5,3),(plan.CharacterId,plan.Revision,plan.ChapterId,
+                plan.StageId,plan.WinCost,plan.Remaining));
+            Assert.Equal(skills,plan.SkillRevision);
+            Assert.Equal(Revision,plan.CampaignRevision);
+            Assert.Equal(request.Formation,plan.MainSlots());
+            Reject("deployment_catalog_changed",()=>Run(start));
+            request=request with {DeploymentRevision=plan.DeploymentRevision};
+            start=plan.Bind(start,mapping);
+            Schedule(1,2);
+            Reject("deployment_catalog_changed",()=>Run(start));
+            Schedule(1);
+            var misplaced=Move(3);
+            Reject("formation_changed",()=>plan.Bind(misplaced,new Dictionary<int,long>{{10,profiles.ReadRoster(other).Heroes.Single().Id}}));
+            Reject("invalid_wave",()=>plan.Bind(start with {Fighters=[start.Fighters[0],start.Fighters[0]]},mapping));
+            start=plan.Bind(misplaced,mapping);
+            Assert.Equal(3,misplaced.Fighters[0].Position);
+            Assert.Equal(6,start.Fighters[0].Position);
+            Assert.True(start.Fighters[0].Protagonist);
+            Assert.Same(misplaced.Fighters[1],start.Fighters[1]);
         }
         else
         {
+            Reject("battle_grid_unverified",()=>Service().PrepareDeployment(account,102));
             // An old skill revision may not silently ignore an existing lineup.
             Change($"INSERT INTO formation_slots VALUES($id,'battle',3,{hero})");
             Reject("battle_grid_unverified",()=>Run(start));
@@ -131,7 +236,7 @@ public sealed partial class OwnedAssetTests
                 INSERT INTO catalog_revisions VALUES($new,'synthetic','test');
                 INSERT INTO battle_skill_rules VALUES($new,$doc);
                 UPDATE active_config SET revision_id=$new WHERE feature='battle_skills';
-                """,("$new",Hash(replacement)),("$doc",replacement));
+                """,("$new",WaveHash(replacement)),("$doc",replacement));
             tx.Commit();
             Assert.Equal(receipts[0],Run(start));
             Reject("battle_catalog_changed",()=>Service().SimulateVictory(account,

@@ -272,7 +272,8 @@ def main():
                     "HP deltas. 46 further waves select targets from current HP, rage, mirrored grid and wave RNG. "
                     "36 further waves use UnitCalculator, getSkillData, endAttck and handleFinalBuffer to check "
                     "ordered hits, ability bonuses, deaths, HP, drain, rage, result and RNG. Direct replay checks seed, "
-                    "turns and archived rules. No live teams or substitutes.")
+                    "turns and archived rules. Two owned allies dispatched from a saved lineup in a fixture. "
+                    "Verified the first actor after swapping positions. No live teams or substitutes.")
             if row["id"] == "scope:shared/game/battle/buffs":
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (
@@ -305,7 +306,8 @@ def main():
                     "Server terminal wave appraisal verified on 70 LuaJIT cases. Atomic attempts, stamina, stars and owner history. "
                     "42 LuaJIT player EXP cases, cap and retry verified. One direct synthetic wave persisted with the receipt, "
                     "recomputed using its historical skill catalog and read by the owner over HTTP. Saved formation cells "
-                    "and gates checked before charging. Historical positions survive lineup and grid changes in fixtures. "
+                    "and gates checked before charging. Deployment reads progress, balance, worn gear and formation "
+                    "together and pins both schedules. Historical positions survive lineup and grid changes in fixtures. "
                     "No verified baseline grid, live wave inputs, "
                     "client verdict endpoint, native playback, drops or loss settlement.")
             matches = [layout for key in sorted(names) for layout in by_name[key]]

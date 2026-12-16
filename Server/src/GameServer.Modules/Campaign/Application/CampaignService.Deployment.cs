@@ -1,0 +1,113 @@
+using System.Security.Cryptography;
+using System.Text;
+using TranKyLoanThe.GameServer.Configuration;
+using TranKyLoanThe.GameServer.Core;
+using TranKyLoanThe.GameServer.Protocol;
+
+namespace TranKyLoanThe.GameServer.Modules.Campaign;
+
+// Internal dispatch data. Never use a client preview or the displayed monster
+// team to supply battle stats, random inputs, star rules or opponent waves.
+public sealed record DeployedHero(HeroEntry Hero,int Cell,int Position);
+public sealed record CampaignDeployment(long CharacterId,long Revision,int ChapterId,int StageId,
+    string CampaignRevision,string SkillRevision,string DeploymentRevision,int WinCost,int Remaining,
+    IReadOnlyList<DeployedHero> Heroes)
+{
+    public long[] MainSlots()
+    {
+        var slots=new long[6];
+        foreach (var member in Heroes) slots[member.Hero.Slot!.Value-1]=member.Hero.Id;
+        return slots;
+    }
+
+    // Preserve the original fighter order (including enemies) and actor IDs.
+    // Only the authorized server combat projection supplies the remaining fields.
+    public WaveStart Bind(WaveStart wave,IReadOnlyDictionary<int,long> instances)
+    {
+        var byInstance=Heroes.ToDictionary(h=>h.Hero.Id);
+        if (wave.Fighters==null || instances.Count!=Heroes.Count) throw new GameFault(409,"formation_changed");
+        var fighters=new WaveFighter[wave.Fighters.Length];
+        var actors=new HashSet<int>();
+        for (int i=0;i<fighters.Length;i++)
+        {
+            var fighter=wave.Fighters[i];
+            if (fighter==null || fighter.Id<=0 || !actors.Add(fighter.Id)) throw new GameFault(409,"invalid_wave");
+            if (fighter.Enemy)
+            {
+                fighters[i]=fighter;
+                continue;
+            }
+            if (!instances.TryGetValue(fighter.Id,out long id) || !byInstance.Remove(id,out var member))
+                throw new GameFault(409,"formation_changed");
+            fighters[i]=fighter with {Position=member.Position,Protagonist=member.Hero.IsMain};
+        }
+        if (byInstance.Count!=0) throw new GameFault(409,"formation_changed");
+        return wave with {Fighters=fighters};
+    }
+}
+
+public sealed partial class CampaignService
+{
+    private static (int Index,CampaignStage Stage,StageRule Rule,int Cost,int MaxStars,int Remaining) Terms(
+        CampaignChapter chapter,int stageId,CampaignRules rules)
+    {
+        int index=Array.FindIndex(chapter.Stages,s=>s.Id==stageId);
+        if (index<0 || index>chapter.Passed || chapter.Stages[index].Open!=true)
+            throw new GameFault(409,"stage_locked");
+        var stage=chapter.Stages[index];
+        var rule=rules.Chapters.Single(c=>c.Id==chapter.Id).Stages[index];
+        if (rule.WinCost is not int cost || rule.MaxStars is not int max || stage.Remaining is not int left)
+            throw new GameFault(409,"stage_terms_unverified");
+        if (left<=0) throw new GameFault(409,"no_attempts");
+        if (index<chapter.Passed && stage.Stars==null)
+            throw new GameFault(409,"previous_stars_unavailable");
+        return (index,stage,rule,cost,max,left);
+    }
+
+    private (BattlePositionPolicy Gates,FormationSchedule Main,string Revision) Schedules()
+    {
+        var (gates,main)=placement?.Deployment()??throw new GameFault(409,"arrangement_unverified");
+        if (gates==null) throw new GameFault(409,"arrangement_unverified");
+        if (main==null) throw new GameFault(409,"formation_policy_unavailable");
+        var revision=Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(
+            $"{main.Revision}/{gates.Revision}")));
+        return (gates,main,revision);
+    }
+
+    public CampaignDeployment PrepareDeployment(string account,int stageId)
+    {
+        if (stageId<1) throw new GameFault(400,"invalid_stage");
+        if (stageId==100001) throw new GameFault(409,"tutorial_battle_unverified");
+        var (state,profile,roster)=reader.ReadDeployment(account);
+        var policy=catalog.Campaign();
+        var view=Evaluate(state,policy);
+        if (view.Status!="ok") throw new GameFault(409,view.Status);
+        var chapter=view.Chapters.SingleOrDefault(c=>c.Stages.Any(s=>s.Id==stageId))
+            ?? throw new GameFault(409,"stage_locked");
+        var terms=Terms(chapter,stageId,policy!.Value.Rules);
+        if (terms.Cost>profile.Execution) throw new GameFault(409,"insufficient_execution");
+        var battle=catalog.BattleSkills();
+        if (battle?.Grid is not { } grid || battle.Value.Damage==null)
+            throw new GameFault(409,"battle_grid_unverified");
+        var (gates,main,revision)=Schedules();
+        var members=new List<DeployedHero>();
+        foreach (var hero in roster.Heroes)
+        {
+            if (hero.Slot is not int slot)
+            {
+                if (hero.BattlePosition!=null) throw new GameFault(409,"battle_lineup_changed");
+                continue;
+            }
+            if (hero.IsMain!=(slot==1) || slot is <1 or >6) throw new GameFault(409,"formation_changed");
+            if (hero.BattlePosition is not int cell || !grid.TryGetValue(cell,out int position))
+                throw new GameFault(409,"battle_lineup_changed");
+            if (!gates.Levels.TryGetValue(cell,out var level) || profile.Level<level ||
+                !main.Slots.Any(s=>s.Slot==slot && profile.Level>=s.MinLevel))
+                throw new GameFault(409,"slot_locked");
+            members.Add(new(hero,cell,position));
+        }
+        if (!members.Any(m=>m.Hero.IsMain)) throw new GameFault(409,"starter_required");
+        return new(profile.Uid,profile.Revision,chapter.Id,stageId,policy.Value.Revision,battle.Value.Revision,
+            revision,terms.Cost,terms.Remaining,members.AsReadOnly());
+    }
+}

@@ -51,6 +51,9 @@ public sealed partial class CampaignService
         Deployment[]? lineup=null;
         if (actual.Mapped)
         {
+            if (result.DeploymentRevision!=null && start.Fighters.Any(f=>!f.Enemy &&
+                f.Protagonist!=(instances[f.Id]==result.Formation[0])))
+                throw new GameFault(409,"main_hero_mismatch");
             lineup=actual.Positions.Where(f=>!f.Enemy).OrderBy(f=>f.Actor).Select(f=>
                 f.Cell is int cell ? new Deployment(f.Actor,instances[f.Actor],cell,f.Position) :
                     throw new GameFault(409,"battle_position_unmapped")).ToArray();
@@ -111,32 +114,25 @@ public sealed partial class CampaignService
             if (archive && current?.Revision!=skillRevision) throw new GameFault(409,"battle_catalog_changed");
             if (lineup==null)
             {
-                if (saved.Count!=0 || current?.Grid!=null || placement?.BattlePositions()!=null)
+                if (result.DeploymentRevision!=null || saved.Count!=0 || current?.Grid!=null || placement?.BattlePositions()!=null)
                     throw new GameFault(409,"battle_grid_unverified");
             }
             else
             {
                 if (saved.Count!=lineup.Length || lineup.Any(p=>!saved.TryGetValue(p.Cell,out var hero) || hero!=p.Hero))
                     throw new GameFault(409,"battle_lineup_changed");
-                var gates=placement?.BattlePositions()??throw new GameFault(409,"arrangement_unverified");
-                if (lineup.Any(p=>!gates.Levels.TryGetValue(p.Cell,out var min) || state.Level<min))
+                var (gates,main,revision)=Schedules();
+                if (lineup.Any(p=>!gates.Levels.TryGetValue(p.Cell,out var min) || state.Level<min) ||
+                    result.Formation.Where((id,i)=>id!=0 && !main.Slots.Any(s=>s.Slot==i+1 && s.MinLevel<=state.Level)).Any())
                     throw new GameFault(409,"slot_locked");
+                if (result.DeploymentRevision!=revision) throw new GameFault(409,"deployment_catalog_changed");
             }
             var view=Evaluate(state,policy);
             if (view.Status!="ok") throw new GameFault(409,view.Status);
             if (view.ConfigRevision!=result.ConfigRevision) throw new GameFault(409,"catalog_changed");
             var chapter=view.Chapters.SingleOrDefault(c=>c.Id==result.ChapterId)
                 ?? throw new GameFault(409,"unknown_chapter");
-            int index=Array.FindIndex(chapter.Stages,s=>s.Id==result.StageId);
-            if (index<0 || index>chapter.Passed || chapter.Stages[index].Open!=true)
-                throw new GameFault(409,"stage_locked");
-            var stage=chapter.Stages[index];
-            var rule=policy!.Value.Rules.Chapters.Single(c=>c.Id==chapter.Id).Stages[index];
-            if (rule.WinCost is not int cost || rule.MaxStars is not int max || stage.Remaining is not int left)
-                throw new GameFault(409,"stage_terms_unverified");
-            if (left<=0) throw new GameFault(409,"no_attempts");
-            if (index<chapter.Passed && stage.Stars==null)
-                throw new GameFault(409,"previous_stars_unavailable");
+            var (index,stage,rule,cost,max,left)=Terms(chapter,result.StageId,policy!.Value.Rules);
             if (chapter.Kind==1 ? result.Stars is <1 or >3 || result.EliteBits!=0 :
                 result.Stars!=0 || result.EliteBits is <1 or >7)
                 throw new GameFault(409,"invalid_star_result");

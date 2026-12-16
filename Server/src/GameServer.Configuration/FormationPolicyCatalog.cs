@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Microsoft.Data.Sqlite;
 using TranKyLoanThe.GameServer.Persistence;
 using static TranKyLoanThe.GameServer.Persistence.SqliteDatabase;
 
@@ -108,7 +109,21 @@ public sealed class FormationPolicyCatalog(SqliteDatabase catalog)
     public BattlePositionPolicy? BattlePositions()
     {
         using var db=catalog.Open();
-        using var query=Command(db,null,"""
+        return BattlePositions(db,null);
+    }
+
+    public (BattlePositionPolicy? Gates,FormationSchedule? Main) Deployment()
+    {
+        using var db=catalog.Open();
+        using var tx=db.BeginTransaction(deferred:true);
+        var result=(BattlePositions(db,tx),Read(db,tx));
+        tx.Commit();
+        return result;
+    }
+
+    private static BattlePositionPolicy? BattlePositions(SqliteConnection db,SqliteTransaction? tx)
+    {
+        using var query=Command(db,tx,"""
             SELECT r.revision_id,r.position,r.min_level FROM active_config a
             JOIN battle_position_rules r ON r.revision_id=a.revision_id
             WHERE a.feature='battle_positions' ORDER BY r.position
@@ -130,7 +145,12 @@ public sealed class FormationPolicyCatalog(SqliteDatabase catalog)
     public FormationSchedule? Read()
     {
         using var db = catalog.Open();
-        using var query = Command(db,null,"""
+        return Read(db,null);
+    }
+
+    private static FormationSchedule? Read(SqliteConnection db,SqliteTransaction? tx)
+    {
+        using var query = Command(db,tx,"""
             SELECT r.revision_id,r.slot,r.min_level FROM active_config a
             JOIN main_formation_slot_rules r ON r.revision_id=a.revision_id
             WHERE a.feature='main_formation' ORDER BY r.slot
@@ -143,6 +163,11 @@ public sealed class FormationPolicyCatalog(SqliteDatabase catalog)
             revision ??= row.GetString(0);
             slots.Add(new(row.GetInt32(1),row.GetInt32(2)));
         }
-        return revision is null ? null : new FormationSchedule(revision,slots);
+        if (revision==null) return null;
+        var levels=new SortedDictionary<int,int>(slots.ToDictionary(s=>s.Slot,s=>s.MinLevel));
+        if (!levels.Keys.SequenceEqual(Enumerable.Range(1,6)) ||
+            revision!=Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(levels))))
+            throw new InvalidDataException("Inconsistent main formation catalog.");
+        return new FormationSchedule(revision,slots);
     }
 }

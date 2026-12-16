@@ -10,7 +10,8 @@ namespace TranKyLoanThe.GameServer.Persistence;
 // Formation is ordered by main slot, with zero for a vacant slot.
 public sealed record ResolvedVictory(Guid BattleId,long CharacterId,long Revision,string ConfigRevision,
     int ChapterId,int StageId,long[] Formation,int Stars,int EliteBits,int? ConfirmedElitePassed=null,
-    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? LevelRevision=null);
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? LevelRevision=null,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? DeploymentRevision=null);
 public sealed record VictoryUpdate(int Passed,int BestStars,int BestBits,int Cost,int Remaining,
     MainHeroProgress? Progress);
 
@@ -49,8 +50,8 @@ public sealed partial class SqliteAssetRepository
                 using (var main=Command(db,tx,"""
                     SELECT c.template_id,c.exp FROM characters c
                     JOIN hero_instances h ON h.character_id=c.id AND h.is_main=1
-                    WHERE c.id=$id AND h.template_id=c.template_id AND h.level=c.level AND h.exp=c.exp
-                    """,("$id",id)))
+                    WHERE c.id=$id AND h.template_id=c.template_id AND h.level=c.level AND h.exp=c.exp AND h.id=$starter
+                    """,("$id",id),("$starter",formation[0])))
                 using (var row=main.ExecuteReader())
                 {
                     if (!row.Read()) throw new GameFault(409,"main_hero_mismatch");

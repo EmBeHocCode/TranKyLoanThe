@@ -41,7 +41,7 @@ public sealed partial class AssetCatalog
             var positions=new HashSet<int>();
             foreach (var member in entry.Members)
             {
-                if (member==null || member.Position is not (3 or 6 or 9 or 2 or 5 or 8) ||
+                if (member==null || !BattlePositionPolicy.Cells.Contains(member.Position) ||
                     !positions.Add(member.Position) || !monsters.Contains(member.MonsterId) ||
                     !prototypes.Contains(member.PrototypeId) || !skills.Contains(member.CommonSkill) ||
                     !skills.Contains(member.AngrySkill))

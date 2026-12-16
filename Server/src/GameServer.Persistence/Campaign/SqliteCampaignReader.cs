@@ -52,6 +52,16 @@ public sealed class SqliteCampaignReader(SqliteDatabase database, TimeProvider? 
         return history.ToArray();
     }
 
+    public (CampaignSnapshot Campaign,LocalProfile Profile,RosterView Roster) ReadDeployment(string account)
+    {
+        using var db=database.Open();
+        using var tx=db.BeginTransaction(deferred:true);
+        var (profile,roster)=SqliteCharacterRepository.ReadFormationSnapshot(db,tx,account);
+        var campaign=Read(db,tx,account,clock??TimeProvider.System);
+        tx.Commit();
+        return (campaign,profile,roster);
+    }
+
     public CampaignSnapshot Read(string account)
     {
         using var db=database.Open();

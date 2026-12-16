@@ -45,12 +45,14 @@ GROWTH_SLICES = {
     "scope:base/activity/actGrowUp": "24 indexed tiers. Synthetic claim, frame reuse and mixed rewards. LuaJIT verified PriceIcon offsets leave the quality frame and quantity unchanged. Native render pending.",
 }
 CAMPAIGN_SLICES = {
+    "panel:copyPanel": "Original background, stage and navigation callbacks exercised with fixture snapshots. No native rendering, first-entry persistence, chest receipts or battle launch verified.",
     "module:main/copy": "Synthetic trusted victory settled once, then JVM, HTTP and SQLite verified milestone, roster, gear and level carry. No runtime combat or verified live drops.",
     "scope:base/copy": "Normal and elite selector, 68 LuaJIT star transitions, gate 62 and fixed box fixture. No daily dungeon, combat, sweep, reset or star chest. Native UI pending.",
     "panel:copySelectPanel": "Original star, completion and sword callbacks tested with synthetic scores. Unavailable or mismatched totals hidden. Native scroll and animation pending.",
     "panel:copyFresherRewardPanel": "Original claim callback, duplicate tap and bag full tested in LuaJIT. JVM verified one grant and auto-use under reviewed fixture policy. Native UI pending.",
 }
 CAMPAIGN_MAP = ("UI_cuplicate_choose", "UI_cuplicate_chooseBg", "UI_cuplicate_chooseItem")
+CAMPAIGN_DETAIL = ("UI_cuplicate_main", "UI_cuplicate_judian")
 CAMPAIGN_REWARD = ("UI_cuplicate_fresherReward",)
 GAMEPLAY_SLICES = {
     "scene:mainScene": "MainMenuProxy and MainMenu.initRightBtn verified against 281 baseline gates at fixture levels 1, 79 and 80 with authenticated HTTP snapshots. Node 133 changes the bottom entry. Deployed template IDs survive HTTP restart. Town markers, replacement and disposal tested on mock widgets. Native playback and cross-guild state pending.",
@@ -93,8 +95,9 @@ LINKS = {
     "panel:formationHeroUnion": BOND_LAYOUTS,
     "panel:heroConditionUnionPanel": ("UI_heroFormation_union_group",),
     "scene:mainScene": ("UI_main_name2", "UI_main_head", "UI_main_resource", "UI_main_bottom", "UI_main_flex", "UI_main_more"),
-    "module:main/copy": CAMPAIGN_MAP + CAMPAIGN_REWARD,
-    "scope:base/copy": CAMPAIGN_MAP + CAMPAIGN_REWARD,
+    "module:main/copy": CAMPAIGN_MAP + CAMPAIGN_REWARD + CAMPAIGN_DETAIL,
+    "scope:base/copy": CAMPAIGN_MAP + CAMPAIGN_REWARD + CAMPAIGN_DETAIL,
+    "panel:copyPanel": CAMPAIGN_DETAIL,
     "panel:copySelectPanel": CAMPAIGN_MAP,
     "panel:copyFresherRewardPanel": CAMPAIGN_REWARD,
     "module:main/arm": ARM_DETAIL,

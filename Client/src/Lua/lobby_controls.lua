@@ -178,9 +178,10 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
 
     local equipment = assets.equipment
 
+    local campaignFormation
     local function campaign()
         require("scripts/campaign").open(host,layout,open,close,function(panel) return openPanel==panel end,
-            profile,notify,unavailable,sync)
+            profile,notify,unavailable,sync,nil,campaignFormation)
     end
 
     local function mail()
@@ -277,6 +278,11 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
                 locked="Mở ở cấp " .. level .. "."
             elseif not allowed then
                 locked="Chưa xác minh điều kiện mở tính năng này trên máy chủ."
+            end
+        end
+        if entry[3]=="zhenrong" then
+            campaignFormation=function()
+                if locked then notify("Tính năng",locked) else click() end
             end
         end
         local animated = icon:find("|", 1, true)
@@ -391,6 +397,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         local matched=selector.refresh()
         if menuLevel==profile.level and menuMatched==matched then return end
         closeBag()
+        campaignFormation=nil
         for _,node in ipairs(buttons) do node:removeFromParentAndCleanup(true) end
         buttons={}
         mainMenu.initRightBtn({proxy=selector.proxy,initMenuBtn=function(_,entry,position)

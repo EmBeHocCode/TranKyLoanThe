@@ -10,6 +10,7 @@ from lupa.luajit21 import LuaRuntime
 
 
 LAYOUTS = (
+    "UI_cuplicate_main", "UI_cuplicate_judian",
     "UI_cuplicate_choose", "UI_cuplicate_chooseBg", "UI_cuplicate_chooseItem", "UI_cuplicate_fresherReward",
     "UI_heroFormation_main", "UI_heroFormation_mainItem", "UI_heroFormation_choose",
     "UI_heroFormation_chooseItem", "UI_heroFormation_armChooseItem_title", "UI_heroFormation_unionLock",
@@ -467,7 +468,20 @@ def verify(apk, assets, skill_fixture=None):
                      "owned_assets", "feature_catalog_export", "version", "growth_rewards", "hud_status",
                      "game/dbReader/LevelUpExpReader", "hero_evolution", "hero_attributes", "equipment_detail",
                      "equipment_refinement", "material_guide", "campaign", "ui/UIEffectUtil"]
-        for db in ("link_config", "copy", "copy_small", "heroLegend", "shop"):
+        lua_files.append("campaign_map")
+        backgrounds = sorted((assets / "assets/res/gameImage/copyBg").glob("*.jpg"))
+        assert backgrounds
+        for jpg in backgrounds:
+            assert archive.read(jpg.relative_to(assets).as_posix()) == jpg.read_bytes(), jpg.name
+        print("Campaign background files:", len(backgrounds), "byte-matched, native render pending")
+        effects = sorted((assets / "assets/res/ArmatureRes/sceneEffect").glob("*.xmlb"))
+        assert effects
+        for effect in effects:
+            for ext in (".pvr.ccz", ".plistb", ".xmlb"):
+                source = effect.with_suffix(ext)
+                assert archive.read(source.relative_to(assets).as_posix()) == source.read_bytes(), source.name
+        print("Campaign scene effect triplets:", len(effects), "byte-matched")
+        for db in ("link_config", "copy", "copy_small", "heroLegend", "shop", "background", "picture_offset"):
             path = f"res/database/{db}.db"
             original = assets / "exported" / path
             if not original.is_file():

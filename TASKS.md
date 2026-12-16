@@ -546,3 +546,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 
 - PARTIAL. Bind kiểm cả hai phe bằng cùng phần khởi tạo của engine, giữ bản sao seed và chỉ số, chưa rút RNG hay ghi DB. Tách lỗi sai loại, ID không có trong catalog, kỹ năng con, buff, hồi sinh, thiếu sát thương và bộ chọn mục tiêu. Các hiệu ứng này chưa được coi là đã hỗ trợ.
 - Build/Tests/20261216-183605167 qua 97/97, .NET sạch. Thử sửa seed và chỉ số đầu vào sau khi khóa đội, thiếu kỹ năng đối phương, sai HP và nhiều đợt. Host 5142 đã dừng. Một dòng bằng chứng cục bộ đổi. Tiếp theo kiểm chuỗi background và route CopyPanel trong client chính.
+
+## IX.5, XII.10, A2 · 17/12/2026 · Bản đồ chương
+
+- PARTIAL. Client chính đã nối chọn chương thường và tinh anh với CopyPanel, CopyBgSprite, CopyRoadSprite và CopyPointItem. Điều hướng theo ID mở trên server, dùng stronghPos trước strongh_location. Có kiểm chuỗi nền, vị trí ải, ảnh, khung cắt, sao và hiệu ứng. Giữ màn hiện tại khi lỗi. Chưa ghi nhận cốt truyện, rương, giao dịch hoặc trận đánh.
+- ChapterRoad-unsigned.apk (localhost 5143) qua 5.980 CRC, 119 module, 92 layout, 68 hợp đồng widget. LuaJIT dùng fixture kiểm ghép nền, khóa, chuyển qua lại, xoay về đội hình qua callback, lỗi tham chiếu, giá trị null và callback cũ. Đã so byte 36 ảnh nền và 13 bộ hiệu ứng. Ma trận giữ 3.538 ID, đổi 16 dòng. 70 layout khớp tĩnh, 22 còn phụ thuộc. Còn 3 atlas chưa đọc được và cảnh báo Java 8.
+- Chưa có nghiệm thu Cocos cho reader, ảnh động, đường dẫn ảnh theo icon_id và thao tác thật. Giữ MSI-01, APK-01. Tiếp theo đối chiếu chi phí thể lực khi bắt đầu và khi thắng với CopyProxy, tách bằng chứng hiển thị khỏi chính sách ghi DB.

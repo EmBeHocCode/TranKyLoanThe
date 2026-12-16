@@ -37,7 +37,14 @@ local function widget()
     function node:removeAllItems() self.children = {} end
     function node:addEventListenerScrollView(cb) self.scroll=cb end
     function node:jumpToPercentHorizontal(f) self.percent=f end
-    function node:getInnerContainerSize() return {width=341*#self.children} end
+    function node:jumpToPercentBothDirection(p) self.jump=p end
+    function node:setInnerContainerSize(size) self.inner=size end
+    function node:getInnerContainerSize() return self.inner or {width=341*#self.children} end
+    function node:removeAllChildrenWithCleanup() self.children={} end
+    function node:getParent() return self.parent end
+    function node:removeAllNodes() self.children={} end
+    function node:setTextureRect(rect) self.rect=rect end
+    function node:setFlipX(value) self.flip=value end
     function node:getInnerContainer() return self end
     function node:runAction(action) action() end
     function node:stopAllActions() self.stopped=true end
@@ -1904,7 +1911,7 @@ do
         return {copy_type=id==2001 and 2 or 1,chapter="Chapter "..id,name="Name "..id,icon="building_hulaoguan",
             is_show=id==1000 and "0" or "1",image_name_word="1001",icon_offset="4|8",
             strongh_number=1,strongh_1=expected[id],level_require="1",next_copy=id==1001 and 1002 or nil,
-            score_require="1|2|3",open_function_name="jingjichang",
+            score_require="1|2|3",open_function_name="jingjichang",pre_copy=id==1002 and "1001" or "",
             open_copy_id=id==1001 and "1002" or "",require_copy_id=id==1002 and "1001" or ""}
     end
     CCArmature.create=function(_,key)
@@ -1927,14 +1934,14 @@ do
             {id=1002,kind=1,open=false},{id=2001,kind=2,open=true}},
         milestone={index=1,chapters=4,current=1,total=2,itemId=10010,icon=1}}
     local current
-    local synced=0
+    local synced,formations=0,0
     local function enter(v)
         payload.campaignProgress=v
         m.open(host,layout,function(name) current=layout(name); return current end,
             function() current.root:removeFromParentAndCleanup(true) end,
             function(p) return p==current and not p.root.removed end,profile,notify,
             function() notices[#notices+1]="unsupported" end,
-            function() synced=synced+1; return true end)
+            function() synced=synced+1; return true end,nil,function() formations=formations+1 end)
         return current
     end
     local n=#requests
@@ -1950,6 +1957,10 @@ do
     assert(#cells.children==2 and #page:getUIByName("ListView_bg").children==2,diagnostic)
     assert(cells.children[1].children[1].position.x==170 and cells.children[2].children[1].position.y==397)
     assert(opened.UI_cuplicate_chooseItem:getUIByName("Image_condition").visible)
+    local locked=opened.UI_cuplicate_chooseItem:getUIByName("Panel_building").children[1]
+    local noticeCount=#notices
+    press(locked)
+    assert(not opened.UI_cuplicate_main and #notices==noticeCount)
     cells.scroll()
     press(p:getUIByName("Button_elite"))
     assert(page.root.removed and not p:getUIByName("Image_boxBg").visible and not p.root.removed)
@@ -2017,6 +2028,120 @@ do
     local activeCell=checkChapter("0/3",false)
     assert(activeCell:getUIByName("Image_functionName").portrait=="gameImage/functionName/jingjichang.png")
     assert(activeCell:getUIByName("Image_nameBg").children[1].y==210,diagnostic)
+    do
+        local read,keys,dir,scale,images=data.row,data.ids,CCDirector,CCScaleBy,ImageView
+        local fault
+        CCDirector={sharedDirector=function() return {getVisibleSize=function() return CCSizeMake(1136,640) end} end}
+        CCScaleBy={create=function() return {reverse=function() return function() end end} end}
+        ImageView={create=function()
+            local img=widget()
+            function img:getContentSize()
+                if self.portrait and self.portrait:find("copyBg") then return CCSizeMake(950,820) end
+                return CCSizeMake(200,250)
+            end
+            return img
+        end}
+        data.ids=function(db,k) if k=="stronghPos" then return {103} end return keys(db,k) end
+        data.row=function(db,k,id)
+            if k=="copyBg" then return {id=id,bg="20"} end
+            if k=="background" then
+                return {id=id,pic=fault=="path" and "../bad" or "tile"..id,
+                    bg_effect_1=id==20 and "9,60|0,300|0" or "",
+                    next_background_id=id==20 and "21" or fault=="cycle" and "20" or ""}
+            end
+            if k=="backgroundeffect" then return {id=id,name="cloud"} end
+            if k=="picture_offset" then return {id=id,pic_id="icon/hero/test",pic_flip="2",
+                pic_offset="4,8",centre_offset="50|125",scale="0.5,0.75"} end
+            if k=="stronghPos" then return {id=id,pos=fault=="pos" and "bad" or "1260,230"} end
+            local r=read(db,k,id)
+            r.id=id
+            if k=="copy" then r.effect="mist,22,44" end
+            if k=="strongh" then
+                r.icon_id="77"; r.name="Point "..id; r.strongh_location="88|120"
+                r.level_require=id==103 and "110" or "1"; r.combat="999"
+                if fault=="owner" then r.at_copy_id="999" end
+            end
+            return r
+        end
+        local older=view.chapters[2]
+        local saved=older.stages
+        cjson.null={}
+        c.stages[1].stars,c.stages[1].maxStars=cjson.null,cjson.null
+        local map=require("scripts/campaign_map")
+        older.stages={{id=102,open=true,stars=cjson.null,maxStars=cjson.null}}
+        assert(map.read(older).points[102].stars==nil)
+        older.stages[1].stars="2"
+        assert(not pcall(map.read,older))
+        older.stages[1].stars=4
+        assert(not pcall(map.read,older))
+        older.stages[1].stars=2
+        older.stages[1].id=103
+        assert(not pcall(map.read,older))
+        older.stages[1].id=102
+        older.stages[1].maxStars=1
+        assert(not pcall(map.read,older))
+        older.stages={{id=102,open=true,stars=2,maxStars=3}}
+        local start=#requests
+        local building=activeCell:getUIByName("Panel_building").children[1]
+        local function tap() diagnostic=nil; press(building) end
+        for _,why in ipairs({"path","cycle","pos","owner"}) do
+            fault=why
+            tap()
+            assert(diagnostic and not opened.UI_cuplicate_main,why)
+        end
+        fault=nil
+        local before=CCFileUtils
+        CCFileUtils={sharedFileUtils=function() return {fullPathForFilename=function(_,s)
+            if s:find("icon/hero/test",1,true) then return s end
+            return "/"..s
+        end} end}
+        tap()
+        assert(diagnostic and diagnostic:find("icon/hero/test") and not opened.UI_cuplicate_main,diagnostic)
+        CCFileUtils=before
+        tap()
+        local detail=assert(opened.UI_cuplicate_main,diagnostic)
+        assert(detail.events,diagnostic)
+        local bg=detail:getUIByName("Panel_bg").children
+        assert(bg[1].children[2].position.x==950 and bg[1].children[1].children[1].y==-384)
+        assert(bg[1].children[1].children[2].position.y==300 and bg[2].y==-320)
+        assert(bg[2].children[1].position.y==44 and bg[3].y==-320)
+        assert(bg[3].children[1].position.y==282 and bg[3].children[1].position.x==1260)
+        local scroll=detail:getUIByName("ScrollView_4")
+        assert(scroll.inner.width==1900 and scroll.inner.height==820 and scroll.jump.x>70)
+        assert(detail:getUIByName("Button_last").visible and not detail:getUIByName("Button_next").visible)
+        local point=opened.UI_cuplicate_judian
+        local head=point:getUIByName("Panel_army").children[1]
+        assert(head.anchor.x==0.25 and head.anchor.y==0.5 and head.sx==0.5 and head.sy==0.75 and head.flip)
+        assert(head.rect[1]==4 and head.rect[3]==196 and head.rect[4]==242)
+        assert(tonumber(point:getUIByName("Label_combat_num").text)==999 and not point:getUIByName("Image_star1").visible)
+        assert(detail:getUIByName("Label_starTotal").text=="/3")
+        press(head)
+        assert(notices[#notices]:find("110"))
+        detail.events.Button_formation()
+        assert(formations==1)
+        fault="cycle"
+        detail.events.Button_last()
+        assert(not detail.root.removed and diagnostic:find("Cycle"))
+        fault=nil
+        detail.events.Button_last()
+        local previous=opened.UI_cuplicate_main
+        assert(previous~=detail and detail.root.removed and previous.events,diagnostic)
+        assert(previous:getUIByName("Panel_bg").children[3].children[1].position.x==88)
+        local passed=opened.UI_cuplicate_judian
+        assert(passed:getUIByName("Image_star2").visible and not passed:getUIByName("Image_star3").visible)
+        press(passed:getUIByName("Panel_army").children[1])
+        assert(notices[#notices]:find("trận"))
+        local count=#notices
+        press(head); detail.events.Button_back(); detail.events.Button_formation()
+        assert(#notices==count and formations==1 and not previous.root.removed)
+        previous.events.Button_next()
+        assert(previous.root.removed and opened.UI_cuplicate_main~=previous,diagnostic)
+        opened.UI_cuplicate_main.events.Button_back()
+        assert(opened.UI_cuplicate_main.root.removed and not p.root.removed and #requests==start)
+        older.stages=saved
+        c.stages[1].stars,c.stages[1].maxStars,cjson.null=nil,nil,nil
+        data.row,data.ids,CCDirector,CCScaleBy,ImageView=read,keys,dir,scale,images
+    end
     c.stars,c.passed=3,1
     order="1001|2001"
     diagnostic=nil

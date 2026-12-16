@@ -111,6 +111,11 @@ for loading_effect in ("shuaxindaiji", "chuchangyunTX", "loadingjindutiaoTX", "l
     RUNTIME_RESOURCES.update(f"ArmatureRes/common/{loading_effect}.{ext}" for ext in ("pvr.ccz", "plistb", "xmlb"))
 RUNTIME_RESOURCES.update(f"ArmatureRes/bag/hechenganniuTX.{ext}" for ext in ("pvr.ccz", "plistb", "xmlb"))
 RUNTIME_RESOURCES.update(f"gameImage/copyRoad/road_bg{i}.jpg" for i in range(1,6))
+RUNTIME_RESOURCES.update(p.relative_to(RES_RAW).as_posix()
+                         for p in (RES_RAW / "gameImage/copyBg").glob("*.jpg"))
+for source in (RES_RAW / "ArmatureRes/sceneEffect").glob("*.xmlb"):
+    RUNTIME_RESOURCES.update(f"ArmatureRes/sceneEffect/{source.stem}.{ext}"
+                             for ext in ("pvr.ccz", "plistb", "xmlb"))
 for name in ("fubensuipianTX_1", "fubensuipianTX_2", "fubenjian",
              *(p.stem for p in (RES_RAW / "ArmatureRes/copy").glob("fubenjianzhu_*.xmlb"))):
     RUNTIME_RESOURCES.update(f"ArmatureRes/copy/{name}.{ext}" for ext in ("pvr.ccz","plistb","xmlb"))
@@ -232,6 +237,13 @@ CONTROLLERS = (
     "game.struct.link.LinkDto",
     "game.modules.copy.CopyConsts",
     "game.modules.copy.CopyProxy",
+    "game.dbReader.BackgroundReader",
+    "game.dbReader.PictureOffsetReader",
+    "game.modules.copy.copyPanel.CopyPanel",
+    "game.modules.copy.copyPanel.CopyBgSprite",
+    "game.modules.copy.copyPanel.CopyBgCell",
+    "game.modules.copy.copyPanel.CopyRoadSprite",
+    "game.modules.copy.copyPanel.CopyPointItem",
     "game.struct.copy.CopyChapterDto",
     "game.dbReader.CurrentConfigReader",
     "game.modules.copy.CopyFresherRewardPanel",
@@ -357,6 +369,8 @@ def asset_files(layouts, hud_paths, layout_frames):
         "database/function_node.db",
         "database/copy.db",
         "database/copy_small.db",
+        "database/background.db",
+        "database/picture_offset.db",
         "jsonUI/publicSource/bg/public_bg_copyName.png",
         "jsonUI/publicSource/word/public_word_title_putongfuben.png",
         "jsonUI/publicSource/word/public_word_title_jingyingfuben.png",

@@ -94,7 +94,7 @@ local function chapterData(view,kind)
         local row=data.row(db,tableName,id)
         assert(tonumber(row.copy_type)==kind)
         local offset=data.fields(((row.icon_offset or ""):gsub(",","|")),"|")
-        local nextId=tonumber(row.next_copy)
+        local nextId,prevId=tonumber(row.next_copy),tonumber(row.pre_copy)
         local known,limits=pcall(scores,row)
         local chapter=chapters[id]
         local stars
@@ -110,7 +110,7 @@ local function chapterData(view,kind)
             if not found or found=="" or found==path then picture=nil end
         else picture=nil end
         records[id]={id=id,chapterName=row.chapter,nameWordImage=row.image_name_word,copyType=kind,
-            scores=known and limits or nil,stars=stars,openFuncNamePic=picture,
+            scores=known and limits or nil,stars=stars,openFuncNamePic=picture,preChapterId=chapters[prevId] and prevId,
             nextChapterId=chapters[nextId] and nextId or nil,icon=row.icon,iconOffset={tonumber(offset[1]),tonumber(offset[2])},
             name=row.name,isShow=tonumber(row.is_show),level_limit=tonumber(row.level_require),
             requireChapters=ids(row.require_copy_id),fc_require=tonumber(row.fc_require)}
@@ -218,7 +218,7 @@ local function bindReward(host,layout,modules,env,proxy,panel,active,view,unavai
     end
 end
 
-local function showMap(host,layout,modules,env,proxy,parent,view,kind,message,active)
+local function showMap(host,layout,modules,env,proxy,parent,view,kind,message,active,enter)
     local visible,last,records,opened,complete=chapterData(view,kind)
     if not last then return false end
     local page=layout("UI_cuplicate_chooseBg")
@@ -285,11 +285,25 @@ local function showMap(host,layout,modules,env,proxy,parent,view,kind,message,ac
             local ok=pcall(function() host.armature(key); module._initBuildingArmature(self,name) end)
             if not ok then host.log("Unavailable chapter animation "..key) end
         end
+        function model:cellSelectedBySelf()
+            if self._selectedCb then self._selectedCb() end
+        end
         function model:_openChapter()
-            if active() then message(opened[self._chapterId] and "Chưa hỗ trợ vào trận." or "Chương chưa mở.") end
+            if active() then module._openChapter(self) end
         end
         model:setData(entry,index)
         model:_addEvents()
+    end
+    local dispatch=env.moduleManager.open
+    env.panelNameConst.copyPanel="copyPanel"
+    env.moduleManager.open=function(key,args)
+        if key~="copyPanel" then return dispatch(key,args) end
+        if not active() then return end
+        for _,chapter in ipairs(view.chapters) do
+            if chapter.kind==kind and chapter.id==args.copyChapterId and chapter.open==true then
+                return enter(chapter,records[chapter.id],args.backBtnCb,records)
+            end
+        end
     end
     local function list(name,suffix)
         local widget=page:getUIByName(name)
@@ -327,7 +341,7 @@ local function showMap(host,layout,modules,env,proxy,parent,view,kind,message,ac
     return page
 end
 
-function campaign.open(host,layout,open,close,current,profile,notify,unavailable,sync,previous)
+function campaign.open(host,layout,open,close,current,profile,notify,unavailable,sync,previous,formation)
     local function message(text) notify("Phó bản",text) end
     campaign.read(host,function(view)
         if previous and not current(previous) then return end
@@ -395,7 +409,7 @@ function campaign.open(host,layout,open,close,current,profile,notify,unavailable
                     end
                     panel.dismissReward()
                     panel:getUIByName("Image_boxBg"):setVisible(false)
-                    campaign.open(host,layout,open,close,current,profile,notify,unavailable,sync,panel)
+                    campaign.open(host,layout,open,close,current,profile,notify,unavailable,sync,panel,formation)
                 end
                 host.request("beginCampaignClaim",{m.chapters,view.revision,m.claimRevision},
                     "(ILjava/lang/String;Ljava/lang/String;)Z",finish,function() finish("server_unavailable") end)
@@ -428,9 +442,49 @@ function campaign.open(host,layout,open,close,current,profile,notify,unavailable
             end
             local tabs=setmetatable({_playTouchBeginSound=function() host.playEffect(2) end},
                 {__index=require("scripts/ui/TabButtonList")})
-            local page,selected
+            local page,selected,detail,generation
+            local dispatch=env.moduleManager.open
+            local function enter(chapter,record,back,records,old)
+                if detail~=old or pending or not active() then return end
+                local origin=page
+                local function live() return active() and page==origin end
+                local function render()
+                    if not live() or detail~=old or pending then return end
+                    local scene
+                    local function showing() return scene and detail==scene and live() end
+                    local function leave()
+                        if not showing() then return end
+                        detail=nil
+                        scene.root:removeFromParentAndCleanup(true)
+                        back()
+                    end
+                    local function adjacent(id)
+                        if not records[id] then return end
+                        for _,other in ipairs(view.chapters) do
+                            if other.id==id and other.kind==chapter.kind and other.open==true then return other end
+                        end
+                    end
+                    local function navigate(id)
+                        local other=adjacent(id)
+                        if showing() and other then enter(other,records[id],back,records,scene) end
+                    end
+                    local ok,result=pcall(require("scripts/campaign_map").render,host,layout,
+                        chapter,record,view.level,showing,leave,message,unavailable,adjacent,navigate,formation)
+                    if not ok then
+                        host.log("Campaign chapter "..chapter.id..": "..tostring(result))
+                        message("Chưa đủ dữ liệu hoặc tài nguyên bản đồ chương.")
+                        return
+                    end
+                    scene=result
+                    panel.dismissReward()
+                    panel.root:addChild(scene.root,100)
+                    detail=scene
+                    if old then old.root:removeFromParentAndCleanup(true); old=nil end
+                end
+                host.loading.switch(render,function() if live() then message("Không tải được bản đồ chương.") end end)
+            end
             local function selectKind(kind,button)
-                if not active() then return end
+                if not active() or detail then return end
                 if panel.dismissReward then panel.dismissReward() end
                 if kind==2 and not gate(nil,21) or kind==3 and not gate(nil,27) then
                     tabs:setDefaultSelect(selected); return
@@ -448,7 +502,11 @@ function campaign.open(host,layout,open,close,current,profile,notify,unavailable
                 state._fresherRewardBgImg:setVisible(false)
                 if not view then message("Chưa có dữ liệu tiến độ hoặc cấu hình phụ bản đã xác minh."); return end
                 if kind==1 and not pcall(reward) then message("Mốc thưởng chưa khớp với cấu hình máy chủ.") end
-                local ok,result=pcall(showMap,host,layout,modules,env,proxy,field("Panel_bg"),view,kind,message,active)
+                env.moduleManager.open=dispatch
+                generation={}
+                local identity=generation
+                local function tabActive() return active() and generation==identity and not detail end
+                local ok,result=pcall(showMap,host,layout,modules,env,proxy,field("Panel_bg"),view,kind,message,tabActive,enter)
                 if ok and result then page=result
                 else
                     if not ok then host.log("Campaign map: "..tostring(result)) end

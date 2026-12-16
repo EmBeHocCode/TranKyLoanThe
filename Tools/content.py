@@ -134,7 +134,7 @@ def image_path(relative):
 
 
 def display_rules(views,w,h):
-    require(type(views) is dict and set(views)<= {"bag","formation","battle","lobby","reward"}, "unknown view")
+    require(type(views) is dict and set(views)<= {"bag","roster","equipment","formation","battle","lobby","reward"}, "unknown view")
     for rule in views.values():
         require(type(rule) is dict and set(rule)<= {"scale","offset","anchor","crop","size","aspect"}, "unknown transform")
         require(rule.get("aspect","fit") in ("fit","fill","stretch"), "unknown aspect")
@@ -206,14 +206,39 @@ def lua_manifest(pack,revision):
 
 
 def category(path):
+    lower=path.lower()
+    if lower.endswith((".ttf",".otf",".fnt")):
+        return "Fonts"
+    if lower.startswith("sound/"):
+        if lower.startswith("sound/bgm"):
+            return "Audio/BGM"
+        if lower.startswith(("sound/voice","sound/audio_")):
+            return "Audio/Voice" if lower.startswith("sound/voice") else "Audio/Unclassified"
+        return "Audio/SFX" if lower.startswith(("sound/ui_","sound/hit","sound/buff","sound/tx_")) else "Audio/Unclassified"
+    for prefix,group in (
+        ("gameimage/icon/skill/","Icons/Skills"),("gameimage/icon/jobskill/","Icons/Skills"),
+        ("gameimage/icon/petskill/","Icons/Skills"),("gameimage/icon/buff/","Icons/Buffs"),
+        ("gameimage/icon/armbig/","Icons/Equipment"),("gameimage/icon/equipbig/","Icons/Equipment"),
+        ("gameimage/frame/","UI/Frames"),("jsonui/publicsource/avatar_box/","UI/Frames"),
+        ("jsonui/publicsource/button/","UI/Buttons"),("jsonui/publicsource/main_button/","UI/Buttons"),
+        ("gameimage/body/","Characters/FullBody"),("gameimage/lihui","Characters/Portraits"),
+        ("spineres/lihui/","Characters/Portraits"),("armatureres/hero/","Characters/Models"),
+        ("spineres/hero/","Characters/Models"),("spineres/effect/","Effects"),
+        ("gameimage/icon/fashion/","Characters/Skins"),("gameimage/scenebg/","Maps"),
+        ("gameimage/icon/monster/","Monsters"),("gameimage/icon/npc/","NPCs"),
+        ("armatureres/npc/","NPCs"),("spineres/npc/","NPCs")):
+        if lower.startswith(prefix):
+            return group
+    if lower.startswith("jsonui/") and lower.endswith("panel.pb"):
+        return "UI/Panels"
     for prefix,group in (
         ("gameImage/icon/item/","Icons/Items"),("gameImage/icon/hero/","Icons/Heroes"),
         ("gameImage/icon/ArmSmall/","Icons/Equipment"),("gameImage/icon/EquipSmall/","Icons/Equipment"),
-        ("gameImage/icon/","Icons/Other"),("ArmatureRes/hero/","Characters"),("spineRes/hero/","Characters"),
+        ("gameImage/icon/","Icons/Other"),
         ("ArmatureRes/monster/","Monsters"),("spineRes/monster/","Monsters"),
         ("gameImage/copy","Maps"),("gameImage/map/","Maps"),("ArmatureRes/main/","UI/HUD"),
         ("jsonUI/UI_main_","UI/HUD"),("jsonUI/","UI/Layouts" if path.endswith(".pb") else "UI/Textures"),
-        ("ArmatureRes/","Effects"),("spineRes/","Animations"),("sound/","Audio"),
+        ("ArmatureRes/","Effects"),("spineRes/","Animations"),
         ("font","Fonts"),("database/","Config")):
         if path.startswith(prefix):
             return group
@@ -312,11 +337,28 @@ def manifest(apk,target):
 
 def main():
     cli=argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("action",choices=["import","export","validate","manifest"])
+    cli.add_argument("action",choices=["import","export","validate","manifest","library","lookup"])
     cli.add_argument("source",type=Path)
     cli.add_argument("target",type=Path,nargs="?")
     cli.add_argument("--module",choices=list(SPECS))
+    cli.add_argument("--pack",type=Path)
+    cli.add_argument("--template",type=int)
+    cli.add_argument("--key")
+    cli.add_argument("--path")
+    cli.add_argument("--category")
+    cli.add_argument("--name")
+    cli.add_argument("--limit",type=int,default=20)
     args=cli.parse_args()
+    if args.action=="library":
+        from resource_index import build_index
+        pack,revision=verified(args.pack) if args.pack else (None,None)
+        build_index(args.source,root(),ROOT/"Resources/Local",SOURCES,pack,revision,category,png,checked_plist)
+        return
+    if args.action=="lookup":
+        from resource_index import lookup
+        print(json.dumps(lookup(args.source,args.template,args.key,args.path,args.category,args.name,
+                                args.module,args.limit),ensure_ascii=True))
+        return
     if args.action=="validate":
         print(verified(args.source)[1])
         return

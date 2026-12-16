@@ -6,5 +6,7 @@
   "referenceResources": "assets/res",
   "processedResources": "exported/res",
   "processedLayouts": "exported/ui_layouts",
+  "resourceInventory": "reports/decode_all.csv",
+  "processedMetadata": "exported/metadata",
   "runtimeUnlockExport": "reports/client_features/runtime_config_1.4.4199.json"
 }

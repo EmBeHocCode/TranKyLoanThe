@@ -1,11 +1,15 @@
 """Exercise the local importer against approved reference icons, without writing to them."""
 import copy
+import csv
+import hashlib
 import plistlib
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
 
 import content
+import resource_index
 
 
 class CatalogTests(unittest.TestCase):
@@ -61,6 +65,62 @@ class CatalogTests(unittest.TestCase):
         frame["rotated"]=False
         with self.assertRaises(ValueError):
             content.checked_plist("ui/a.plist",plistlib.dumps(atlas))
+
+    def test_library_keeps_original_and_processed_separate(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder=Path(work)
+            source=folder/"source"
+            local=folder/"local"
+            local.mkdir()
+            db=folder/"index.sqlite3"
+            icon=self.pack["templates"][0]
+            rel=icon["path"]
+            original=source/"assets/res"/rel
+            original.parent.mkdir(parents=True)
+            original.write_bytes(b"\xfe"*4)
+            exported=source/"exported/res"/rel
+            exported.parent.mkdir(parents=True)
+            exported.write_bytes(content.image_path(rel).read_bytes())
+            (local/"broken.png").write_bytes(b"damaged")
+            inventory=source/"reports/decode_all.csv"
+            inventory.parent.mkdir()
+            with inventory.open("w",newline="") as f:
+                writer=csv.writer(f)
+                writer.writerow("path source_bytes source_sha256 signature status width height outputs".split())
+                writer.writerow([rel,4,hashlib.sha256(original.read_bytes()).hexdigest(),
+                                 "FEFEFEFE","complete","","","exported/res/"+rel])
+            def build():
+                resource_index.build_index(db,source,local,content.SOURCES,dict(self.pack,templates=[icon]),
+                    "test",content.category,content.png,content.checked_plist)
+            build()
+            with self.assertRaises(FileExistsError):
+                build()
+            def search(**filters):
+                return resource_index.lookup(db,**filters)["matches"]
+            self.assertEqual(["opaque","png_checked"],[x["status"] for x in search(asset=rel)])
+            self.assertEqual("extension_mismatch",search(name="broken")[0]["status"])
+            self.assertEqual(1,len(search(template=icon["templateId"],key=icon["key"],
+                name=icon["name"],module=icon["kind"],category=content.category(rel))))
+            self.assertEqual([],search(key="' OR 1=1 --"))
+            self.assertEqual(b"\xfe"*4,original.read_bytes())
+            with self.assertRaises(ValueError):
+                search(limit=0)
+            with sqlite3.connect(db) as conn:
+                self.assertEqual("ok",conn.execute("PRAGMA integrity_check").fetchone()[0])
+            conn.close()
+
+    def test_unsafe_index_references(self):
+        for name in ("../file","/root/file","C:/file","folder\\item","a/../item",""):
+            self.assertFalse(resource_index.safe(name))
+        self.assertTrue(resource_index.safe("jsonUI/UI_main_head.pb"))
+
+    def test_display_contexts_and_limits(self):
+        content.display_rules({"roster":{"crop":[0,1,80,79]},"equipment":{"offset":[-1,1]},
+                               "reward":{"scale":0.5,"anchor":[0,1]}},80,80)
+        for rule in ({"scale":True},{"anchor":[0,2]},{"crop":[0,1,80,80]},
+                     {"offset":[0]},{"aspect":"skew"},{"size":[0,1]}):
+            with self.subTest(rule=rule),self.assertRaises(ValueError):
+                content.display_rules({"roster":rule},80,80)
 
 
 if __name__=="__main__":

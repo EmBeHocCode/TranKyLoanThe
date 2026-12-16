@@ -1,11 +1,11 @@
 local describeHero = require("scripts/hero_view")
 local controllers = require("scripts/controller")
 
-local function bind(host, open, layout, closePanel, profile, avatarPath, notify, unavailable, syncProfile)
+local function bind(host, open, layout, closePanel, profile, avatarPath, notify, unavailable, syncProfile, jump)
     local controller = controllers()
     local choice = controller("HeroChoosePanel")
     local item = controller("HeroChooseItem")
-    local board, chooser
+    local board, chooser, sourceGuide
     local generation = 0
 
     local function decode(method)
@@ -14,7 +14,14 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         if ok and type(value) == "table" then return value end
     end
 
+    local function closeGuide()
+        if not sourceGuide then return false end
+        sourceGuide.root:removeFromParentAndCleanup(true)
+        sourceGuide=nil
+        return true
+    end
     local function dismiss()
+        closeGuide()
         if not chooser then return false end
         chooser.root:removeFromParentAndCleanup(true)
         chooser = nil
@@ -231,6 +238,24 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             if node then node:setVisible(false) end
         end
         local levelPanel,levelRequest,materialNodes=nil,0,{}
+        local sources,levelIds={},{}
+        environment.panelNameConst={bagGuidePanel="bagGuidePanel"}
+        environment.moduleManager={open=function(route,args)
+            if chooser~=panel or sourceGuide then return end
+            local stock=args and sources[args.data]
+            if route~="bagGuidePanel" or not stock or args.type~=stock.kind then unavailable(); return end
+            local current
+            local function active() return chooser==panel and current~=nil and sourceGuide==current end
+            local ok,view=pcall(require("scripts/material_guide"),host,layout,modules,profile,args,stock,
+                active,closeGuide,jump,message,unavailable)
+            if not ok then
+                host.log("Material guide: "..tostring(view))
+                message("Chưa đọc được thông tin nguồn nguyên liệu.")
+                return
+            end
+            current,sourceGuide=view,view
+            panel.root:addChild(view.root,100)
+        end}
         local levelQuote,levelPending
         local function refreshDetail()
             dismiss()
@@ -289,13 +314,13 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             end
             result.authorized=allowed
         end
-        local function displayMaterials(items)
-            assert(type(items)=="table" and #items==4)
+        local function displayMaterials(items,stock)
+            assert(stock or type(items)=="table" and #items==4)
             local config=data.row("current_config","current_config",1)
             local order=data.fields((config.exp_item:gsub(",","|")),"|")
             assert(#order==4)
-            local byId,quantities={},{}
-            for _,item in ipairs(items) do
+            local byId,quantities,exact={},{},{}
+            for _,item in ipairs(items or {}) do
                 assert(not byId[item.templateId] and type(item.quantity)=="string" and item.quantity:match("^%d+$"))
                 byId[item.templateId]=item
                 quantities[item.templateId]=tonumber(item.quantity)
@@ -304,12 +329,17 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             environment.mainData.bagData={getNumByTempId=function(_,id) return quantities[id] end}
             for index,raw in ipairs(order) do
                 local id=tonumber(raw)
+                if stock then
+                    local amount=data.material(stock,hero,id,false)
+                    byId[id]={templateId=id,table=assert(data.itemTable(id)),quantity=amount.held,owned=amount.owned}
+                    quantities[id]=tonumber(amount.held)
+                end
                 local stack=assert(byId[id])
                 byId[id]=nil
                 local kind=stack.table
                 assert(kind=="item_normal" or kind=="item_direct" or kind=="item_randgift" or kind=="item_godarm_gem")
                 local row=data.row(kind=="item_normal" and kind or "item",kind,id)
-                assert(tonumber(row.hero_provide_exp)==stack.unitExp and row.small_pic:match("^item/[%w_.-]+$"))
+                assert((stock or tonumber(row.hero_provide_exp)==stack.unitExp) and row.small_pic:match("^item/[%w_.-]+$"))
                 local path="gameImage/icon/"..row.small_pic..".png"
                 local quality=tonumber(row.quality)
                 assert(modules("BaseItemIcon").ColorMap[quality] and CCFileUtils:sharedFileUtils():fullPathForFilename(path)~=path)
@@ -321,12 +351,15 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                     environment.itemIconSizeTypeConst.ITEM_ICON_TYPE_77)
                 adapter.itemIcon[id],adapter.itemPlus[id]=icon,levelPanel:getUIByName("Image_plus"..index)
                 levelPanel:getUIByName("Image_exp"..index):addChild(icon.root)
+                exact[id]=stack.quantity
                 materialNodes[index]=icon.root
+                levelIds[index]=id
+                sources[id]={kind="item",table=stack.table,owned=stack.owned or stack.quantity}
             end
             modules("HeroLvUpUIAdapter").onBagChange(adapter)
-            for _,stack in ipairs(items) do
+            for id,quantity in pairs(exact) do
                 -- Keep the exact 64-bit count after the baseline opacity check.
-                adapter.itemIcon[stack.templateId].lblIconNum:setText(stack.quantity)
+                adapter.itemIcon[id].lblIconNum:setText(quantity)
             end
         end
         local function clearMaterials()
@@ -339,16 +372,21 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             local current=levelRequest
             host.request("beginLevelCheck",{hero.id},"(Ljava/lang/String;)Z",function(status)
                 if chooser ~= panel or current~=levelRequest then return end
-                if status ~= "ok" then unavailable(); return end
+                local readOnly=status=="materials_only"
+                if status ~= "ok" and not readOnly then unavailable(); return end
                 local result = decode("levelCheck")
-                if not result or result.level~=hero.level or type(result.limit) ~= "number" then
+                if not result or result.level~=hero.level or (not readOnly and type(result.limit) ~= "number") then
                     readFailed(); return
                 end
                 if not levelPanel then
                     levelPanel = layout("UI_heroDetail_levelUpBg")
                     local adapter = modules("HeroLvUpUIAdapter")
                     local events = adapter.createEventTable({onButtonAuto=function() submitLevel("auto") end,
-                        onButtonLvUp=function(_,n) if n==1 then submitLevel("single") end end,onTouchSlot=unavailable})
+                        onButtonLvUp=function(_,n) if n==1 then submitLevel("single") end end,
+                        onTouchSlot=function(_,i)
+                            if not levelIds[i] then unavailable(); return end
+                            adapter.onTouchSlot({itemList=levelIds},i)
+                        end})
                     levelPanel:addEvent(events)
                     levelPanel:addTouchBeginSoundMap(adapter.createTabSound())
                     panel.root:addChild(levelPanel.root)
@@ -367,9 +405,12 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                     end
                 end
                 result.authorized=nil
-                if not pcall(displayMaterials,result.materials) then
+                if not pcall(displayMaterials,result.materials,readOnly and result or nil) then
+                    sources,levelIds={},{}
                     clearMaterials()
                     message("Chưa khớp dữ liệu vật phẩm EXP giữa máy chủ và client.")
+                elseif readOnly then
+                    levelQuote=nil
                 elseif not pcall(validateOffers,result) then
                     message("Định mức EXP chưa khớp với client.")
                 else
@@ -377,7 +418,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                 end
                 -- HeroLvUpUIAdapter.updateValue uses progress within this level, not EXP held in the bag.
                 levelPanel:getUIByName("Label_level"):setText(tostring(result.level))
-                local known = type(result.currentExp)=="number" and type(result.levelExp)=="number" and result.levelExp>0
+                local known = not readOnly and type(result.currentExp)=="number" and type(result.levelExp)=="number" and result.levelExp>0
                 local bar = levelPanel:getUIByName("ProgressBar_7")
                 bar:setVisible(known)
                 if known then
@@ -386,7 +427,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                         pcall(attributes.level,levelPanel,result)
                     end
                 end
-                levelPanel:getUIByName("Label_exp"):setText(known and (result.currentExp .. "/" .. result.levelExp)
+                levelPanel:getUIByName("Label_exp"):setText(readOnly and "Chưa có định mức EXP" or known and (result.currentExp .. "/" .. result.levelExp)
                     or (result.reason=="level_limit" and "Đã đạt giới hạn cấp" or "Chưa có dữ liệu EXP"))
             end,readFailed)
         end
@@ -397,6 +438,8 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                 isCanProgress=function() return type(record.progress_id)=="string" and record.progress_id~="" end}}
         local progressPage,infoPage
         function state:_tabBtnsHandler(page)
+            closeGuide()
+            sources,levelIds={},{}
             levelRequest=levelRequest+1
             levelQuote=nil
             if infoPage then infoPage.root:setVisible(page==base.PAGE_INFO) end
@@ -407,7 +450,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                 local request=levelRequest
                 local function active() return chooser==panel and request==levelRequest end
                 progressPage=require("scripts/hero_evolution").open(host,layout,panel,hero,record,
-                    modules,environment,decode,active,refreshDetail,message,unavailable,attributes)
+                    modules,environment,decode,active,refreshDetail,message,unavailable,attributes,sources)
             elseif page == base.PAGE_INFO then
                 if not infoPage and attributes then
                     local success,result=pcall(attributes.open,panel)
@@ -698,7 +741,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         end, readFailed)
     end
 
-    return {open = function(slot) load(slot, slot ~= nil) end, dismiss = dismiss, reset = reset,
+    return {open = function(slot) load(slot, slot ~= nil) end, dismiss = function() return closeGuide() or dismiss() end, reset = reset,
         inspect = function(parent,hero,refreshRoster)
             local name, _, _, _, qualification = describeHero(hero,profile,avatarPath)
             detail(parent,{id=hero.id,name=name,level=hero.level,isMain=hero.isMain,qualification=qualification,

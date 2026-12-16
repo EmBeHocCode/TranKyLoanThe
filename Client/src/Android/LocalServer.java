@@ -190,13 +190,29 @@ final class LocalServer {
     synchronized boolean readEvolution(String hero) {
         String session = bearer;
         if (session == null) return false;
-        return begin(() -> {
-            JSONObject value = request("GET", ROSTER + "/evolution?heroId=" + Long.parseLong(hero), session, null);
-            value.put("revision", Long.toString(value.getLong("revision")));
-            Result result = new Result("ok",null,null);
-            result.evolution = value.toString();
-            return result;
-        });
+        return begin(() -> progression(session,hero,true));
+    }
+
+    private static Result progression(String session,String hero,boolean evolution)
+            throws IOException, JSONException, RequestFailure {
+        String query="?heroId="+Long.parseLong(hero);
+        String status="ok";
+        JSONObject value;
+        try {
+            value=request("GET",ROSTER+(evolution ? "/evolution" : "/level-check")+query,session,null);
+        } catch (RequestFailure failure) {
+            boolean missing=evolution ? "evolution_unverified".equals(failure.code)
+                : "level_policy_unavailable".equals(failure.code) || "exp_curve_unavailable".equals(failure.code);
+            if (!missing) throw failure;
+            value=request("GET",ROSTER+"/materials"+query,session,null);
+            if (!hero.equals(value.getString("heroId"))) throw new RequestFailure("stale_profile");
+            status="materials_only";
+        }
+        value.put("revision",Long.toString(value.getLong("revision")));
+        Result result=new Result(status,null,null);
+        if (evolution) result.evolution=value.toString();
+        else result.level=value.toString();
+        return result;
     }
 
     synchronized boolean evolveHero(String hero, int rule, String revision, String config) {
@@ -242,12 +258,7 @@ final class LocalServer {
     synchronized boolean levelCheck(String hero) {
         String session = bearer;
         if (session == null) return false;
-        return begin(() -> {
-            JSONObject value = request("GET",ROSTER + "/level-check?heroId=" + Long.parseLong(hero),session,null);
-            Result result = new Result("ok",null,null);
-            result.level = value.toString();
-            return result;
-        });
+        return begin(() -> progression(session,hero,false));
     }
 
     synchronized boolean readAssets() {

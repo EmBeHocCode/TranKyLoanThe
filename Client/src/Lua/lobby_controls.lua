@@ -156,8 +156,14 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         end, unavailableRoster)
     end
 
+    local feature
     formation = require("scripts/formation_controls")(
-        host, open, layout, close, profile, avatarPath, notify, unavailable, sync)
+        host, open, layout, close, profile, avatarPath, notify, unavailable, sync,
+        function(key)
+            if not feature or not feature[key] then unavailable(); return false end
+            feature[key]()
+            return true
+        end)
 
     local equipment = assets.equipment
 
@@ -253,7 +259,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
     end
     local items = require("scripts/item_bag")(host, open, layout, close, notify, unavailable, profileOptions.config, assets,
         function(panel) return panel==openPanel end,sync)
-    local feature = {beibao = items, zhenrong = formation.open, wujiang = heroes, zhuangbeibeibao = equipment,
+    feature = {beibao = items, zhenrong = formation.open, wujiang = heroes, zhuangbeibeibao = equipment,
         fuben = transition(campaign), youjian = mail}
     feature.huodong = require("scripts/growth_rewards")(host,open,layout,close,
         function(panel) return panel==openPanel end,sync,notify,profile)

@@ -80,7 +80,7 @@ local function verify(hero,record,view)
     return expected
 end
 
-function evolution.open(host,layout,parent,hero,record,modules,environment,decode,active,refresh,notify,unavailable,attributes)
+function evolution.open(host,layout,parent,hero,record,modules,environment,decode,active,refresh,notify,unavailable,attributes,sources)
     local page=layout("UI_heroDetail_progress")
     parent.root:addChild(page.root)
     local adapter=modules("HeroProgressUIAdapter")
@@ -106,8 +106,14 @@ function evolution.open(host,layout,parent,hero,record,modules,environment,decod
                 end
             end,failed)
     end
-    local binding={onButtonProgress=submit,onButtonProgressAuto=unavailable,
-        onTouchSlot1=unavailable,onTouchSlot2=unavailable,onTouchSlot3=unavailable}
+    local binding={onButtonProgress=submit,onButtonProgressAuto=unavailable,heroInfo={htid=hero.templateId}}
+    for i=1,3 do
+        local touch=adapter["onTouchSlot"..i]
+        binding["onTouchSlot"..i]=function(self)
+            if not active() or pending or not self.progress_record then return end
+            touch(self)
+        end
+    end
     page:addEvent(adapter.createEventTable(binding))
     page:addTouchBeginSoundMap(adapter.createTabSound())
     get("Label_levelBefore"):setText(tostring(hero.evolve or 0))
@@ -121,8 +127,22 @@ function evolution.open(host,layout,parent,hero,record,modules,environment,decod
     for i=1,3 do
         for _,key in ipairs({"Image_frame","Image_plus","Label_num","Label_name"}) do get(key..i):setVisible(false) end
     end
-    local function render(view)
-        local expected=verify(hero,record,view)
+    local function render(view,readOnly)
+        local expected
+        if readOnly then
+            local step=(hero.evolve or 0)+1
+            expected=rule(hero.templateId,record,step,positive(ids(record)[step]))
+            local materials={}
+            for i=1,3 do
+                local cost=({expected.item,expected.hero,expected.extra})[i]
+                if cost then
+                    local count=data.material(view,hero,cost.templateId,i==2)
+                    materials[#materials+1]={slot=i,templateId=cost.templateId,required=cost.count,
+                        held=count.held,owned=count.owned,table=i==2 and "hero" or assert(data.itemTable(cost.templateId))}
+                end
+            end
+            view={step=step,copper=expected.copper,materials=materials}
+        else expected=verify(hero,record,view) end
         local amounts={}
         local localRow={progress_item_cost={},progress_hero_cost={},progress_new_item_id={}}
         local state={progress_record=localRow,isProtagonist=hero.isMain,label_name2=get("Label_name2"),
@@ -172,8 +192,15 @@ function evolution.open(host,layout,parent,hero,record,modules,environment,decod
         get("Label_levelAfter"):setText(tostring(view.step))
         state.label_waste:setVisible(true)
         adapter.updateCopper(state,view.copper)
-        if attributes then pcall(attributes.progress,page,view) end
-        if view.eligible==true then ready=view; status(nil)
+        if attributes and not readOnly then pcall(attributes.progress,page,view) end
+        for _,m in ipairs(view.materials) do
+            local heroCost=m.slot==2
+            sources[m.templateId]={kind=heroCost and "hero" or "item",table=m.table,
+                owned=m.owned or (not heroCost and m.held or nil)}
+        end
+        binding.progress_record=localRow
+        if readOnly then status(reasons.evolution_unverified)
+        elseif view.eligible==true then ready=view; status(nil)
         else status(reasons[view.reason] or "Chưa đủ điều kiện tiến cấp.") end
     end
     if (hero.evolve or 0)>=#ids(record) then status(lang("heroFormation_15")); return page end
@@ -183,8 +210,8 @@ function evolution.open(host,layout,parent,hero,record,modules,environment,decod
     end
     host.request("beginEvolutionRead",{hero.id},"(Ljava/lang/String;)Z",function(code)
         if not active() then return end
-        if code~="ok" then failed(); return end
-        local ok=pcall(render,decode("evolutionQuote"))
+        if code~="ok" and code~="materials_only" then failed(); return end
+        local ok=pcall(render,decode("evolutionQuote"),code=="materials_only")
         if not ok then ready=nil; status("Dữ liệu tiến cấp chưa khớp với client.") end
     end,failed)
     return page

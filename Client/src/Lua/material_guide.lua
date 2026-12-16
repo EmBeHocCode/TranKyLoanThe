@@ -1,0 +1,205 @@
+-- Shared by HeroLvUpUIAdapter and HeroProgressUIAdapter. Source rows describe
+-- navigation only. A link is never proof of an entitlement or a drop.
+local data=require("scripts/client_data")
+local controllers=require("scripts/controller")
+
+local function ids(raw)
+    if not raw or raw=="" or raw=="0" then return {} end
+    local values=data.fields(raw:gsub("|",","),",")
+    for i,value in ipairs(values) do
+        assert(value:match("^%d+$") and tonumber(value)<=2147483647)
+        values[i]=tonumber(value)
+    end
+    return values
+end
+
+local function guide(host,layout,modules,profile,args,stock,active,close,jump,message,unsupported)
+    local hero=args.type=="hero"
+    local tid=args.data
+    local row=data.row(hero and "hero" or stock.table=="item_normal" and "item_normal" or "item",stock.table,tid)
+    assert(row.name and row.name~="" and type(stock.owned)=="string" and stock.owned:match("^%d+$"))
+    local owned=stock.owned
+    if args.fixNum==-1 then
+        assert(hero and tonumber(owned)>0 and tonumber(owned)<=2147483647)
+        owned=tostring(tonumber(owned)-1)
+    end
+    local info={name=row.name,quality=tonumber(row.quality),init_quality=tonumber(row.init_quality),
+        link=ids(row.link),strongh_link=ids(row.strongh_link),hero_legend_link=ids(row.hero_legend_link)}
+    local panel=layout("UI_guide_panel")
+    local function field(name) return panel:getUIByName(name) end
+    local list=field("ListView_show")
+    local const=modules("LinkGuideConst")
+    local targets=modules("LinkTargetTypeConst")
+    local bags=modules("BagConsts")
+    local function destination(link)
+        local target=targets.TARGET_TYPE_IDS[link[1]]
+        if not target then return end
+        if target==targets.TARGET_TYPE_ITEM_BAG then return "beibao" end
+        if target==targets.TARGET_TYPE_HERO_BAG or target==targets.TARGET_TYPE_HERO_PROGRESS then return "wujiang" end
+        if target==targets.TARGET_TYPE_EQUIP_BAG then return "zhuangbeibeibao" end
+        if target==targets.TARGET_TYPE_ACTIVITY then return "huodong" end
+        if target==targets.TARGET_TYPE_FORMATION then return "zhenrong" end
+        if target==targets.TARGET_TYPE_BAG then
+            return ({[bags.DB_BAG_ITEM]="beibao",[bags.DB_BAG_HERO]="wujiang",
+                [bags.DB_BAG_ARM]="zhuangbeibeibao"})[link[2]]
+        end
+    end
+    local gates={}
+    local function openNode(_,id)
+        if id==120 then return nil end -- huntDeerData has its own switch
+        local record=gates[id] or data.row("function_node","function_node",id)
+        gates[id]=record
+        local level=tonumber(record.require_lv)
+        if level and profile.level<level then return false end
+        if not level or tonumber(record.require_strongh_id) or tonumber(record.vip) then return nil end
+        return true
+    end
+    local routed=false
+    local env=setmetatable({
+        mainData={userdata=profile,openSwitchData={isAlreadyOpen=openNode}},
+        soundConst=setmetatable({SOUND_CHAT_SEND_BTN=58},{__index=g.soundConst}),
+        guideManager={getCurStepName=function() return g.guideManager and g.guideManager.getCurStepName
+            and g.guideManager:getCurStepName() end},
+        linkGuideConst=const,qualityColourConst=modules("QualityColourConst"),itemConsts=modules("ItemConsts"),
+        resPathConst={Icon="gameImage/icon/"},noteConst={BAG_GUIDE_CLOSE="close"},
+        linkTargetManager={linkById=function(_,id,arg)
+            local key=destination({id,arg})
+            if not key or not jump then unsupported(); return end
+            routed=jump(key)
+        end},
+        alertSuspend={showAlert=function(_,text) message(text) end},
+        databaseManager={currentConfigReader={getOneKeySweepLevelLimit=function()
+            return tonumber(data.row("current_config","current_config",1).cleanUp_lv_limit) or 70
+        end},heroReader={getRowById=function() return info end}},
+        itemFactory={getRecord=function() return info end,getItemTypeByTid=function() return stock.table end},
+    },{__index=g})
+    -- Defer network-only proxies. Read chapter names without requesting battle state.
+    local offline={ins=function(self) return self end}
+    local localController=controllers({
+        ["game.modules.copy.copyPanel.CopyInfoDataController"]=offline,
+        ["game.modules.heroLegend.copy.HeroLegendCopyProxy"]=offline,
+        ["game.modules.shop.EnShopProxy"]=offline,["game.modules.pillCopy.PillCopyProxy"]=offline,
+        ["ui.BaseListViewCell"]={ctor=function() end,setData=function(self,v,i) self.data,self.index=v,i end},
+    },{g=env,CCSize=CCSizeMake,AudioEngine={playEffectByID=host.playEffect},
+        sendNotification=function(note) if note=="close" and routed and active() then close() end end})
+    local dto=localController("LinkDto")
+    local function loadLink(node)
+        if node.linkType==const.LINK_TYPE1 then
+            local source=data.row("link_config","link_config",node.id)
+            local link={name=assert(source.name),link_des=assert(source.link_des),icon=source.icon,
+                link_type=assert(tonumber(source.link_type)),link_id=ids(source.link_id),function_node=tonumber(source.function_node)}
+            node.linkDb=link
+            if link.link_type==const.LINK_FUNCTION then
+                node.specialFun={}
+                if link.function_node and openNode(nil,link.function_node)==nil then node.unknown=true
+                else dto.setFunction(node) end
+                node.route=destination(link.link_id)
+            elseif link.link_type==const.LINK_SHOP then
+                -- ShopConfigReader and LinkDto.setShop gate on function_node_id.
+                -- No vendor inventory or time-limited shop session is available.
+                node.unknown=true
+                local found,shop=pcall(data.row,"shop","shop_config",link.link_id[1])
+                local gate=found and tonumber(shop.function_node_id)
+                if gate and openNode(nil,gate)==false then node.unknown=false end
+            elseif link.link_type==const.LINK_NOT_JUMP then dto.setOpen(node,true)
+            elseif link.link_type==const.LINK_NOT_OPEN then dto.setOpen(node,false)
+            else node.unknown=true end
+        else
+            local legend=node.linkType==const.LINK_TYPE3
+            local copy=data.row("copy","strongh",node.id)
+            local chapter=assert(tonumber(copy.at_copy_id))
+            local page=data.row(legend and "heroLegend" or "copy",legend and "copy_heroLegend" or "copy",chapter)
+            node.linkDb.link_type=legend and const.LINK_HERO_LEGEND or const.LINK_COPY
+            node[legend and "copyHeroLegendData" or "copyData"]={
+                copyInfo={name=assert(copy.name),stronghHead=copy.strongh_head},
+                pageInfo={id=chapter,name=assert(page.name),copyType=tonumber(page.copy_type)}}
+            node.unknown=true
+        end
+    end
+    function dto:new(options)
+        local node=setmetatable({linkType=options.linkType,id=options.id,linkDb={},hasCopyNum=0,isOpen=false},{__index=self})
+        if not pcall(loadLink,node) then node.unknown=true; node.missing=true end
+        return node
+    end
+    local base=localController("BaseGuideCell")
+    local cell=localController("BagGuideCell")
+    local original=localController("BagGuidePanel")
+    local function add(node,index)
+        local view=layout("UI_Guide_Cell")
+        local root=view.root
+        env.baseJsonUI={new=function(_,name)
+            assert(name=="UI_Guide_Cell")
+            return {getUIByName=function(_,key) return view:getUIByName(key) end,
+                setTouchEnabled=function(_,v) root:setTouchEnabled(v) end,getSize=function() return root:getSize() end,
+                addTouchEventListener=function(_,fn) root:addTouchEventListener(fn) end}
+        end}
+        local obj=setmetatable({addChild=function() end,setSize=function() end},{__index=cell})
+        function obj:selected(sender,event)
+            if not active() or event~=TOUCH_EVENT_ENDED then return end
+            if node.unknown or (node.isOpen and node.linkDb.link_type==const.LINK_FUNCTION and not node.route) then
+                unsupported(); return
+            end
+            base.selected(self,sender,event)
+        end
+        function obj:setCopy()
+            -- No server attempt counters yet. Never display invented current/max.
+            local c=node.copyData
+            self.lb_title:setText(c.pageInfo.name.." -- "..c.copyInfo.name)
+            self.lb_copyName:setText("Chưa có dữ liệu lượt đánh")
+        end
+        function obj:setIcon()
+            local source=node.copyData or node.copyHeroLegendData
+            local key=source and source.copyInfo.stronghHead or node.linkDb.icon
+            if type(key)=="string" and key:match("^[%w_]+/[%w_.-]+$") then
+                local path=env.resPathConst.Icon..key..".png"
+                if CCFileUtils:sharedFileUtils():fullPathForFilename(path)~=path then base.setIcon(self); return end
+            end
+            self.img_icon:setVisible(false)
+        end
+        obj:ctor()
+        if node.missing then
+            obj.lb_title:setText("Chưa đọc được nguồn #"..node.id)
+            obj.lb_copyName:setText("")
+            obj.img_icon:setVisible(false)
+        else base.setData(obj,node,index) end
+        if node.unknown or (node.isOpen and node.linkDb.link_type==const.LINK_FUNCTION and not node.route) then
+            obj.img_go:setVisible(false)
+            obj.img_lock:setVisible(false)
+        end
+        list:pushBackCustomItem(root)
+    end
+    local state=setmetatable({panel=panel,lb_name=field("Label_name"),lb_have=field("Label_ownNum"),
+        img_icon=field("Image_icon"),_fixNum=0,_oneKeySweepBtn=field("Button_yijian"),_oneKeyResetBtn=field("Button_reset"),
+        _listViewAdapter={resetData=function(_,links)
+            for i,node in ipairs(links) do add(node,i) end
+            list:jumpToTop()
+        end}},{__index=original})
+    local function icon()
+        local quality=hero and info.init_quality or info.quality
+        local path=hero and require("scripts/hero_portraits")[row.head_pic] or "gameImage/icon/"..row.small_pic..".png"
+        local picture=setmetatable({},{__index=modules("BaseItemIcon")})
+        picture:ctor()
+        picture:setItemInfo({dbItem={quality=quality},small_pic=path,templateId=tid,num=1},100)
+        picture.lblIconNum:setVisible(false)
+        picture.root:setPosition(ccp(state.img_icon:getPositionX(),state.img_icon:getPositionY()))
+        state.img_icon:setVisible(false)
+        panel.root:addChild(picture.root)
+    end
+    state.addHeroIcon,state.addItemIcon=icon,icon
+    env.mainData.herosData={getHtidNum=function() return tonumber(owned) end}
+    env.mainData.bagData={getNumByTempId=function() return tonumber(owned) end}
+    if hero then state:setHeroInfoById(tid) else state:setItemInfoById(tid) end
+    state.lb_have:setText(owned)
+    state:_setItemId(not hero and tid or nil,info)
+    for _,button in ipairs({state._oneKeySweepBtn,state._oneKeyResetBtn}) do
+        button:enableTitleStroke(ccc3(0x82,0x24,0x0f),1,true)
+    end
+    if g.util and g.util.addLabelStroke then g.util.addLabelStroke(state.lb_name,ccc3(0,0,0)) end
+    panel:addEvent({Button_yijian=unsupported,Button_reset=unsupported})
+    panel:addTouchBeginSoundMap(state:createTabSound())
+    panel.root:setTouchEnabled(true)
+    panel.root:addTouchEventListener(function(_,event) if active() and event==TOUCH_EVENT_ENDED then close() end end)
+    return panel
+end
+
+return guide

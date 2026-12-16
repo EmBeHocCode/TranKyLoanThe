@@ -205,6 +205,12 @@ CONTROLLERS = (
     "game.modules.bag.bagItem.BagItemPanel",
     "game.modules.bag.bagItem.BagItemCell",
     "game.modules.bag.bagItem.BagItemProxy",
+    "game.modules.bag.components.bagGuide.BagGuidePanel",
+    "game.modules.bag.components.bagGuide.BagGuideCell",
+    "ui.BaseGuideCell",
+    "game.struct.link.LinkDto",
+    "game.consts.LinkGuideConst",
+    "game.consts.LinkTargetTypeConst",
     "game.modules.bag.bagItem.BagItemFragmentCell",
     "game.modules.bag.bagItem.BagItemQualityCell",
     "game.modules.bag.components.bagEmpty.BagEmptyPanel",
@@ -299,6 +305,9 @@ def asset_files(layouts=LAYOUTS):
         "database/function_button.db",
         "database/function_node.db",
         "database/copy.db",
+        "database/link_config.db",
+        "database/heroLegend.db",
+        "database/shop.db",
         "database/smallGame.db",
         "spineRes/effect/xuanjiangchangjing.json",
         "spineRes/effect/xuanjiangchangjing.atlas",
@@ -349,7 +358,7 @@ def stage_assets(archive, probe_rules=False):
         archive.writestr(f"assets/{name}", main.read_bytes())
     archive.writestr("assets/scripts/login_sounds.lua", sound_script())
     staged_files = dict(asset_files(stage_controllers(archive)))
-    for icon in sorted(path for folder in ("item", "ArmSmall", "EquipSmall", "activity")
+    for icon in sorted(path for folder in ("item", "ArmSmall", "EquipSmall", "activity", "lead", "shop", "heroLegend")
                        for path in (RES_OUTPUT / "gameImage/icon" / folder).glob("*.png")):
         if not re.fullmatch(r"[A-Za-z0-9_.-]+", icon.stem):
             continue

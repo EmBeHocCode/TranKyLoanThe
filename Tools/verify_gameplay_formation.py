@@ -14,6 +14,7 @@ LAYOUTS = (
     "UI_heroFormation_chooseItem", "UI_heroFormation_armChooseItem_title", "UI_heroFormation_unionLock",
     "UI_Bag_ItemPanel", "UI_Bag_ItemCell", "UI_Bag_ItemPanel_quality", "UI_Bag_ArmFragmentCell", "UI_Bag_ItemUsePanel",
     "UI_Bag_ItemChoose", "UI_Bag_ItemChooseCell",
+    "UI_guide_panel", "UI_Guide_Cell",
     "UI_emptyBag_Bg", "UI_head_avatarBox", "UI_head_avatarBox_item", "UI_Bag_heroPanel", "UI_Bag_heroCell",
     "UI_main_bottom", "UI_main_flex", "UI_main_more",
     "UI_Bag_ArmPanel", "UI_Bag_ArmCell", "UI_Bag_heroFragmentCell", "UI_Bag_hecheng",
@@ -231,7 +232,18 @@ def verify(apk, assets):
                      "item_bag", "item_choice", "reward_icon", "profile_frames", "ui/TabButtonList", "client_data",
                      "owned_assets", "feature_catalog_export", "version", "growth_rewards", "hud_status",
                      "game/dbReader/LevelUpExpReader", "hero_evolution", "hero_attributes", "equipment_detail",
-                     "equipment_refinement"]
+                     "equipment_refinement", "material_guide"]
+        for db in ("link_config", "copy", "heroLegend", "shop"):
+            path = f"res/database/{db}.db"
+            original = assets / "exported" / path
+            if not original.is_file():
+                original = assets / "assets" / path
+            assert archive.read("assets/" + path) == original.read_bytes(), path
+        guide_icons = [p for p in entries if p.startswith(("assets/res/gameImage/icon/lead/",
+            "assets/res/gameImage/icon/shop/", "assets/res/gameImage/icon/heroLegend/"))]
+        assert guide_icons
+        for icon in guide_icons:
+            assert archive.read(icon) == (assets / "exported" / icon[len("assets/"):]).read_bytes()
         lua_files.extend(path[len("assets/scripts/"):-4] for path in entries
                          if path.startswith("assets/scripts/controllers/") and path.endswith(".lua"))
         sources = {name: archive.read(f"assets/scripts/{name}.lua").decode("utf-8") for name in lua_files}
@@ -256,7 +268,7 @@ def verify(apk, assets):
     print(json.dumps({"layout_byte_matches": len(packaged_layouts), "widget_contracts": len(LAYOUTS),
                       "portrait_png_signatures": len(portraits), "equipment_png_signatures": len(gear),
                       "complete_modules": len(list(modules.keys())), "item_png_signatures": len(icons),
-                      "ui_audio_byte_matches": len(ui_audio),
+                      "ui_audio_byte_matches": len(ui_audio), "guide_icon_byte_matches": len(guide_icons),
                       "lua_implementation": runtime.lua_implementation, "apk_entries_with_crc": len(entries)}))
 
 

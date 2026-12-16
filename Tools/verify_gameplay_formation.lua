@@ -79,6 +79,7 @@ local opened, notices, requests = {}, {}, {}
 local function layout(name)
     assert(layouts[name], name)
     local panel = {root = widget(), widgets = {}}
+    panel.root.widgets=panel.widgets
     function panel:getUIByName(key)
         assert(layouts[name][key], name .. "/" .. key)
         self.widgets[key] = self.widgets[key] or widget()
@@ -446,6 +447,15 @@ data.ids=function(db,kind,condition)
 end
 data.row = function(db, kind, id)
     if db=="hero_interface" then return {tri_attr_base="2|3|6"} end
+    if db=="link_config" then
+        if id==9 then error("missing guide link") end
+        return {link_type=id==7 and "7" or id==10 and "2" or "3",link_id="17",function_node=id==5 and "55" or "4",
+            icon="lead/fuben",link_des="Source "..id,name="Route "..id}
+    end
+    if db=="function_node" and id==55 then return {require_lv="80"} end
+    if db=="shop" and kind=="shop_config" then return {function_node_id="55"} end
+    if db=="copy" and kind=="strongh" then return {at_copy_id="11",name="Stage "..id,strongh_head="copy/copy_1"} end
+    if db=="copy" or db=="heroLegend" then return {name="Chapter "..id,copy_type="1"} end
     if db=="level_up_exp" then
         if id==3 then
             local row={}
@@ -477,7 +487,8 @@ data.row = function(db, kind, id)
         head_pic=next(require("scripts/hero_portraits")),prototype=tostring(id),progress_id=id==795 and "701" or ""} end
     if db == "current_config" then return {exp_item="10014|10010|10015|10012"} end
     if db=="item_normal" and id>=10010 and id<=10015 then
-        return {quality="3",small_pic="item/exp"..id,hero_provide_exp="2"}
+        return {quality="3",small_pic="item/exp"..id,hero_provide_exp="2",name="EXP "..id,
+            link="5|3|7|9|10",strongh_link="6,2",hero_legend_link="8"}
     end
     if db ~= "function_button" then return readItem(db, kind, id) end
     if id == 1 then return {button_number="2",button_1="hero.png,1,wujiang,0,31,0,1",
@@ -838,6 +849,29 @@ assert(absent.children[2].portrait=="gameImage/icon/item/exp10014.png" and absen
 assert(held.children[2].portrait=="gameImage/icon/item/exp10010.png" and held.opacity==255)
 assert(held.children[1].portrait=="gameImage/frame/frame_3.png" and held.children[3].text=="4")
 assert(held.size.width==80 and levels:getUIByName("Image_plus1").visible and not levels:getUIByName("Image_plus2").visible)
+do
+    local before=#requests
+    levels.events.Image_exp2()
+    local guide=assert(opened.UI_guide_panel,notices[#notices])
+    assert(guide:getUIByName("Label_ownNum").text=="4" and guide:getUIByName("Label_name").text=="EXP 10010")
+    assert(not guide:getUIByName("Button_yijian").visible and not guide:getUIByName("Button_reset").visible)
+    local rows=guide:getUIByName("ListView_show").children
+    assert(#rows==8 and rows[1].widgets.Label_title.text=="Source 3" and rows[1].widgets.Image_go.visible)
+    assert(rows[2].widgets.Label_title.text=="Source 7" and not rows[2].widgets.Image_go.visible)
+    assert(rows[3].widgets.Image_lock.visible and not rows[3].widgets.Image_go.visible)
+    assert(rows[4].widgets.Label_title.text:find("#9",1,true))
+    assert(rows[5].widgets.Image_lock.visible and not rows[5].widgets.Image_go.visible)
+    assert(rows[6].widgets.Label_title.text=="Chapter 11 -- Stage 2" and not rows[6].widgets.Image_go.visible)
+    assert(rows[8].widgets.Label_title.text=="Chapter 11 -- Stage 8")
+    press(rows[2]);press(rows[3]);press(rows[4]);press(rows[5]);press(rows[6]);press(rows[8])
+    assert(#requests==before and not guide.root.removed)
+    assert(lobby.close() and guide.root.removed and not detail.root.removed)
+    levels.events.Image_exp1()
+    press(rows[1])
+    assert(#requests==before and opened.UI_guide_panel:getUIByName("Label_ownNum").text=="0")
+    press(opened.UI_guide_panel.root)
+    assert(opened.UI_guide_panel.root.removed)
+end
 levels.events.Button_levelUp()
 assert(requests[#requests][1]=="beginLevelCheck")
 assert(notices[#notices]:find("định mức",1,true))
@@ -895,10 +929,40 @@ do
     local detail=opened.UI_heroDetail_main
     local progress=detail:getUIByName("Button_jinJie")
     assert(progress.visible)
+    local previous=payload.levelCheck
+    local stock={heroId=first,templateId=795,level=6,evolveStep=0,revision="42",
+        items={["10010"]={held="4",owned="9007199254740993"}},heroes={["800"]={held="1",owned="6"}}}
+    failure="materials_only"
+    payload.levelCheck,payload.evolutionQuote=stock,stock
+    press(detail:getUIByName("Button_levelUp"))
+    local locked=opened.UI_heroDetail_levelUpBg
+    local n=#requests
+    locked.events.Button_levelUp()
+    locked.events.Button_levelUpFive()
+    assert(#requests==n and not locked:getUIByName("ProgressBar_7").visible)
+    locked.events.Image_exp2()
+    assert(opened.UI_guide_panel:getUIByName("Label_ownNum").text=="9007199254740993")
+    assert(lobby.close())
+    press(progress)
+    local preview=opened.UI_heroDetail_progress
+    assert(preview:getUIByName("Label_num1").text=="4/2" and preview:getUIByName("Label_num3").text=="0/1")
+    assert(preview:getUIByName("Label_full").visible)
+    n=#requests
+    preview.events.Button_progress()
+    preview.events.Image_frame2()
+    assert(#requests==n and opened.UI_guide_panel:getUIByName("Label_ownNum").text=="6")
+    assert(lobby.close())
+    stock.heroId=second
+    press(detail:getUIByName("Button_information"))
+    press(progress)
+    assert(opened.UI_heroDetail_progress:getUIByName("Label_full").text:find("chưa khớp",1,true))
+    failure=nil
+    payload.levelCheck=previous
+    press(detail:getUIByName("Button_information"))
     local quote={revision="42",configRevision=string.rep("e",64),ruleId=701,templateId=795,newTemplateId=795,
         step=1,copper=10,requiredLevel=5,eligible=true,materials={
             {slot=1,templateId=10010,table="item_normal",held="4",required=2},
-            {slot=2,templateId=800,table="hero",held="1",required=1},
+            {slot=2,templateId=800,table="hero",held="1",owned="5",required=1},
             {slot=3,templateId=10012,table="item_normal",held="1",required=1}}}
     payload.evolutionQuote=quote
     quote.copper=0
@@ -922,6 +986,12 @@ do
     assert(page:getUIByName("Label_attr1").text==139 and page:getUIByName("Label_attrAdd1").text==143.25)
     assert(page:getUIByName("Label_num1").text=="4/2" and page:getUIByName("Label_num2").text=="1/1")
     assert(page:getUIByName("Label_num3").text=="1/1" and page:getUIByName("Label_wasteValue").text==10)
+    for i,count in ipairs({"4","5","1"}) do
+        page.events["Image_frame"..i]()
+        local guide=opened.UI_guide_panel
+        assert(not guide.root.removed and guide:getUIByName("Label_ownNum").text==count)
+        assert(lobby.close() and guide.root.removed and not detail.root.removed)
+    end
     before=#requests
     page.events.Button_auto()
     assert(#requests==before)
@@ -933,6 +1003,18 @@ do
     local req=requests[#requests-2]
     assert(req[1]=="beginEvolveHero" and req[2][1]==first and req[2][2]==701 and req[2][3]=="42" and req[2][4]==quote.configRevision)
     assert(detail.root.removed and requests[#requests-1][1]=="beginFormationRead")
+end
+do
+    opened.UI_heroFormation_hero3.events.Panel_touch()
+    local parent=opened.UI_heroDetail_main
+    press(parent:getUIByName("Button_levelUp"))
+    opened.UI_heroDetail_levelUpBg.events.Image_exp2()
+    local guide=opened.UI_guide_panel
+    local firstRow=guide:getUIByName("ListView_show").children[1]
+    local before=#requests
+    press(firstRow)
+    assert(#requests==before+1 and requests[#requests][1]=="beginBagRead")
+    assert(guide.root.removed and parent.root.removed and not opened.UI_Bag_ItemPanel.root.removed)
 end
 assert(lobby.close())
 

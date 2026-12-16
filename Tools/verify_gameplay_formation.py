@@ -17,6 +17,7 @@ LAYOUTS = (
     "UI_main_bottom", "UI_main_flex", "UI_main_more",
     "UI_Bag_ArmPanel", "UI_Bag_ArmCell", "UI_Bag_heroFragmentCell", "UI_Bag_hecheng",
     "UI_heroDetail_main", "UI_heroDetail_levelUpBg", "UI_heroDetail_progress",
+    "UI_heroDetail_detailBg", "UI_heroDetail_attr",
     "UI_heroFormation_hero3", "UI_heroFormation_armChoose", "UI_heroFormation_armChooseItem",
     "UI_armAndTreasure_main", "UI_current_buy",
     "UI_activity_commonMenu", "UI_activity_activityCell", "UI_activity_levelGift", "UI_activity_levelGiftCell",
@@ -29,7 +30,38 @@ def names(node):
         yield from names(child)
 
 
+def verify_attribute_math(assets):
+    # Same synthetic factors as AttributeComponentsRespectLuaOrderingAndPreviewBranches.
+    root = assets / "assets/scripts/game"
+    vm = LuaRuntime()
+    vm.execute("module=function() end")
+    vm.execute((root / "consts/AttrConst.lua").read_text(encoding="utf-8-sig"))
+    vm.execute("AttrConst=_G")
+    for file, functions in (("modules/heroFormation/AttrCalculateUtil", ("_getAttr", "getFc")),
+                            ("struct/hero/HeroInfo", ("_getValue", "getAttr_newHero")),
+                            ("struct/item/ArmItem", ("_calculateAttrBase",))):
+        source = (root / (file + ".lua")).read_text(encoding="utf-8-sig")
+        for name in functions:
+            vm.execute(re.search(r"^function " + name + r"\(.*?^end\b", source, re.M | re.S)[0])
+        if "getFc" in functions:
+            vm.execute(re.search(r"^key_list = .*", source, re.M)[0])
+    vm.execute("""
+        local weights={[1]=2,[4]=0.5}
+        g={mainData={heroTitleData={getEquipAttr=function() return 0 end}},
+            databaseManager={heroInterfaceReader={getCombatMultiValue=function(_,k) return weights[k] end}}}
+        local v={[1]=115.25,[11]=1250,[111]=3,[174]=500,[4]=15}
+        local h={level=3,evolve_level=1,record={prototype=500},_getValue=_getValue,
+            getAttr=function(_,k) return v[k] or 0 end}
+        local fc,attrs=getFc({_getAttr=_getAttr,saveAttr=function() end},h)
+        assert(fc==286.078125 and attrs[1]==139 and attrs[4]==15)
+        assert(getAttr_newHero(h,1,{base_attrs_map={100},grow_attrs_map={2.5},progress_attrs_map={4.25}})==111)
+        assert(_calculateAttrBase({dbItem={attrBaseMap={8},attrGrowMap={2}}},1,3)==12)
+        assert(_calculateAttrBase({dbItem={attrBaseMap={8},attrGrowMap={2}}},1,0)==6)
+    """)
+
+
 def verify(apk, assets):
+    verify_attribute_math(assets)
     runtime = LuaRuntime()
     layout_names = {}
     with ZipFile(apk) as archive:
@@ -41,6 +73,7 @@ def verify(apk, assets):
         for path in packaged_layouts:
             assert archive.read(path) == (assets / path).read_bytes(), path
         for relative in ("database/activity.db", "database/level_limit.db", "database/priceicon.db", "database/hero_progress.db",
+                         "database/affix.db", "database/hero_interface.db", "database/herogift.db",
                          "jsonUI/publicSource/big/public_big_dengjilibao.pvr.ccz",
                          "jsonUI/uiSourcePkg/UI_activity.plist", "jsonUI/uiSourcePkg/UI_activity.pvr.ccz",
                          "gameImage/number/bigvip.plist", "gameImage/number/bigvip.pvr.ccz"):
@@ -67,7 +100,7 @@ def verify(apk, assets):
         lua_files = ["formation_controls", "hero_view", "hero_portraits", "controller", "lobby_controls",
                      "item_bag", "profile_frames", "ui/TabButtonList", "client_data",
                      "owned_assets", "feature_catalog_export", "version", "growth_rewards", "hud_status",
-                     "game/dbReader/LevelUpExpReader", "hero_evolution"]
+                     "game/dbReader/LevelUpExpReader", "hero_evolution", "hero_attributes"]
         lua_files.extend(path[len("assets/scripts/"):-4] for path in entries
                          if path.startswith("assets/scripts/controllers/") and path.endswith(".lua"))
         sources = {name: archive.read(f"assets/scripts/{name}.lua").decode("utf-8") for name in lua_files}

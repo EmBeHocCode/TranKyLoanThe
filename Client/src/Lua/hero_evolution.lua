@@ -80,7 +80,7 @@ local function verify(hero,record,view)
     return expected
 end
 
-function evolution.open(host,layout,parent,hero,record,modules,environment,decode,active,refresh,notify,unavailable)
+function evolution.open(host,layout,parent,hero,record,modules,environment,decode,active,refresh,notify,unavailable,attributes)
     local page=layout("UI_heroDetail_progress")
     parent.root:addChild(page.root)
     local adapter=modules("HeroProgressUIAdapter")
@@ -172,6 +172,7 @@ function evolution.open(host,layout,parent,hero,record,modules,environment,decod
         get("Label_levelAfter"):setText(tostring(view.step))
         state.label_waste:setVisible(true)
         adapter.updateCopper(state,view.copper)
+        if attributes then pcall(attributes.progress,page,view) end
         if view.eligible==true then ready=view; status(nil)
         else status(reasons[view.reason] or "Chưa đủ điều kiện tiến cấp.") end
     end

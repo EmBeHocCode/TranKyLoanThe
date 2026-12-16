@@ -1,0 +1,189 @@
+-- Numeric projections go only to the existing opt-in local catalog export.
+local data=require("scripts/client_data")
+local attributes={}
+
+local function numeric(text)
+    local n=tonumber(text)
+    assert(n and math.abs(n)<=2147483647)
+    return n
+end
+
+local function key(text)
+    local id=numeric(text)
+    assert(id>0 and id==math.floor(id))
+    return id
+end
+
+local function keys(text,size)
+    local list=data.fields((text:gsub(",","|")),"|")
+    assert(#list==size)
+    for i,id in ipairs(list) do list[i]=key(id) end
+    return list
+end
+
+local function pairsOf(text)
+    if text=="" then return nil end
+    local values={}
+    for i,encoded in ipairs(data.fields(text,",")) do
+        local tuple=data.fields(encoded,"|")
+        assert(#tuple==2)
+        values[i]={numeric(tuple[1]),numeric(tuple[2])}
+    end
+    return values
+end
+
+local function map(text)
+    local result={}
+    for _,pair in ipairs(pairsOf(text) or {}) do result[tostring(key(pair[1]))]=pair[2] end
+    if next(result) then return result end
+end
+
+function attributes.interface()
+    local row=data.row("hero_interface","hero_interface",1)
+    return {tri=keys(row.tri_attr_base,3),weights=assert(map(row.combat_multi)),heroes={}}
+end
+
+function attributes.project(row)
+    local gifts={}
+    for _,pair in ipairs(pairsOf(row.gift_ids) or {}) do
+        local step,id=pair[1],key(pair[2])
+        assert(step>=0 and step==math.floor(step))
+        local gift=data.row("herogift","herogift",id)
+        gifts[tostring(step)]={id=id,additions=pairsOf(gift.attri_ids)}
+    end
+    return {prototypeId=key(row.prototype),display=keys(row.show_base_attr,4),base=assert(map(row.base_attrs)),
+        grow=map(row.grow_attrs),progress=map(row.progress_attrs),upgradeBase=map(row.hero_upgrade_base),
+        gifts=next(gifts) and gifts or nil}
+end
+
+function attributes.arm(row)
+    local seen={}
+    for _,pair in ipairs(pairsOf(row.base_ids) or {}) do
+        assert(not seen[pair[1]])
+        seen[pair[1]]=true
+    end
+    return {base=assert(map(row.base_ids)),grow=map(row.grow_ids)}
+end
+
+local function reader(modules)
+    local affix=modules("AffixReader")
+    function affix:getRowById(id)
+        local row=data.row("affix","affix",id)
+        assert(type(row.display_name)=="string" and row.display_name~="")
+        row.type=tonumber(row.type)
+        return row
+    end
+    return affix
+end
+
+function attributes.armLabels(modules,environment,state,cell,gear,record)
+    if type(gear.baseAttributes)~="table" or type(gear.level)~="number" then return end
+    local affix=reader(modules)
+    local factors=attributes.arm(record)
+    local rows={}
+    for _,entry in ipairs(pairsOf(record.base_ids)) do
+        local id=tostring(entry[1])
+        local value=assert(gear.baseAttributes[id])
+        local expected=factors.base[id]+(gear.level-1)*(factors.grow and factors.grow[id] or 0)
+        assert(value==expected and affix:getRowById(entry[1]).type)
+        rows[#rows+1]={entry[1],value}
+    end
+    for id in pairs(gear.baseAttributes) do assert(factors.base[id]) end
+    environment.databaseManager={affixReader=affix}
+    state.image_bg=cell:getUIByName("Image_bg")
+    state:addAttr(rows)
+end
+
+-- Keep baseline adapters scoped to the selected hero. No writes or network side effects.
+function attributes.bind(hero,record,modules,environment,layout)
+    local display=keys(record.show_base_attr,4)
+    local tri=keys(data.row("hero_interface","hero_interface",1).tri_attr_base,3)
+    local affix=reader(modules)
+    local view=hero.attributes
+    local owned=type(view)=="table"
+    local current,grow={},{}
+    local info={level=hero.level,record={show_base_attr=display,grow_attrs_map=grow},
+        getShowBaseAttr=function() return display end}
+    if owned then
+        assert(view.scope=="hero_base" or view.scope=="hero_and_arm_base")
+        assert(#view.values==7 and type(view.ownerRevision)=="string")
+        for i,entry in ipairs(view.values) do
+            local id=display[i] or tri[i-4]
+            assert(entry.key==id and type(entry.current)=="number" and type(entry.growth)=="number")
+            current[id],grow[id]=entry.current,entry.growth
+        end
+    else
+        local template={}
+        for id,value in pairs(assert(map(record.base_attrs))) do template[tonumber(id)]=value end
+        for _,id in ipairs(display) do assert(template[id]) end
+        info.record.base_attrs_map=template
+    end
+    environment.databaseManager={affixReader=affix,
+        heroInterfaceReader={getRowById=function() return {tri_attr_base=tri} end},
+        heroReader={getRowById=function(_,id) assert(id==hero.templateId); return info.record end}}
+    function info:getAttr(id) return assert(current[id]) end
+    local binding={}
+    function binding.open(parent)
+        local page=layout("UI_heroDetail_detailBg")
+        page.root:setTouchEnabled(false)
+        local attr=layout("UI_heroDetail_attr")
+        local item=setmetatable({panel=attr},{__index=modules("AttrItemAttr")})
+        local list=page:getUIByName("ListView_3")
+        if owned then
+            local adapter=modules("HeroAttrUIAdapter")
+            local state={heroInfo=info,item_list={},listView={pushBackCustomItem=function(_,cell)
+                list:pushBackCustomItem(cell.panel.root)
+            end}}
+            adapter.pushBackItem(state,item)
+        else
+            item:setHtid(hero.templateId)
+            list:pushBackCustomItem(attr.root)
+        end
+        local title=attr:getUIByName("Label_title")
+        attr:getUIByName("Image_title"):setVisible(false)
+        title:setVisible(true)
+        title:setText(not owned and "Mẫu" or view.scope=="hero_base" and "Cơ bản" or "Có đồ")
+        parent.root:addChild(page.root)
+        return page
+    end
+    local function labels(page)
+        local state={heroInfo=info}
+        for i=1,4 do
+            for _,name in ipairs({"attrName","attr","attrAdd"}) do
+                state["label_"..name..i]=page:getUIByName("Label_"..name..i)
+            end
+        end
+        return state
+    end
+    local function reveal(state)
+        for i=1,4 do
+            for _,name in ipairs({"attrName","attr","attrAdd"}) do state["label_"..name..i]:setVisible(true) end
+        end
+    end
+    function binding.level(page,result)
+        if not owned or result.level~=hero.level or not result.levelExp or result.levelExp<=0 then return end
+        local state=labels(page)
+        state.bar=page:getUIByName("ProgressBar_7")
+        state.label_level=page:getUIByName("Label_level")
+        state.label_exp=page:getUIByName("Label_exp")
+        function info:getExpInfo() return hero.level,result.currentExp,result.levelExp end
+        modules("HeroLvUpUIAdapter").updateValue(state,false)
+        reveal(state)
+    end
+    function binding.progress(page,quote)
+        if not owned or view.previewRuleId~=quote.ruleId or view.ownerRevision~=quote.revision or
+            view.evolutionRevision~=quote.configRevision then return end
+        local state=labels(page)
+        for i=1,4 do
+            local value=view.values[i]
+            assert(type(value.preview)=="number")
+            state["label_attrName"..i]:setText(affix:getName(value.key))
+            state["label_attr"..i]:setText(value.current)
+            state["label_attrAdd"..i]:setText(value.preview)
+        end
+        reveal(state)
+    end
+    return binding
+end
+
+return attributes

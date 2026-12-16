@@ -64,7 +64,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             local name, portrait, prototype, quality, qualification = describeHero(hero, profile, avatarPath)
             heroes[hero.id] = {id = hero.id, name = name, portrait = portrait, prototype = prototype,
                 level = hero.level, isMain = hero.isMain, quality = quality, evolve = hero.evolveStep,
-                qualification = qualification,templateId=hero.templateId}
+                qualification = qualification,templateId=hero.templateId,attributes=hero.attributes}
         end
         for index, slot in ipairs(snapshot.slots) do
             if slot.slot ~= index or type(slot.unlocked) ~= "boolean" or type(slot.requiredLevel) ~= "number" then return end
@@ -203,6 +203,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         -- No verified upgrade_level in the local profile yet. Keep wash locked.
         local policy = {ins=function(self) return self end,checkOpenWash=function() return false end}
         local modules = controllers({["game.modules.hero.HeroProxy"]=policy,
+            ["game.modules.heroFormation.AttrCalculateUtil"]={getAttr=function(_,info,id) return info:getAttr(id) end},
             ["ui.BaseUI"]={ctor=function(icon)
                 icon.root=Layout:create()
                 function icon:addChild(child) self.root:addChild(child) end
@@ -212,6 +213,8 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             return setmetatable({_playTouchBeginSound=function() host.playEffect(5) end},{__index=tabs})
         end}}, {g=setmetatable(environment,{__index=g}),CCSize=CCSizeMake,CCPoint=ccp})
         local base = modules("HeroDetailPanel")
+        local bound,attributes=pcall(require("scripts/hero_attributes").bind,hero,record,modules,environment,layout)
+        if not bound then attributes=nil end
         local panel = layout("UI_heroDetail_main")
         chooser = panel
         panel.root:setTouchEnabled(true)
@@ -309,7 +312,10 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                 local known = type(result.currentExp)=="number" and type(result.levelExp)=="number" and result.levelExp>0
                 local bar = levelPanel:getUIByName("ProgressBar_7")
                 bar:setVisible(known)
-                if known then bar:setPercent(result.currentExp/result.levelExp*100) end
+                if known then
+                    bar:setPercent(result.currentExp/result.levelExp*100)
+                    if attributes then pcall(attributes.level,levelPanel,result) end
+                end
                 levelPanel:getUIByName("Label_exp"):setText(known and (result.currentExp .. "/" .. result.levelExp)
                     or (result.reason=="level_limit" and "Đã đạt giới hạn cấp" or "Chưa có dữ liệu EXP"))
             end,readFailed)
@@ -319,9 +325,10 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             heroInfo={isProtagonist=hero.isMain,quality=tonumber(record.init_quality) or 0,
                 record={hero_destiny_ids=record.hero_destiny_ids~="" and record.hero_destiny_ids or nil},
                 isCanProgress=function() return type(record.progress_id)=="string" and record.progress_id~="" end}}
-        local progressPage
+        local progressPage,infoPage
         function state:_tabBtnsHandler(page)
             levelRequest=levelRequest+1
+            if infoPage then infoPage.root:setVisible(page==base.PAGE_INFO) end
             if levelPanel then levelPanel.root:setVisible(false) end
             if progressPage then progressPage.root:removeFromParentAndCleanup(true); progressPage=nil end
             if page == base.PAGE_LEVELUP then checkLevel()
@@ -334,8 +341,14 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                     if slot then load(slot.slot,false) elseif refreshRoster then refreshRoster() end
                 end
                 progressPage=require("scripts/hero_evolution").open(host,layout,panel,hero,record,
-                    modules,environment,decode,active,refresh,message,unavailable)
-            elseif page ~= base.PAGE_INFO then unavailable() end
+                    modules,environment,decode,active,refresh,message,unavailable,attributes)
+            elseif page == base.PAGE_INFO then
+                if not infoPage and attributes then
+                    local success,result=pcall(attributes.open,panel)
+                    if success then infoPage=result end
+                end
+                if not infoPage then message("Chưa có dữ liệu thuộc tính khớp với tướng này.") end
+            else unavailable() end
         end
         function state:onButtonChange()
             if slot and not hero.isMain then showChooser(snapshot,slot,heroes) end
@@ -363,6 +376,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         panel:addEvent(actions)
         panel:addTouchBeginSoundMap(base.createTabSound())
         base.initTabButtons(state,base.PAGE_INFO)
+        state:_tabBtnsHandler(base.PAGE_INFO)
     end
 
     -- Keep the original formation view, selector, slot order and touch dispatch.
@@ -469,6 +483,10 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                     proxy={sendAddArmingRequest=function() submit(gear,1,nil,previous) end,
                         sendTransferArmingRequset=function(_,source) submit(gear,1,source,previous) end}}, {__index=base})
                 cell:addEvent(state:createEventTable())
+                if not pcall(require("scripts/hero_attributes").armLabels,modules,env,state,cell,gear,record) then
+                    cell:getUIByName("Label_union"):setText("Chưa khớp chỉ số")
+                    cell:getUIByName("Label_union"):setVisible(true)
+                end
                 cell:addTouchBeginSoundMap(state:createTabSound())
                 line:addChild(cell.root)
             end
@@ -630,7 +648,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         inspect = function(parent,hero,refreshRoster)
             local name, _, _, _, qualification = describeHero(hero,profile,avatarPath)
             detail(parent,{id=hero.id,name=name,level=hero.level,isMain=hero.isMain,qualification=qualification,
-                templateId=hero.templateId,evolve=hero.evolveStep},nil,nil,nil,refreshRoster)
+                templateId=hero.templateId,evolve=hero.evolveStep,attributes=hero.attributes},nil,nil,nil,refreshRoster)
         end}
 end
 

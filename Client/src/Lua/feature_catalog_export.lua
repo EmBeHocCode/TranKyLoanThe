@@ -179,13 +179,19 @@ local function project(folder)
     end)
     if #groups>0 then result.fragments,result.fragmentGroups=fragments,groups
     else result.fragmentsUnavailable=true end
-    local gear = {}
+    local attributes=require("scripts/hero_attributes")
+    local hasAttributes,projection=pcall(attributes.interface)
+    local gear,arms = {},{}
     local hasGear = pcall(function()
         for _, id in ipairs(data.ids("item","item_arm")) do
             local row = data.row("item","item_arm",id)
             local kind, exp, blocked = tonumber(row.type), tonumber(row.if_exp), tonumber(row.if_not_equip)
             if kind and kind >= 1 and kind <= 4 and (exp==0 or exp==1) and (blocked==0 or blocked==1) then
                 gear[#gear+1] = {templateId=id,type=kind,ifExp=exp,ifNotEquip=blocked}
+                if hasAttributes and exp==0 and blocked==0 then
+                    local valid,factors=pcall(attributes.arm,row)
+                    if valid then arms[tostring(id)]=factors end
+                end
             end
         end
     end)
@@ -196,7 +202,14 @@ local function project(folder)
     local staged,skipped={},0
     local complete=pcall(function()
         for _,tid in ipairs(data.ids("hero","hero")) do
-            local valid,rows=pcall(evolution.project,tid,heroes[tid])
+            local found,row=pcall(function() return heroes[tid] or data.row("hero","hero",tid) end)
+            if found and hasAttributes then
+                local ok,factors=pcall(attributes.project,row)
+                if ok then projection.heroes[tostring(tid)]=factors
+                else result.attributeSkipped=(result.attributeSkipped or 0)+1 end
+            end
+            local valid,rows=false,nil
+            if found then valid,rows=pcall(evolution.project,tid,row) end
             if valid then
                 for _,row in ipairs(rows) do staged[#staged+1]=row end
             else skipped=skipped+1 end
@@ -205,7 +218,11 @@ local function project(folder)
     if complete and #staged>0 then
         result.evolution,result.evolutionSkipped=staged,skipped
     else result.evolutionUnavailable=true end
-    if not (result.fragments or result.bags or result.equipment or result.levels or result.growth or result.evolution) then
+    if complete and hasAttributes and next(projection.heroes) then
+        if hasGear and next(arms) then projection.arms=arms end
+        result.attributes=projection
+    else result.attributesUnavailable=true end
+    if not (result.fragments or result.bags or result.equipment or result.levels or result.growth or result.evolution or result.attributes) then
         result.error="no_verified_numeric_groups"
     end
     local payload = (cjson or require("cjson")).encode(result)

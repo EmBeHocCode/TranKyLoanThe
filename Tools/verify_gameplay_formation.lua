@@ -39,6 +39,7 @@ local function widget()
     function node:getSize() return {width = 100, height = 100} end
     function node:setPosition(point) self.position = point end
     function node:setPositionY(y) self.y = y end
+    function node:setPositionX(x) self.x = x end
     function node:getPositionX() return self.position and self.position.x or 0 end
     function node:getPositionY() return self.position and self.position.y or self.y or 0 end
     function node:loadTextures(path) self.path = path end
@@ -277,6 +278,9 @@ package.preload["scripts/profile_controls"] = function()
 end
 local readItem = data.row
 data.row = function(db, kind, id)
+    if db=="hero_interface" then return {tri_attr_base="2|3|6"} end
+    if db=="affix" then return {display_name="Attribute "..id,type=id==11 and "2" or "1"} end
+    if kind=="item_arm" then return {name="Arm",base_ids="11|250,1|8",grow_ids="1|2"} end
     if db=="hero_progress" then
         assert(id==701)
         return {progress_item_cost="10010|2",progress_new_item_id="10012|1",progress_hero_cost="800|1",
@@ -284,6 +288,7 @@ data.row = function(db, kind, id)
             require_gold_rank="",require_awake_rank=""}
     end
     if db == "hero" then return {name = "Hero " .. id, qualification="9", init_quality="3",
+        show_base_attr="1|4|5|9",base_attrs="1|100,4|20,5|10,9|30",
         head_pic=next(require("scripts/hero_portraits")),prototype=tostring(id),progress_id=id==795 and "701" or ""} end
     if db == "current_config" then return {exp_item="10014|10010|10015|10012"} end
     if db=="item_normal" and id>=10010 and id<=10015 then
@@ -418,9 +423,15 @@ assert(requests[#requests-1][1]=="beginCompose" and requests[#requests-1][2][2]=
 assert(lobby.close())
 payload.formationBoard=slots(false,"1",first,nil,true)
 payload.formationBoard.dischargeLevel=30
+payload.roster.heroes[2].attributes={ownerRevision="42",evolutionRevision=string.rep("e",64),
+    previewRuleId=701,scope="hero_base",values={}}
+for i,id in ipairs({1,4,5,9,2,3,6}) do
+    payload.roster.heroes[2].attributes.values[i]={key=id,current=138+i,growth=2.5,preview=142.25+i}
+end
 payload.ownedAssets.equipmentLevel=7
 local arm=payload.ownedAssets.equipment[1]
 arm.revision,arm.equipType="3",2
+arm.level,arm.baseAttributes=3,{["1"]=12,["11"]=250}
 payload.levelCheck={level=6,limit=30,expNeeded=7,expHeld=8,currentExp=3,levelExp=10}
 payload.levelCheck.materials={}
 for i,id in ipairs({10010,10012,10014,10015}) do
@@ -430,6 +441,9 @@ lobby.formation()
 opened.UI_heroFormation_hero3.events.Panel_touch()
 assert(not opened.UI_heroDetail_main:getUIByName("Button_levelUp").visible)
 assert(not opened.UI_heroDetail_main:getUIByName("Button_takeOff").visible)
+assert(opened.UI_heroDetail_attr:getUIByName("Label_title").text=="Mẫu")
+assert(opened.UI_heroDetail_attr:getUIByName("Label_title").visible and not opened.UI_heroDetail_attr:getUIByName("Image_title").visible)
+assert(opened.UI_heroDetail_attr:getUIByName("Label_attr1").text==100)
 assert(lobby.close())
 slot(2)
 local position=opened.UI_heroFormation_hero3
@@ -437,6 +451,12 @@ position.events.Image_slot1()
 assert(notices[#notices]:find("cấp 7",1,true))
 profile.level=7
 position.events.Image_slot1()
+do
+    local cell=opened.UI_heroFormation_armChooseItem
+    local labels=assert(cell:getUIByName("Image_bg").children[1],cell:getUIByName("Label_union").text)
+    assert(labels.children[1].children[1].text=="Attribute 11:" and labels.children[1].children[2].text=="2.5%")
+    assert(labels.children[2].children[2].text==12)
+end
 opened.UI_heroFormation_armChooseItem.events.Button_equip()
 local wear=requests[#requests-2]
 assert(wear[1]=="beginChangeEquipment" and wear[2][1]==2 and wear[2][2]==first and wear[2][3]==arm.id)
@@ -480,6 +500,9 @@ local detach=requests[#requests-2]
 assert(detach[1]=="beginChangeEquipment" and detach[2][5]=="4" and detach[2][6]==0)
 opened.UI_heroFormation_hero3.events.Panel_touch()
 local detail=opened.UI_heroDetail_main
+assert(opened.UI_heroDetail_attr:getUIByName("Label_attr1").text==139)
+assert(opened.UI_heroDetail_attr:getUIByName("Label_name7").text=="Attribute 6")
+assert(#opened.UI_heroDetail_detailBg:getUIByName("ListView_3").children==1)
 assert(detail:getUIByName("Button_levelUp").visible)
 assert(not detail:getUIByName("Button_jiangXing").visible and not detail:getUIByName("Button_xilian").visible)
 count=#requests
@@ -488,7 +511,8 @@ assert(#requests==count and notices[#notices]:find("cấp 30",1,true))
 press(detail:getUIByName("Button_levelUp"))
 assert(requests[#requests][1]=="beginLevelCheck" and requests[#requests][2][1]==first)
 local levels=opened.UI_heroDetail_levelUpBg
-assert(levels:getUIByName("Label_level").text=="6" and levels:getUIByName("Label_exp").text=="3/10")
+assert(not opened.UI_heroDetail_detailBg.root.visible and levels:getUIByName("Label_attrAdd1").text=="+2.5")
+assert(levels:getUIByName("Label_level").text==6 and levels:getUIByName("Label_exp").text=="3/10")
 assert(levels:getUIByName("ProgressBar_7").visible and levels:getUIByName("ProgressBar_7").percent==30)
 local absent=assert(levels:getUIByName("Image_exp1").children[1],notices[#notices])
 local held=levels:getUIByName("Image_exp2").children[1]
@@ -527,9 +551,16 @@ do
     assert(#requests==before)
     press(detail:getUIByName("Button_levelUp"))
     quote.copper=10
+    quote.revision="43"
+    press(progress)
+    assert(not opened.UI_heroDetail_progress:getUIByName("Label_attr1").visible)
+    press(detail:getUIByName("Button_information"))
+    assert(opened.UI_heroDetail_detailBg.root.visible and #opened.UI_heroDetail_detailBg:getUIByName("ListView_3").children==1)
+    quote.revision="42"
     press(progress)
     page=opened.UI_heroDetail_progress
     assert(not page:getUIByName("Label_full").visible,page:getUIByName("Label_full").text)
+    assert(page:getUIByName("Label_attr1").text==139 and page:getUIByName("Label_attrAdd1").text==143.25)
     assert(page:getUIByName("Label_num1").text=="4/2" and page:getUIByName("Label_num2").text=="1/1")
     assert(page:getUIByName("Label_num3").text=="1/1" and page:getUIByName("Label_wasteValue").text==10)
     before=#requests
@@ -615,6 +646,8 @@ data.ids=function(_,kind,condition)
     return ids
 end
 data.row=function(_,kind,id)
+    if kind=="hero_interface" then return {tri_attr_base="2,3,6",combat_multi="1|2,4|0.5"} end
+    if kind=="herogift" then assert(id==1001); return {attri_ids="1|2,1|3"} end
     if kind=="hero_progress" then
         if id==702 then error("unsupported row") end
         return {progress_item_cost="10010|2",progress_new_item_id="",progress_hero_cost="500|1",progress_copper_cost="10",
@@ -626,8 +659,11 @@ data.row=function(_,kind,id)
     if kind=="bag" then return {base_bag_storage="6",buy_storage="2",buy_storage_limit="3",
         buy_storage_price="1|2,3|5"} end
     if kind=="vip" then assert(id==1000); return {increase_hero_storage="0",increase_arm_storage="2"} end
-    if kind=="item_arm" then return {type="2",if_exp="0",if_not_equip=id==1 and "0" or nil} end
+    if kind=="item_arm" then return {type="2",if_exp="0",if_not_equip=id==1 and "0" or nil,
+        base_ids="1|8",grow_ids="1|2"} end
     return {composit_hero_id="500",prototype="501",progress_id=id==500 and "701" or "702",exp_id="1",frag_count="3",composit_id="113001",
+        show_base_attr="1|4|5|9",base_attrs="1|100,4|15",grow_attrs="1|2.5",progress_attrs="1|4.25",
+        hero_upgrade_base="1|1",gift_ids=id==500 and "1|1001" or "invalid",
         composite_after="10010",composite_number="4",exp_item="10010|10012|10014|10015",
         activity_decollate_time="20260501000000",hero_lv_factor="10000|0|30",exp_1="20",hero_provide_exp="7",private_field="omitted"}
 end
@@ -638,6 +674,9 @@ assert(not encoded.token and not encoded.fragments[1].private_field and encoded.
 assert(encoded.levels.itemExp["10010"]==7 and encoded.levels.curves["1"][2]==20)
 assert(encoded.levels.factor[1]==12500 and encoded.levels.factor[2]==1)
 assert(#encoded.evolution==1 and encoded.evolutionSkipped==1 and encoded.evolution[1].ruleId==701)
+assert(encoded.attributeSkipped==1 and encoded.attributes.heroes["500"].gifts["1"].additions[2][2]==3)
+assert(encoded.attributes.arms["1"].grow["1"]==2 and encoded.attributes.weights["4"]==0.5)
+assert(not encoded.attributes.heroes["500"].private_field and not encoded.attributes.heroes["501"])
 assert(encoded.evolution[1].item.count==2 and encoded.evolution[1].hero.templateId==500)
 assert(#encoded.growth.rows==24 and encoded.growth.rows[1].rewardAfter[1].prototypeId==501)
 assert(encoded.growth.rows[1].rewardAfter[2].templateId==50001 and encoded.growth.rows[1].reward[1].amount==8)

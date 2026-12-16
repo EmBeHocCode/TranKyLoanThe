@@ -23,7 +23,8 @@ internal static class HostBootstrap
             var path=Path.GetFullPath(builder.Configuration["Catalog:Path"]
                 ?? throw new InvalidOperationException("Missing release catalog."),root);
             if (!File.Exists(path)) throw new InvalidOperationException("Missing release catalog.");
-            new ConfigCatalog(path).VerifyActiveRevisions(Path.Combine(root,"Config/Gameplay/revisions.json"));
+            new ConfigCatalog(path).VerifyActiveRevisions(Path.Combine(root,"Config/Gameplay/revisions.json"),
+                Path.Combine(root,"Database/catalog.sqlite3"));
         }
         bool useLocalDev = builder.Configuration.GetValue<bool>("LocalDev:Enabled");
         bool allowLan = useLocalDev && builder.Configuration.GetValue<bool>("LocalDev:AllowLan");

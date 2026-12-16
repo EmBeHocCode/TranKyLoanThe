@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.Data.Sqlite;
 using TranKyLoanThe.GameServer.Protocol;
 using TranKyLoanThe.GameServer.Persistence;
 using System.Security.Cryptography;
@@ -36,18 +37,66 @@ public sealed class ConfigCatalog(string path, string? configuredRevision = null
         tx.Commit();
     }
 
-    public void VerifyActiveRevisions(string manifest)
+    public void VerifyActiveRevisions(string manifest,string? seed=null)
     {
         using var file=JsonDocument.Parse(File.ReadAllBytes(manifest));
         var expected=file.RootElement.GetProperty("catalog").Deserialize<Dictionary<string,string>>()
             ?? throw new InvalidDataException("Missing release catalog revisions.");
-        using var db=database.Open();
-        using var query=Command(db,null,"SELECT feature,revision_id FROM active_config");
+        using var db=new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource=path, Mode=SqliteOpenMode.ReadOnly, Pooling=false
+        }.ToString());
+        db.Open();
+        using (var readOnly=Command(db,null,"PRAGMA query_only=ON")) readOnly.ExecuteNonQuery();
+        if (seed!=null)
+        {
+            if (!File.Exists(seed)) throw new InvalidDataException("Missing immutable catalog seed.");
+            using var attach=Command(db,null,"ATTACH DATABASE $seed AS packaged",
+                ("$seed",Path.GetFullPath(seed)));
+            attach.ExecuteNonQuery();
+        }
+        using var tx=db.BeginTransaction(deferred:true);
+        using var query=Command(db,tx,"SELECT feature,revision_id FROM active_config");
         using var rows=query.ExecuteReader();
         while (rows.Read())
             if (!expected.Remove(rows.GetString(0),out var revision) || revision!=rows.GetString(1))
                 throw new InvalidDataException("Runtime catalog differs from release. Restore the matching database pair.");
         if (expected.Count>0) throw new InvalidDataException("Incomplete runtime catalog.");
+        rows.Close();
+        if (seed!=null) VerifySeed(db,tx);
+        tx.Commit();
+    }
+
+    // SQLite's online backup can change page counters without changing content.
+    // Compare the static schema and data, ignoring page layout and row order.
+    private static void VerifySeed(SqliteConnection db,SqliteTransaction tx)
+    {
+        using var check=Command(db,tx,"PRAGMA main.integrity_check");
+        using var keys=Command(db,tx,"PRAGMA main.foreign_key_check");
+        if (check.ExecuteScalar() is not "ok" || keys.ExecuteScalar()!=null)
+            throw new InvalidDataException("Invalid standalone config database.");
+        Compare("sqlite_master","type,name,tbl_name,sql");
+        var tables=new List<string>();
+        using (var names=Command(db,tx,"SELECT name FROM packaged.sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*'"))
+        using (var reader=names.ExecuteReader())
+            while (reader.Read()) tables.Add(reader.GetString(0));
+        foreach (var table in tables)
+        {
+            if (table.Any(ch=>!char.IsAsciiLetterOrDigit(ch) && ch!='_'))
+                throw new InvalidDataException("Unsupported catalog table name.");
+            Compare(table,"*");
+        }
+
+        void Compare(string table,string fields)
+        {
+            using var diff=Command(db,tx,$"""
+                SELECT (SELECT count(*) FROM main."{table}") != (SELECT count(*) FROM packaged."{table}")
+                    OR EXISTS(SELECT {fields} FROM main."{table}" EXCEPT SELECT {fields} FROM packaged."{table}")
+                    OR EXISTS(SELECT {fields} FROM packaged."{table}" EXCEPT SELECT {fields} FROM main."{table}")
+                """);
+            if (diff.ExecuteScalar() is not 0L)
+                throw new InvalidDataException($"Catalog differs from packaged seed in {table}. Restore the matching backup pair.");
+        }
     }
 
     public bool HasStarterTemplate(int templateId)

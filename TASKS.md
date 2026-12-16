@@ -304,8 +304,8 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | A3.3 | PARTIAL | Nhập thử battleSkills, battleDamage và battleBuffs cùng revision, kiểm buffer, buff_condition và target. campaignOpponents gắn với revision campaign, kiểm liên kết monster và skill. Chưa có bản ghi thật. Catalog effect, NPC, campaign, dungeon, recruitment, reward, drop, shop, mission, achievement, activity và VIP theo mức xác minh từng module trong XII. |
 | A4.1 | PARTIAL | Import JSON, CSV, SQL giới hạn theo schema, export từng module. Kiểm ID, kiểu, liên kết và resource. Đồng bộ revision giữa server và APK. Kiểm hash đầu vào gameplay trước build và trước transaction nhập. |
 | A4.2 | PARTIAL | Ví dụ item, tướng, trang bị tự tạo dùng resource thử hợp lệ, kiểm seed, migration, backup và rollback. |
-| A5 | PARTIAL | Release sạch 5edd007 đã chạy V4-015, kiểm 60 checksum và phục hồi hồ sơ qua HTTP. Chưa ký APK hoặc thử native. Không dùng DB người chơi hiện tại hoặc file nghiên cứu tạm. |
-| A6 | PARTIAL | Đã đối chiếu hồ sơ, ví, revision, integrity và FK sau khôi phục V4-015 trên DB thử. Còn kiểm native và migration thật. Không nghiệm thu chỉ bằng cấu trúc thư mục. |
+| A5 | PARTIAL | Release sạch ea1965c đã chạy V4-015, kiểm 60 checksum và phục hồi hồ sơ qua HTTP. Chưa ký APK hoặc thử native. Không dùng DB người chơi hiện tại hoặc file nghiên cứu tạm. |
+| A6 | PARTIAL | Đã đối chiếu hồ sơ, ví, revision, integrity và FK sau khôi phục V4-015 trên DB thử. Đã chặn sai nội dung catalog dù revision vẫn đúng. Còn kiểm native và migration thật. Không nghiệm thu chỉ bằng cấu trúc thư mục. |
 | A7 | IN_PROGRESS | Duy trì AGENTS, TASKS, ma trận và commit theo nhóm. Không mở MSI, triển khai thật, chạm bản gốc hoặc đẩy dữ liệu riêng. |
 
 ## A1–A7, IX.5 và XII · 16/12/2026 · Nội dung theo config
@@ -486,3 +486,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - PARTIAL. Thêm GameplayRules và GameplayRulesSha256 vào BuildRelease, đối chiếu nguồn, phụ thuộc nhóm, hash và đầu catalog đã kích hoạt. C# kiểm hash của chính byte được nhập. Không thay luồng không có tệp quy tắc.
 - 15 test Python đạt. Build/Tests/20261216-152517703 đạt 89/89 và LuaParity. Fixture và hash sai bị chặn trước khi xuất gói. Standalone từ chối tham số nhập ngoài. Ca hợp lệ dùng tài liệu tổng hợp mô phỏng cấu trúc authored duy nhất trong Build/HudGate/rules-jvm. Qua Java → HTTP 5131 → SQLite, replay qua hai lần restart, FK và integrity đạt. Không phát hành tài liệu thử.
 - Đối chiếu 3.538 ID, cập nhật bằng chứng reader cục bộ. Không đổi mức nghiệm thu công khai. Tiếp theo dựng gói sạch không có fixture, thử phục hồi. Chưa có bản quy tắc thật cho CONFIG-01.
+
+## A5–6 · 16/12/2026 · Kiểm tra catalog khi khôi phục
+
+- PARTIAL. Git archive ea1965c dựng gói sạch không kèm tệp quy tắc thử. Kiểm 60 checksum, V4, tạo tài khoản, nhân vật, phục hồi DB sang bản sạch và đối chiếu hồ sơ cùng 6 ô qua HTTP 5128. Hai host thử đã dừng.
+- Bổ sung kiểm chỉ đọc schema và dữ liệu từng bảng tĩnh so với seed trước khi khởi tạo DB người chơi. Host mới trên 5132 nhận DB phục hồi, từ chối bản thử có một điều kiện mở khóa bị đổi dù toàn bộ revision khớp. Hash DB player và seed giữ nguyên. Không tự sửa DB. Đã dừng host.
+- Build/Tests/20261216-153027728 đạt 90/90, build không lỗi hoặc cảnh báo .NET. Không đổi trạng thái UI trong ma trận. Chưa triển khai MSI hoặc 5104. Tiếp theo đối chiếu phụ thuộc duyên tướng và các chỉ số dùng chung.

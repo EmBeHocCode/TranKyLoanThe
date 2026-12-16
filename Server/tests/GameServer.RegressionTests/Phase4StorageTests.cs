@@ -178,6 +178,44 @@ public class Phase4StorageTests
     }
 
     [Fact]
+    public void CatalogRowsMustMatchSeedEvenWhenRevisionIdsAreUnchanged()
+    {
+        var path=NewDatabase();
+        var seed=path+" seed.sqlite3";
+        var file=path+".json";
+        File.WriteAllText(file,"""{"version":"1.4.4199","function_node":[{"id":106,"require_lv":"60"}]}""");
+        var catalog=new ConfigCatalog(path);
+        catalog.Initialize(file);
+        var revision=catalog.FindUnlock(106)!.Revision;
+        File.WriteAllText(file,System.Text.Json.JsonSerializer.Serialize(new {catalog=new {function_node=revision}}));
+        var storage=new SqliteDatabase(path);
+        using (var db=storage.Open())
+        using (var copy=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=seed,Pooling=false}.ToString()))
+        {
+            copy.Open();
+            db.BackupDatabase(copy);
+        }
+        var seedBytes=File.ReadAllBytes(seed);
+        catalog.VerifyActiveRevisions(file,seed);
+        void Change(string sql)
+        {
+            using var db=storage.Open();
+            using var cmd=Command(db,null,sql);
+            cmd.ExecuteNonQuery();
+        }
+        Change("UPDATE feature_unlocks SET required_level=1 WHERE node_id=106");
+        Assert.Equal(revision,catalog.FindUnlock(106)!.Revision);
+        Assert.Throws<InvalidDataException>(()=>catalog.VerifyActiveRevisions(file,seed));
+        Change("UPDATE feature_unlocks SET required_level=60 WHERE node_id=106");
+        catalog.VerifyActiveRevisions(file,seed);
+        Change("CREATE TABLE unexpected_rule(id INTEGER PRIMARY KEY)");
+        Assert.Throws<InvalidDataException>(()=>catalog.VerifyActiveRevisions(file,seed));
+        Assert.Throws<InvalidDataException>(()=>catalog.VerifyActiveRevisions(file,path+".missing"));
+        Assert.False(File.Exists(path+".missing"));
+        Assert.Equal(seedBytes,File.ReadAllBytes(seed));
+    }
+
+    [Fact]
     public void StandaloneRequiresExactlyTheSeededActiveRevisions()
     {
         string path=NewDatabase();

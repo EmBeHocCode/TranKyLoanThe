@@ -1,26 +1,55 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using TranKyLoanThe.GameServer.Persistence;
+using TranKyLoanThe.GameServer.Protocol;
 using static TranKyLoanThe.GameServer.Persistence.SqliteDatabase;
 
 namespace TranKyLoanThe.GameServer.Configuration;
 
 // Arrays use exp_0 as their first element. Indexing must match LevelUpExpReader.
 public sealed record LevelRules(int[] Factor, Dictionary<int,int> ItemExp, Dictionary<int,int> HeroCurves,
-    Dictionary<int,int[]> Curves);
+    Dictionary<int,int[]> Curves)
+{
+    // Only explicit, reviewed item-only costs. Native exp_item order is not a payment rule.
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public LevelPayment[]? Payments { get; init; }
+}
+public sealed record LevelPolicy(string Revision, LevelRules Rules);
 
 public sealed partial class AssetCatalog
 {
     private static void ImportLevels(Microsoft.Data.Sqlite.SqliteConnection db, Microsoft.Data.Sqlite.SqliteTransaction tx,
         JsonElement source, HashSet<int> heroes)
     {
-        var rules = source.Deserialize<LevelRules>(JsonSerializerOptions.Web);
+        var rules = source.Deserialize<LevelRules>(new JsonSerializerOptions(JsonSerializerDefaults.Web)
+            { AllowDuplicateProperties=false, UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow });
         if (rules is not { Factor.Length:3,ItemExp.Count:4,HeroCurves.Count:>0,Curves.Count:>0 }
             || rules.Factor[0]<0 || rules.Factor[2]<1
             || rules.ItemExp.Any(x=>x.Value<=0 || ItemBagCatalog.TableFor(x.Key)==null)
             || rules.HeroCurves.Any(x=>!heroes.Contains(x.Key) || !rules.Curves.ContainsKey(x.Value))
             || rules.Curves.Any(x=>x.Key<=0 || x.Value is not {Length:>=2} || x.Value.Any(v=>v<0)))
             throw new InvalidDataException("Invalid hero EXP projection.");
+        var keys=new HashSet<(int,int,int?,string)>();
+        foreach (var payment in rules.Payments ?? [])
+        {
+            if (payment==null || !rules.HeroCurves.TryGetValue(payment.TemplateId,out var curveId) ||
+                payment.Mode is not ("single" or "auto") || payment.ItemsOnly!=true ||
+                payment.Level<1 || payment.CurrentExp is not >=0 ||
+                !keys.Add((payment.TemplateId,payment.Level,payment.CurrentExp,payment.Mode)) ||
+                payment.TargetLevel<=payment.Level || payment.TargetLevel>rules.Curves[curveId].Length ||
+                payment.TargetLevel>rules.Factor[2] ||
+                (payment.Mode=="single" && payment.TargetLevel!=payment.Level+1) ||
+                payment.ItemCost is not {Count:>0 and <=4} ||
+                payment.ItemCost.Any(x=>x.Value<=0 || !rules.ItemExp.ContainsKey(x.Key)))
+                throw new InvalidDataException("Invalid level payment.");
+            var curve=rules.Curves[curveId];
+            var steps=curve[payment.Level..payment.TargetLevel];
+            if (steps.Any(x=>x<=0) || payment.CurrentExp>=steps[0] ||
+                payment.ItemCost.Sum(x=>(decimal)x.Value*rules.ItemExp[x.Key])!=
+                    steps.Sum(x=>(long)x)-payment.CurrentExp.Value)
+                throw new InvalidDataException("Level payment must match the exact EXP threshold.");
+        }
         using var current = Command(db,tx,"""
             SELECT rules_json FROM hero_level_rules WHERE revision_id=(
                 SELECT revision_id FROM active_config WHERE feature='hero_exp')
@@ -28,6 +57,8 @@ public sealed partial class AssetCatalog
         if (current.ExecuteScalar() is string json)
         {
             var prior = JsonSerializer.Deserialize<LevelRules>(json)!;
+            if (prior.Payments?.Any(p=>!keys.Contains((p.TemplateId,p.Level,p.CurrentExp,p.Mode)))==true)
+                throw new InvalidDataException("Incomplete replacement level costs.");
             foreach (var (id,curve) in prior.HeroCurves)
                 if (!rules.HeroCurves.TryGetValue(id,out var replacement) ||
                     rules.Curves[replacement].Length < prior.Curves[curve].Length)
@@ -37,7 +68,9 @@ public sealed partial class AssetCatalog
         var bytes = JsonSerializer.SerializeToUtf8Bytes(rules with {
             ItemExp=rules.ItemExp.OrderBy(x=>x.Key).ToDictionary(),
             HeroCurves=rules.HeroCurves.OrderBy(x=>x.Key).ToDictionary(),
-            Curves=rules.Curves.OrderBy(x=>x.Key).ToDictionary()
+            Curves=rules.Curves.OrderBy(x=>x.Key).ToDictionary(),
+            Payments=rules.Payments?.OrderBy(x=>x.TemplateId).ThenBy(x=>x.Level)
+                .ThenBy(x=>x.CurrentExp).ThenBy(x=>x.Mode,StringComparer.Ordinal).ToArray()
         });
         var revision = Convert.ToHexStringLower(SHA256.HashData(bytes));
         Execute(db,tx,"""
@@ -47,13 +80,16 @@ public sealed partial class AssetCatalog
             """, ("$r",revision), ("$json",System.Text.Encoding.UTF8.GetString(bytes)));
     }
 
-    public LevelRules? LevelRules()
+    public LevelRules? LevelRules() => Levels()?.Rules;
+
+    public LevelPolicy? Levels()
     {
         using var db = catalog.Open();
         using var query = Command(db,null,"""
-            SELECT rules_json FROM hero_level_rules WHERE revision_id=(
+            SELECT revision_id,rules_json FROM hero_level_rules WHERE revision_id=(
                 SELECT revision_id FROM active_config WHERE feature='hero_exp')
             """);
-        return query.ExecuteScalar() is string json ? JsonSerializer.Deserialize<LevelRules>(json) : null;
+        using var row=query.ExecuteReader();
+        return row.Read() ? new(row.GetString(0),JsonSerializer.Deserialize<LevelRules>(row.GetString(1))!) : null;
     }
 }

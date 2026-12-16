@@ -38,6 +38,14 @@ public sealed partial class SqliteAssetRepository(SqliteDatabase database)
         using var db = database.Open();
         using var tx = db.BeginTransaction(deferred:true);
         var owner = Owner(db,tx,account);
+        var state = ReadLevelInputs(db,tx,owner,heroId);
+        tx.Commit();
+        return state;
+    }
+
+    private static LevelInputs ReadLevelInputs(SqliteConnection db, SqliteTransaction tx,
+        (long Id,long Revision,int Level) owner, long heroId)
+    {
         using var hero = Command(db,tx,"SELECT template_id,is_main,level,exp FROM hero_instances WHERE character_id=$id AND id=$hero",
             ("$id",owner.Id), ("$hero",heroId));
         var quantities = new Dictionary<int,long>();
@@ -45,14 +53,44 @@ public sealed partial class SqliteAssetRepository(SqliteDatabase database)
         using (var row=hero.ExecuteReader())
         {
             if (!row.Read()) throw new GameFault(404,"hero_unavailable");
-            state = new(owner.Level,row.GetInt32(0),row.GetBoolean(1),row.GetInt32(2),row.GetInt64(3),quantities);
+            state = new(owner.Level,row.GetInt32(0),row.GetBoolean(1),row.GetInt32(2),row.GetInt64(3),quantities,owner.Revision);
         }
         using var items = Command(db,tx,"SELECT item_template_id,quantity FROM inventory_stacks WHERE character_id=$id", ("$id",owner.Id));
         using (var rows=items.ExecuteReader())
             while (rows.Read()) quantities.Add(rows.GetInt32(0),rows.GetInt64(1));
-        tx.Commit();
         return state;
     }
+
+    public LevelResult LevelUp(string account, LevelHero request, Func<LevelInputs,LevelOffer> select) =>
+        Write<LevelResult>(account,request.RequestId,request.Revision,"hero_level",JsonSerializer.Serialize(request),
+            request.ConfigRevision,(db,tx,id,level) =>
+            {
+                var before=ReadLevelInputs(db,tx,(id,request.Revision,level),request.HeroId);
+                var offer=select(before);
+                var key=request.RequestId.ToString("N");
+                foreach (var (item,count) in offer.ItemCost)
+                {
+                    using var pay=Command(db,tx,before.Quantities.GetValueOrDefault(item)==count
+                        ? "DELETE FROM inventory_stacks WHERE character_id=$id AND item_template_id=$item AND quantity=$n"
+                        : "UPDATE inventory_stacks SET quantity=quantity-$n WHERE character_id=$id AND item_template_id=$item AND quantity>$n",
+                        ("$id",id),("$item",item),("$n",count));
+                    if (pay.ExecuteNonQuery()!=1) throw new GameFault(409,"item_limit");
+                    Execute(db,tx,"INSERT INTO asset_changes VALUES($id,$key,'item',$item,0,$delta)",
+                        ("$id",id),("$key",key),("$item",item),("$delta",-count));
+                }
+                using var update=Command(db,tx,"""
+                    UPDATE hero_instances SET level=$next,exp=$total,revision=revision+1
+                    WHERE character_id=$id AND id=$hero AND is_main=0 AND level=$old AND exp=$exp
+                    """,("$id",id),("$hero",request.HeroId),("$old",before.Level),("$exp",before.TotalExp),
+                    ("$next",offer.TargetLevel),("$total",offer.TotalExp));
+                if (update.ExecuteNonQuery()!=1) throw new GameFault(409,"stale_profile");
+                Execute(db,tx,"""
+                    INSERT INTO hero_level_changes VALUES($id,$key,$hero,$tid,$mode,$old,$next,$exp,$total)
+                    """,("$id",id),("$key",key),("$hero",request.HeroId),("$tid",before.TemplateId),
+                    ("$mode",offer.Mode),("$old",before.Level),("$next",offer.TargetLevel),
+                    ("$exp",before.TotalExp),("$total",offer.TotalExp));
+                return new(request.Revision+1,request.HeroId,before.Level,offer.TargetLevel,offer.TotalExp,offer.ItemCost);
+            });
 
     public OwnedAssets Read(string account, string? revision, IReadOnlyDictionary<int,FragmentRule> rules,
         BagPolicy? bags = null)

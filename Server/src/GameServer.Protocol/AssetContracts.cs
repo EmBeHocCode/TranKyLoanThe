@@ -45,7 +45,13 @@ public sealed record EquipmentResult(long Revision, long EquipmentId, long Equip
     public long? ReturnedId { get; init; }
 }
 public sealed record LevelInputs(int CharacterLevel, int TemplateId, bool IsMain, int Level, long TotalExp,
-    IReadOnlyDictionary<int,long> Quantities);
+    IReadOnlyDictionary<int,long> Quantities, long Revision=0);
+public sealed record LevelPayment(int TemplateId, int Level, int? CurrentExp, string Mode, int TargetLevel,
+    bool? ItemsOnly, SortedDictionary<int,int> ItemCost);
+public sealed record LevelOffer(string Mode, int TargetLevel, long TotalExp, SortedDictionary<int,int> ItemCost);
+public sealed record LevelHero(long HeroId, string Mode, long Revision, string ConfigRevision, Guid RequestId);
+public sealed record LevelResult(long Revision, long HeroId, int OldLevel, int NewLevel, long Exp,
+    SortedDictionary<int,int> ItemCost);
 public sealed record LevelMaterial(int TemplateId, string Table, int UnitExp,
     [property:JsonNumberHandling(JsonNumberHandling.WriteAsString)] long Quantity);
 public sealed record LevelCheck(int Level, int Limit, long? ExpNeeded, decimal? ExpHeld, bool Eligible, string? Reason)
@@ -53,4 +59,7 @@ public sealed record LevelCheck(int Level, int Limit, long? ExpNeeded, decimal? 
     public long? CurrentExp { get; init; }
     public int? LevelExp { get; init; }
     public IReadOnlyList<LevelMaterial> Materials { get; init; } = [];
+    [JsonNumberHandling(JsonNumberHandling.WriteAsString)] public long Revision { get; init; }
+    public string? ConfigRevision { get; init; }
+    public IReadOnlyList<LevelOffer> Offers { get; init; } = [];
 }

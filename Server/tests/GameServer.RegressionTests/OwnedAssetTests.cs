@@ -140,6 +140,26 @@ public sealed class OwnedAssetTests
         File.WriteAllText(input,valid.Replace("[0,20,35]","[0,20]"));
         Assert.Throws<InvalidDataException>(()=>target.Initialize(directory,input));
         Assert.Equal(3,target.LevelRules()!.Curves[1].Length);
+        var originalLevels=target.LevelRules()!;
+        void Costs(params LevelPayment[] costs)
+        {
+            var projection=new {version="1.4.4199",levels=originalLevels with {Payments=costs}};
+            File.WriteAllText(input,System.Text.Json.JsonSerializer.Serialize(projection,System.Text.Json.JsonSerializerOptions.Web));
+            target.Initialize(directory,input);
+        }
+        var exact=new LevelPayment(500,1,0,"single",2,true,new(){[10010]=2,[10012]=4});
+        var multi=new LevelPayment(500,1,1,"auto",3,true,new(){[10010]=27});
+        Costs(exact,multi);
+        var levelRevision=target.Levels()!.Revision;
+        Costs(multi,exact);
+        Assert.Equal(levelRevision,target.Levels()!.Revision);
+        Assert.Throws<InvalidDataException>(()=>Costs(exact));
+        foreach (var bad in new[] {exact with {ItemCost=new(){[10010]=11}},exact with {ItemsOnly=null},
+            exact with {ItemCost=new(){[12345]=10}},exact with {CurrentExp=null},exact with {Mode="invalid"},
+            exact with {Level=0},exact with {TargetLevel=3},exact with {TargetLevel=100},exact with {TemplateId=42}})
+            Assert.Throws<InvalidDataException>(()=>Costs(bad,multi));
+        Assert.Throws<InvalidDataException>(()=>Costs(exact,multi,exact));
+        Assert.Equal(levelRevision,target.Levels()!.Revision);
         const string bags = """
             {"version":"1.4.4199","bags":{"vipLevel":0,"vipId":1000,"rules":[
               {"id":1,"base":10,"vipBonus":3,"step":2,"limit":3,"prices":[{"until":1,"gold":2},{"until":3,"gold":4}]},
@@ -571,6 +591,66 @@ public sealed class OwnedAssetTests
         Assert.Equal(1L,stacks.ExecuteScalar());
         using var fk=Command(db,null,"PRAGMA foreign_key_check");
         Assert.Null(fk.ExecuteScalar());
+    }
+
+    [Fact]
+    public async Task LevelPaymentIsAtomicOwnedAndReplayableEvenAfterPolicyChange()
+    {
+        Limits();
+        rewards.Grant(id,new("fixture","level","1"),new([],[new(10010,10),new(10012,4)],[new("hero",500,1,500)]));
+        var hero=profiles.ReadRoster(account).Heroes.Single(x=>!x.IsMain);
+        var main=profiles.ReadRoster(account).Heroes.Single(x=>x.IsMain);
+        var board=formation.PlaceHero(account,2,hero.Id,2);
+        var rules=new LevelRules([10000,1,9],new(){{10010,2},{10012,4},{10014,8},{10015,16}},
+            new(){{500,1}},new(){{1,[0,20,16,60]}}) {Payments=[
+            new(500,1,0,"single",2,true,new(){[10010]=2,[10012]=4}),
+            new(500,1,0,"auto",3,true,new(){[10010]=10,[10012]=4}),
+            new(500,2,0,"single",3,true,new(){[10010]=8})]};
+        using (var config=new SqliteDatabase(path+".catalog.sqlite3").Open())
+        using (var tx=config.BeginTransaction())
+        {
+            Execute(config,tx,"""
+                INSERT INTO hero_level_rules VALUES($r,$json);
+                INSERT INTO active_config VALUES('hero_exp',$r);
+                """,("$r",Revision),("$json",System.Text.Json.JsonSerializer.Serialize(rules)));
+            tx.Commit();
+        }
+        var service=new HeroProgression(new SqliteAssetRepository(database),catalog);
+        var quote=service.Check(account,hero.Id);
+        Assert.Equal(board.Revision,quote.Revision);
+        Assert.Equal("single",Assert.Single(quote.Offers).Mode);
+        var request=new LevelHero(hero.Id,"single",quote.Revision,quote.ConfigRevision!,Guid.NewGuid());
+        Reject("hero_unavailable",()=>service.LevelUp(other,request with {Revision=1}));
+        Reject("main_hero",()=>service.LevelUp(account,request with {HeroId=main.Id}));
+        Reject("catalog_changed",()=>service.LevelUp(account,request with {ConfigRevision=new('c',64)}));
+        Reject("level_payment_unavailable",()=>service.LevelUp(account,request with {Mode="auto"}));
+        Reject("invalid_level_request",()=>service.LevelUp(account,request with {Mode="bogus"}));
+        Change("UPDATE inventory_stacks SET quantity=3 WHERE character_id=$id AND item_template_id=10012");
+        Assert.True(service.Check(account,hero.Id).Eligible);
+        Reject("level_payment_unavailable",()=>service.LevelUp(account,request));
+        Change("UPDATE inventory_stacks SET quantity=4 WHERE character_id=$id AND item_template_id=10012");
+        Change("CREATE TRIGGER fail_level BEFORE INSERT ON hero_level_changes BEGIN SELECT RAISE(ABORT,'test rollback'); END");
+        Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(()=>service.LevelUp(account,request));
+        Assert.Equal(quote.Materials,service.Check(account,hero.Id).Materials);
+        Assert.Equal(1,service.Check(account,hero.Id).Level);
+        Change("DROP TRIGGER fail_level");
+        var results=await Task.WhenAll(Enumerable.Range(0,4).Select(_=>Task.Run(()=>service.LevelUp(account,request))));
+        Assert.All(results,r=>Assert.True(r.NewLevel==2 && r.Exp==20 && r.Revision==4 && r.ItemCost.Count==2));
+        Reject("request_conflict",()=>service.LevelUp(account,request with {Mode="auto"}));
+        Reject("stale_profile",()=>service.LevelUp(account,request with {RequestId=Guid.NewGuid()}));
+        var after=service.Check(account,hero.Id);
+        Assert.Equal("level_limit",after.Reason);
+        Assert.Equal(8,after.Materials.Single(x=>x.TemplateId==10010).Quantity);
+        Assert.Equal(0,after.Materials.Single(x=>x.TemplateId==10012).Quantity);
+        Assert.Equal(2,formation.ReadSnapshot(account).Roster.Heroes.Single(x=>x.Slot==2).Level);
+        var empty=new AssetCatalog(new SqliteDatabase(path+".empty.sqlite3"));
+        empty.Initialize(null);
+        var restarted=new HeroProgression(new SqliteAssetRepository(new SqliteDatabase(path)),empty);
+        Assert.Equal(4,restarted.LevelUp(account,request).Revision);
+        Change("UPDATE characters SET level=2 WHERE id=$id");
+        var second=service.LevelUp(account,request with {Revision=4,RequestId=Guid.NewGuid()});
+        Assert.Equal(36,second.Exp);
+        Assert.Equal(3,second.NewLevel);
     }
 
     [Fact]

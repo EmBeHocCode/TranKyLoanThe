@@ -158,8 +158,40 @@ for kind,param in [(0,0),(1,10),(2,10),(3,2),(4,5000)]:
         for pvp,turn in ([(0,1),(1,1),(1,2)] if r==10 and boundary else [(0,1)]):
             row=[h,e,c,r,10,boundary,more,kind,param,pvp,turn]
             endings.append([*row,conclude(*row)])
+# Execute the actual normal copy and protagonist path on a small synthetic curve.
+xp_vm=LuaRuntime(encoding=None)
+for path,methods in [
+    ('modules/copy/CopyProxy', ['getCopyExp']),
+    ('gamedata/HeroFormationData', ['addExp2MajorHero']),
+    ('struct/hero/HeroInfo', ['addExp','_calculateNewLevel']),
+    ('dbReader/LevelUpExpReader', ['_getConfigById','getTotalExpByIdAndLevel',
+                                   'getLevelByTotalExp','checkLevelCanUp'])]:
+    code=(args.assets/'game'/(path+'.lua')).read_bytes()
+    for method in methods:
+        xp_vm.execute(re.search(rb'^function '+method.encode()+rb'\(.*?^end\b',code,re.M|re.S)[0])
+earn=xp_vm.execute(b"""
+local function noop() end
+local curve={exp_0=0,exp_1=20,exp_2=35,exp_3=45}
+return function(level,total,reward)
+    local user={level=level,exp=total,levelMax=4,
+        setExp=function(s,v) s.exp=v end,setLevel=function(s,v) s.level=v end}
+    local hero=setmetatable({level=level,exp=total,record={exp_id=2},isProtagonist=true,
+        _saveHistroyExpInfo=noop,heroAttrInfo={setCalculateFlag=noop},updateRecommendFc=noop},{__index=_G})
+    g={mainData={userdata=user,herosData={getMajorHeroInfo=function() return hero end}},
+       databaseManager={levelUpExpReader=setmetatable({getRowById=function() return curve end},{__index=_G}),
+           copyReader={getCopyInfoById=function() return {exp_1=999,exp_1_hero=reward} end}}}
+    local _,delta=getCopyExp({curCopyId=102})
+    addExp2MajorHero({},delta)
+    assert(user.level==hero.level and user.exp==hero.exp)
+    return user.level,user.exp
+end
+""")
+progress=[[level,total,reward,*earn(level,total,reward)]
+          for level,total in [(1,0),(1,19),(2,20),(2,54),(3,55),(3,99),(4,100)]
+          for reward in (0,1,12,20,55,200)]
 with args.output.open('x',encoding='utf8') as file:
     json.dump({'data_kind':'synthetic_inputs_original_luajit_outputs','cases':cases,
-               'power':{'terms':terms,'expected':fc},'chapterStars':stars,'endings':endings},file,indent=2)
+               'power':{'terms':terms,'expected':fc},'chapterStars':stars,'endings':endings,
+               'playerProgress':progress},file,indent=2)
     file.write('\n')
-print(f'{len(cases)+1} formula cases, {len(stars)} chapter transitions, {len(endings)} endings')
+print(f'{len(cases)+1} formula cases, {len(stars)} chapter transitions, {len(endings)} endings, {len(progress)} player EXP cases')

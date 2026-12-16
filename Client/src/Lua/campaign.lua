@@ -55,6 +55,10 @@ function campaign.project()
                 local max,cost=tonumber(stage.star_number),tonumber(stage.stamina_cost_win)
                 if max and max>=1 and max<=3 and max%1==0 then chapter.stages[i].maxStars=max end
                 if cost and cost>=0 and cost<=2147483647 and cost%1==0 then chapter.stages[i].winCost=cost end
+                local reward=tonumber(stage.normal_player_reward)
+                if reward and reward>=0 and reward<=2147483647 and reward%1==0 then
+                    chapter.stages[i].normalPlayerReward=reward
+                end
             end
             chapters[#chapters+1]=chapter
         end

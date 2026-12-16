@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using TranKyLoanThe.GameServer.Battle;
 using TranKyLoanThe.GameServer.Core;
 using TranKyLoanThe.GameServer.Protocol;
@@ -8,13 +9,15 @@ namespace TranKyLoanThe.GameServer.Persistence;
 
 // Formation is ordered by main slot, with zero for a vacant slot.
 public sealed record ResolvedVictory(Guid BattleId,long CharacterId,long Revision,string ConfigRevision,
-    int ChapterId,int StageId,long[] Formation,int Stars,int EliteBits,int? ConfirmedElitePassed=null);
-public sealed record VictoryUpdate(int Passed,int BestStars,int BestBits,int Cost,int Remaining);
+    int ChapterId,int StageId,long[] Formation,int Stars,int EliteBits,int? ConfirmedElitePassed=null,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? LevelRevision=null);
+public sealed record VictoryUpdate(int Passed,int BestStars,int BestBits,int Cost,int Remaining,
+    MainHeroProgress? Progress);
 
 public sealed partial class SqliteAssetRepository
 {
     public VictoryReceipt SettleVictory(string account,ResolvedVictory result,string digest,
-        Func<CampaignSnapshot,VictoryUpdate> evaluate) =>
+        Func<CampaignSnapshot,int,long,VictoryUpdate> evaluate) =>
         Write<VictoryReceipt>(account,result.BattleId,result.Revision,"campaign_victory",
             JsonSerializer.Serialize(new {result,digest}),result.ConfigRevision,(db,tx,id,_)=>
             {
@@ -30,7 +33,21 @@ public sealed partial class SqliteAssetRepository
                     while (rows.Read()) formation[rows.GetInt32(0)-1]=rows.GetInt64(1);
                 if (!formation.SequenceEqual(result.Formation)) throw new GameFault(409,"formation_changed");
                 var time=clock??TimeProvider.System;
-                var change=evaluate(SqliteCampaignReader.Read(db,tx,account,time));
+                // Ownership and the protagonist flag determine who earns EXP, never a slot index.
+                int template;
+                long exp;
+                using (var main=Command(db,tx,"""
+                    SELECT c.template_id,c.exp FROM characters c
+                    JOIN hero_instances h ON h.character_id=c.id AND h.is_main=1
+                    WHERE c.id=$id AND h.template_id=c.template_id AND h.level=c.level AND h.exp=c.exp
+                    """,("$id",id)))
+                using (var row=main.ExecuteReader())
+                {
+                    if (!row.Read()) throw new GameFault(409,"main_hero_mismatch");
+                    template=row.GetInt32(0);
+                    exp=row.GetInt64(1);
+                }
+                var change=evaluate(SqliteCampaignReader.Read(db,tx,account,time),template,exp);
                 long now=time.GetUtcNow().ToUnixTimeSeconds();
                 using var attempt=Command(db,tx,"""
                     UPDATE campaign_attempts SET passes=passes+1
@@ -42,6 +59,15 @@ public sealed partial class SqliteAssetRepository
                     WHERE character_id=$id AND currency_id='execution' AND balance>=$cost RETURNING balance
                     """,("$cost",change.Cost),("$id",id));
                 if (charge.ExecuteScalar() is not long balance) throw new GameFault(409,"insufficient_execution");
+                if (change.Progress is {AppliedExp:>0} progress)
+                {
+                    using var grant=Command(db,tx,"""
+                        UPDATE characters SET level=$level,exp=$exp WHERE id=$id;
+                        UPDATE hero_instances SET level=$level,exp=$exp,revision=revision+1
+                        WHERE character_id=$id AND is_main=1;
+                        """,("$id",id),("$level",progress.Level),("$exp",progress.Exp));
+                    if (grant.ExecuteNonQuery()!=2) throw new GameFault(409,"main_hero_mismatch");
+                }
                 Execute(db,tx,"""
                     UPDATE campaign_chapters SET passed=$passed WHERE character_id=$id AND chapter_id=$chapter;
                     INSERT INTO campaign_victories(battle_id,character_id,chapter_id,stage_id,report_hash,config_revision,
@@ -53,6 +79,6 @@ public sealed partial class SqliteAssetRepository
                     ("$bits",result.EliteBits),("$best",change.BestStars),("$combined",change.BestBits),
                     ("$cost",change.Cost),("$balance",balance),("$left",change.Remaining),("$now",now));
                 return new(result.Revision+1,result.ChapterId,result.StageId,change.Passed,
-                    change.BestStars,change.BestBits,change.Remaining,balance);
+                    change.BestStars,change.BestBits,change.Remaining,balance,change.Progress);
             });
 }

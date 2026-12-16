@@ -33,6 +33,9 @@ local function levels(data)
     end
     local limits = data.row("level_limit","level_limit",1)
     local result = {factor=list(limits.hero_lv_factor,3), itemExp={}, heroCurves={}, curves={}}
+    if tonumber(config.current_version_lv_limit) then
+        result.playerLevelLimit=number(config.current_version_lv_limit)
+    end
     for _, id in ipairs(list(config.exp_item,4)) do
         local kind = id > 10000 and id <= 20000 and "item_normal"
             or id > 20000 and id <= 30000 and "item_direct"

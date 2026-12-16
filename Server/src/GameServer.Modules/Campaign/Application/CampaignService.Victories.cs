@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using TranKyLoanThe.GameServer.Battle;
 using TranKyLoanThe.GameServer.Core;
+using TranKyLoanThe.GameServer.Modules.Hero;
 using TranKyLoanThe.GameServer.Persistence;
 using TranKyLoanThe.GameServer.Protocol;
 
@@ -42,7 +43,8 @@ public sealed partial class CampaignService
         hash.AppendData(SHA256.HashData(report));
         hash.AppendData(JsonSerializer.SerializeToUtf8Bytes(end));
         string digest=Convert.ToHexStringLower(hash.GetHashAndReset());
-        return inventory.SettleVictory(account,result,digest,state=>
+        var levels=result.LevelRevision==null ? null : catalog.Levels();
+        return inventory.SettleVictory(account,result,digest,(state,template,exp)=>
         {
             var view=Evaluate(state,policy);
             if (view.Status!="ok") throw new GameFault(409,view.Status);
@@ -71,7 +73,17 @@ public sealed partial class CampaignService
                 throw new GameFault(409,"elite_progress_unverified");
             if (chapter.Kind==1 && result.ConfirmedElitePassed!=null)
                 throw new GameFault(409,"invalid_battle_result");
-            return new VictoryUpdate(passed,best.Stars,best.Bits,cost,left-1);
+            if (rule.NormalPlayerReward is not int reward || reward<0)
+                throw new GameFault(409,"player_reward_unverified");
+            MainHeroProgress? progress=null;
+            if (reward>0)
+            {
+                if (chapter.Kind!=1) throw new GameFault(409,"elite_exp_unverified");
+                if (levels==null || levels.Revision!=result.LevelRevision)
+                    throw new GameFault(409,"level_catalog_changed");
+                progress=HeroProgression.CampaignExp(levels.Rules,template,state.Level,exp,reward);
+            }
+            return new VictoryUpdate(passed,best.Stars,best.Bits,cost,left-1,progress);
         });
     }
 }

@@ -21,15 +21,19 @@ public sealed class SqliteCampaignReader(SqliteDatabase database, TimeProvider? 
         using var db=database.Open();
         using var query=Command(db,null,"""
             SELECT v.battle_id,v.chapter_id,v.stage_id,v.owner_revision,v.stars,v.elite_bits,
-                   v.best_stars,v.best_bits,v.spent,v.execution_after,v.remaining,v.settled_at,v.config_revision
+                   v.best_stars,v.best_bits,v.spent,v.execution_after,v.remaining,v.settled_at,v.config_revision,
+                   r.result_json
             FROM characters c JOIN campaign_victories v ON v.character_id=c.id
+            LEFT JOIN asset_receipts r ON r.character_id=v.character_id AND r.request_id=v.battle_id
+                AND r.operation='campaign_victory' AND r.config_revision=v.config_revision
             WHERE c.account_id=$account AND v.stage_id=$stage ORDER BY v.owner_revision DESC LIMIT 20
             """,("$account",account),("$stage",stageId));
         using var rows=query.ExecuteReader();
         var history=new List<VictoryHistory>();
         while (rows.Read()) history.Add(new(Guid.ParseExact(rows.GetString(0),"N"),rows.GetInt32(1),rows.GetInt32(2),
             rows.GetInt64(3),rows.GetInt32(4),rows.GetInt32(5),rows.GetInt32(6),rows.GetInt32(7),rows.GetInt32(8),
-            rows.GetInt64(9),rows.GetInt32(10),rows.GetInt64(11),rows.GetString(12)));
+            rows.GetInt64(9),rows.GetInt32(10),rows.GetInt64(11),rows.GetString(12),
+            rows.IsDBNull(13) ? null : System.Text.Json.JsonSerializer.Deserialize<VictoryReceipt>(rows.GetString(13))?.Progress));
         return history.ToArray();
     }
 

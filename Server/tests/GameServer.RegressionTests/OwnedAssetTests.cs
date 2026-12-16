@@ -135,7 +135,7 @@ public sealed class OwnedAssetTests
         var input=Path.Combine(directory,"rules.json");
         const string valid = """
             {"version":"1.4.4199","equipment":[{"templateId":113001,"type":2,"ifExp":0,"ifNotEquip":0}],
-             "levels":{"factor":[10000,0,30],"itemExp":{"10010":2,"10012":4,"10014":8,"10015":16},
+             "levels":{"playerLevelLimit":3,"factor":[10000,0,30],"itemExp":{"10010":2,"10012":4,"10014":8,"10015":16},
                        "heroCurves":{"500":1},"curves":{"1":[0,20,35]}},
              "fragments":[{"sourceId":50001,"targetId":500,"required":5,"kind":"hero","prototypeId":500},
                           {"sourceId":14336,"targetId":10012,"required":2,"kind":"item"}]}
@@ -144,7 +144,7 @@ public sealed class OwnedAssetTests
         target.Initialize(directory,input);
         var committed=target.Read().Revision;
         var campaign=new CampaignRules([
-            new(1000,1,0,null,null,[new(102,3,MaxStars:3,WinCost:6),new(101,4)],Scores:[1,4,5]),
+            new(1000,1,0,null,null,[new(102,3,MaxStars:3,WinCost:6,NormalPlayerReward:7),new(101,4)],Scores:[1,4,5]),
             new(1001,1,1,0,[1000],[new(103,3)]),
             new(2001,2,15,300,[1001],[new(104,2)])],[new(3,10010,1)]);
         void ImportCampaign(CampaignRules campaign)
@@ -156,6 +156,7 @@ public sealed class OwnedAssetTests
         var saved=target.Campaign()!.Value;
         Assert.Equal(102,saved.Rules.Chapters[0].Stages[0].Id);
         Assert.Equal(6,saved.Rules.Chapters[0].Stages[0].WinCost);
+        Assert.Equal(7,saved.Rules.Chapters[0].Stages[0].NormalPlayerReward);
         Assert.Equal([1,4,5],saved.Rules.Chapters[0].Scores!);
         Assert.Equal(committed,target.Read().Revision);
         foreach (var invalid in new ChapterRule[] {
@@ -168,6 +169,7 @@ public sealed class OwnedAssetTests
             campaign.Chapters[0] with {Scores=[7]},
             campaign.Chapters[0] with {Scores=null,Stages=[new(102,1,MaxStars:4)]},
             campaign.Chapters[0] with {Scores=null,Stages=[new(102,1,WinCost:-1)]},
+            campaign.Chapters[0] with {Scores=null,Stages=[new(102,1,NormalPlayerReward:-1)]},
             campaign.Chapters[0] with {Kind=2}})
             Assert.Throws<InvalidDataException>(()=>ImportCampaign(campaign with
                 {Chapters=[invalid,..campaign.Chapters.Skip(1)]}));
@@ -233,6 +235,13 @@ public sealed class OwnedAssetTests
         Assert.Throws<InvalidDataException>(()=>target.Initialize(directory,input));
         Assert.Equal(3,target.LevelRules()!.Curves[1].Length);
         var originalLevels=target.LevelRules()!;
+        Assert.Equal(3,originalLevels.PlayerLevelLimit);
+        foreach (var replacement in new[]{"","\"playerLevelLimit\":0,","\"playerLevelLimit\":2,"})
+        {
+            File.WriteAllText(input,valid.Replace("\"playerLevelLimit\":3,",replacement));
+            Assert.Throws<InvalidDataException>(()=>target.Initialize(directory,input));
+            Assert.Equal(3,target.LevelRules()!.PlayerLevelLimit);
+        }
         void Costs(params LevelPayment[] costs)
         {
             var projection=new {version="1.4.4199",levels=originalLevels with {Payments=costs}};
@@ -1167,6 +1176,108 @@ public sealed class OwnedAssetTests
         Assert.Equal(3L,count.ExecuteScalar());
     }
 
+    private static LevelRules PlayerCurve() => new([10000,0,30],new(),new(){[1]=2},
+        new(){[2]=[0,20,35,45]}) { PlayerLevelLimit=4 };
+
+    [Fact]
+    public void MainHeroCampaignExpMatchesCopyProxyAndHeroInfo()
+    {
+        using var fixture=System.Text.Json.JsonDocument.Parse(
+            File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory,"battle-luajit-4199.json")));
+        var rows=fixture.RootElement.GetProperty("playerProgress");
+        Assert.Equal(42,rows.GetArrayLength());
+        var rules=PlayerCurve();
+        foreach (var row in rows.EnumerateArray())
+        {
+            var v=row.EnumerateArray().Select(n=>n.GetInt32()).ToArray();
+            Assert.Equal(new MainHeroProgress(v[3],v[4],v[4]-v[1]),
+                HeroProgression.CampaignExp(rules,1,v[0],v[1],v[2]));
+        }
+        Reject("player_curve_unverified",()=>HeroProgression.CampaignExp(rules,9,1,0,22));
+        Reject("player_curve_unverified",()=>HeroProgression.CampaignExp(rules with {PlayerLevelLimit=5},1,1,0,22));
+        Reject("player_curve_unverified",()=>HeroProgression.CampaignExp(rules with {PlayerLevelLimit=null},1,1,0,22));
+        Reject("player_exp_mismatch",()=>HeroProgression.CampaignExp(rules,1,2,19,22));
+        Reject("player_exp_mismatch",()=>HeroProgression.CampaignExp(rules,1,2,55,22));
+        Assert.Equal(new MainHeroProgress(4,100,80),HeroProgression.CampaignExp(rules,1,2,20,int.MaxValue));
+    }
+
+    [Fact]
+    public async Task CampaignExpIsAtomicAcrossMainHeroProfileQuotaAndRetry()
+    {
+        var clock=new GameClock(1000);
+        var assets=new SqliteAssetRepository(database,clock);
+        CampaignService Service()=>new(new SqliteCampaignReader(database,clock),catalog,assets,
+            new ConfigCatalog(path+".catalog.sqlite3"));
+        var rules=new CampaignRules([
+            new(1000,1,0,null,null,[new(101,1)]),
+            new(1001,1,1,null,null,[new(102,5,MaxStars:3,WinCost:5,NormalPlayerReward:22),
+                new(103,1,MaxStars:3,WinCost:5)]),
+            new(2001,2,32,null,null,[new(104,1)])],null);
+        using (var db=new SqliteDatabase(path+".catalog.sqlite3").Open())
+        using (var tx=db.BeginTransaction())
+        {
+            Execute(db,tx,"""
+                INSERT INTO campaign_rules VALUES($r,$rules);
+                INSERT INTO hero_level_rules VALUES($r,$levels);
+                INSERT INTO active_config VALUES('campaign',$r),('hero_exp',$r);
+                """,("$r",Revision),("$rules",System.Text.Json.JsonSerializer.Serialize(rules)),
+                ("$levels",System.Text.Json.JsonSerializer.Serialize(PlayerCurve())));
+            tx.Commit();
+        }
+        var hero=Assert.Single(profiles.ReadRoster(account).Heroes).Id;
+        var board=formation.PlaceStarter(account,1,1);
+        Change($"""
+            UPDATE campaign_state SET catalog_revision='{Revision}' WHERE character_id=$id;
+            INSERT INTO campaign_chapters VALUES($id,1001,0);
+            INSERT INTO campaign_attempts VALUES($id,1001,102,0,0,2000),($id,1001,103,0,0,2000);
+            INSERT INTO hero_instances(character_id,template_id,prototype_id,is_main) VALUES($id,555,554,0);
+            """);
+        var battle=new ResolvedVictory(Guid.NewGuid(),id,board.Revision,Revision,1001,102,
+            [hero,0,0,0,0,0],2,0,LevelRevision:Revision);
+        VictoryReceipt Post(ResolvedVictory r)=>Service().SettleVictory(account,r,
+            new([hero],0,0,2,10,false,false,0,0),"synthetic normal victory"u8);
+        void Check(int level,int total,int count)
+        {
+            var profile=profiles.Read(account)!;
+            var owned=assets.ReadLevelInputs(account,hero);
+            Assert.Equal((level,total,board.Revision+count,100L-count*5),
+                (profile.Level,profile.Exp,profile.Revision,profile.Execution));
+            Assert.Equal((level,(long)total),(owned.Level,owned.TotalExp));
+            Assert.Equal(5-count,Service().Read(account).Chapters.Single(c=>c.Id==1001).Stages[0].Remaining);
+            Assert.Equal(count,Service().History(account,102).Length);
+            Assert.Equal(1,profiles.ReadRoster(account).Heroes.Single(h=>!h.IsMain).Level);
+            Assert.Equal(0,profiles.Read(other)!.Exp);
+        }
+        Reject("level_catalog_changed",()=>Post(battle with {LevelRevision=null}));
+        Reject("level_catalog_changed",()=>Post(battle with {LevelRevision=new string('f',64)}));
+        Change("UPDATE hero_instances SET exp=1 WHERE character_id=$id AND is_main=1");
+        Reject("main_hero_mismatch",()=>Post(battle));
+        Change("""
+            UPDATE hero_instances SET exp=0 WHERE character_id=$id AND is_main=1;
+            CREATE TRIGGER reject_test_receipt BEFORE INSERT ON asset_receipts
+            BEGIN SELECT RAISE(ABORT,'rollback_test'); END;
+            """);
+        var failure=Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(()=>Post(battle));
+        Assert.Contains("rollback_test",failure.Message);
+        Change("DROP TRIGGER reject_test_receipt");
+        Check(1,0,0);
+        var wins=await Task.WhenAll(Enumerable.Range(0,4).Select(_=>Task.Run(()=>Post(battle))));
+        Assert.All(wins,w=>Assert.Equal(new MainHeroProgress(2,22,22),w.Progress));
+        Check(2,22,1);
+        ResolvedVictory Next(int count)=>battle with {BattleId=Guid.NewGuid(),Revision=board.Revision+count};
+        Reject("player_reward_unverified",()=>Post(Next(1) with {StageId=103}));
+        Assert.Equal(new MainHeroProgress(3,66,44),Post(Next(1)).Progress);
+        Check(3,66,2);
+        Assert.Equal(new MainHeroProgress(4,100,34),Post(Next(2)).Progress);
+        Assert.Equal(new MainHeroProgress(4,100,0),Post(Next(3)).Progress);
+        CharacterMigration.Apply(database);
+        Assert.Equal(wins[0],Post(battle));
+        Reject("request_conflict",()=>Post(battle with {LevelRevision=null}));
+        Check(4,100,4);
+        Assert.Equal([0,34,44,22],Service().History(account,102).Select(v=>v.Progress!.AppliedExp));
+        Assert.Empty(Service().History(other,102));
+    }
+
     [Fact]
     public async Task CampaignVictoryOwnsFormationQuotaEnergyAndBestStars()
     {
@@ -1175,9 +1286,9 @@ public sealed class OwnedAssetTests
             new SqliteAssetRepository(database,clock),new ConfigCatalog(path+".catalog.sqlite3"));
         var rules=new CampaignRules([
             new(1000,1,0,null,null,[new(100001,1)]),
-            new(1001,1,1,null,null,[new(102,3,MaxStars:3,WinCost:5),new(103,1,MaxStars:3,WinCost:10)],
+            new(1001,1,1,null,null,[new(102,3,MaxStars:3,WinCost:5,NormalPlayerReward:0),new(103,1,MaxStars:3,WinCost:10,NormalPlayerReward:0)],
                 Scores:[2,4,5]),
-            new(2001,2,1,null,[1001],[new(104,3,MaxStars:3,WinCost:4)],Scores:[1,3])],null);
+            new(2001,2,1,null,[1001],[new(104,3,MaxStars:3,WinCost:4,NormalPlayerReward:0)],Scores:[1,3])],null);
         using (var db=new SqliteDatabase(path+".catalog.sqlite3").Open())
         using (var tx=db.BeginTransaction())
         {
@@ -1269,7 +1380,7 @@ public sealed class OwnedAssetTests
             new SqliteAssetRepository(database,clock),unlocks);
         var rules=new CampaignRules([
             new(1000,1,0,null,null,[new(101,1)]),new(1001,1,1,null,null,[new(102,1)]),
-            new(1002,1,1,null,[1001],[new(100206,2,MaxStars:3,WinCost:5)]),new(2001,2,32,null,null,[new(105,2)])],
+            new(1002,1,1,null,[1001],[new(100206,2,MaxStars:3,WinCost:5,NormalPlayerReward:0)]),new(2001,2,32,null,null,[new(105,2)])],
             [new(3,20001,1)]);
         DirectUseRule[] boxes=[
             new(20001,1,null,true,"fixedUnrestricted",[new(5,555,1,554),new(4,113001,1,InitialLevel:3),

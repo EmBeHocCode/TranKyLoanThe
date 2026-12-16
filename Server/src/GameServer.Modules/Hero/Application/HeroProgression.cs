@@ -9,6 +9,28 @@ namespace TranKyLoanThe.GameServer.Modules.Hero;
 // requires an explicit item settlement. Never infer order or excess EXP.
 public sealed class HeroProgression(SqliteAssetRepository assets, AssetCatalog catalog)
 {
+    // CopyProxy.getCopyExp -> HeroInfo.addExp. exp_0 is included in level 1.
+    public static MainHeroProgress CampaignExp(LevelRules rules,int template,int level,long exp,int reward)
+    {
+        if (rules.PlayerLevelLimit is not int cap || cap<1 || reward<0 ||
+            !rules.HeroCurves.TryGetValue(template,out var curveId) ||
+            !rules.Curves.TryGetValue(curveId,out var curve) || cap>curve.Length ||
+            curve[0]<0 || curve.Skip(1).Take(cap-1).Any(cost=>cost<=0))
+            throw new GameFault(409,"player_curve_unverified");
+        if (level<1 || level>cap || exp<0 || exp>int.MaxValue)
+            throw new GameFault(409,"player_exp_mismatch");
+        long floor=curve.Take(level).Sum(n=>(long)n);
+        if (exp<floor || (level==cap ? exp!=floor : exp>=floor+curve[level]))
+            throw new GameFault(409,"player_exp_mismatch");
+        long total=exp+(long)level*reward;
+        while (level<cap && total>=floor+curve[level])
+            floor+=curve[level++];
+        if (level==cap) total=floor;
+        // The current profile contract serializes cumulative EXP as Int32.
+        if (total>int.MaxValue) throw new GameFault(409,"player_exp_out_of_range");
+        return new(level,(int)total,(int)(total-exp));
+    }
+
     public HeroMaterialStock Materials(string account,long heroId) => heroId>0
         ? assets.ReadMaterialStock(account,heroId) : throw new GameFault(400,"invalid_hero");
 

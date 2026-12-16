@@ -15,6 +15,10 @@ public sealed record LevelRules(int[] Factor, Dictionary<int,int> ItemExp, Dicti
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public LevelPayment[]? Payments { get; init; }
 
+    // UserData.levelMax is independent of the companion level factor.
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public int? PlayerLevelLimit { get; init; }
+
     // HeroInfo.updateLevel adds the reported delta. A material list alone
     // never authorizes carry, rounding, clipping or crossing another level.
     public long? ResolveTotal(LevelPayment payment,int[] curve,int limit)
@@ -44,7 +48,7 @@ public sealed partial class AssetCatalog
         var rules = source.Deserialize<LevelRules>(new JsonSerializerOptions(JsonSerializerDefaults.Web)
             { AllowDuplicateProperties=false, UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow });
         if (rules is not { Factor.Length:3,ItemExp.Count:4,HeroCurves.Count:>0,Curves.Count:>0 }
-            || rules.Factor[0]<0 || rules.Factor[2]<1
+            || rules.Factor[0]<0 || rules.Factor[2]<1 || rules.PlayerLevelLimit is <1
             || rules.ItemExp.Any(x=>x.Value<=0 || ItemBagCatalog.TableFor(x.Key)==null)
             || rules.HeroCurves.Any(x=>!heroes.Contains(x.Key) || !rules.Curves.ContainsKey(x.Value))
             || rules.Curves.Any(x=>x.Key<=0 || x.Value is not {Length:>=2} || x.Value.Any(v=>v<0)))
@@ -72,6 +76,8 @@ public sealed partial class AssetCatalog
         if (current.ExecuteScalar() is string json)
         {
             var prior = JsonSerializer.Deserialize<LevelRules>(json)!;
+            if (prior.PlayerLevelLimit is int limit && (rules.PlayerLevelLimit??0)<limit)
+                throw new InvalidDataException("Missing or reduced player level limit.");
             if (prior.Payments?.Any(p=>!keys.Contains((p.TemplateId,p.Level,p.CurrentExp,p.Mode)))==true)
                 throw new InvalidDataException("Incomplete replacement level costs.");
             foreach (var (id,curve) in prior.HeroCurves)

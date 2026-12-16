@@ -11,5 +11,6 @@
     <ProjectReference Include="../../src/GameServer.Modules/GameServer.Modules.csproj" />
     <ProjectReference Include="../../src/GameServer.Persistence/GameServer.Persistence.csproj" />
     <ProjectReference Include="../../src/GameServer.Configuration/GameServer.Configuration.csproj" />
+    <None Include="../GameServer.BattleTests/Fixtures/battle-luajit-4199.json" Link="battle-luajit-4199.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

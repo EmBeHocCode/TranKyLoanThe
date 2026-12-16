@@ -44,7 +44,8 @@
             "id": 100206,
             "limit": 3,
             "maxStars": 3,
-            "winCost": 5
+            "winCost": 5,
+            "normalPlayerReward": 0
           }
         ],
         "scores": [

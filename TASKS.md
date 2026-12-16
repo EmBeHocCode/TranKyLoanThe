@@ -45,7 +45,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | VI.1b | Character | PARTIAL | Hồ sơ, tạo, đổi tên, quyền khung nội bộ và chọn khung. Còn các phần ở XII.1. |
 | VI.1c | Economy | PARTIAL | Ví, nhận thưởng, phí đổi tên và mở túi có biên nhận. Giá mở túi mới kiểm bằng dữ liệu tổng hợp. |
 | VI.1d | Inventory | PARTIAL | Túi, lọc, ghép mảnh và mở rộng túi tướng, trang bị. Thiếu bảng giá thật, định mức, dùng và bán. |
-| VI.1e | Hero | PARTIAL | Cấp nội bộ và ghép tướng có ownership, kiểm giới hạn EXP chỉ đọc. Chưa có nguồn thưởng thật hoặc phí nâng cấp. |
+| VI.1e | Hero | PARTIAL | Quyền sở hữu, ghép tướng, xem EXP và tiến một bậc khi có đủ dữ liệu. Chưa xác minh chi phí thật, các bậc đặc biệt và chọn bản sao khi dư. |
 | VI.1f | Formation | PARTIAL | Đặt, thay, đổi ô và rút tướng. Trang bị thường ở lại vị trí, trả về túi khi rút. Đã kiểm HTTP/SQLite và callback riêng. |
 | VI.2a | Equipment | PARTIAL | Loại thường 1–4, mở theo node 3. Đã kiểm mặc, tháo và rollback với dữ liệu thử. Còn thuộc tính mặc, phí cường hóa và loại đặc biệt. |
 | VI.2b | Recruitment | BLOCKED | Thiếu pool, quota, trọng số và quy tắc bảo đảm. |
@@ -84,7 +84,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | IX.2 | Tách Lua, Android, cấu hình bảo mật mạng, tooling và resource refs | COMPLETED | `Client/src`, `Client/Config`, `Client/Tooling`, manifest Resources. |
 | IX.3 | Địa chỉ server tập trung, localhost/LAN | COMPLETED | BuildClient đọc URL tập trung. Gameplay có loopback/LAN. Bản preview dùng package riêng và bỏ quyền INTERNET. |
 | IX.4 | HUD, menu, panel và màn hình đã có | COMPLETED | Cây Dev 03 được chuyển nguyên. APK baseline khớp payload và phần đổi tên giữ panel UI_head_changeName. |
-| IX.5 | Hoàn thiện toàn bộ giao diện client gốc được phép tái sử dụng | PARTIAL | APK chính giữ 43 module Lua và 60 layout khớp byte, 33 layout thử widget LuaJIT. Còn 19/60 vướng phụ thuộc tĩnh và 1.015/3.915 trong kho nền. Chưa kiểm native Cocos. |
+| IX.5 | Hoàn thiện toàn bộ giao diện client gốc được phép tái sử dụng | PARTIAL | APK chính giữ 46 module Lua và 61 layout khớp byte. 34 layout thử widget LuaJIT. Còn 19/61 vướng phụ thuộc tĩnh và 1.015/3.915 trong kho nền. Chưa kiểm native Cocos. |
 | X.1 | BuildServer và RunServer | COMPLETED | Release, host fixture và log tách. |
 | X.2 | StopServer | COMPLETED | Đã kiểm tra quyền sở hữu PID và thực thi thành công khi restart fixture. |
 | X.3 | RunTests | COMPLETED | 18 test và 20 ca LuaJIT chạy qua một lệnh. |
@@ -114,7 +114,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | XII.4 | Formation nhiều vị trí | PARTIAL | 6 ô chính, đặt, thay, đổi vị trí, rút từ cấp 30, chuyển đồ giữa tướng và trả đồ cũ về túi. Còn kéo thả, ô phụ, duyên, hiệu ứng và MSI. |
 | XII.5 | Attribute Calculator | PARTIAL | Tính tổng lực chiến và hàm battle đã đối chiếu. Còn hệ số và hợp nhất nguồn thuộc tính. |
 | XII.6 | Equipment | PARTIAL | Mặc, tháo, thay và chuyển đồ thường giữa 2 tướng. Kiểm số ô túi tăng thêm, revision, gửi trùng và rollback. Thiếu config thật, xếp theo duyên, cường hóa, chỉ số và loại đặc biệt. |
-| XII.7 | Hero Progression | PARTIAL | Đọc giới hạn level_limit, thanh EXP và 4 vật phẩm theo exp_item, đối chiếu EXP mỗi món với client. Thiếu quy tắc trừ vật phẩm, phí và EXP dư nên chưa ghi cấp. |
+| XII.7 | Hero Progression | PARTIAL | Xem EXP và 4 vật phẩm. Tiến một bậc trên fixture qua API và callback Lua riêng. Thiếu giá gốc, thứ tự chọn bản sao khi dư, nâng tự động, chỉ số và hiệu ứng. Chưa ghi cấp EXP. |
 | XII.8 | Recruitment | BLOCKED | Thiếu pool, trọng số, quota và quy tắc bảo đảm khi chiêu mộ. |
 | XII.9 | Battle Engine | BLOCKED | Các công thức đã port. Phần nguyên trận thiếu fixture và bảng kể tại VII.4. |
 | XII.10 | Campaign và Dungeon | BLOCKED | Phụ thuộc battle, cấu hình ải, phần thưởng và số lượt. |
@@ -192,3 +192,10 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - Release 36/36 tại Build/Tests/20261215-233501387. Qua HTTP 5107 và SQLite tổng hợp, mô phỏng cấp nhân vật 7. Sau restart có 4 biên nhận trang bị, 2 quà, 3 tướng, revision 11. Một món về túi, một món trên tướng chính. Hai DB đạt FK và integrity. Hai route trả 401 khi không có phiên.
 - Build/MaterialsV4/Gameplay-V4-materials-hud-unsigned.apk SHA-256 b57b4f1b56cd. 3.111 mục đạt CRC. Test LuaJIT dùng widget mô phỏng cho đổi, lọc, thiếu chỗ, số lượng và dấu cộng EXP. Giữ PARTIAL. Host thử đã dừng. V3 cổng 5104 vẫn chạy.
 - Tiếp theo xác minh nguồn số liệu đã duyệt, công thức phí, vật phẩm tiêu hao và EXP còn dư. Không suy ra thứ tự tiêu hao từ thứ tự hiển thị. Trước triển khai cần ký, backup mới, kiểm rollback và quyền MSI.
+
+## Checkpoint IX.5 và XII.7 · 16/12/2026 · Tiến cấp tướng
+
+- Server 5300f3e, client 6a74304. Build/EvolutionV4, SQLite V4, migration 008. SHA-256 rút gọn của host 27b7c18e15cd, Modules ea00f429d571, Persistence 748eaa7b2f8b, Protocol 109d3f7a7ddc và Configuration 0ebe02b64f09. Revision tiến cấp 83f1faaab87a chỉ dùng cho thử nghiệm.
+- Release 37/37 tại Build/Tests/20261216-061918134. HTTP 5107 thử 4 yêu cầu trùng, một lần trừ bạc, vật phẩm và tướng. Sau restart còn đúng bậc, ô đội hình, số dư và lịch sử. Hai bản sao V3 và V4 giữ nguyên lần lượt 13 bảng dữ liệu với 10 dòng và 22 bảng với 39 dòng. Kiểm phục hồi, FK và integrity đạt.
+- Gameplay-V4-evolution-unsigned.apk 73c823daf376, 3.121 mục đạt CRC. Tab tiến cấp dùng HeroProgressUIAdapter. Chỉ mục hero_progress có 5.115 ID, chưa có dữ liệu chi phí đã duyệt. Giữ PARTIAL. Chưa ký, chưa mở MSI, chưa triển khai. Host thử đã dừng, 5104 không nhận kết nối khi kiểm tra.
+- Tiếp theo kiểm điều kiện nguyên liệu và hệ số thuộc tính ở bước tiến cấp. Không tự chọn tướng dư hoặc quy đổi EXP. Trước triển khai cần ký APK, backup mới, kiểm rollback và quyền MSI.

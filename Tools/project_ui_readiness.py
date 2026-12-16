@@ -47,7 +47,8 @@ GAMEPLAY_SLICES = {
     "panel:bagArmPanel": "Equipment and fragment tabs, original composition state, expansion and missing rule guard.",
     "panel:spendGoldPanel": "Bag expansion only. Confirm, cancel, insufficient gold and idempotent debit tested separately in Lua and HTTP.",
     "panel:bagFragmentCompose": "Baseline quantity callbacks, denied request and synthetic success.",
-    "panel:formationHeroDetail": "Slot detail, level check, change and discharge callbacks. Native animation pending.",
+    "panel:formationHeroDetail": "Slot detail, EXP, evolution quote, change and discharge callbacks. Native animation pending.",
+    "operation:hero-evolve": "One step only with synthetic reviewed inputs. Exact hero set, items, copper, concurrency, rollback and restart. Native rendering pending.",
     "panel:armSelect": "Original checkbox, bag and worn sections, equip and transfer dispatch on fixtures. Union ordering pending.",
     "panel:armExtMain": "Discharge and change through the standard selector. Upgrade and special systems pending.",
     "operation:formation-remove": "Level 30, receipt, automatic standard gear return and full-bag rollback.",
@@ -65,7 +66,8 @@ LINKS = {
     "panel:bagArmPanel": ("UI_Bag_ArmPanel", "UI_Bag_ArmCell", "UI_Bag_ArmFragmentCell", "UI_Bag_hecheng", "UI_current_buy"),
     "panel:spendGoldPanel": ("UI_current_buy",),
     "panel:bagFragmentCompose": ("UI_Bag_hecheng",),
-    "panel:formationHeroDetail": ("UI_heroDetail_main", "UI_heroDetail_levelUpBg"),
+    "panel:formationHeroDetail": ("UI_heroDetail_main", "UI_heroDetail_levelUpBg", "UI_heroDetail_progress"),
+    "operation:hero-evolve": ("UI_heroDetail_main", "UI_heroDetail_progress"),
     "panel:armSelect": ("UI_heroFormation_armChoose", "UI_heroFormation_armChooseItem", "UI_heroFormation_armChooseItem_title"),
     "panel:armExtMain": ("UI_armAndTreasure_main", "UI_heroFormation_armChoose",
                          "UI_heroFormation_armChooseItem", "UI_heroFormation_armChooseItem_title"),
@@ -74,7 +76,8 @@ LINKS = {
     "operation:item-craft": ("UI_Bag_hecheng", "UI_Bag_heroFragmentCell", "UI_Bag_ArmFragmentCell"),
     "operation:equipment": ("UI_heroFormation_hero3", "UI_heroFormation_armChoose",
                             "UI_heroFormation_armChooseItem", "UI_heroFormation_armChooseItem_title", "UI_armAndTreasure_main"),
-    "module:main/heroFormation": ("UI_heroFormation_hero3", "UI_heroDetail_main", "UI_heroDetail_levelUpBg"),
+    "module:main/heroFormation": ("UI_heroFormation_hero3", "UI_heroDetail_main", "UI_heroDetail_levelUpBg",
+                                  "UI_heroDetail_progress"),
 }
 PUBLIC_FIELDS = ("id", "record_type", "scope", "milestone2_status", "UI_PACKAGED", "UI_READY",
                  "LOGIC_READY", "INTEGRATED", "GAMEPLAY_LAYOUT_COUNT", "LINKED_LAYOUT_COUNT",
@@ -121,7 +124,8 @@ def mapped_state(row, matches, names, packaged):
     if key in GAMEPLAY_SLICES:
         ui = "RUNTIME_UNVERIFIED"
         logic = "VERIFIED_API_SLICE"
-        if key in GROWTH_SLICES or key in {"operation:hero-level", "operation:item-craft", "operation:equipment",
+        if key in GROWTH_SLICES or key in {"operation:hero-level", "operation:hero-evolve",
+                   "panel:formationHeroDetail", "operation:item-craft", "operation:equipment",
                    "panel:bagFragmentCompose", "panel:armSelect", "panel:armExtMain", "panel:spendGoldPanel",
                    "panel:bagSoulPanel", "panel:bagArmPanel", "scope:base/bag"}:
             logic = "READ_ONLY_FIXTURE" if key == "operation:hero-level" else "FIXTURE_VERIFIED_PARTIAL"

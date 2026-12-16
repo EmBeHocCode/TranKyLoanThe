@@ -45,3 +45,7 @@ Chỉ mục riêng dùng `sources.json` và `TRANKY_ASSET_ROOT`. Đặt file ngo
 Dùng lại chỉ mục có sẵn ở chế độ đọc. Thêm `--hud` vào `lookup` để nối tạm bằng ID của ma trận. Ví dụ `python Tools/content.py lookup $index --hud --key button:5/17`, `--key unlock:10` hoặc `--name hetiji`. ID vị trí nút và node khác ID template. Không nhập bản xuất runtime vào Git.
 
 Build đọc đúng phiên bản `runtimeUnlockExport`, lọc các trường số và đường dẫn theo MenuButtonDto, MainMenuBtn và OpenFuncTipsBtn. APK giữ bảng liên kết riêng `assets/hud.json`. Chỉ ghi đường dẫn có căn cứ, không suy diễn trường icon hoặc nhãn số. Revision của bảng liên kết khác revision số của function_node. BuildRelease so revision số với seed. `HUD_ASSET` ghi kiểm tra PNG hoặc giới hạn của hoạt ảnh, độc lập với trạng thái layout và UI_READY. Nhiều nút có thể dùng cùng một texture.
+
+## Model tướng
+
+Build dùng metadata XMLB và PLISTB đã xuất trong processedMetadata cùng bản nền. Đọc tên armature, động tác STAND, tên frame và biên texture PVR có xoay. Danh sách nạp trong hero_visuals.lua sinh từ cùng tập với hero-models.json. Các bộ có tham chiếu thiếu bị loại khỏi tập nạp và ghi trong heroVisuals.pending của manifest. directIdle chỉ xét track trực tiếp của STAND. Chưa xác nhận animation lồng, skin, hào quang, kỹ năng, dữ liệu Spine hoặc render Cocos. Các tệp gốc trong kho tham chiếu không thay đổi.

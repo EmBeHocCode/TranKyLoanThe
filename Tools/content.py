@@ -279,6 +279,14 @@ def manifest(apk,target):
         require(z.testzip() is None,"APK CRC mismatch")
         from resource_index import packaged_hud
         hud,hud_states=packaged_hud(z,png)
+        visuals=json.loads(z.read("assets/hero-models.json")) if "assets/hero-models.json" in z.namelist() else None
+        if visuals:
+            require(not set(visuals["models"]).intersection(visuals["pending"]),"ambiguous hero visual")
+            expected={"ArmatureRes/hero/"+key+"."+ext for key in visuals["models"]
+                      for ext in ("xmlb","plistb","pvr.ccz")}
+            require(expected=={p for p in names if p.startswith("ArmatureRes/hero/")},"hero motion set mismatch")
+            for badge in visuals["badges"]:
+                require("gameImage/"+badge.split("_")[0]+"/"+badge+".png" in names,"missing hero badge")
         raw=z.read("assets/content.json") if "assets/content.json" in z.namelist() else b""
         templates=json.loads(raw)["templates"] if raw else []
         for t in templates:
@@ -331,7 +339,7 @@ def manifest(apk,target):
             hashes.setdefault(digest,path)
     with target.open("x",encoding="utf8") as out:
         json.dump(dict(revision=hashlib.sha256(raw).hexdigest() if raw else None,
-                       templates=templates,resources=rows,issues=issues,hud=hud,hudStatus=hud_states),out,ensure_ascii=False)
+                       templates=templates,resources=rows,issues=issues,hud=hud,hudStatus=hud_states,heroVisuals=visuals),out,ensure_ascii=False)
     print(f"{len(rows)} resources, {len(rows)-len(hashes)} duplicate byte streams, {len(issues)} issues")
     require(all(issue[1]=="opaque atlas dependencies" for issue in issues),
             "missing or invalid resources, inspect "+str(target))

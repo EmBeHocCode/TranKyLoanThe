@@ -156,7 +156,12 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database)
                 (SELECT balance FROM wallet_balances WHERE character_id=c.id AND currency_id='gold'),c.rename_count,
                 COALESCE((SELECT frame_id FROM character_head_frames WHERE character_id=c.id AND equipped=1),0),
                 (SELECT group_concat(frame_id) FROM
-                    (SELECT frame_id FROM character_head_frames WHERE character_id=c.id ORDER BY frame_id))
+                    (SELECT frame_id FROM character_head_frames WHERE character_id=c.id ORDER BY frame_id)),
+                (SELECT json_group_array(json_object('Slot',slot,'TemplateId',template_id)) FROM
+                    (SELECT s.slot,t.template_id FROM formation_slots s
+                     JOIN hero_instances t ON t.character_id=s.character_id AND t.id=s.hero_instance_id
+                     WHERE s.character_id=c.id AND s.mode='main' AND s.slot BETWEEN 2 AND 6 AND t.is_main=0
+                     ORDER BY s.slot))
             FROM characters c
             LEFT JOIN hero_instances h ON h.character_id=c.id AND h.is_main=1
             LEFT JOIN formation_slots f ON f.character_id=c.id AND f.hero_instance_id=h.id AND f.mode='main'
@@ -169,6 +174,8 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database)
             {
                 RenameCount = row.GetInt32(12),
                 HeadFrame = row.GetInt32(13),
+                TownHeroes = row.GetString(15) == "[]" ? Array.Empty<TownHero>() :
+                    System.Text.Json.JsonSerializer.Deserialize<TownHero[]>(row.GetString(15))!,
                 OwnedFrames = row.IsDBNull(14) ? Array.Empty<int>() : Array.ConvertAll(row.GetString(14).Split(','), int.Parse)
             } : null;
     }

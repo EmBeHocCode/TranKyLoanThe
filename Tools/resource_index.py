@@ -168,6 +168,82 @@ def packaged_hud(archive, png):
     return doc,states
 
 
+def unresolved_frames(motion,key,idle,frames):
+    missing={t["name"] for t in motion["textures"] if t["name"]+".png" not in frames}
+    if not missing:
+        return
+    # The runtime may preload every display, including nested armatures. Absence
+    # from the root STAND tracks is insufficient to approve a partial atlas.
+    root=next(a for a in motion["armatures"] if a["name"]==key)
+    displays={b["name"]:b["displays"] for b in root["bones"]}
+    column=motion["frame_columns"].index("display_index")
+    direct=set()
+    for track in idle["tracks"]:
+        choices=displays[track["bone"]]
+        for frame in track["frames"]:
+            index=frame[column]
+            if 0<=index<len(choices):
+                display=choices[index]
+                if display["type"]==0 and display["name"] in missing:
+                    direct.add(display["name"])
+    return {"reason":"missing texture frame","missing":sorted(missing),"directIdle":sorted(direct)}
+
+
+def hero_models(raw, metadata):
+    """Validate the idle clip and its original atlas before exposing a motion key to Lua."""
+    folder="ArmatureRes/hero/"
+    accepted, pending={},{}
+    for source in sorted((raw/folder).glob("*.xmlb")):
+        key=source.stem
+        if not re.fullmatch(r"[a-zA-Z0-9_-]+",key):
+            raise ValueError("invalid hero motion key")
+        base=folder+key
+        try:
+            motion=json.loads((metadata/(base+".xmlb.json")).read_bytes())
+            atlas=json.loads((metadata/(base+".plistb.json")).read_bytes())
+            if atlas["texture"]!=key+".pvr.ccz":
+                raise ValueError("atlas texture mismatch")
+            if not any(a["name"]==key for a in motion["armatures"]):
+                raise ValueError("no matching armature")
+            idle=[m for a in motion["animations"] if a["name"]==key
+                  for m in a["movements"] if m["name"]=="STAND" and m["duration"]>0 and m["tracks"]]
+            if len(idle)!=1:
+                raise ValueError("no unique STAND")
+            frames={f["name"] for f in atlas["frames"]}
+            if not frames or len(frames)!=len(atlas["frames"]):
+                raise ValueError("empty or duplicate frames")
+            missing=unresolved_frames(motion,key,idle[0],frames)
+            if missing:
+                pending[key]=missing
+                continue
+            with (raw/(base+".pvr.ccz")).open("rb") as stream:
+                header=stream.read(4096)
+            if header[:4]!=b"CCZ!":
+                raise ValueError("unsupported texture")
+            pvr=zlib.decompressobj().decompress(header[16:],52)
+            if pvr[44:48]==b"PVR!":
+                height,width=struct.unpack_from("<II",pvr,4)
+            elif pvr[:4]==b"PVR\x03":
+                height,width=struct.unpack_from("<II",pvr,24)
+            else:
+                raise ValueError("missing PVR header")
+            for frame in atlas["frames"]:
+                x,y=frame["xy"]
+                w,h=frame["trim_size"]
+                if frame["rotated"]:
+                    w,h=h,w
+                if min(x,y)<0 or min(w,h)<=0 or x+w>width or y+h>height:
+                    raise ValueError("frame outside texture")
+            if not (raw/(base+".plistb")).stat().st_size or not source.stat().st_size:
+                raise ValueError("empty hero stream")
+            accepted[key]={"frames":len(frames),"idleDuration":idle[0]["duration"]}
+        except (OSError,KeyError,IndexError,TypeError,ValueError,zlib.error,struct.error) as error:
+            pending[key]={"reason":str(error) if type(error) is ValueError else type(error).__name__}
+    if not {"nanzhu","nvzhu"}<=accepted.keys():
+        raise ValueError("starter armature not verified")
+    return accepted,pending
+
+
 def build_index(target, root, local, sources, pack, revision, category, png, checked_plist):
     # Share the same folder mapping and resolver used by the gameplay builder.
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"Client/Tooling"))

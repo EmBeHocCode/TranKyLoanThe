@@ -21,7 +21,7 @@ REBUILD = PROJECT.parent
 SOURCES = json.loads((REBUILD / "Resources/sources.json").read_text(encoding="utf-8"))
 sys.path.insert(0, str(REBUILD / "Tools"))
 import content
-from resource_index import hud_mapping, hud_revision
+from resource_index import hud_mapping, hud_revision, hero_models
 WORKSPACE = content.root()
 DEVELOPMENT = json.loads((REBUILD / "Config/Development.json").read_text(encoding="utf-8"))
 DEFAULT_ENDPOINT = DEVELOPMENT["urls"]
@@ -106,9 +106,6 @@ for stem in ("nanzhujue", "nvzhu"):
     ))
 for effect in ("nvzhuchuchangTX_zi", "nanzhuchuchangTX_zi", "dengluxuanjueTX_01", "dengluxuanjueTX_02"):
     RUNTIME_RESOURCES.update(f"ArmatureRes/createUser/{effect}.{extension}"
-                             for extension in ("pvr.ccz", "plistb", "xmlb"))
-for hero in ("nanzhu", "nvzhu"):
-    RUNTIME_RESOURCES.update(f"ArmatureRes/hero/{hero}.{extension}"
                              for extension in ("pvr.ccz", "plistb", "xmlb"))
 for loading_effect in ("shuaxindaiji", "chuchangyunTX", "loadingjindutiaoTX", "loadingjindutiaoTX_guangbiao"):
     RUNTIME_RESOURCES.update(f"ArmatureRes/common/{loading_effect}.{ext}" for ext in ("pvr.ccz", "plistb", "xmlb"))
@@ -382,6 +379,26 @@ def stage_assets(archive, probe_rules=False, pack=None, revision="", skill_reade
         raise ValueError("Missing HUD assets: "+str(missing))
     archive.writestr("assets/hud.json", content.canonical({"revision":hud_revision(hud),"mapping":hud}),
                      compress_type=zipfile.ZIP_DEFLATED)
+    models,pending=hero_models(RES_RAW,WORKSPACE/SOURCES["processedMetadata"])
+    for key in models:
+        for ext in ("xmlb","plistb","pvr.ccz"):
+            relative="ArmatureRes/hero/"+key+"."+ext
+            staged_files["res/"+relative]=RES_RAW/relative
+    badges={}
+    for kind in ("country","career"):
+        directory=RES_OUTPUT/"gameImage"/kind
+        for path in sorted(directory.glob(kind+"_*.png")):
+            if re.fullmatch(kind+r"_[0-9]+",path.stem):
+                content.png(path.read_bytes())
+                relative=path.relative_to(RES_OUTPUT).as_posix()
+                staged_files["res/"+relative]=path
+                badges[path.stem]=True
+    archive.writestr("assets/hero-models.json",content.canonical(
+        {"models":models,"pending":pending,"badges":sorted(badges)}),compress_type=zipfile.ZIP_DEFLATED)
+    archive.writestr("assets/scripts/hero_visuals.lua","return {models={"+",".join(
+        f'["{name}"]=true' for name in sorted(models))+"},badges={"+",".join(
+        f'["{name}"]=true' for name in sorted(badges))+"}}\n",compress_type=zipfile.ZIP_DEFLATED)
+    print(f"Hero motion groups: {len(models)} packaged, {len(pending)} pending, {len(badges)} badges")
     if opponent_reader:
         staged_files["scripts/dev/campaign_opponents.lua"] = LUA / "dev/campaign_opponents.lua"
         for db in ("team.db","monster.db"):

@@ -17,7 +17,7 @@ LAYOUTS = (
     "UI_Bag_ItemChoose", "UI_Bag_ItemChooseCell",
     "UI_guide_panel", "UI_Guide_Cell",
     "UI_emptyBag_Bg", "UI_head_avatarBox", "UI_head_avatarBox_item", "UI_Bag_heroPanel", "UI_Bag_heroCell",
-    "UI_main_head", "UI_main_resource", "UI_main_bottom", "UI_main_flex", "UI_main_more",
+    "UI_main_name2", "UI_main_head", "UI_main_resource", "UI_main_bottom", "UI_main_flex", "UI_main_more",
     "UI_Bag_ArmPanel", "UI_Bag_ArmCell", "UI_Bag_heroFragmentCell", "UI_Bag_hecheng",
     "UI_heroDetail_main", "UI_heroDetail_levelUpBg", "UI_heroDetail_progress",
     "UI_heroDetail_detailBg", "UI_heroDetail_attr",
@@ -440,7 +440,21 @@ def verify(apk, assets, skill_fixture=None):
         assert guide_icons
         for icon in guide_icons:
             assert archive.read(icon) == (assets / "exported" / icon[len("assets/"):]).read_bytes()
-        lua_files.extend(["content_manifest","content_assets"])
+        lua_files.extend(["content_manifest","content_assets","hero_models","hero_visuals","town_formation"])
+        visual=json.loads(archive.read("assets/hero-models.json"))
+        allowed=runtime.execute(archive.read("assets/scripts/hero_visuals.lua").decode("utf8"))
+        assert set(visual["models"])==set(allowed["models"].keys())
+        assert set(visual["badges"])==set(allowed["badges"].keys())
+        assert not set(visual["models"]).intersection(visual["pending"])
+        assert {"nanzhu","nvzhu"}<=set(visual["models"])
+        for badge in visual["badges"]:
+            path="gameImage/"+badge.split("_")[0]+"/"+badge+".png"
+            assert archive.read("assets/res/"+path)==(assets/SOURCES["processedResources"]/path).read_bytes()
+        for model in visual["models"]:
+            for extension in ("xmlb","plistb","pvr.ccz"):
+                path=f"assets/res/ArmatureRes/hero/{model}.{extension}"
+                assert archive.read(path)==(assets/path).read_bytes(),path
+        print("Hero models:",len(visual["models"]),"exact triplets,",len(visual["pending"]),"pending")
         reader = "assets/scripts/dev/battle_skills.lua" in entries
         assert reader == ("assets/res/database/skill.db" in entries)
         assert reader == ("assets/res/database/fightBaseData.db" in entries)

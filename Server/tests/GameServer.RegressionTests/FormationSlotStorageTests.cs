@@ -53,6 +53,9 @@ public sealed class FormationSlotStorageTests
             formation.PlaceHero(owner.Id,3,11,deployed.Revision)).Code);
         var saved = formation.PlaceHero(owner.Id,2,11,deployed.Revision);
         Assert.Equal(11,saved.Slots[1].HeroId);
+        var reader=new SqliteCharacterRepository(database);
+        Assert.Equal(new TownHero(2,100),Assert.Single(reader.Read(owner.Id)!.TownHeroes));
+        Assert.Empty(reader.Read(other.Id)!.TownHeroes);
         Assert.Equal(deployed.Revision+1,saved.Revision);
         Assert.Equal(saved.Revision,formation.PlaceHero(owner.Id,2,11,deployed.Revision).Revision);
         Assert.Equal("slot_occupied",Assert.Throws<GameFault>(() =>
@@ -74,6 +77,7 @@ public sealed class FormationSlotStorageTests
             formation.Swap(owner.Id,swap with { FirstHeroId = 14 })).Code);
         var exchanged = formation.Swap(owner.Id,swap);
         Assert.Equal(13,exchanged.Slots[1].HeroId);
+        Assert.Equal(new[]{new TownHero(2,102),new TownHero(3,100)},reader.Read(owner.Id)!.TownHeroes);
         Assert.Equal(11,exchanged.Slots[2].HeroId);
         Assert.Equal(occupied.Revision+1,exchanged.Revision);
         Assert.Equal(exchanged.Revision,formation.Swap(owner.Id,swap).Revision);
@@ -97,6 +101,7 @@ public sealed class FormationSlotStorageTests
         Assert.Equal(replaced.Slots.ToArray(),restarted.ReadMainSlots(owner.Id).Slots.ToArray());
         var snapshot = restarted.ReadSnapshot(owner.Id);
         Assert.Equal(replaced.Revision, snapshot.Profile.Revision);
+        Assert.Equal(new[]{new TownHero(2,102),new TownHero(3,101)},snapshot.Profile.TownHeroes);
         Assert.Equal(replaced.Slots.ToArray(), snapshot.Formation.Slots.ToArray());
         Assert.Equal(3, snapshot.Roster.Heroes.Single(hero => hero.Id == 12).Slot);
         Assert.Null(snapshot.Roster.Heroes.Single(hero => hero.Id == 11).Slot);

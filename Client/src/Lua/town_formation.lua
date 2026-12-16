@@ -1,22 +1,57 @@
 local data = require("scripts/client_data")
 
-local function anchoredNpc(actor, isScale)
-    -- EffectSprite:createMotionArmature treats every populated is_scale value
-    -- as truthy, including a numeric zero returned by BaseDBReader_client.
-    local factor = 640 / 720
-    if isScale ~= nil and isScale ~= "" then factor = factor / 1.38 end
-    actor:setScale(factor)
-    local size = actor:getContentSize()
-    local anchor = actor:getAnchorPoint()
-    local width, height = size.width * factor, size.height * factor
-    local npc = CCLayer:create()
-    npc:ignoreAnchorPointForPosition(false)
-    npc:setContentSize(CCSizeMake(width, height))
-    npc:setAnchorPoint(anchor)
-    actor:setPosition(ccp(width * anchor.x, height * anchor.y))
-    npc:addChild(actor, 1)
-    actor:getAnimation():play("STAND")
-    return npc
+local models=require("scripts/hero_models")
+
+local function bindSlots(host,character,slots,original,stroke)
+    local function update(state,id)
+        local item,visual=state.item,state.visual
+        if state.id~=id then
+            if state.actor then state.actor:removeFromParentAndCleanup(true); state.actor=nil end
+            if state.plate then state.plate:removeFromParentAndCleanup(true); state.plate=nil end
+            state.id=id
+            if id then
+                local ok,row=pcall(data.row,"hero","hero",id)
+                if ok and row then
+                    state.actor=models.create(host,row)
+                    if state.actor then visual:addNode(state.actor,-4) end
+                    if row.name and row.name~="" then
+                        local plate=host.loadLayout("UI_main_name2")
+                        local label=plate:getUIByName("Label_name")
+                        label:setText(row.name)
+                        stroke(label,ccc3(0,0,0))
+                        plate.root:setPosition(ccp(0,150))
+                        plate.root:setAnchorPoint(ccp(0.5,0))
+                        visual:addChild(plate.root,4)
+                        state.plate=plate.root
+                    end
+                end
+                if not state.actor and host.log then host.log("Town motion unavailable for template "..id) end
+            end
+        end
+        item.fazhen:setVisible(not state.actor)
+        if id then
+            original.unLock(item)
+            original.removePlusIcon(item)
+        elseif character.level>=item.openLevel then
+            original.unLock(item)
+            original.plus(item)
+        else
+            original.removePlusIcon(item)
+            original.lock(item)
+            item.openlabel:setText("Mở Lv" .. item.openLevel)
+        end
+    end
+    return function()
+        local occupied={}
+        if type(character.townHeroes)=="table" then
+            for _,hero in ipairs(character.townHeroes) do
+                if type(hero)=="table" and slots[hero.slot] and type(hero.templateId)=="number" then
+                    occupied[hero.slot]=hero.templateId
+                end
+            end
+        end
+        for slot,state in pairs(slots) do update(state,occupied[slot]) end
+    end
 end
 
 local function bind(host, layer, character, config, actor, hero, currentControls, notify)
@@ -37,7 +72,7 @@ local function bind(host, layer, character, config, actor, hero, currentControls
     end
 
     local positions = data.fields(config.main_hero_location, ",")
-    local nameLabel
+    local nameLabel,slots=nil,{}
     local function slot(index)
         local values = data.fields(positions[index], "|")
         local visual = Layout:create()
@@ -56,7 +91,7 @@ local function bind(host, layer, character, config, actor, hero, currentControls
         local visual, hitArea = slot(index)
         local openLevel = unlockLevels[index]
         if index == 1 then
-            visual:addNode(anchoredNpc(actor, hero.is_scale), -4)
+            visual:addNode(models.anchoredNpc(actor, hero.is_scale), -4)
             local namePlate = host.loadLayout("UI_main_name2")
             local label = namePlate:getUIByName("Label_name")
             nameLabel = label
@@ -71,24 +106,21 @@ local function bind(host, layer, character, config, actor, hero, currentControls
                     if z then visual:addChild(widget, z) else visual:addChild(widget) end
                 end}, {__index = original})
             original.initfazhen(item)
-            if character.level >= openLevel then
-                original.plus(item)
-            else
-                original.lock(item)
-                item.openlabel:setText("Mở Lv" .. openLevel)
-            end
+            slots[index]={item=item,visual=visual}
         end
         hitArea:addTouchEventListener(function(_, event)
             if event ~= TOUCH_EVENT_ENDED then return end
             if index == 1 or (openLevel and character.level >= openLevel) then
                 local controls = currentControls()
-                if controls then controls.formation(index) end
+                if controls then controls.formation(index,true) end
             elseif openLevel then
                 notify("Đội hình", "Ô này mở ở cấp " .. openLevel .. ".")
             end
         end)
     end
-    return nameLabel
+    local refresh=bindSlots(host,character,slots,original,stroke)
+    refresh()
+    return nameLabel,refresh
 end
 
-return {bind = bind, anchoredNpc = anchoredNpc}
+return {bind=bind,bindSlots=bindSlots,anchoredNpc=models.anchoredNpc}

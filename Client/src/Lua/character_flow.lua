@@ -110,7 +110,7 @@ local function flow(host)
         local actor = assert(CCArmature:create(appearance), "Missing default character: " .. appearance)
         local controls
         local function notify(title, status) message(layer, title, status) end
-        local townName = require("scripts/town_formation").bind(host, layer, character, current, actor, hero,
+        local townName,refreshTown = require("scripts/town_formation").bind(host, layer, character, current, actor, hero,
             function() return controls end, notify)
         local head = host.loadLayout("UI_main_head")
         head.root:setPosition(ccp(0, 515 + edgeOffset))
@@ -141,6 +141,7 @@ local function flow(host)
         local function refreshProfile()
             updateStatus()
             townName:setText(character.uname)
+            refreshTown()
             local id = character.head_frame or 0
             if id ~= appliedId then
                 if appliedFrame then appliedFrame:removeFromParentAndCleanup(true) end

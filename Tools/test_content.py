@@ -119,6 +119,17 @@ class CatalogTests(unittest.TestCase):
                 self.assertEqual("ok",conn.execute("PRAGMA integrity_check").fetchone()[0])
             conn.close()
 
+    def test_missing_idle_frame_is_distinct_from_other_atlas_dependencies(self):
+        motion={"textures":[{"name":"a"},{"name":"b"},{"name":"c"}],
+            "armatures":[{"name":"actor","bones":[{"name":"head","displays":[
+                {"name":"a","type":0},{"name":"b","type":0},{"name":"c","type":1}]}]}],
+            "frame_columns":["display_index"]}
+        idle={"tracks":[{"bone":"head","frames":[[0],[1],[-1],[2]]}]}
+        result=resource_index.unresolved_frames(motion,"actor",idle,{"a.png"})
+        self.assertEqual(["b","c"],result["missing"])
+        self.assertEqual(["b"],result["directIdle"])
+        self.assertIsNone(resource_index.unresolved_frames(motion,"actor",idle,{"a.png","b.png","c.png"}))
+
     def test_hud_projection_ignores_unrelated_data_and_guards_identifiers(self):
         with tempfile.TemporaryDirectory() as work:
             path=Path(work)/"runtime.json"

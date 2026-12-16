@@ -59,6 +59,7 @@ public class LoopbackProfileTests
         var source = await create.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(JsonValueKind.Null, source.GetProperty("formation_slot").ValueKind);
         Assert.Empty(source.GetProperty("owned_frames").EnumerateArray());
+        Assert.Empty(source.GetProperty("townHeroes").EnumerateArray());
         var campaign=await http.GetFromJsonAsync<JsonElement>("api/local-dev/v1/campaign");
         Assert.Equal("campaign_unverified",campaign.GetProperty("status").GetString());
         using var noTeam=await http.GetAsync(opponents);
@@ -128,6 +129,7 @@ public class LoopbackProfileTests
         var snapshot = await http.GetFromJsonAsync<JsonElement>("api/local-dev/v1/formation/snapshot");
         Assert.Equal(64, snapshot.GetProperty("configRevision").GetString()!.Length);
         Assert.Equal(loaded.GetProperty("revision").GetInt64(), snapshot.GetProperty("profile").GetProperty("revision").GetInt64());
+        Assert.Empty(snapshot.GetProperty("profile").GetProperty("townHeroes").EnumerateArray());
         var board = snapshot.GetProperty("formation");
         Assert.Equal(2, board.GetProperty("revision").GetInt64());
         Assert.Equal(6, board.GetProperty("slots").GetArrayLength());

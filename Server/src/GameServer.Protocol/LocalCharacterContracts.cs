@@ -5,6 +5,8 @@ namespace TranKyLoanThe.GameServer.Protocol;
 // A presentation hint only. Mutations continue to check their own authoritative rules.
 public sealed record LevelUnlocks(string Revision, int Level, int[] Open);
 
+public sealed record TownHero(int Slot, int TemplateId);
+
 public sealed record LocalProfile(long Uid, [property: JsonPropertyName("uname")] string Name,
     [property: JsonPropertyName("utid")] int TemplateId,
     [property: JsonPropertyName("create_time")] long CreatedAt,
@@ -13,6 +15,7 @@ public sealed record LocalProfile(long Uid, [property: JsonPropertyName("uname")
 {
     public string Status => "ok";
     public LevelUnlocks? LevelUnlocks { get; init; }
+    public IReadOnlyList<TownHero> TownHeroes { get; init; } = Array.Empty<TownHero>();
     [JsonPropertyName("rename_count")] public int RenameCount { get; init; }
     [JsonPropertyName("head_frame")] public int HeadFrame { get; init; }
     [JsonPropertyName("owned_frames")] public IReadOnlyList<int> OwnedFrames { get; init; } = Array.Empty<int>();

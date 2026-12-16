@@ -163,6 +163,62 @@ local function layout(name)
     return panel
 end
 
+do
+    local oldRow,oldLayer,oldArmature=data.row,CCLayer,CCArmature
+    local models=require("scripts/hero_models")
+    local town=require("scripts/town_formation")
+    local created=0
+    CCLayer={create=function()
+        local layer=widget()
+        function layer:ignoreAnchorPointForPosition() end
+        function layer:setContentSize(s) self.size=s end
+        return layer
+    end}
+    CCArmature={create=function(_,key)
+        assert(key=="nanzhu" or key=="nvzhu")
+        created=created+1
+        local actor=widget()
+        function actor:getAnimation() return {play=function(_,clip) assert(clip=="STAND") end} end
+        return actor
+    end}
+    local host={armature=function(key) assert(key=="hero/nanzhu" or key=="hero/nvzhu") end,loadLayout=layout}
+    data.row=function(db,_,id)
+        if db=="fashion" then return {model="nanzhu,nvzhu"} end
+        return {name="Test"..id,motion_id=({[7]="nanzhu",[8]="nvzhu"})[id]}
+    end
+    local profile={level=1,townHeroes={}}
+    local original={
+        plus=function(item) item.plusIcon=true end,unLock=function(item) item.lockIcon=nil end,
+        removePlusIcon=function(item) item.plusIcon=nil end,
+        lock=function(item) item.lockIcon=true; item.openlabel=widget() end}
+    local slot={item={fazhen=widget(),openLevel=2},visual=widget()}
+    local refresh=town.bindSlots(host,profile,{[3]=slot},original,function() end)
+    refresh()
+    assert(slot.item.lockIcon and not slot.item.plusIcon)
+    profile.level=2
+    refresh()
+    assert(not slot.item.lockIcon and slot.item.plusIcon)
+    profile.townHeroes={{slot=3,templateId=7}}
+    refresh()
+    local actor,plate=slot.actor,slot.plate
+    assert(actor and not slot.item.fazhen.visible and not slot.item.plusIcon and created==1)
+    assert(plate.widgets.Label_name.text=="Test7" and plate.position.y==150)
+    refresh()
+    assert(slot.actor==actor and created==1)
+    profile.townHeroes[1].templateId=8
+    refresh()
+    assert(actor.removed and plate.removed and created==2)
+    profile.townHeroes[1].templateId=9
+    refresh()
+    assert(not slot.actor and not slot.item.plusIcon and slot.plate.widgets.Label_name.text=="Test9")
+    profile.townHeroes={}
+    refresh()
+    assert(not slot.plate and slot.item.plusIcon and slot.item.fazhen.visible)
+    assert(models.create(host,{},1) and created==3)
+    assert(not models.create(host,{motion_id="../unknown"}) and created==3)
+    data.row,CCLayer,CCArmature=oldRow,oldLayer,oldArmature
+end
+
 local empty = newproxy(false)
 local function slots(thirdLocked, firstHero, secondHero, thirdHero, canReplace)
     local result = {revision = "42", slots = {}, canReplace = canReplace}
@@ -212,7 +268,7 @@ slot(1)
 assert(requests[2][1] == "beginSetFormation" and requests[2][2][2] == "42")
 
 local first, second = "9007199254740993", "9007199254740995"
-controls.open(2)
+controls.open(2,true)
 local chooser = opened.UI_heroFormation_choose
 assert(chooser:getUIByName("ListView_14").children[2])
 opened.UI_heroFormation_chooseItem.events.Button_in()
@@ -221,6 +277,8 @@ assert(requests[#requests - 1][2][2] == first and requests[#requests - 1][2][4] 
 assert(chooser.root.removed)
 
 payload.formationBoard = slots(false, "1", first, second)
+controls.open(2,true)
+assert(opened.UI_heroFormation_hero3:getUIByName("Label_heroName").text=="Fixture 795")
 controls.open(2)
 failure = "stale_profile"
 opened.UI_heroFormation_chooseItem.events.Button_in()
@@ -558,6 +616,7 @@ data.row = function(db, kind, id)
             require_gold_rank="",require_awake_rank=""}
     end
     if db == "hero" then return {name = "Hero " .. id, qualification="9", init_quality="3",
+        country=id==795 and "2" or "",career=id==795 and "3" or "999",
         exp_id="1",frag_count="5",
         show_base_attr="1|4|5|9",base_attrs="1|100,4|20,5|10,9|30",
         head_pic=next(require("scripts/hero_portraits")),prototype=tostring(id),progress_id=id==795 and "701" or ""} end
@@ -884,6 +943,8 @@ for i,id in ipairs({10010,10012,10014,10015}) do
 end
 lobby.formation()
 opened.UI_heroFormation_hero3.events.Panel_touch()
+assert(not opened.UI_heroDetail_main:getUIByName("Image_country").visible)
+assert(not opened.UI_heroDetail_main:getUIByName("Image_career").visible)
 assert(not opened.UI_heroDetail_main:getUIByName("Button_levelUp").visible)
 assert(not opened.UI_heroDetail_main:getUIByName("Button_takeOff").visible)
 assert(opened.UI_heroDetail_attr:getUIByName("Label_title").text=="Mẫu")
@@ -1066,6 +1127,9 @@ local detach=requests[#requests-2]
 assert(detach[1]=="beginChangeEquipment" and detach[2][5]=="4" and detach[2][6]==0)
 opened.UI_heroFormation_hero3.events.Panel_touch()
 local detail=opened.UI_heroDetail_main
+assert(detail:getUIByName("Image_country").portrait=="gameImage/country/country_2.png")
+assert(detail:getUIByName("Image_career").portrait=="gameImage/career/career_3.png")
+assert(detail:getUIByName("Image_career").visible and detail:getUIByName("Image_country").visible)
 assert(opened.UI_heroDetail_attr:getUIByName("Label_attr1").text==139)
 assert(opened.UI_heroDetail_attr:getUIByName("Label_name7").text=="Attribute 6")
 assert(#opened.UI_heroDetail_detailBg:getUIByName("ListView_3").children==1)

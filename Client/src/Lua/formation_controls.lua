@@ -1,5 +1,6 @@
 local describeHero = require("scripts/hero_view")
 local controllers = require("scripts/controller")
+local models = require("scripts/hero_models")
 
 local function bind(host, open, layout, closePanel, profile, avatarPath, notify, unavailable, syncProfile, jump)
     local controller = controllers()
@@ -207,6 +208,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                 and not tonumber(gate.vip) and profile.level>=tonumber(gate.require_lv)
         end
         local environment = {priceTypeConst=controller("PriceTypeConst"),openSwitchConst={NODE_29=29},
+            resPathConst=setmetatable({GameImage="gameImage/"},{__index=g.resPathConst}),
             itemIconSizeTypeConst=controller("ItemIconSizeTypeConst"),
             mainData={openSwitchData={isAlreadyOpen=opened}},guideManager={nextStep=function() end}}
         -- No verified upgrade_level in the local profile yet. Keep wash locked.
@@ -224,13 +226,24 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         panel.root:setTouchEnabled(true)
         parent.root:addChild(panel.root,10)
         local function field(key) return panel:getUIByName(key) end
-        field("Label_name"):setText(hero.name)
+        local name=field("Label_name")
+        name:setText(hero.name..((hero.evolve or 0)>0 and (" +"..hero.evolve) or ""))
+        local quality=hero.quality or tonumber(record.init_quality)
+        local colored,r,green,b=pcall(modules("QualityColourConst").getColourByQualityId,quality)
+        if colored then name:setColor(ccc3(r,green,b)) end
+        models.badges(base,panel,record)
+        local model=models.create(host,record,hero.isMain and hero.templateId)
+        if model then
+            model:setPosition(ccp(165,12))
+            model:setScale(1.25)
+            field("Panel_hero"):addNode(model)
+        end
         field("Label_levelValue"):setText(tostring(hero.level))
         field("Label_ziZhiValue"):setText(tostring(hero.qualification or ""))
         field("Button_change"):setVisible(slot ~= nil and not hero.isMain)
         field("Button_takeOff"):setVisible(slot ~= nil and not hero.isMain)
         for _, key in ipairs({"Image_level_redpoint","Image_jinjie_redpoint","Image_jiangxing_redpoint",
-            "Image_bg_star","Image_zhanli","Image_country","Image_career","Button_hero"}) do
+            "Image_bg_star","Image_zhanli","Button_hero"}) do
             local node = host.findWidget(panel.root,key)
             if node then node:setVisible(false) end
         end
@@ -623,7 +636,15 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         local actions = original.createEventTable({})
         for key in pairs(actions) do actions[key]=unavailable end
         actions.Panel_touch=function() if active() and not chooser then detail(parent,hero,snapshot,slot,heroes) end end
-        view:getUIByName("Panel_touch"):setTouchEnabled(true)
+        local touch=view:getUIByName("Panel_touch")
+        touch:setTouchEnabled(true)
+        local ok,record=pcall(require("scripts/client_data").row,"hero","hero",hero.templateId)
+        local model=ok and models.create(host,record,hero.isMain and hero.templateId)
+        if model then
+            model:setPosition(ccp(160,-80))
+            model:setScale(1.38)
+            touch:addNode(model)
+        end
         for i=1,9 do
             local key="Image_slot"..i
             view:getUIByName(key):setTouchEnabled(true)
@@ -711,7 +732,9 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         end})
         if enterSlot and selected and selected > 1 then
             local slot = snapshot.slots[selected]
-            if slot and slot.unlocked then showChooser(snapshot,slot,heroes)
+            if slot and slot.unlocked and enterSlot=="town" and heroes[slot.heroId] then
+                showPosition(panel,snapshot,slot,heroes,slots)
+            elseif slot and slot.unlocked then showChooser(snapshot,slot,heroes)
             elseif slot then callbacks["Image_slot" .. selected]() end
         elseif snapshot.slots[selected] and heroes[snapshot.slots[selected].heroId] then
             showPosition(panel,snapshot,snapshot.slots[selected],heroes,slots)
@@ -750,7 +773,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         end, readFailed)
     end
 
-    return {open = function(slot) load(slot, slot ~= nil) end, dismiss = function() return closeGuide() or dismiss() end, reset = reset,
+    return {open = function(slot,fromTown) load(slot, fromTown and "town" or slot ~= nil) end, dismiss = function() return closeGuide() or dismiss() end, reset = reset,
         inspect = function(parent,hero,refreshRoster)
             local name, _, _, _, qualification = describeHero(hero,profile,avatarPath)
             detail(parent,{id=hero.id,name=name,level=hero.level,isMain=hero.isMain,qualification=qualification,

@@ -31,7 +31,7 @@ GAMEPLAY_FORMATION = {
     "operation:formation-place": "Main slot, vacant slot and guarded replacement. JVM placed a chapter reward hero in slot 2 and equipped it. Restart preserved both links on fixture.",
     "operation:formation-swap": "Selector dispatches the swap; local HTTP and SQLite restart checks passed.",
     "panel:formationHeroChoose": "Baseline panel and item layout, Lua callback fixture, authenticated API.",
-    "module:main/heroFormation": "Formation, detail and standard gear routes tested with synthetic widgets. Animation and auxiliary positions pending.",
+    "module:main/heroFormation": "Occupied town slot opens details and vacant slot opens selection. Formation, detail and standard gear tested with LuaJIT widgets. 586 motion triplets checked statically. Native animation and auxiliary positions pending.",
 }
 GROWTH_SLICES = {
     "button:2/3": "Original top menu group 2. Activity entry and node 4 checked with LuaJIT widgets.",
@@ -48,7 +48,7 @@ CAMPAIGN_SLICES = {
 CAMPAIGN_MAP = ("UI_cuplicate_choose", "UI_cuplicate_chooseBg", "UI_cuplicate_chooseItem")
 CAMPAIGN_REWARD = ("UI_cuplicate_fresherReward",)
 GAMEPLAY_SLICES = {
-    "scene:mainScene": "MainMenuProxy and MainMenu.initRightBtn verified against 281 baseline gates at fixture levels 1, 79 and 80 with authenticated HTTP snapshots. Node 133 changes the bottom entry. No native rendering or cross-guild state verified.",
+    "scene:mainScene": "MainMenuProxy and MainMenu.initRightBtn verified against 281 baseline gates at fixture levels 1, 79 and 80 with authenticated HTTP snapshots. Node 133 changes the bottom entry. Deployed template IDs survive HTTP restart. Town markers, replacement and disposal tested on mock widgets. Native playback and cross-guild state pending.",
     **CAMPAIGN_SLICES,
     **GAMEPLAY_FORMATION,
     **GROWTH_SLICES,
@@ -63,7 +63,7 @@ GAMEPLAY_SLICES = {
     "panel:bagArmPanel": "Equipment-specific icon transform, fragment guide, expansion and shared arm detail. Read-only source without a server recipe. Native render pending.",
     "panel:spendGoldPanel": "Bag expansion only. Confirm, cancel, insufficient gold and idempotent debit tested separately in Lua and HTTP.",
     "panel:bagFragmentCompose": "Baseline quantity callbacks, denied request and synthetic success.",
-    "panel:formationHeroDetail": "Seven component values, EXP and evolution. Material guides remain readable without a server offer. Native render pending.",
+    "panel:formationHeroDetail": "Original country and career callbacks tested with numeric fixture records and unknown IDs. Seven component values, EXP, evolution and material guides. Native render pending.",
     "panel:bagGuidePanel": "EXP, evolution and three fragment bags use chapter gates and unexpired attempt counts. Unknown and mismatched counters stay unknown. Sweep, shop and native UI pending.",
     "operation:hero-evolve": "One step on fixture. Separate owned and eligible counts, guide-only fallback, replay and relogin tested. Extra candidate order, wash and reserve persistence unverified.",
     "panel:armSelect": "ArmSelectItem displays reviewed base affixes in client order for known levels. Checkbox, equip and transfer tested with fixtures. Union pending.",
@@ -77,7 +77,7 @@ GAMEPLAY_SLICES = {
 ARM_DETAIL = ("UI_armAndTreasure_main", "UI_armAndTreasure_mainItem", "UI_Tips_ArmStrengthCell",
               "UI_Tips_ArmDesCell", "UI_armAndTreasure_strength", "UI_armAtt_cell", "UI_armAndTreasure_strength_0")
 LINKS = {
-    "scene:mainScene": ("UI_main_head", "UI_main_resource", "UI_main_bottom", "UI_main_flex", "UI_main_more"),
+    "scene:mainScene": ("UI_main_name2", "UI_main_head", "UI_main_resource", "UI_main_bottom", "UI_main_flex", "UI_main_more"),
     "module:main/copy": CAMPAIGN_MAP + CAMPAIGN_REWARD,
     "scope:base/copy": CAMPAIGN_MAP + CAMPAIGN_REWARD,
     "panel:copySelectPanel": CAMPAIGN_MAP,

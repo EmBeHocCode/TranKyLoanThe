@@ -38,7 +38,7 @@ Nhóm `attributes` lưu theo SHA-256 trong `attribute_rules` của DB config. Ch
 
 [Migration 009](Migrations/009-hero-levels.sql) thêm lịch sử cấp và EXP vào DB V4. GET `/api/local-dev/v1/roster/level-check` trả điều kiện tổng EXP và danh sách phương án thanh toán riêng. POST `/api/local-dev/v1/roster/level-up` chỉ nhận heroId, mode, revision, configRevision và requestId. Server đọc lại chủ sở hữu, cấp, giới hạn và số dư trong transaction, lưu thay đổi kho, tướng, lịch sử và biên nhận cùng nhau.
 
-Chỉ thêm `levels.payments` sau khi đã kiểm chứng. Mỗi dòng xác định templateId, level, currentExp trong cấp, mode (single hoặc auto), targetLevel, itemsOnly=true và itemCost theo mã vật phẩm. Tổng EXP phải khớp đúng ngưỡng đích. Thiếu định mức thì chỉ đọc. Reader client không tạo định mức. Các giá thử ở Build không được dùng cho dữ liệu thật.
+Chỉ thêm `levels.payments` sau khi đã kiểm chứng. Mỗi dòng xác định templateId, level, currentExp trong cấp, mode (single hoặc auto), targetLevel, itemsOnly=true và itemCost theo mã vật phẩm. Mặc định tổng EXP phải khớp ngưỡng đích. Chỉ cho phép dư dưới trần khi grantedExp đã duyệt bằng tổng EXP vật phẩm và chưa chạm cấp kế tiếp. HeroInfo.updateLevel cộng phần tăng vào tổng cũ. API giữ exp tích lũy và trả thêm grantedExp cho giao dịch mới. Biên nhận cũ giữ nguyên. Thiếu định mức thì chỉ đọc. Reader client không tạo định mức. Các giá thử ở Build không được dùng cho dữ liệu thật.
 
 Cấp ban đầu của trang bị có thể khai báo riêng bằng `initialLevel` trong phần thưởng loại 4 của hoạt động 2 hoặc công thức ghép đồ. Bảng `fragment_equipment_levels` nối với phiên bản công thức. Thiếu bằng chứng thì giữ NULL. Cấp 0 và NULL khác nhau. Không cập nhật hồi tố đồ đã có, không đổi hash của biên nhận cũ khi trường mới vắng mặt.
 
@@ -87,3 +87,9 @@ Bộ đọc Dev chỉ thu thập hộp có đường dẫn từ quà tăng cấp
 POST `/api/local-dev/v1/campaign/claim` chỉ nhận chapters, revision, claimRevision và requestId. Server kết hợp revision của chương, quy tắc dùng hộp và node 62. Chỉ hiện claimRevision khi đủ mốc, ải bắt buộc đã qua, hộp có chính sách fixedUnrestricted và số chương nằm trong campaignChapters đã duyệt. Không tự thêm trường này từ Lua. Hộp chọn và hộp chờ ngày không thể dùng tự động.
 
 Dùng lại schema 013. Một transaction kiểm chủ sở hữu, tăng chỉ số mốc, ghi reward_grants theo chương, dùng đúng một hộp rồi ghi biên nhận. Lỗi sức chứa hoặc giới hạn ngày hoàn tác cả giao dịch. Item con cần thời gian chờ có lô riêng. Cấu hình từ chối vòng lặp và đích thiếu quy tắc. Tướng, trang bị chỉ tạo theo định mức đã duyệt. Không gộp quà vượt chương với quà sao.
+
+### Kết quả thắng do server cấp
+
+[Migration 014](Migrations/014-campaign-victories.sql) thêm campaign_victories vào V4. Không suy ra sao từ số ải đã qua. Trong một transaction, kiểm chủ sở hữu, revision, sáu ô đội hình, điều kiện mở, lượt còn hạn và thể lực trước khi cập nhật tiến độ và ghi biên nhận. Phí thắng chỉ áp dụng khi chưa thu phí trước trận. Tinh anh cần xác nhận riêng số ải đã qua. Bản ghi chỉ giữ SHA-256 của chiến báo, không dùng hash để xác thực thắng thua.
+
+GET `/api/local-dev/v1/campaign/victories/{stageId}` trả tối đa 20 kết quả của nhân vật hiện tại. Không nhận kết quả từ client. Chưa có nguồn kết quả trận thật. Bản thử dùng dữ liệu tổng hợp và khôi phục bằng bản sao trước migration.

@@ -10,7 +10,7 @@
 
 ## Đọc FEATURE_MATRIX
 
-Client gameplay ngày 16/12/2026 đóng gói 84 module Lua nguyên vẹn trong môi trường riêng. Dùng các bảng sự kiện gốc, TabButtonList và thứ tự ô của HeroConst. Các callback đã nối dùng HTTP/JSON. Proxy mạng gốc không được khởi tạo. Những phương thức phụ thuộc backend chưa có trả thông báo chưa hỗ trợ.
+Client gameplay ngày 16/12/2026 đóng gói 85 module Lua nguyên vẹn trong môi trường riêng. Dùng các bảng sự kiện gốc, TabButtonList và thứ tự ô của HeroConst. Các callback đã nối dùng HTTP/JSON. Proxy mạng gốc không được khởi tạo. Những phương thức phụ thuộc backend chưa có trả thông báo chưa hỗ trợ.
 
 APK gameplay có 78 layout khớp byte. Chỉ mục tĩnh ghi 57 đã khớp phụ thuộc và 21 còn vướng. LuaJIT chạy widget mô phỏng và kiểm tên trên 51 layout. Nền Túi, Đội hình, Tướng, Trang bị, hiệu ứng nhân vật và atlas HUD vẫn cần thử Cocos. Xem [ma trận](../FEATURE_MATRIX.csv) và [checkpoint](../TASKS.md).
 
@@ -58,3 +58,7 @@ CopyChapterReader tra ID thường trong copy trước, sau đó mới dùng cop
 Bản gameplay dùng hai phương thức đọc của CopyProxy và CurrentConfigReader trong phạm vi tách biệt để sắp chương và xem trước tối đa ba chương. Bảng nguồn không khởi tạo proxy chiến đấu. Đã thử tab thường, tinh anh, điều kiện tiên quyết, mốc thưởng và khóa nút nhận bằng widget mô phỏng. Chưa xác minh cuộn, hiệu ứng, số sao, duyên hay điều hướng vào trận trên thiết bị. Không có cấu hình hoặc tiến trình thì hiện thông báo và không suy đoán số lượt.
 
 CopyFresherRewardPanel giữ callback nhận khi đủ mốc. Chỉ chuyển sang HTTP cục bộ nếu máy chủ trả claimRevision. Đã thử bấm lặp, túi đầy và tải lại mốc bằng widget LuaJIT. Kiểm riêng adapter Java → HTTP → SQLite với phần thưởng tổng hợp. Chưa kiểm trên MSI. Trạng thái operation:copy-chest vẫn giữ nguyên vì đó là getChapterStarReward.
+
+NormalCopySelectListItem dùng lại CopyChapterDto để hiển thị tổng sao khi ngưỡng client và server khớp. LuaJIT kiểm 0/3, 2/3, 3/3, ẩn số khi thiếu hoặc lệch và gọi hiệu ứng fubenjian. Đã đối chiếu byte ba tệp hiệu ứng và năm ảnh tên tính năng. Widget mô phỏng chưa xác nhận hiển thị Cocos. Chưa bật gợi ý rương, hướng dẫn hoặc vào trận.
+
+HeroLvUpUIAdapter kiểm EXP được cấp với vật phẩm và LevelUpExpReader. Tổng vượt ngưỡng chỉ được chấp nhận dưới trần khi có grantedExp khớp. Đã kiểm riêng Java → HTTP → SQLite và callback LuaJIT trên cấu hình thử.

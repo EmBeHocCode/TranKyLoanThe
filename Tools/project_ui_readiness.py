@@ -37,9 +37,9 @@ GROWTH_SLICES = {
     "scope:base/activity/actGrowUp": "24 indexed tiers. HeadFrameNode in growth cells. Verified synthetic claim, frame reuse, mixed inventory rewards. Native render pending.",
 }
 CAMPAIGN_SLICES = {
-    "module:main/copy": "Seven chapter read cases compared with LuaJIT. Synthetic milestone settled through JVM, HTTP and SQLite. No verified live drops or combat.",
-    "scope:base/copy": "Normal and elite selector, gate 62, synthetic fixed box reward. No daily dungeon, battle, sweep, reset or star chest. Native UI pending.",
-    "panel:copySelectPanel": "Chapter gates, map cells, progress and normal/elite tab callbacks tested with fixtures. Native scroll pending.",
+    "module:main/copy": "Synthetic trusted victory settled once, then JVM, HTTP and SQLite verified milestone, roster, gear and level carry. No runtime combat or verified live drops.",
+    "scope:base/copy": "Normal and elite selector, 68 LuaJIT star transitions, gate 62 and fixed box fixture. No daily dungeon, combat, sweep, reset or star chest. Native UI pending.",
+    "panel:copySelectPanel": "Original star, completion and sword callbacks tested with synthetic scores. Unavailable or mismatched totals hidden. Native scroll and animation pending.",
     "panel:copyFresherRewardPanel": "Original claim callback, duplicate tap and bag full tested in LuaJIT. JVM verified one grant and auto-use under reviewed fixture policy. Native UI pending.",
 }
 CAMPAIGN_MAP = ("UI_cuplicate_choose", "UI_cuplicate_chooseBg", "UI_cuplicate_chooseItem")
@@ -68,7 +68,7 @@ GAMEPLAY_SLICES = {
     "operation:formation-remove": "Level 30, receipt, automatic standard gear return and full-bag rollback.",
     "operation:item-craft": "Exact set count, owner bag space, stale requests, replay and delayed outputs tested with synthetic recipes. Original quantities pending.",
     "operation:equipment": "Grant and recipe levels, transfers, reinforcement and separate refinement EXP. Synthetic materials, node 22, red cap, retry, rollback and relogin. Actual costs and positive VIP pending.",
-    "operation:hero-level": "Single and auto exact payments on fixtures. EXP guide uses owner snapshot without a policy. No fallback writes. Original billing and excess policy unknown.",
+    "operation:hero-level": "Exact payments and explicit EXP delta below cap. JVM, HTTP and SQLite verified 22 + 14, duplicate retries, slot 2 and restart. Original billing and cap policy unknown.",
 }
 ARM_DETAIL = ("UI_armAndTreasure_main", "UI_armAndTreasure_mainItem", "UI_Tips_ArmStrengthCell",
               "UI_Tips_ArmDesCell", "UI_armAndTreasure_strength", "UI_armAtt_cell", "UI_armAndTreasure_strength_0")
@@ -156,6 +156,9 @@ def mapped_state(row, matches, names, packaged):
                    "panel:baseItemBatchUsePanel", "panel:bagItemChoosePanel", "panel:changeHeadFramePanel", "operation:avatar-frame", "operation:item-use"}:
             logic = "FIXTURE_VERIFIED_PARTIAL"
         integrated = "CLIENT_AND_API_TESTED_SEPARATELY" if count else "SERVER_ONLY"
+    if key == "operation:copy-pass":
+        logic = "FIXTURE_VERIFIED_PARTIAL"
+        integrated = "SERVER_ONLY"
 
     return {
         "UI_PACKAGED": membership, "UI_READY": ui, "LOGIC_READY": logic, "INTEGRATED": integrated,
@@ -203,6 +206,11 @@ def main():
             if row["id"] in GAMEPLAY_SLICES:
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = GAMEPLAY_SLICES[row["id"]]
+            if row["id"] == "operation:copy-pass":
+                row["milestone2_status"] = "PARTIAL"
+                row["milestone2_evidence"] = (
+                    "Internal resolved victory only. Atomic attempts, stamina, stars and owner history. "
+                    "No client verdict endpoint, battle producer, replay validation, XP, drops or loss settlement.")
             matches = [layout for key in sorted(names) for layout in by_name[key]]
             axes = mapped_state(row, matches, names, packaged)
             for axis in counts:

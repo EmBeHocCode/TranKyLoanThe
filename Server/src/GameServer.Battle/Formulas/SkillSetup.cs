@@ -54,6 +54,7 @@ namespace TranKyLoanThe.GameServer.Battle
         public int ExecuteCount { get; }
         public int? RageCost { get; }
         public int? Channel { get; }
+        private readonly int[] phases;
         public TriggerState? Trigger { get; }
         public double[] Attributes { get; } = new double[31]; // Lua indices 1..30
         public (int Id,int Level)[] Before { get; }
@@ -69,6 +70,7 @@ namespace TranKyLoanThe.GameServer.Battle
             ExecuteCount=definition.ExecuteCount??9999;
             RageCost=definition.RageCost;
             Channel=definition.Channel;
+            phases=(int[])definition.Phases.Clone();
             if (definition.Trigger!=null) Trigger=new TriggerState(definition.Trigger,ExecuteCount);
             foreach (var pair in definition.Initial) Attributes[(int)pair[0]]=pair[1];
             foreach (var pair in definition.Growth) Attributes[(int)pair[0]]+=pair[1]*(Level-1);
@@ -89,6 +91,23 @@ namespace TranKyLoanThe.GameServer.Battle
             After=definition.After.Select(id=>(id,buffLevel)).Concat(input.After).ToArray();
             if (Before.Concat(After).Any(p=>p.Id<=0 || p.Level<=0))
                 throw new ArgumentException("Invalid buffer identity or level.");
+        }
+
+        // FightUtils.damageCalculate splits presentation only. Never feed
+        // these packets back into server HP, limits, shields or counters.
+        public double[] PresentationDeltas(double total,bool simple)
+        {
+            if (!double.IsFinite(total)) throw new ArgumentOutOfRangeException(nameof(total));
+            if (simple || phases.Length==0) return new[]{total};
+            var result=new double[phases.Length];
+            double left=total;
+            for (int i=0;i<phases.Length-1;i++)
+            {
+                result[i]=Math.Truncate(phases[i]/10000d*total);
+                left-=result[i];
+            }
+            result[result.Length-1]=left;
+            return result;
         }
     }
 

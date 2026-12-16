@@ -403,3 +403,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - PARTIAL. PveRoundQueue điều phối tướng thường theo vị trí, phe đánh trước, cấm đánh, tử trận, nộ tự động và ưu tiên hàng đợi. Giữ hành vi trùng chỉ số sau đổi cặp trong reSortnomalSkillQueue. Tách điều phối, kiểm mục tiêu và trừ nộ. Chưa xử lý quân sư, thú, PvP, sát thương toàn trận hay replay.
 - Cùng LuaJIT 1.4.4199 trên đầu vào tổng hợp, khớp 56 chuỗi điều phối và 72 ca nộ. Reader Dev và catalog thử channel, rageCost. Kiểm revision cũ, từ chối thiếu trường và không trừ lại. Build/Tests/20261216-131403876 đạt 72/72, build .NET sạch. APK Dev chưa ký 3.866 mục, 78 layout và 53 hợp đồng widget. Hai dòng bằng chứng fight và skill đổi, ma trận công khai vẫn PARTIAL.
 - Tiếp theo nối thay đổi HP và trạng thái bị hạ trong luồng tác động kỹ năng. Chưa có đủ đầu vào trận thật. Không mở API nhận kết quả từ client. Giữ CONFIG-01, APK-01, MSI-01 và HOST-01.
+
+## VII.2b và XII.9 · 16/12/2026 · HP, khiên và sát thương nhiều đợt
+
+- PARTIAL. RoleHealth xử lý giới hạn sát thương và hồi máu, đảo chiều, trạng thái cấm, khiên chung, khiên cá nhân theo thứ tự, năng lượng không giới hạn theo vòng, sự kiện trước khi bị hạ và giữ 1 HP. Tách lượng ghi vào thống kê, giá trị trả về và HP thực thay đổi. Kiểm vai trò đã bị hạ bỏ lượt qua PveRoundQueue.
+- 158 chuỗi tổng hợp khớp LuaJIT. Thêm 42 ca phân biệt server xử lý một lần, trình bày đơn giản và nhiều đợt có phần dư. Build/Tests/20261216-131920745 đạt 75/75, 0 lỗi và 0 cảnh báo .NET. Tái tạo 3.538 dòng, chỉ bằng chứng fight thay đổi. Không nâng trạng thái UI hoặc tích hợp.
+- Tiếp theo kiểm quy tắc giới hạn năng lượng theo vòng và hiệu ứng bỏ qua, sau đó nối chuyển trạng thái giữa các lượt. Chưa kiểm thế thân, hồi sinh, trận đầy đủ và replay. CONFIG-01, APK-01, MSI-01 và HOST-01 còn hiệu lực.

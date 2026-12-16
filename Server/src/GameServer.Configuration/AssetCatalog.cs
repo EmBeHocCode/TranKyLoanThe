@@ -65,7 +65,7 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                 if (root.TryGetProperty("bags",out var bagRules))
                     ImportBags(db,tx,directory,bagRules);
                 if (root.TryGetProperty("directUse",out var useRules))
-                    ImportDirectUse(db,tx,normal,item,useRules);
+                    ImportDirectUse(db,tx,normal,item,useRules,heroes,arms,rules);
                 if (root.TryGetProperty("growth",out var growth))
                     ImportGrowth(db,tx,directory,growth,normal,item,heroes,arms,rules);
                 if (root.TryGetProperty("evolution",out var evolution))

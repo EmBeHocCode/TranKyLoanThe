@@ -9,8 +9,8 @@ public sealed class ItemBag(SqliteInventoryReader reader,AssetCatalog? catalog=n
 {
     public ItemBagView Read(string accountId)
     {
-        var inventory = reader.Read(accountId, requireCharacter: true);
         var policy=catalog?.DirectUse();
+        var inventory=reader.Read(accountId,true,policy?.Rules.Values.SelectMany(r=>r.UseBagIds??[]).Distinct());
         var items = new List<BagStack>();
         foreach (var stack in inventory.Items)
         {
@@ -18,7 +18,9 @@ public sealed class ItemBag(SqliteInventoryReader reader,AssetCatalog? catalog=n
             {
                 var rule=policy?.Rules.GetValueOrDefault(stack.TemplateId);
                 items.Add(new BagStack(stack.TemplateId,stack.Quantity,table,
-                    rule?.Limit(inventory.Level,stack.Quantity),rule==null ? null : rule.LimitUse==false && stack.Quantity>1));
+                    rule?.Limit(inventory.Level,stack.Quantity),rule==null ? null : rule.LimitUse==false && stack.Quantity>1,
+                    rule?.Mode=="choice" ? rule.Rewards : null,rule?.UseBagIds,
+                    rule?.UseBagIds?.Select(b=>inventory.BagBlocks.GetValueOrDefault(b)).FirstOrDefault(s=>s!=null)));
             }
         }
         return new ItemBagView(items, inventory.Items.Count - items.Count, ItemBagCatalog.Revision,inventory.Revision,policy?.Revision);
@@ -29,7 +31,8 @@ public sealed class AssetInventory(SqliteAssetRepository repository, AssetCatalo
 {
     public DirectUseResult Use(string account,UseDirectItem request)
     {
-        if (ItemBagCatalog.TableFor(request.TemplateId)!="item_direct" || request.Count is <1 or >DirectUseRule.Maximum ||
+        if (ItemBagCatalog.TableFor(request.TemplateId)!="item_direct" || request.Count<1 ||
+            (request.ChoiceIndex==null && request.Count>DirectUseRule.Maximum) ||
             request.ConfigRevision?.Length!=64) throw new GameFault(400,"invalid_direct_use");
         var policy=catalog.DirectUse();
         return repository.Use(account,request,policy?.Revision,policy?.Rules.GetValueOrDefault(request.TemplateId));

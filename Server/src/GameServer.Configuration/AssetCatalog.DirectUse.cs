@@ -8,10 +8,10 @@ namespace TranKyLoanThe.GameServer.Configuration;
 
 public sealed partial class AssetCatalog
 {
-    // A reviewed, fixed payout only. BagItemProxy receives actual drops from
-    // the server. item_direct membership alone never authorizes consumption.
+    // Only reviewed rewards. Never infer drops from item_direct membership.
     private static void ImportDirectUse(SqliteConnection db,SqliteTransaction tx,SqliteConnection normal,
-        SqliteConnection item,JsonElement source)
+        SqliteConnection item,JsonElement source,HashSet<int> heroes,HashSet<int> arms,
+        IReadOnlyDictionary<int,FragmentRule> fragments)
     {
         var rules=source.Deserialize<DirectUseRule[]>(new JsonSerializerOptions(JsonSerializerOptions.Web)
             { UnmappedMemberHandling=System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow });
@@ -19,19 +19,34 @@ public sealed partial class AssetCatalog
         var ids=new HashSet<int>();
         foreach (var rule in rules)
         {
-            if (rule is not {Mode:"fixedUnrestricted",LimitUse:not null,MinimumLevel:>0,Rewards.Length:>0} ||
+            if (rule is not {MinimumLevel:>0,Rewards.Length:>0} ||
+                rule is not ({Mode:"fixedUnrestricted",LimitUse:not null,BagInputLimit:null,SelectMaxNum:null} or
+                    {Mode:"choice",LimitUse:null,BagInputLimit:>0,SelectMaxNum:null or >0}) ||
                 rule.MaximumLevelExclusive<=rule.MinimumLevel || !ids.Add(rule.TemplateId) ||
+                (rule.UseBagIds is { } bags && (bags.Length==0 || bags.Any(b=>b is not (1 or 2)) ||
+                    bags.Distinct().Count()!=bags.Length)) ||
                 ItemBagCatalog.TableFor(rule.TemplateId)!="item_direct" || !ContainsItem(normal,item,rule.TemplateId))
                 throw new InvalidDataException("Unverified direct item or gates.");
             var seen=new HashSet<(int,int)>();
             foreach (var p in rule.Rewards)
             {
-                if (p is not {Amount:>0,InitialLevel:null,PrototypeId:null} || !seen.Add((p.Type,p.TemplateId)) ||
-                    !(p.Type is 1 or 2 or 14 && p.TemplateId==0 ||
-                      p.Type==4 && ItemBagCatalog.TableFor(p.TemplateId)=="item_normal" && ContainsItem(normal,item,p.TemplateId)))
+                if (p is not {Amount:>0} || !seen.Add((p.Type,p.TemplateId)) || !ValidPrize(p,rule.Mode=="choice"))
                     throw new InvalidDataException("Unsupported or duplicate direct payout.");
             }
         }
+        bool ValidPrize(GrowthPrize p,bool choice)
+        {
+            if (p.Type==5)
+                return choice && p.PrototypeId>0 && p.InitialLevel==null && heroes.Contains(p.TemplateId);
+            if (p.PrototypeId!=null) return false;
+            if (p.Type==4 && p.TemplateId is >100000 and <=180000)
+                return choice && arms.Contains(p.TemplateId) && p.InitialLevel is null or >=0;
+            if (p.InitialLevel!=null) return false;
+            if (p.Type is 1 or 2 or 14) return p.TemplateId==0;
+            return p.Type==4 && ((choice && fragments.ContainsKey(p.TemplateId)) ||
+                ItemBagCatalog.TableFor(p.TemplateId)=="item_normal" && ContainsItem(normal,item,p.TemplateId));
+        }
+        // Preserve array order: the baseline submits the selected index minus one.
         Array.Sort(rules,(a,b)=>a.TemplateId.CompareTo(b.TemplateId));
         var json=JsonSerializer.SerializeToUtf8Bytes(rules);
         var revision=Convert.ToHexStringLower(SHA256.HashData(json));

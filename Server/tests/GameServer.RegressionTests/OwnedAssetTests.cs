@@ -311,6 +311,24 @@ public sealed class OwnedAssetTests
         Assert.Throws<InvalidDataException>(()=>ImportUse(direct with {Rewards=[new(4,20001,1)]}));
         Assert.Throws<InvalidDataException>(()=>ImportUse(direct with {MaximumLevelExclusive=1}));
         Assert.Equal(activeUse,target.DirectUse()!.Value.Revision);
+        DirectUseRule choice=new(20001,1,10,null,"choice",
+            [new(4,50001,5),new(4,113001,1,InitialLevel:3),new(5,500,1,500),new(2,0,7)],8,2);
+        ImportUse(choice);
+        var offered=target.DirectUse()!.Value;
+        Assert.Equal(choice.Rewards,offered.Rules[20001].Rewards);
+        Assert.Throws<InvalidDataException>(()=>ImportUse(choice with {BagInputLimit=null}));
+        Assert.Throws<InvalidDataException>(()=>ImportUse(choice with {SelectMaxNum=0}));
+        Assert.Throws<InvalidDataException>(()=>ImportUse(choice with {LimitUse=true}));
+        Assert.Throws<InvalidDataException>(()=>ImportUse(choice with {UseBagIds=[1,3]}));
+        Assert.Throws<InvalidDataException>(()=>ImportUse(choice with {UseBagIds=[2,2]}));
+        Assert.Throws<InvalidDataException>(()=>ImportUse(choice with {Rewards=[new(4,113002,1)]}));
+        Assert.Throws<InvalidDataException>(()=>ImportUse(choice with {Rewards=[new(4,50001,1,InitialLevel:2)]}));
+        Assert.Throws<InvalidDataException>(()=>ImportUse(choice with {Rewards=[new(5,500,1)]}));
+        Assert.Throws<InvalidDataException>(()=>ImportUse(choice with {Rewards=[new(4,20001,1)]}));
+        Assert.Throws<InvalidDataException>(()=>ImportUse(choice with {Rewards=[new(35,9,1)]}));
+        Assert.Equal(offered.Revision,target.DirectUse()!.Value.Revision);
+        ImportUse(choice with {Rewards=choice.Rewards.Reverse().ToArray()});
+        Assert.NotEqual(offered.Revision,target.DirectUse()!.Value.Revision);
         void EvolveProjection(params EvolutionRule[] rules)
         {
             var data=new {version="1.4.4199",evolution=rules};
@@ -372,6 +390,64 @@ public sealed class OwnedAssetTests
             Assert.Throws<InvalidDataException>(()=>target.Initialize(directory,input));
             Assert.Equal(merged.Revision,target.Read().Revision);
         }
+    }
+
+    [Fact]
+    public async Task ChoiceIndexBindsOrderedRewardToOwnedBoxAndCapacity()
+    {
+        var bag=new ItemBag(new SqliteInventoryReader(database),catalog);
+        rewards.Grant(id,new("test","choice","1"),new([],[new(20001,8),new(20002,2)]));
+        DirectUseRule choice=new(20001,1,null,null,"choice",
+            [new(4,50001,5),new(4,113001,1,InitialLevel:3),new(5,555,1,554),new(2,0,7)],5,2);
+        Assert.Equal(5,(choice with {SelectMaxNum=null}).Limit(1,10));
+        Assert.Equal(1,choice.Limit(1,1));
+        DirectUseRule[] rules=[choice,new(20002,1,null,false,"fixedUnrestricted",[new(1,0,5)],UseBagIds:[2])];
+        using (var db=new SqliteDatabase(path+".catalog.sqlite3").Open())
+        using (var tx=db.BeginTransaction())
+        {
+            Execute(db,tx,"""
+                INSERT INTO direct_use_rules VALUES($r,$rules);
+                INSERT INTO active_config VALUES('direct_use',$r);
+                """,("$r",Revision),("$rules",System.Text.Json.JsonSerializer.Serialize(rules)));
+            tx.Commit();
+        }
+        var view=bag.Read(account);
+        Assert.Equal(2,view.Items[0].UseMax);
+        Assert.Equal(choice.Rewards,view.Items[0].Choices);
+        Assert.Null(view.Items[1].Choices);
+        Assert.Equal("capacity_unverified",view.Items[1].UseBlock);
+        UseDirectItem request=new(20001,2,view.Revision,Revision,Guid.NewGuid(),0);
+        Reject("invalid_choice",()=>Inventory.Use(account,request with {ChoiceIndex=null}));
+        Reject("invalid_choice",()=>Inventory.Use(account,request with {ChoiceIndex=-1}));
+        Reject("invalid_choice",()=>Inventory.Use(account,request with {ChoiceIndex=4}));
+        Reject("invalid_choice",()=>Inventory.Use(account,request with {TemplateId=20002}));
+        Reject("item_limit",()=>Inventory.Use(other,request with {Revision=bag.Read(other).Revision}));
+        Reject("direct_use_locked",()=>Inventory.Use(account,request with {Count=3}));
+        Reject("capacity_unverified",()=>Inventory.Use(account,request with {ChoiceIndex=1}));
+        Limits();
+        Assert.Null(bag.Read(account).Items[1].UseBlock);
+        Reject("bag_full",()=>Inventory.Use(account,request with {ChoiceIndex=1}));
+        Assert.Equal(8,bag.Read(account).Items[0].Quantity);
+        var posted=await Task.WhenAll(Enumerable.Range(0,4).Select(_=>Task.Run(()=>Inventory.Use(account,request))));
+        Assert.All(posted,r=>Assert.Equal(6,r.Remaining));
+        Reject("request_conflict",()=>Inventory.Use(account,request with {ChoiceIndex=3}));
+        Assert.Equal(10,rewards.Inventory(account).Items.Single(i=>i.TemplateId==50001).Quantity);
+        var arm=request with {RequestId=Guid.NewGuid(),Revision=posted[0].Revision,ChoiceIndex=1,Count=1};
+        var equipped=Inventory.Use(account,arm);
+        Assert.Equal("bag_full",bag.Read(account).Items.Single(i=>i.TemplateId==20002).UseBlock);
+        Reject("bag_full",()=>Inventory.Use(account,new(20002,1,equipped.Revision,Revision,Guid.NewGuid())));
+        Assert.Equal(3,Assert.Single(Inventory.Read(account).Equipment).Level);
+        var hero=request with {RequestId=Guid.NewGuid(),Revision=equipped.Revision,ChoiceIndex=2};
+        var roster=Inventory.Use(account,hero);
+        Assert.Equal(2,profiles.ReadRoster(account).Heroes.Count(h=>h.PrototypeId==554));
+        Assert.Single(profiles.ReadRoster(other).Heroes);
+        Reject("bag_full",()=>Inventory.Use(account,hero with {RequestId=Guid.NewGuid(),Revision=roster.Revision}));
+        var gold=request with {RequestId=Guid.NewGuid(),Revision=roster.Revision,ChoiceIndex=3};
+        Assert.Equal(1,Inventory.Use(account,gold).Remaining);
+        Assert.Equal(14,profiles.Read(account)!.Gold);
+        Assert.Equal(1,bag.Read(account).Items.Single(i=>i.TemplateId==20001).UseMax);
+        Assert.Equal(roster,Inventory.Use(account,hero));
+        Assert.Equal(3,profiles.ReadRoster(account).Heroes.Count);
     }
 
     [Fact]

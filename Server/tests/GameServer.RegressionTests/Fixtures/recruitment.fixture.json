@@ -7,6 +7,22 @@
       {"id":2,"freeLimit":2,"cooldown":2,"recovery":20,"baseCount":0,"multiCount":10,"intervals":[10,3]}
     ]
   },
+  "costs": [
+    {"poolId":1,"firstDiscount":false,"single":{"item":{"templateId":10010,"quantity":1}},
+      "multi":{"item":{"templateId":10010,"quantity":5}}},
+    {"poolId":2,"firstDiscount":true,
+      "single":{"item":{"templateId":10012,"quantity":1},"token":{"templateId":10014,"quantity":2}},
+      "multi":{"item":{"templateId":10012,"quantity":10},"token":{"templateId":10014,"quantity":20},
+               "firstToken":{"templateId":10015,"quantity":8}}}
+  ],
+  "priceCases": [
+    [1,0,0,0,0,10010,1,0,10010,5,0,0],
+    [1,5,0,0,0,10010,1,1,10010,5,1,0],
+    [2,0,0,0,0,10014,2,0,10014,20,0,0],
+    [2,0,0,2,8,10014,2,1,10014,20,0,1],
+    [2,0,1,20,7,10012,1,1,10014,20,1,0],
+    [2,0,10,0,0,10012,1,1,10012,10,1,0]
+  ],
   "cases": [
     [1,0,100,100,0,100,3,1,0,0,1,4],
     [1,1,100,100,1,108,2,0,1,0,0,4],

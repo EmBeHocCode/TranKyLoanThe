@@ -190,7 +190,7 @@ def mapped_state(row, matches, names, packaged):
                    "panel:baseItemBatchUsePanel", "panel:bagItemChoosePanel", "panel:changeHeadFramePanel", "operation:avatar-frame", "operation:item-use"}:
             logic = "FIXTURE_VERIFIED_PARTIAL"
         integrated = "CLIENT_AND_API_TESTED_SEPARATELY" if count else "SERVER_ONLY"
-    if key in {"operation:recruit", "operation:copy-pass", "scope:shared/game/battle/skill", "scope:shared/game/battle/fight",
+    if key in {"operation:recruit", "operation:recruit-multi", "operation:copy-pass", "scope:shared/game/battle/skill", "scope:shared/game/battle/fight",
                "scope:shared/game/battle/unit", "scope:shared/game/battle/buffs", "scope:shared/lib",
                "scope:shared/game/manager", "scope:shared/game/struct/copy"}:
         logic = "FIXTURE_VERIFIED_PARTIAL"
@@ -251,11 +251,12 @@ def main():
             if row["id"] in GAMEPLAY_SLICES:
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = GAMEPLAY_SLICES[row["id"]]
-            if row["id"] == "operation:recruit":
+            if row["id"] in {"operation:recruit", "operation:recruit-multi"}:
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (
-                    "Read-only primary and senior counter status. Ten LuaJIT cases against synthetic VIP 0 rules, "
-                    "authenticated HTTP and SQLite restart. No production counters, draw, payment, reward or native UI.")
+                    "Read-only primary and senior counters and material hints. Ten timer and six cost cases using "
+                    "LuaJIT and synthetic VIP 0 rules. Owner stock and conditional first multi price over HTTP after restart. "
+                    "No production counters, draw, payment, reward or native UI.")
             if row["id"] in {"button:1/6","button:1/7","unlock:133"}:
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (

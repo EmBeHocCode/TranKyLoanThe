@@ -531,17 +531,22 @@ def verify_recruitment(assets, projection, data_source):
     vm=LuaRuntime(unpack_returned_tuples=True)
     scripts=assets/"assets/scripts/game"
     for file,functions in [
-            ("dbReader/VipReader",["getFreeRaffleCdRelease","getRaffleFreeLimitById"]),
-            ("dbReader/RaffleReader",["getRecoveryType","getFreeRaffleCD","getFreeRaffleRecovery","getBaseCount","getCountdrop"]),
+            ("dbReader/VipReader",["getFreeRaffleCdRelease","getRaffleFreeLimitById","getOpenFirstTenGodDiscount"]),
+            ("dbReader/RaffleReader",["getRecoveryType","getFreeRaffleCD","getFreeRaffleRecovery","getBaseCount","getCountdrop",
+                "getRaffleCostItem","getMultiRaffleCostItem","getRaffleSpecailItem","getMultiRaffleCostSpecialItem",
+                "getFirstMultiRaffleSpecialItem"]),
+            ("gamedata/BagData",["getNumByTempId"]),
             ("gamedata/RaffleData",["setRaffleInfo","getFreeTimes","getFreeLimitTimesById","getRaffleFreeTimeCD",
-                                    "getRaffleFreeRecoveryTime","getIsFree","getIsRecovery"]),
-            ("modules/raffle/RaffleProxy",["getLeftHighTimes"])]:
+                                    "getRaffleFreeRecoveryTime","getIsFree","getIsRecovery","getFirstTenRaffle"]),
+            ("modules/raffle/RaffleProxy",["getLeftHighTimes","resetCostTipsById"])]:
         source=(scripts/(file+".lua")).read_text(encoding="utf-8-sig")
         for name in functions:
             vm.execute(re.search(r"^function "+name+r"\s*\(.*?^end\b",source,re.S|re.M)[0])
     constants=(scripts/"consts/RaffleConst.lua").read_text(encoding="utf-8-sig")
     vm.globals().RaffleConst=vm.table_from({key:int(value) for key,value in re.findall(
         r"^(RAFFLE_\w+_ID)\s*=\s*(\d+)",constants,re.M)})
+    for key,value in re.findall(r'^(RAFFLE_(?:SIGNAL|MULTILE))\s*=\s*"(\w+)"',constants,re.M):
+        vm.globals().RaffleConst[key]=value
     vm.execute(re.search(r"^local function fields\(.*?^end\b",data_source,re.M|re.S)[0].removeprefix("local "))
     for name in ("number","recruitment"):
         vm.execute(re.search(r"^local function "+name+r"\(.*?^end\b",projection,re.M|re.S)[0].removeprefix("local "))
@@ -551,16 +556,25 @@ def verify_recruitment(assets, projection, data_source):
             {free_raffle_cd="12",free_raffle_recovery="0",multi_raffle_number="5",base_count="1",count_drop="3|7,10|8"},
             {free_raffle_cd="2",free_raffle_recovery="20",multi_raffle_number="10",base_count="0",count_drop="10|8~3|7"}}
         local method="array"
+        rows[1].raffle_item,rows[1].multi_raffle_item="10010|1","10010|5"
+        rows[1].raffle_cost_token,rows[1].multi_raffle_cost_token="",""
+        rows[2].raffle_item,rows[2].multi_raffle_item="10012|1","10012|10"
+        rows[2].raffle_cost_token,rows[2].multi_raffle_cost_token="7|10014|2","7|10014|20"
+        rows[2].first_ten_token="7|10015|8"
         function data.row(db,t,id,types)
             if db=="vip" then
                 types.raffle_free_limit="array2"
-                return {raffle_free_limit="1|3,2|2",free_raffle_cd_release="3"}
+                return {raffle_free_limit="1|3,2|2",free_raffle_cd_release="3",open_first_pick="1"}
             end
             assert(db=="raffle" and t=="raffle")
             types.count_drop=method
+            for field in pairs(rows[id]) do if field~="count_drop" then types[field]="array2" end end
             return rows[id]
         end
         local projection=recruitment(data)
+        rows[2].multi_raffle_item="10012|10,10010|1"
+        assert(#recruitment(data).costs==1)
+        rows[2].multi_raffle_item="10012|10"
         method="unknown"
         assert(not pcall(recruitment,data))
         method="array"
@@ -572,11 +586,16 @@ def verify_recruitment(assets, projection, data_source):
             if not pool then return {} end
             local drop={}
             for i,n in ipairs(pool.intervals) do drop[i]={n,1} end
-            return {count_drop=drop,free_raffle_cd=pool.cooldown,free_raffle_recovery=pool.recovery,base_count=pool.baseCount}
+            local result={count_drop=drop,free_raffle_cd=pool.cooldown,free_raffle_recovery=pool.recovery,base_count=pool.baseCount}
+            for field,raw in pairs(rows[id]) do
+                if field~="count_drop" and raw:find("|",1,true) then result[field]={fields(raw,"|")} end
+            end
+            return result
         end
         function reader:getValueByVipAndKey(level,key)
             assert(level==0)
             if key=="free_raffle_cd_release" then return projection.cooldownReduction end
+            if key=="open_first_pick" then return 1 end
             assert(key=="raffle_free_limit")
             return {{1,projection.pools[1].freeLimit},{2,projection.pools[2].freeLimit}}
         end
@@ -585,6 +604,25 @@ def verify_recruitment(assets, projection, data_source):
            qualityColourConst={getColourByQualityId=function(n) return n end}}
         lang,ccc3=function(s) return s end,function(n) return n end
         local state=setmetatable({initCdTimer=function() end,initRecoveryTimer=function() end},{__index=_G})
+        g.mainData.raffleData=state
+        TemplateItem={new=function() return {getDBTable=function() return {} end} end}
+        local function prices(id,a,b,c,d)
+            local bag={tempNums={},getNumByTempId=getNumByTempId}
+            for tid,count in pairs({[10010]=a,[10012]=b,[10014]=c,[10015]=d}) do
+                bag.tempNums[tid]={{num=count}}
+            end
+            g.mainData.bagData=bag
+            local function hints(first)
+                state._is_have_ten_god=first
+                local tips=resetCostTipsById({_cost_items={}},id)
+                return tips[RaffleConst.RAFFLE_SIGNAL],tips[RaffleConst.RAFFLE_MULTILE]
+            end
+            local single,multi=hints(false)
+            local _,first=hints(true)
+            local function enough(hint) return not (hint.less_item or hint.less_token) and 1 or 0 end
+            return single.cost_itemtype,single.cost,enough(single),multi.cost_itemtype,multi.cost,enough(multi),
+                first.cost_itemtype==10015 and enough(first) or 0
+        end
         return function(id,used,last,recovery,draws,now)
             g.timeManager.getServerTime=function() return now end
             state:setRaffleInfo({raffle={primary_free_num=used,senior_free_num=used,
@@ -595,16 +633,19 @@ def verify_recruitment(assets, projection, data_source):
             local left,_,quality=state:getLeftHighTimes(id)
             assert(cd==(seconds>0) and recovering==(wait>0))
             return state:getFreeTimes(id),free and 1 or 0,seconds,wait,left,quality
-        end,projection
+        end,projection,prices
     """)
-    evaluate,projection=run
+    evaluate,projection,prices=run
     def plain(value):
         if not hasattr(value,"items"):
             return value
         if len(value)>0:
             return [plain(value[i]) for i in range(1,len(value)+1)]
         return {k:plain(v) for k,v in value.items()}
-    assert plain(projection)==samples["recruitment"]
+    assert plain(projection)==dict(samples["recruitment"],costs=samples["costs"])
+    for case in samples["priceCases"]:
+        assert prices(*case[:5])==tuple(case[5:]),case
+    print("Recruitment display materials and first multi discount:",len(samples["priceCases"]),"LuaJIT cases")
     for case in samples["cases"]:
         assert evaluate(*case[:6])==tuple(case[6:]),case
     print("Recruitment projection and display counters:",len(samples["cases"]),"LuaJIT cases")

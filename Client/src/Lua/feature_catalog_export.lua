@@ -107,6 +107,27 @@ local function recruitment(data)
         limits[id]=nonnegative(pair[2])
     end
     local rules={vipLevel=0,vipId=ids[1],cooldownReduction=nonnegative(vip.free_raffle_cd_release),pools={}}
+    local function price(id,row,types)
+        local function material(field)
+            if row[field]=="" then return nil end
+            local options=entries(row,types,field)
+            -- Do not infer how a list of alternatives is settled.
+            assert(#options==1)
+            local pair=options[1]
+            assert(#pair==2 or #pair==3)
+            return {templateId=number(pair[#pair-1]),quantity=number(pair[#pair])}
+        end
+        local single={item=material("raffle_item"),token=material("raffle_cost_token")}
+        local multi={item=material("multi_raffle_item"),token=material("multi_raffle_cost_token")}
+        assert(single.item and multi.item)
+        local discounted=false
+        if id==2 and multi.token then
+            assert(vip.open_first_pick=="0" or vip.open_first_pick=="1")
+            discounted=vip.open_first_pick=="1"
+            if discounted then multi.firstToken=assert(material("first_ten_token")) end
+        end
+        return {poolId=id,single=single,multi=multi,firstDiscount=discounted}
+    end
     for id=1,2 do
         local types,intervals,seen={},{},{}
         local row=data.row("raffle","raffle",id,types)
@@ -121,6 +142,11 @@ local function recruitment(data)
         rules.pools[id]={id=id,freeLimit=limits[id],cooldown=nonnegative(row.free_raffle_cd),
             recovery=nonnegative(row.free_raffle_recovery),baseCount=nonnegative(row.base_count),
             multiCount=multi,intervals=intervals}
+        local ok,observed=pcall(price,id,row,types)
+        if ok then
+            rules.costs=rules.costs or {}
+            rules.costs[#rules.costs+1]=observed
+        end
     end
     return rules
 end

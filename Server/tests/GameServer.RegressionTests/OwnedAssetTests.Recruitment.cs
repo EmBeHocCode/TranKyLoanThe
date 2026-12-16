@@ -36,8 +36,73 @@ public sealed partial class OwnedAssetTests
         }
         Import(rules with {Pools=[first with {Intervals=[10,3]},second]});
         Assert.NotEqual(revision,target.Recruitment()!.Revision);
+        var costs=RecruitmentFixture().GetProperty("costs").Deserialize<RecruitmentCosts[]>(JsonSerializerOptions.Web)!;
+        var priced=rules with {Costs=costs};
+        Import(priced);
+        var priceRevision=target.Recruitment()!.Revision;
+        Assert.NotEqual(revision,priceRevision);
+        Assert.Equal(revision,target.Recruitment()!.CounterRevision);
+        Import(priced with {Costs=costs.Reverse().ToArray()});
+        Assert.Equal(priceRevision,target.Recruitment()!.Revision);
+        var senior=costs[1];
+        foreach (var invalid in new[]{senior with {FirstDiscount=false}, senior with {PoolId=1},
+            senior with {Single=new(new(10011,1),null)},senior with {Single=new(new(10010,0),null)},
+            senior with {Multi=senior.Multi with {Token=null}},senior with {Single=senior.Multi}})
+        {
+            Assert.Throws<InvalidDataException>(()=>Import(priced with {Costs=[invalid]}));
+            Assert.Equal(priceRevision,target.Recruitment()!.Revision);
+        }
         Import(rules);
         Assert.Equal(revision,target.Recruitment()!.Revision);
+    }
+
+    [Fact]
+    public void RecruitmentDisplaysOnlyOwnerStockAndKeepsFirstDiscountConditional()
+    {
+        var fixture=RecruitmentFixture();
+        var rules=fixture.GetProperty("recruitment").Deserialize<RecruitmentRules>(JsonSerializerOptions.Web)! with {
+            Costs=fixture.GetProperty("costs").Deserialize<RecruitmentCosts[]>(JsonSerializerOptions.Web)!};
+        var policy=new RecruitmentPolicy(Revision,rules);
+        using (var config=new SqliteDatabase(path+".catalog.sqlite3").Open())
+        using (var tx=config.BeginTransaction())
+        {
+            Execute(config,tx,"""
+                INSERT INTO recruitment_rules VALUES($r,$json);
+                INSERT INTO active_config VALUES('recruitment',$r);
+                """,("$r",Revision),("$json",JsonSerializer.Serialize(rules)));
+            tx.Commit();
+        }
+        var service=new RecruitmentService(new(database),catalog,new GameClock(100));
+        Change($"INSERT INTO recruitment_counters SELECT id,2,'{policy.CounterRevision}',2,0,0,0,1 FROM characters");
+        Change($"INSERT INTO recruitment_counters VALUES($id,1,'{policy.CounterRevision}',3,0,0,0,1)");
+        foreach (var row in fixture.GetProperty("priceCases").Deserialize<int[][]>()!)
+        {
+            Change("DELETE FROM inventory_stacks WHERE character_id=$id");
+            int i=0;
+            foreach (var tid in new[]{10010,10012,10014,10015})
+            {
+                int count=row[++i];
+                if (count>0) Change($"INSERT INTO inventory_stacks VALUES($id,{tid},{count})");
+            }
+            var view=service.Read(account).Pools.Single(p=>p.PoolId==row[0]);
+            Assert.Equal((row[5],row[6],row[7]==1),(view.Single!.TemplateId,view.Single.Required,view.Single.Enough));
+            Assert.Equal((row[8],row[9],row[10]==1),(view.Multi!.TemplateId,view.Multi.Required,view.Multi.Enough));
+            if (row[8]==10014) Assert.Equal(new DrawHint("token",10015,8,row[4],row[11]==1),view.IfFirstDiscount);
+            else Assert.Null(view.IfFirstDiscount);
+            Assert.Equal(0,service.Read(other).Pools[1].Multi!.Owned);
+        }
+        Change("""
+            INSERT INTO reward_grants VALUES($id,'fixture','draw','1','fixture',99);
+            INSERT INTO inventory_lots(character_id,item_template_id,quantity,acquired_at,source_kind,source_key,period_key)
+              VALUES($id,10012,9007199254740993,99,'fixture','draw','1');
+            UPDATE recruitment_counters SET used_free=0 WHERE character_id=$id;
+            """);
+        var free=service.Read(account).Pools[1];
+        Assert.True(free.Display!.FreeAvailable);
+        Assert.Null(free.Single);
+        Assert.Equal("9007199254741003",JsonSerializer.SerializeToElement(free.Multi,JsonSerializerOptions.Web)
+            .GetProperty("owned").GetString());
+        Assert.Equal(1,profiles.Read(account)!.Revision);
     }
 
     [Fact]

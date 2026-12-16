@@ -10,12 +10,25 @@ namespace TranKyLoanThe.GameServer.Configuration;
 // never probability, reward selection or an entitlement to a specific hero.
 public sealed record RecruitmentPool(int Id,int? FreeLimit,int? Cooldown,int? Recovery,int? BaseCount,
     int MultiCount,int[] Intervals);
-public sealed record RecruitmentRules(int? VipLevel,int VipId,int? CooldownReduction,RecruitmentPool[] Pools);
-public sealed record RecruitmentPolicy(string Revision,RecruitmentRules Rules);
+public sealed record DrawMaterial(int TemplateId,int Quantity);
+public sealed record DrawCost(DrawMaterial? Item,DrawMaterial? Token,DrawMaterial? FirstToken=null);
+public sealed record RecruitmentCosts(int PoolId,DrawCost Single,DrawCost Multi,bool? FirstDiscount);
+public sealed record RecruitmentRules(int? VipLevel,int VipId,int? CooldownReduction,RecruitmentPool[] Pools)
+{
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public RecruitmentCosts[]? Costs { get; init; }
+}
+public sealed record RecruitmentPolicy(string Revision,RecruitmentRules Rules)
+{
+    // Price edits do not change counters, recovery clocks or display intervals.
+    public string CounterRevision => Rules.Costs==null ? Revision :
+        Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(Rules with {Costs=null})));
+}
 
 public sealed partial class AssetCatalog
 {
-    private static void ImportRecruitment(SqliteConnection db,SqliteTransaction tx,string directory,JsonElement source)
+    private static void ImportRecruitment(SqliteConnection db,SqliteTransaction tx,string directory,JsonElement source,
+        SqliteConnection normal,SqliteConnection item,HashSet<int> extraItems)
     {
         var rules=source.Deserialize<RecruitmentRules>(new JsonSerializerOptions(JsonSerializerDefaults.Web)
             { AllowDuplicateProperties=false,UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow });
@@ -29,8 +42,22 @@ public sealed partial class AssetCatalog
                 MultiCount:>1,Intervals.Length:>0} || !ids.Remove(p.Id) ||
                 p.Intervals.Any(n=>n<=0) || p.Intervals.Distinct().Count()!=p.Intervals.Length))
             throw new InvalidDataException("Invalid VIP 0 recruitment counters or display intervals.");
+        if (rules.Costs is { } costs)
+        {
+            var seen=new HashSet<int>();
+            bool Valid(DrawMaterial? value)=>value==null || (value.Quantity>0 && value.TemplateId>0 &&
+                (extraItems.Contains(value.TemplateId) || ContainsItem(normal,item,value.TemplateId)));
+            bool ValidCost(DrawCost? c)=>c?.Item!=null &&
+                Valid(c.Item) && Valid(c.Token) && Valid(c.FirstToken);
+            if (costs.Length==0 || costs.Any(c=>c==null || c.PoolId is not (1 or 2) || !seen.Add(c.PoolId) ||
+                c.FirstDiscount==null || !ValidCost(c.Single) || !ValidCost(c.Multi) ||
+                c.Single.FirstToken!=null || c.FirstDiscount!=(c.Multi.FirstToken!=null) ||
+                (c.FirstDiscount==true && (c.PoolId!=2 || c.Multi.Token==null))))
+                throw new InvalidDataException("Invalid recruitment material display rules.");
+        }
         // The first interval wins ties in the reader. Preserve its supplied order.
-        var bytes=JsonSerializer.SerializeToUtf8Bytes(rules with {Pools=rules.Pools.OrderBy(p=>p.Id).ToArray()});
+        var bytes=JsonSerializer.SerializeToUtf8Bytes(rules with {
+            Pools=rules.Pools.OrderBy(p=>p.Id).ToArray(),Costs=rules.Costs?.OrderBy(p=>p.PoolId).ToArray()});
         var revision=Convert.ToHexStringLower(SHA256.HashData(bytes));
         Execute(db,tx,"""
             INSERT OR IGNORE INTO catalog_revisions VALUES($r,'1.4.4199','recruitment-vip0');

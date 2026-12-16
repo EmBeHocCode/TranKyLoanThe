@@ -53,3 +53,7 @@ Build đọc đúng phiên bản `runtimeUnlockExport`, lọc các trường s�
 ## Model tướng
 
 Build dùng metadata XMLB và PLISTB đã xuất trong processedMetadata cùng bản nền. Đọc tên armature, động tác STAND, tên frame và biên texture PVR có xoay. Danh sách nạp trong hero_visuals.lua sinh từ cùng tập với hero-models.json. Các bộ có tham chiếu thiếu bị loại khỏi tập nạp và ghi trong heroVisuals.pending của manifest. directIdle chỉ xét track trực tiếp của STAND. Chưa xác nhận animation lồng, skin, hào quang, kỹ năng, dữ liệu Spine hoặc render Cocos. Các tệp gốc trong kho tham chiếu không thay đổi.
+
+### Tra các frame chưa được nối
+
+Chạy `python Tools/content.py lookup <index.sqlite3> --atlas-gaps --path jsonUI/UI_recruit_main.pb`. Bỏ `--path` để kiểm các tham chiếu chưa giải quyết trong chỉ mục. Lệnh chỉ đọc. So SHA-256 của PLIST gốc với chỉ mục, kiểm tên có phân biệt hoa thường, tọa độ sau xoay, kích thước, offset và liên kết tới texture. Hai gói cùng tên frame sẽ trả ambiguous. Trạng thái texture lấy từ chỉ mục, không phải kết quả giải mã hoặc hiển thị trên thiết bị. Kết quả có thông tin tài nguyên chi tiết, chỉ giữ trong Build cục bộ.

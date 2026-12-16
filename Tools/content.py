@@ -485,11 +485,20 @@ def main():
     cli.add_argument("--template",type=int)
     cli.add_argument("--key")
     cli.add_argument("--hud",action="store_true",help="Resolve baseline HUD references instead of templates")
+    cli.add_argument("--atlas-gaps",action="store_true",help="Recheck unresolved widget frames, optionally for one layout")
     cli.add_argument("--path")
     cli.add_argument("--category")
     cli.add_argument("--name")
     cli.add_argument("--limit",type=int,default=20)
     args=cli.parse_args()
+    if args.atlas_gaps:
+        if args.action!="lookup" or args.target or any(v is not None for v in (
+                args.template,args.key,args.category,args.name,args.module)) or args.hud:
+            cli.error("--atlas-gaps requires lookup and only accepts --path as a filter")
+        from resource_index import atlas_gaps
+        result=atlas_gaps(args.source,root()/SOURCES["referenceResources"],SOURCES["baselineVersion"],checked_plist,args.path)
+        print(json.dumps(result,ensure_ascii=True))
+        return
     if args.action=="rules":
         print(canonical(release_rules(args.source,args.sha256)))
         return

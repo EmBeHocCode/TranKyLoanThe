@@ -131,6 +131,53 @@ class CatalogTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             content.checked_plist("ui/a.plist",plistlib.dumps(atlas))
 
+    def test_atlas_gap_lookup_is_case_sensitive_read_only_and_rejects_stale_metadata(self):
+        with tempfile.TemporaryDirectory() as folder:
+            raw=Path(folder)
+            index=raw/"index.db"
+            layout="jsonUI/UI_case.pb"
+            version="test"
+            frame={"frame":"{{0,0},{5,2}}","rotated":True,"sourceSize":"{7,4}",
+                   "sourceColorRect":"{{1,1},{5,2}}","offset":"{-1,0.5}"}
+            atlas={"metadata":{"textureFileName":"case.pvr.ccz","size":"{2,5}"},"frames":{"a.png":frame}}
+            data=plistlib.dumps(atlas)
+            package="jsonUI/uiSourcePkg/case.plist"
+            texture="jsonUI/uiSourcePkg/case.pvr.ccz"
+            (raw/package).parent.mkdir(parents=True)
+            def resolve():
+                return resource_index.atlas_gaps(index,raw,version,content.checked_plist,layout)
+            from contextlib import closing
+            with closing(sqlite3.connect(index)) as db:
+                db.executescript("""
+                    CREATE TABLE metadata(key,value);
+                    INSERT INTO metadata VALUES('baseline','test'),('library_revision','fixture');
+                    CREATE TABLE resources(layer,path,sha256,status);
+                    CREATE TABLE links(parent,target,kind);
+                    CREATE TABLE issues(path,reason,detail);
+                """)
+                for ref in ["uiSource/case/a.png","uiSource/case/A.png","uiSource/../a.png"]:
+                    db.execute("INSERT INTO issues VALUES(?,'layout_unresolved_file_or_frame',?)",(layout,ref))
+                db.execute("INSERT INTO resources VALUES('baseline',?,'','indexed')",(layout,))
+                db.execute("INSERT INTO resources VALUES('baseline',?,'','opaque')",(texture,))
+                def register(path):
+                    (raw/path).write_bytes(data)
+                    db.execute("INSERT INTO resources VALUES('baseline',?,?,'indexed')",(path,hashlib.sha256(data).hexdigest()))
+                    db.execute("INSERT INTO links VALUES(?,?,'atlas')",(path,texture))
+                    db.commit()
+                register(package)
+                digest=hashlib.sha256(index.read_bytes()).digest()
+                found=resolve()
+                self.assertFalse(found["runtimeVerified"])
+                self.assertEqual({"unresolved":2,"frame_texture_opaque":1},found["counts"])
+                self.assertEqual(frame,next(row["geometry"] for row in found["matches"] if "geometry" in row))
+                self.assertEqual(digest,hashlib.sha256(index.read_bytes()).digest())
+                register(package.replace("case.plist","UI_case.plist"))
+                self.assertEqual(1,resolve()["counts"]["ambiguous"])
+                (raw/package).write_bytes(data+b" ")
+                self.assertEqual(2,resolve()["counts"]["metadata_unverified"])
+                with self.assertRaises(ValueError):
+                    resource_index.atlas_gaps(index,raw,version,content.checked_plist,"../wrong.pb")
+
     def test_library_keeps_original_and_processed_separate(self):
         with tempfile.TemporaryDirectory() as work:
             folder=Path(work)

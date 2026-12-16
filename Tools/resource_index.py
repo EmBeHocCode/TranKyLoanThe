@@ -484,6 +484,76 @@ def build_index(target, root, local, sources, pack, revision, category, png, che
         db.close()
 
 
+def atlas_gaps(path, raw, version, checked_plist, layout=None):
+    """Read only indexed UI gaps. A validated rectangle says nothing about native texture decoding."""
+    from contextlib import closing
+    from functools import lru_cache
+    from collections import Counter
+    import plistlib
+    from xml.parsers.expat import ExpatError
+
+    if layout is not None and (not safe(layout) or not layout.endswith(".pb")):
+        raise ValueError("expected relative layout path")
+    with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro&immutable=1",uri=True)) as db:
+        meta=dict(db.execute("SELECT * FROM metadata"))
+        if meta["baseline"]!=version:
+            raise ValueError("index baseline mismatch")
+        if layout and not db.execute("SELECT 1 FROM resources WHERE layer='baseline' AND path=?",(layout,)).fetchone():
+            raise ValueError("layout absent from index")
+
+        @lru_cache(maxsize=None)
+        def package(name):
+            indexed=db.execute("SELECT sha256,status FROM resources WHERE path=? AND layer='baseline'",(name,)).fetchone()
+            if indexed is None:
+                return None
+            file=raw/name
+            if not file.resolve().is_relative_to(raw.resolve()) or file.is_symlink():
+                raise ValueError("external atlas")
+            data=file.read_bytes()
+            if hashlib.sha256(data).hexdigest()!=indexed[0]:
+                raise ValueError("changed metadata")
+            texture,info=checked_plist(name,data)
+            if not db.execute("SELECT 1 FROM links WHERE parent=? AND kind='atlas' AND target=?",(name,texture)).fetchone():
+                raise ValueError("atlas dependency differs from index")
+            rows=db.execute("SELECT layer,status,sha256 FROM resources WHERE path=? ORDER BY layer",(texture,))
+            states={layer:dict(status=status,sha256=sha) for layer,status,sha in rows}
+            return texture,info,states,indexed[0]
+
+        results=[]
+        query="""SELECT DISTINCT path,detail FROM issues WHERE reason='layout_unresolved_file_or_frame'
+                 AND (? IS NULL OR path=?) ORDER BY path,detail"""
+        for parent,ref in db.execute(query,(layout,layout)):
+            record=dict(layout=parent,reference=ref,status="unresolved")
+            results.append(record)
+            match=re.fullmatch(r"(?:jsonUI/)?uiSource/([A-Za-z0-9_-]+)/([A-Za-z0-9_.-]+[.]png)",ref)
+            if not match:
+                continue
+            folder,frame=match.groups()
+            candidates=[]
+            for prefix in ("","UI_"):
+                name="jsonUI/uiSourcePkg/"+prefix+folder+".plist"
+                try:
+                    result=package(name)
+                except (ValueError,TypeError,KeyError,OSError,AttributeError,plistlib.InvalidFileException,ExpatError):
+                    record.update(status="metadata_unverified",plist=name)
+                    break
+                if result and frame in result[1]["frames"]:
+                    texture,info,states,sha=result
+                    candidates.append(dict(plist=name,plistSha256=sha,texture=texture,indexedLayers=states,
+                                           atlasSize=info["size"],frame=frame,geometry=info["frames"][frame]))
+            else:
+                if len(candidates)>1:
+                    record.update(status="ambiguous",candidates=[c["plist"] for c in candidates])
+                elif candidates:
+                    record.update(candidates[0])
+                    layers=record["indexedLayers"]
+                    record["status"]=("frame_texture_missing" if not layers else
+                        "frame_texture_opaque" if all(r["status"]=="opaque" for r in layers.values()) else
+                        "frame_texture_unverified")
+        return dict(baseline=version,libraryRevision=meta["library_revision"],runtimeVerified=False,
+                    counts=dict(Counter(r["status"] for r in results)),matches=results)
+
+
 def lookup(path,template=None,key=None,asset=None,category=None,name=None,module=None,limit=20,hud=None):
     if not 1<=limit<=200:
         raise ValueError("limit must be 1..200")

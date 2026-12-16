@@ -628,3 +628,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - PARTIAL. Reader Dev chỉ nhận vật phẩm có dạng đã biết. C# kiểm template, ưu tiên vật phẩm thường rồi mới xét vé. Đọc stack và lô đúng chủ trong cùng snapshot. Giá ưu đãi lần đầu chỉ là phương án có điều kiện. Thay giá không làm mất revision bộ đếm. Không có API rút, thanh toán hoặc cấp thưởng.
 - 3/3 test trọng tâm, 109/109 .NET và LuaParity tại Build/Tests/20261216-202143709. 0 lỗi và cảnh báo .NET. 10 ca đồng hồ, 6 ca phí LuaJIT. HTTP 5161 tại Build/HudGate/recruitment-price-http-852bc33c khớp phí vật phẩm và vé theo điều kiện trước và sau restart. FK và integrity đạt. Host thử đã dừng.
 - RecruitmentPrice-unsigned.apk qua 6.010 CRC, 96 layout, 72 hợp đồng widget và 127 module. Đổi bằng chứng 2/3.538 ID, chỉ recruit-multi đổi trạng thái công khai. Bản thử này mới hơn Standalone e8183f6. Còn cảnh báo Java 8, ba atlas và 23 layout chờ. Chưa ký hoặc thử MSI. Tiếp theo kiểm đường jiuguan và phụ thuộc UI_recruit_main, nối đọc qua Java nếu đủ điều kiện hiển thị.
+
+## IX.5, XII.8, A2 · 17/12/2026 · Liên kết frame còn thiếu
+
+- PARTIAL. Bổ sung lookup --atlas-gaps vào công cụ hiện có. Từ 605 tham chiếu chưa khớp trên 315 layout, xác định 93 liên kết tới 68 frame khác nhau thuộc 55 layout. Cả 93 liên kết đều trỏ đến texture còn đóng gói. Còn 512 tham chiếu chưa xác định. SHA-256 index giữ nguyên. Kết quả riêng trong Build/HudGate/frame-gaps-e57618f.local.json. 16/16 test content đạt.
+- UI_recruit_main có ba frame đúng tọa độ trong recuit.plist. recuit.pvr.ccz và big_bg_choujiang.jpg còn đóng gói. Không nâng mức UI_READY. Ma trận chỉ thay bằng chứng của raffleMainPanel trên 3.538 ID.
+- Đã đối chiếu FuncMenuProxy, FuncMenu và HUD. Nút chouka ở nhóm 4 mở nhóm 10 gồm jiuguan và hongjiang. Bước tiếp theo xử lý menu con độc lập với panel còn thiếu, giữ nguyên điều kiện node 83. Không dùng ảnh thay thế.

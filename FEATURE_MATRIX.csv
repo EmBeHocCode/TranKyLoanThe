@@ -662,7 +662,7 @@ panel:voiceTestPanel,panel,base/test|shared/game/consts,NOT_ASSESSED,NO_LINK,NO_
 panel:ranklistPanel,panel,base/ranklist|shared/game/consts,NOT_ASSESSED,NONE,DEPENDENCY_PENDING,NOT_VERIFIED,NOT_VERIFIED,0,1,0,1,
 panel:ranklistHeroInfoPop,panel,shared/game/consts,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0,
 panel:campaignPanel,panel,base/campaign|shared/game/consts,NOT_ASSESSED,NONE,DEPENDENCY_PENDING,NOT_VERIFIED,NOT_VERIFIED,0,1,0,1,
-panel:raffleMainPanel,panel,base/raffle|shared/game/consts,NOT_ASSESSED,NONE,DEPENDENCY_PENDING,NOT_VERIFIED,NOT_VERIFIED,0,1,0,1,
+panel:raffleMainPanel,panel,base/raffle|shared/game/consts,PARTIAL,NONE,DEPENDENCY_PENDING,NOT_VERIFIED,NOT_VERIFIED,0,1,0,1,
 panel:raffleTakePanel,panel,base/raffle|shared/game/consts,NOT_ASSESSED,NONE,DEPENDENCY_PENDING,NOT_VERIFIED,NOT_VERIFIED,0,2,0,2,
 panel:raffleShowPanel,panel,base/raffle|shared/game/consts,NOT_ASSESSED,NONE,DEPENDENCY_PENDING,NOT_VERIFIED,NOT_VERIFIED,0,1,0,1,
 panel:raffleReviewPanel,panel,base/raffle|shared/game/consts,NOT_ASSESSED,NONE,DEPENDENCY_PENDING,NOT_VERIFIED,NOT_VERIFIED,0,1,0,1,

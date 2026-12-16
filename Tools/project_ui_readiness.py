@@ -257,6 +257,11 @@ def main():
                     "Read-only primary and senior counters and material hints. Ten timer and six cost cases using "
                     "LuaJIT and synthetic VIP 0 rules. Owner stock and conditional first multi price over HTTP after restart. "
                     "No production counters, draw, payment, reward or native UI.")
+            if row["id"]=="panel:raffleMainPanel":
+                row["milestone2_status"]="PARTIAL"
+                row["milestone2_evidence"]=(
+                    "HUD group 4 chouka opens group 10 in FuncMenu. Three UI_recruit_main frames have checked "
+                    "geometry in recuit.plist. The PVR texture and background remain opaque. No native or UI acceptance.")
             if row["id"] in {"button:1/6","button:1/7","unlock:133"}:
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (

@@ -305,6 +305,7 @@ def asset_files(layouts=LAYOUTS):
         "database/function_button.db",
         "database/function_node.db",
         "database/copy.db",
+        "database/copy_small.db",
         "database/link_config.db",
         "database/heroLegend.db",
         "database/shop.db",

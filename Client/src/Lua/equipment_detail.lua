@@ -83,11 +83,6 @@ function detail.bind(host,layout,info,item,record,inventory,profile,opt)
         return panel
     end},guideManager={getCurStepName=function() return nil end}}
     local modules=require("scripts/controller")({
-        ["ui.BaseUI"]={ctor=function(icon)
-            icon.root=Layout:create()
-            function icon:addChild(child) self.root:addChild(child) end
-            function icon:setSize(size) self.root:setSize(size) end
-        end},
         ["ui.TabButtonList"]={new=function()
             return setmetatable({_playTouchBeginSound=function() host.playEffect(5) end},{__index=tabs})
         end},

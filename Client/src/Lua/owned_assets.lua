@@ -17,13 +17,41 @@ local function icon(node, name)
     node:setVisible(false)
 end
 
-return function(host, controller, layout, open, close, notify, unavailable, current, sync, profile, config)
+return function(host, controller, layout, open, close, notify, unavailable, current, sync, profile, config, jump)
     local popup
     local function dismiss()
         if not popup then return false end
         popup.root:removeFromParentAndCleanup(true)
         popup = nil
         return true
+    end
+    -- Keep the three baseline go() callbacks isolated from the network proxy.
+    local routes=require("scripts/controller")(nil,{g={
+        panelNameConst={bagGuidePanel="bagGuidePanel"},
+        moduleManager={open=function(route,args)
+            local stack=args.data
+            local panel=stack.ownerPanel
+            if popup or not current(panel) then return end
+            if route~="bagGuidePanel" or args.type~="item" then unavailable(); return end
+            local view
+            local function active() return view~=nil and popup==view and current(panel) end
+            local function message(text) notify("Nguồn mảnh",text) end
+            local ok,result=pcall(require("scripts/material_guide"),host,layout,controller,profile,args,
+                {owned=stack.quantity,table=stack.sourceTable},active,dismiss,jump,message,unavailable)
+            if not ok then
+                host.log("Fragment guide: "..tostring(result))
+                message("Chưa đọc được nguồn mảnh.")
+                return
+            end
+            view,popup=result,result
+            panel.root:addChild(view.root,100)
+        end},
+    }})
+    local function showSource(panel,kind,stack)
+        local hero=kind=="hero"
+        local name=hero and "BagSoulFragmentCell" or kind=="equipment" and "BagFragmentCell" or "BagItemFragmentCell"
+        routes(name).go({_data={ownerPanel=panel,templateId=stack.templateId,quantity=stack.quantity,
+            sourceTable=hero and "item_soul" or kind=="equipment" and "item_fragment" or "item_normal"}})
     end
     local function failure() notify("Túi", "Không đọc được tài sản từ máy chủ.") end
     local function read(done)
@@ -98,9 +126,24 @@ return function(host, controller, layout, open, close, notify, unavailable, curr
             notify("Ghép mảnh", "Chưa xác minh định mức ghép hoặc sức chứa túi.")
             return
         end
-        local maximum = math.floor(tonumber(stack.quantity) / stack.required)
+        local sets=stack.sets
+        if type(sets)~="string" or not sets:match("^%d+$") then
+            notify("Ghép mảnh","Chưa có số lượng ghép từ máy chủ.")
+            return
+        end
+        local maximum = math.min(tonumber(sets),controller("BagFragmentCompose").USEMAX)
         if maximum < 1 then notify("Ghép mảnh", "Chưa đủ mảnh."); return end
+        if stack.kind~="item" and type(stack.freeSlots)~="number" then
+            notify("Ghép mảnh","Chưa xác minh số ô trống.")
+            return
+        end
+        if stack.freeSlots==0 then notify("Ghép mảnh","Túi đã đầy."); return end
         local function apply(count)
+            if not current(panel) then return end
+            if type(stack.freeSlots)=="number" and count>stack.freeSlots then
+                notify("Ghép mảnh","Túi chỉ còn "..stack.freeSlots.." ô trống.")
+                return
+            end
             host.request("beginCompose", {stack.templateId, count, snapshot.revision, snapshot.configRevision},
                 "(IILjava/lang/String;Ljava/lang/String;)Z", function(status)
                     if not current(panel) then return end
@@ -123,18 +166,24 @@ return function(host, controller, layout, open, close, notify, unavailable, curr
             self.page = math.max(1, math.min(n, maximum, module.USEMAX))
             dialog:getUIByName("Label_num"):setText(tostring(self.page))
         end
-        local state = setmetatable({_callBack = apply, close = dismiss, _pageNavigator = navigator}, {__index = module})
+        local state = setmetatable({_callBack = apply, close = function()
+            if popup==dialog then dismiss() end
+        end, _pageNavigator = navigator}, {__index = module})
         dialog:getUIByName("Label_name"):setText(target.name or ("#" .. stack.targetId))
-        dialog:getUIByName("Label_ownNum"):setText(tostring(maximum))
+        dialog:getUIByName("Label_ownNum"):setText(sets)
         icon(dialog:getUIByName("Image_icon"), target.head_pic or target.small_pic)
         navigator:setCurrentPage(1)
         local events = state:createTabEvent()
+        local confirm=events.Button_use
+        events.Button_use=function(...)
+            if popup==dialog and current(panel) then confirm(...) end
+        end
         events.Button_reduce = function() navigator:setCurrentPage(navigator.page-1) end
         events.Button_add = function() navigator:setCurrentPage(navigator.page+1) end
         dialog:addEvent(events)
         dialog:addTouchBeginSoundMap(state:createTabSound())
         dialog.root:setTouchEnabled(true)
-        dialog.root:addTouchEventListener(function(_,event) if event == TOUCH_EVENT_ENDED then dismiss() end end)
+        dialog.root:addTouchEventListener(function(_,event) if event == TOUCH_EVENT_ENDED then state:close() end end)
         popup = dialog
         panel.root:addChild(dialog.root,20)
     end
@@ -173,6 +222,10 @@ return function(host, controller, layout, open, close, notify, unavailable, curr
             field("Label_name"):setText(source.name or ("#" .. stack.templateId))
             icon(field(hero and "Image_icon" or "Image_item"),source.small_pic or target.head_pic or target.small_pic)
             local count = type(stack.required) == "number" and stack.required or nil
+            local localCount=tonumber((hero and target or source).frag_count)
+            local localTarget=tonumber(hero and source.composit_hero_id or source.composit_id)
+            local verified=count and count==localCount and localTarget==stack.targetId
+            if not count and localCount and localCount>0 and localTarget==stack.targetId then count=localCount end
             local qty = tonumber(stack.quantity)
             if hero then
                 local status=field("Image_inTeam")
@@ -204,13 +257,16 @@ return function(host, controller, layout, open, close, notify, unavailable, curr
                 button:setTitleText("Chưa hỗ trợ")
             end
             local function select()
-                if count and qty < count then unavailable(); return end
+                if not current(panel) or popup then return end
+                if count and qty < count then showSource(panel,kind,stack); return end
+                if not verified then notify("Ghép mảnh","Chưa xác minh định mức ghép với máy chủ."); return end
                 compose(panel,snapshot,stack,target,refresh)
             end
-            state.compose, state.go = select, unavailable
+            state.compose, state.go = select, select
             local events = state:createEvent()
             -- Route multi-compose through the local navigator, never the legacy network proxy.
             if not count or qty >= 2 * count then events[hero and "Button_use" or "Button_show"] = select end
+            if count and qty>=count and not verified then button:setTitleText("Chưa hỗ trợ") end
             view:addEvent(events)
             view:addTouchBeginSoundMap(cell.createTabSound())
             return view
@@ -296,12 +352,25 @@ return function(host, controller, layout, open, close, notify, unavailable, curr
         end)
     end
 
-    local function normal(panel, entry, refresh)
+    local function normal(panel, entry, refresh, revision)
+        if not current(panel) or popup then return end
+        local required=tonumber(entry.dbItem.composite_number)
+        if required and tonumber(entry.quantity)<required then showSource(panel,"item",entry); return end
+        if entry.lotId then unavailable(); return end
         read(function(snapshot)
-            if not current(panel) then return end
+            if not current(panel) or popup then return end
+            if not revision or revision~=snapshot.revision then
+                notify("Ghép mảnh","Túi đã thay đổi. Đang tải lại.")
+                refresh()
+                return
+            end
             for _, stack in ipairs(snapshot.fragments) do
                 if stack.kind == "item" and stack.templateId == entry.templateId then
                     local target = stack.targetId
+                    if target~=tonumber(entry.dbItem.composite_after) or required~=stack.required or stack.quantity~=entry.quantity then
+                        notify("Ghép mảnh","Công thức hoặc số lượng mảnh chưa khớp với máy chủ.")
+                        return
+                    end
                     local tableName = target <= 20000 and "item_normal" or target <= 30000 and "item_direct"
                         or target <= 40000 and "item_randgift" or "item_godarm_gem"
                     compose(panel,snapshot,stack,lookup(tableName == "item_normal" and tableName or "item",tableName,target),refresh)

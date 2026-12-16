@@ -218,7 +218,8 @@ data.row = function(db, kind, id)
     if db=="priceicon" then return {quality="2"} end
     if db == "bag" then assert(id == 4); return {des="Empty fixture"} end
     if id == 10001 then assert(db == "item_normal"); return {name="A",quality="2",bag_type="1|0",small_pic="item/a"} end
-    if id == 10002 then return {name="B",type="12",quality="3",bag_type="6|0",composite_number="9"} end
+    if id == 10002 then return {name="B",type="12",quality="3",bag_type="6|0",composite_number="9",
+        composite_after="10001",small_pic="item/b",link="3"} end
     if id == 20001 then assert(db=="item" and kind=="item_direct"); return {name="C",quality="3",bag_type="2|1"} end
     error("unknown fixture")
 end
@@ -442,6 +443,7 @@ end
 local readItem = data.row
 local oldIds=data.ids
 data.ids=function(db,kind,condition)
+    if db=="copy" and kind=="copy" then return {11} end
     if kind=="item_normal" and condition=='type = "10"' then return {10201,10202,10203,10204} end
     return oldIds(db,kind,condition)
 end
@@ -454,7 +456,12 @@ data.row = function(db, kind, id)
     end
     if db=="function_node" and id==55 then return {require_lv="80"} end
     if db=="shop" and kind=="shop_config" then return {function_node_id="55"} end
-    if db=="copy" and kind=="strongh" then return {at_copy_id="11",name="Stage "..id,strongh_head="copy/copy_1"} end
+    if db=="copy" and kind=="strongh" then return {at_copy_id=id==6 and "12" or "11",
+        default_limit="3",daily_limit="17",name="Stage "..id,strongh_head="copy/copy_1"} end
+    if db=="copy_small" and kind=="copy_elite" and id==12 then return {name="Elite",copy_type="2"} end
+    if kind=="item_soul" then return {name="Soul",quality="3",composit_hero_id="795",link="3"} end
+    if kind=="item_fragment" then return {name="Fragment",quality="4",composit_id="113001",
+        frag_count="4",small_pic="ArmSmall/arm",link="3"} end
     if db=="copy" or db=="heroLegend" then return {name="Chapter "..id,copy_type="1"} end
     if db=="level_up_exp" then
         if id==3 then
@@ -482,7 +489,7 @@ data.row = function(db, kind, id)
             require_gold_rank="",require_awake_rank=""}
     end
     if db == "hero" then return {name = "Hero " .. id, qualification="9", init_quality="3",
-        exp_id="1",
+        exp_id="1",frag_count="5",
         show_base_attr="1|4|5|9",base_attrs="1|100,4|20,5|10,9|30",
         head_pic=next(require("scripts/hero_portraits")),prototype=tostring(id),progress_id=id==795 and "701" or ""} end
     if db == "current_config" then return {exp_item="10014|10010|10015|10012"} end
@@ -503,9 +510,9 @@ profile.level = 1
 payload.roster.heroCapacity=5
 payload.ownedAssets = {revision="42", configRevision=string.rep("b",64), equipmentCapacity=2,
     equipment={{id=first,templateId=113001,level=empty,heroId=empty}},
-    fragments={{templateId=50001,quantity="12",required=5,targetId=795,kind="hero",ready=true,onFormation=true},
-        {templateId=3113001,quantity="3",required=empty,targetId=113001,kind="equipment",ready=false},
-        {templateId=10002,quantity="9",required=9,targetId=10001,kind="item",ready=true}}}
+    fragments={{templateId=50001,quantity="12",required=5,targetId=795,kind="hero",ready=true,onFormation=true,sets="2",freeSlots=2},
+        {templateId=3113001,quantity="3",required=empty,targetId=113001,kind="equipment",ready=false,freeSlots=1},
+        {templateId=10002,quantity="9",required=9,targetId=10001,kind="item",ready=true,sets="1"}}}
 local refreshes = 0
 local menu = layout("UI_main_bottom")
 local lobby = require("scripts/lobby_controls")(host, {addWidget = function() end}, menu, profile,
@@ -550,6 +557,23 @@ assert(fragment:getUIByName("Image_inTeam").visible and
     fragment:getUIByName("Image_inTeam").portrait=="gameImage/heroBag/yishangzhen.png")
 assert(effectPath=="bag/hechenganniuTX" and effectPlayed=="hechenganniuTX")
 assert(fragment:getUIByName("Button_use").fontSize==24 and #fragment:getUIByName("Button_use").children==1)
+do
+    local n=#requests
+    local stack=payload.ownedAssets.fragments[1]
+    stack.freeSlots=1
+    fragment.events.Button_use()
+    local choose=opened.UI_Bag_hecheng
+    choose.events.Button_add()
+    choose.events.Button_use()
+    assert(#requests==n and choose.root.removed and notices[#notices]:find("1 ô",1,true))
+    stack.freeSlots=0
+    fragment.events.Button_use()
+    assert(#requests==n and opened.UI_Bag_hecheng==choose and notices[#notices]:find("đã đầy",1,true))
+    stack.freeSlots=2
+    fragment.events.Button_use()
+    choose.events.Button_use()
+    assert(#requests==n and not opened.UI_Bag_hecheng.root.removed and lobby.close())
+end
 fragment.events.Button_use()
 local dialog = opened.UI_Bag_hecheng
 dialog.events.Button_add10()
@@ -569,7 +593,20 @@ assert(mutation[2][3]=="42" and mutation[2][4]==payload.ownedAssets.configRevisi
 rosterPanel=opened.UI_Bag_heroPanel
 press(rosterPanel:getUIByName("Button_hero"))
 assert(rosterPanel:getUIByName("ListView_show").visible)
+do
+    local stack=payload.ownedAssets.fragments[1]
+    stack.quantity,stack.required="2",empty
+    press(rosterPanel:getUIByName("Button_heroFragment"))
+    local cell=opened.UI_Bag_heroFragmentCell
+    local n=#requests
+    cell.events.Button_use()
+    local view=assert(opened.UI_guide_panel)
+    assert(view:getUIByName("Label_ownNum").text=="2/5" and not view:getUIByName("Image_icon").visible)
+    assert(lobby.close() and view.root.removed and not rosterPanel.root.removed and #requests==n)
+    stack.quantity,stack.required="12",5
+end
 rosterPanel.events.Button_back()
+payload.itemBag.revision="42"
 press(buttons[2])
 local popup = buttons[3]
 assert(#popup.children == 1 and popup.position.y == 90)
@@ -577,6 +614,29 @@ press(popup.children[1])
 assert(popup.removed and requests[#requests][1] == "beginBagRead")
 assert(opened.UI_Bag_ItemPanel ~= bag)
 press(opened.UI_Bag_ItemPanel:getUIByName("Button_item6"))
+do
+    local n=#requests
+    local cell=opened.UI_Bag_ArmFragmentCell
+    assert(cell:getUIByName("Button_show").text==lang("zyl_bag_9"))
+    cell.events.Button_show()
+    local view=opened.UI_guide_panel
+    assert(view:getUIByName("Label_ownNum").text=="4" and #requests==n and lobby.close())
+    assert(lobby.close())
+    cell.events.Button_show()
+    assert(view.root.removed and opened.UI_guide_panel==view)
+    payload.itemBag.items[2].quantity="9"
+    payload.itemBag.revision="41"
+    press(buttons[2])
+    press(buttons[#buttons].children[1])
+    press(opened.UI_Bag_ItemPanel:getUIByName("Button_item6"))
+    opened.UI_Bag_ArmFragmentCell.events.Button_show()
+    assert(requests[#requests][1]=="beginBagRead" and notices[#notices]:find("đã thay đổi",1,true))
+    payload.itemBag.revision="42"
+    assert(lobby.close())
+    press(buttons[2])
+    press(buttons[#buttons].children[1])
+    press(opened.UI_Bag_ItemPanel:getUIByName("Button_item6"))
+end
 opened.UI_Bag_ArmFragmentCell.events.Button_show()
 assert(requests[#requests-1][1]=="beginCompose" and requests[#requests-1][2][1]==10002)
 assert(lobby.close())
@@ -606,7 +666,8 @@ press(equipment:getUIByName("Button_armFragment"))
 assert(equipment:getUIByName("ListView_show1").visible and not equipment:getUIByName("Button_compose").visible)
 local count=#requests
 opened.UI_Bag_ArmFragmentCell.events.Button_show()
-assert(#requests==count and notices[#notices]:find("Chưa xác minh",1,true))
+assert(#requests==count and opened.UI_guide_panel:getUIByName("Label_ownNum").text=="3/4")
+assert(lobby.close() and not equipment.root.removed)
 equipment.events.Button_exit()
 local part=payload.ownedAssets.fragments[2]
 part.required,part.ready=4,true
@@ -617,9 +678,9 @@ local gearCell=opened.UI_Bag_ArmFragmentCell
 assert(gearCell:getUIByName("Label_tips").visible and gearCell:getUIByName("Button_show").fontSize==28)
 count=#requests
 gearCell.events.Button_show()
-assert(#requests==count)
+assert(#requests==count and not opened.UI_guide_panel.root.removed and lobby.close())
 equipment.events.Button_exit()
-part.quantity="4"
+part.quantity,part.sets="4","1"
 lobby.equipment()
 equipment=opened.UI_Bag_ArmPanel
 press(equipment:getUIByName("Button_armFragment"))
@@ -862,6 +923,9 @@ do
     assert(rows[4].widgets.Label_title.text:find("#9",1,true))
     assert(rows[5].widgets.Image_lock.visible and not rows[5].widgets.Image_go.visible)
     assert(rows[6].widgets.Label_title.text=="Chapter 11 -- Stage 2" and not rows[6].widgets.Image_go.visible)
+    assert(rows[6].widgets.Label_battleName.text=="Thường  ?/3")
+    assert(rows[7].widgets.Label_title.text=="Elite -- Stage 6" and rows[7].widgets.Label_battleName.text=="Tinh anh  ?/3")
+    assert(not rows[7].widgets.Image_go.visible and not rows[7].widgets.Image_lock.visible)
     assert(rows[8].widgets.Label_title.text=="Chapter 11 -- Stage 8")
     press(rows[2]);press(rows[3]);press(rows[4]);press(rows[5]);press(rows[6]);press(rows[8])
     assert(#requests==before and not guide.root.removed)

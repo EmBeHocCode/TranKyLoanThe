@@ -233,7 +233,7 @@ def verify(apk, assets):
                      "owned_assets", "feature_catalog_export", "version", "growth_rewards", "hud_status",
                      "game/dbReader/LevelUpExpReader", "hero_evolution", "hero_attributes", "equipment_detail",
                      "equipment_refinement", "material_guide"]
-        for db in ("link_config", "copy", "heroLegend", "shop"):
+        for db in ("link_config", "copy", "copy_small", "heroLegend", "shop"):
             path = f"res/database/{db}.db"
             original = assets / "exported" / path
             if not original.is_file():

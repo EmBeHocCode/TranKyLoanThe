@@ -322,10 +322,28 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
                 name:setText(record.name)
                 name:setColor(ccc3(colours.getColourByQualityId(record.quality)))
                 local needed = tonumber(record.composite_number)
+                if needed and needed>0 then
+                    local cell=setmetatable({bt_show=field("Button_show"),lb_num=field("Label_num"),
+                        lb_notenough=field("Label_tips"),_data={num=tonumber(entry.quantity),
+                            dbItem={composite_number=needed}}},{__index=part})
+                    function cell:addArmature()
+                        if not pcall(function()
+                            host.armature(controller("BaseBagPanel").COMPOSEBUTTON)
+                            part.addArmature(self)
+                        end) then host.log("Bag composition effect unavailable") end
+                    end
+                    cell:composeStatus()
+                    if entry.lotId and tonumber(entry.quantity)>=needed then
+                        cell:removeArmature()
+                        cell.bt_show:setTitleText("Chưa hỗ trợ")
+                    end
+                else
+                    field("Button_show"):setTitleText("Chưa hỗ trợ")
+                    field("Label_tips"):setVisible(false)
+                end
                 field("Label_num"):setText(entry.quantity .. (needed and ("/" .. needed) or ""))
-                field("Label_tips"):setVisible(false)
                 view:addEvent(part.createEvent({btCallBack = function()
-                    if assets then assets.normal(panel, entry, refresh) else unsupported() end
+                    if assets and needed and needed>0 then assets.normal(panel, entry, refresh, snapshot.revision) else unsupported() end
                 end}))
                 view:addTouchBeginSoundMap(part.createTabSound())
             else

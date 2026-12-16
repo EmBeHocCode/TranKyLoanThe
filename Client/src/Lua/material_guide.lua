@@ -13,9 +13,27 @@ local function ids(raw)
     return values
 end
 
+-- CopyChapterReader gives normal IDs precedence. An unreadable normal row
+-- must never silently resolve to an elite chapter with the same number.
+local normalChapters
+local function chapterRow(id,legend)
+    if legend then return data.row("heroLegend","copy_heroLegend",id) end
+    if not normalChapters then
+        local keys=data.ids("copy","copy")
+        assert(#keys>0)
+        normalChapters={}
+        for _,key in ipairs(keys) do normalChapters[key]=true end
+    end
+    local normal=normalChapters[id]
+    local page=data.row(normal and "copy" or "copy_small",normal and "copy" or "copy_elite",id)
+    assert(tonumber(page.copy_type)==(normal and 1 or 2))
+    return page
+end
+
 local function guide(host,layout,modules,profile,args,stock,active,close,jump,message,unsupported)
     local hero=args.type=="hero"
-    local tid=args.data
+    local stack=type(args.data)=="table" and args.data or nil
+    local tid=stack and stack.templateId or args.data
     local row=data.row(hero and "hero" or stock.table=="item_normal" and "item_normal" or "item",stock.table,tid)
     assert(row.name and row.name~="" and type(stock.owned)=="string" and stock.owned:match("^%d+$"))
     local owned=stock.owned
@@ -108,11 +126,12 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
             local legend=node.linkType==const.LINK_TYPE3
             local copy=data.row("copy","strongh",node.id)
             local chapter=assert(tonumber(copy.at_copy_id))
-            local page=data.row(legend and "heroLegend" or "copy",legend and "copy_heroLegend" or "copy",chapter)
+            local page=chapterRow(chapter,legend)
             node.linkDb.link_type=legend and const.LINK_HERO_LEGEND or const.LINK_COPY
             node[legend and "copyHeroLegendData" or "copyData"]={
                 copyInfo={name=assert(copy.name),stronghHead=copy.strongh_head},
-                pageInfo={id=chapter,name=assert(page.name),copyType=tonumber(page.copy_type)}}
+                pageInfo={id=chapter,name=assert(page.name),copyType=tonumber(page.copy_type)},
+                max=tonumber(copy.default_limit)}
             node.unknown=true
         end
     end
@@ -145,7 +164,8 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
             -- No server attempt counters yet. Never display invented current/max.
             local c=node.copyData
             self.lb_title:setText(c.pageInfo.name.." -- "..c.copyInfo.name)
-            self.lb_copyName:setText("Chưa có dữ liệu lượt đánh")
+            local kind=c.pageInfo.copyType==2 and "Tinh anh" or "Thường"
+            self.lb_copyName:setText(kind..(c.max and c.max>0 and ("  ?/"..c.max) or "  Chưa rõ lượt"))
         end
         function obj:setIcon()
             local source=node.copyData or node.copyHeroLegendData
@@ -176,7 +196,16 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
         end}},{__index=original})
     local function icon()
         local quality=hero and info.init_quality or info.quality
-        local path=hero and require("scripts/hero_portraits")[row.head_pic] or "gameImage/icon/"..row.small_pic..".png"
+        local path
+        if hero then path=require("scripts/hero_portraits")[row.head_pic]
+        elseif row.small_pic and row.small_pic:match("^[%w_]+/[%w_.-]+$") then
+            path="gameImage/icon/"..row.small_pic..".png"
+        end
+        if not path or CCFileUtils:sharedFileUtils():fullPathForFilename(path)==path then
+            state.img_icon:setVisible(false)
+            host.log("Missing guide icon for template "..tid)
+            return
+        end
         local picture=setmetatable({},{__index=modules("BaseItemIcon")})
         picture:ctor()
         picture:setItemInfo({dbItem={quality=quality},small_pic=path,templateId=tid,num=1},100)
@@ -188,8 +217,22 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
     state.addHeroIcon,state.addItemIcon=icon,icon
     env.mainData.herosData={getHtidNum=function() return tonumber(owned) end}
     env.mainData.bagData={getNumByTempId=function() return tonumber(owned) end}
-    if hero then state:setHeroInfoById(tid) else state:setItemInfoById(tid) end
-    state.lb_have:setText(owned)
+    if stack then
+        local types=env.itemConsts
+        local kind=types.ITEM_TYPE_NORMAL
+        info.id=tid
+        if stock.table=="item_soul" then
+            kind=types.ITEM_TYPE_HEROFRAGMENT
+            info.composit_hero_id=assert(tonumber(row.composit_hero_id))
+            local target=data.row("hero","hero",info.composit_hero_id)
+            info.frag_count=assert(tonumber(target.frag_count))
+        elseif stock.table=="item_fragment" then
+            kind=types.ITEM_TYPE_FRAGMENT
+            info.frag_count=assert(tonumber(row.frag_count))
+        else assert(stock.table=="item_normal") end
+        state:setItemInfo({dbItem=info,num=tonumber(owned),tempItemType=kind})
+    elseif hero then state:setHeroInfoById(tid) else state:setItemInfoById(tid) end
+    state.lb_have:setText(owned..(info.frag_count and ("/"..info.frag_count) or ""))
     state:_setItemId(not hero and tid or nil,info)
     for _,button in ipairs({state._oneKeySweepBtn,state._oneKeyResetBtn}) do
         button:enableTitleStroke(ccc3(0x82,0x24,0x0f),1,true)

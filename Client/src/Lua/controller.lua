@@ -20,13 +20,22 @@ return function(bindings, globals)
         -- Several panels import BaseItemIcon at module load, even before a
         -- character is selected. Bind its constants in every isolated context.
         if key=="BaseItemIcon" then
+            env.CCPoint,env.CCSize=ccp,CCSizeMake
             env.g=setmetatable({itemQualityConst=resolve("game.consts.ItemQualityConst"),
                 itemIconSizeTypeConst=resolve("game.consts.ItemIconSizeTypeConst")},
                 {__index=globals and globals.g or g})
         end
         local base
         env.seeall = function(parent)
-            if index[parent] or (bindings and bindings[parent]) then base = resolve(parent) end
+            if index[parent] or (bindings and bindings[parent]) then base = resolve(parent)
+            elseif key=="BaseItemIcon" and parent=="ui.BaseUI" then
+                base={ctor=function(icon)
+                    icon.root=Layout:create()
+                    function icon:addChild(child) self.root:addChild(child) end
+                    function icon:setSize(size) self.root:setSize(size) end
+                    function icon:setOpacity(alpha) self.root:setOpacity(alpha) end
+                end}
+            end
         end
         env.module = function() env.super = base end
         env._G = env

@@ -67,8 +67,14 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         return true
     end
 
+    local feature
+    local function jump(key)
+        if not feature or not feature[key] then unavailable(); return false end
+        feature[key]()
+        return true
+    end
     assets = require("scripts/owned_assets")(host, controller, layout, open, close, notify, unavailable,
-        function(panel) return panel == openPanel end, sync, profile, profileOptions.config)
+        function(panel) return panel == openPanel end, sync, profile, profileOptions.config, jump)
 
     local function showHeroes(roster)
         local panel = open("UI_Bag_heroPanel")
@@ -156,14 +162,8 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         end, unavailableRoster)
     end
 
-    local feature
     formation = require("scripts/formation_controls")(
-        host, open, layout, close, profile, avatarPath, notify, unavailable, sync,
-        function(key)
-            if not feature or not feature[key] then unavailable(); return false end
-            feature[key]()
-            return true
-        end)
+        host, open, layout, close, profile, avatarPath, notify, unavailable, sync, jump)
 
     local equipment = assets.equipment
 

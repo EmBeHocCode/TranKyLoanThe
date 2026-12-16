@@ -211,12 +211,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         local policy = {ins=function(self) return self end,checkOpenWash=function() return false end}
         local modules = controllers({["game.modules.hero.HeroProxy"]=policy,
             ["game.modules.heroFormation.AttrCalculateUtil"]={getAttr=function(_,info,id) return info:getAttr(id) end},
-            ["ui.BaseUI"]={ctor=function(icon)
-                icon.root=Layout:create()
-                function icon:addChild(child) self.root:addChild(child) end
-                function icon:setSize(size) self.root:setSize(size) end
-                function icon:setOpacity(alpha) self.root:setOpacity(alpha) end
-            end}, ["ui.TabButtonList"]={new=function()
+            ["ui.TabButtonList"]={new=function()
             return setmetatable({_playTouchBeginSound=function() host.playEffect(5) end},{__index=tabs})
         end}}, {g=setmetatable(environment,{__index=g}),CCSize=CCSizeMake,CCPoint=ccp})
         local base = modules("HeroDetailPanel")

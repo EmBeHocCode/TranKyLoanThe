@@ -19,7 +19,17 @@ public sealed record HeroEntry(long Id, int TemplateId, int Level, bool IsMain, 
 {
     public int PrototypeId { get; init; }
     public int EvolveStep { get; init; }
+    [JsonIgnore] public int Star { get; init; }
+    [JsonIgnore] public long OwnerRevision { get; init; }
+    [JsonIgnore] public List<WornArm> Arms { get; } = [];
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public HeroAttributeView? Attributes { get; init; }
 }
+public sealed record WornArm(int TemplateId, int Position, int? Level);
+public sealed record HeroAttributeValue(int Key, double Current, double Growth, double? Preview);
+// These are component values, never a complete battle rating.
+public sealed record HeroAttributeView(string Revision, string OwnerRevision, string Scope, double WeightedRaw,
+    HeroAttributeValue[] Values, int? PreviewRuleId, string? EvolutionRevision);
 public sealed record RosterView(IReadOnlyList<HeroEntry> Heroes)
 {
     public int? HeroCapacity { get; init; }

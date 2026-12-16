@@ -85,6 +85,9 @@ public sealed class OwnedAssetTests
         }
         Reference("hero","CREATE TABLE hero(id INTEGER); INSERT INTO hero VALUES(500)");
         Reference("hero_progress","CREATE TABLE hero_progress(id INTEGER); INSERT INTO hero_progress VALUES(701),(702)");
+        Reference("affix","CREATE TABLE affix(id INTEGER); INSERT INTO affix VALUES(1),(2),(3),(4),(5),(6),(9),(11)");
+        Reference("herogift","CREATE TABLE herogift(id INTEGER); INSERT INTO herogift VALUES(1001)");
+        Reference("hero_interface","CREATE TABLE hero_interface(id INTEGER); INSERT INTO hero_interface VALUES(1)");
         Reference("activity","""
             CREATE TABLE activity(id INTEGER);
             INSERT INTO activity VALUES(2);
@@ -201,6 +204,29 @@ public sealed class OwnedAssetTests
         EvolveProjection(two,one);
         var evolution=target.Evolution()!;
         Assert.Equal(one,evolution.Rules[(500,1)]);
+        var factors=new HeroFactors(500,[1,4,5,9],new(){[1]=100},null,null,null,
+            new(){[1]=new(1001,[[1,5]])});
+        var attributePolicy=new AttributeRules([2,3,6],new(){[1]=2},new(){[500]=factors},
+            new(){[113001]=new(new(){[4]=20},null)});
+        void Import(AttributeRules attributes)
+        {
+            File.WriteAllText(input,System.Text.Json.JsonSerializer.Serialize(new {version="1.4.4199",attributes},
+                System.Text.Json.JsonSerializerOptions.Web));
+            target.Initialize(directory,input);
+        }
+        Import(attributePolicy);
+        var stamp=target.Attributes()!.Revision;
+        var inventory=new AssetInventory(new SqliteAssetRepository(database),target);
+        Change("INSERT INTO equipment_instances(character_id,template_id) VALUES($id,113001)");
+        Assert.Null(Assert.Single(inventory.Read(account).Equipment).BaseAttributes);
+        Change("UPDATE equipment_instances SET level=0 WHERE character_id=$id");
+        Assert.Equal(20,Assert.Single(inventory.Read(account).Equipment).BaseAttributes![4]);
+        Assert.Empty(inventory.Read(other).Equipment);
+        foreach (var invalid in new[]{attributePolicy with {Arms=null},attributePolicy with {Tri=[2,3,999]},
+            attributePolicy with {Weights=new(){[99]=1}},attributePolicy with {Heroes=new(){[501]=factors}},
+            attributePolicy with {Heroes=new(){[500]=factors with {Gifts=new(){[1]=new(123,[[1,5]])}}}}})
+            Assert.Throws<InvalidDataException>(()=>Import(invalid));
+        Assert.Equal(stamp,target.Attributes()!.Revision);
         EvolveProjection(one,two);
         Assert.Equal(evolution.Revision,target.Evolution()!.Revision);
         Assert.Throws<InvalidDataException>(()=>EvolveProjection(one));
@@ -447,6 +473,40 @@ public sealed class OwnedAssetTests
         Reject("balance_limit",()=>Inventory.Compose(account,new(10006,1,1,Revision,Guid.NewGuid())));
         Assert.Equal(2,Inventory.Read(account).Fragments.Single().Quantity);
         Assert.Equal(1,profiles.Read(account)!.Revision);
+    }
+
+    [Fact]
+    public void AttributeComponentsRespectLuaOrderingAndPreviewBranches()
+    {
+        var factors=new HeroFactors(500,[1,4,5,9],new(){[1]=100,[11]=1250,[111]=3,[174]=500,[4]=15},
+            new(){[1]=2.5},new(){[1]=4.25},new(){[1]=1},new(){[1]=new(1001,[[1,2],[1,3]]),[2]=new(1002,[[1,50]])});
+        var rules=new AttributeRules([2,3,6],new(){[1]=2,[4]=0.5},new(){[500]=factors},
+            new(){[113001]=new(new(){[1]=8,[11]=250},new(){[1]=2,[4]=10})});
+        var hero=new HeroEntry(1,500,3,false,2){PrototypeId=500,EvolveStep=1};
+        var rule=new EvolutionRule(500,2,702,1,10,new(10010,2),null,null,null,500,false,false);
+        HeroAttributeView? Project(HeroEntry h, EvolutionRule r) => HeroAttributes.Calculate(h,new(Revision,rules),
+            new(Revision,new Dictionary<(int,int),EvolutionRule>{[(500,2)]=r}));
+        var view=Project(hero,rule)!;
+        Assert.Equal(7,view.Values.Length);
+        Assert.Equal(139,view.Values[0].Current);
+        Assert.Equal(143.25,view.Values[0].Preview);
+        Assert.Equal(2.5,view.Values[0].Growth);
+        Assert.Equal(286.078125,view.WeightedRaw,8);
+        Assert.Equal(111,Project(hero,rule with {NewTemplateId=500})!.Values[0].Preview);
+        Assert.Null(Project(hero,rule with {NewTemplateId=501})!.Values[0].Preview);
+        Assert.Null(Project(hero with {Star=1},rule));
+        Assert.Null(Project(hero with {PrototypeId=501},rule));
+        hero.Arms.Add(new(113001,1,null));
+        Assert.Null(Project(hero,rule));
+        hero.Arms[0]=new(113001,1,0);
+        Assert.Equal(6,rules.Arms![113001].AtLevel(0)![1]);
+        Assert.NotNull(Project(hero,rule));
+        hero.Arms[0]=new(113001,1,3);
+        var equipped=Project(hero,rule)!;
+        Assert.Equal("hero_and_arm_base",equipped.Scope);
+        Assert.Equal(156,equipped.Values[0].Current);
+        Assert.Equal(15,equipped.Values[1].Current);
+        Assert.Equal(139,Project(hero with {Slot=null},rule)!.Values[0].Current);
     }
 
     [Fact]

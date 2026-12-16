@@ -1,12 +1,13 @@
 using TranKyLoanThe.GameServer.Configuration;
 using TranKyLoanThe.GameServer.Core;
+using TranKyLoanThe.GameServer.Modules.Hero;
 using TranKyLoanThe.GameServer.Persistence;
 using TranKyLoanThe.GameServer.Protocol;
 
 namespace TranKyLoanThe.GameServer.Modules.Formation;
 
 public sealed class FormationService(SqliteCharacterRepository repository, FormationPolicyCatalog? catalog = null,
-    SqliteAssetRepository? assets = null)
+    SqliteAssetRepository? assets = null, HeroAttributes? attributes = null)
 {
     public RemovalResult Remove(string accountId, RemoveFromFormation request)
     {
@@ -37,6 +38,7 @@ public sealed class FormationService(SqliteCharacterRepository repository, Forma
     {
         var schedule = ReadSchedule();
         var (profile, roster) = repository.ReadFormationSnapshot(accountId);
+        roster=attributes?.Apply(roster) ?? roster;
         var positions = roster.Heroes.Where(hero => hero.Slot.HasValue)
             .ToDictionary(hero => hero.Slot!.Value, hero => hero.Id);
         var slots = schedule.Slots.Select(rule => new MainFormationSlot(rule.Slot, rule.MinLevel,

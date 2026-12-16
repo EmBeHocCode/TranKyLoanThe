@@ -10,6 +10,8 @@ public sealed record FragmentStack(int TemplateId, long Quantity, string Kind, i
 public sealed record EquipmentEntry(long Id, int TemplateId, int? Level, long? HeroId, int? Position, long Revision)
 {
     public int? EquipType { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<int,double>? BaseAttributes { get; init; }
 }
 public sealed record OwnedAssets(long Revision, string? ConfigRevision, IReadOnlyList<FragmentStack> Fragments,
     IReadOnlyList<EquipmentEntry> Equipment, int? HeroCapacity, int? EquipmentCapacity)

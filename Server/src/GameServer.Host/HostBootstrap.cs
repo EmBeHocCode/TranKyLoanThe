@@ -73,6 +73,7 @@ internal static class HostBootstrap
             builder.Services.AddSingleton<CharacterService>();
             builder.Services.AddSingleton<CharacterRename>();
             builder.Services.AddSingleton<HeroRoster>();
+            builder.Services.AddSingleton<HeroAttributes>();
             builder.Services.AddSingleton<HeroProgression>();
             builder.Services.AddSingleton<HeroEvolution>();
             builder.Services.AddSingleton<FormationService>();

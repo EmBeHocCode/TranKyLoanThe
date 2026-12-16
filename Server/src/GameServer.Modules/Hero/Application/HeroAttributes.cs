@@ -1,0 +1,84 @@
+using TranKyLoanThe.GameServer.Battle;
+using TranKyLoanThe.GameServer.Configuration;
+using TranKyLoanThe.GameServer.Protocol;
+
+namespace TranKyLoanThe.GameServer.Modules.Hero;
+
+// Component projection for the local roster. No inferred star, title, synergy, wash or suit bonus.
+public sealed class HeroAttributes(AssetCatalog catalog)
+{
+    private static readonly int[] PowerKeys =
+        [1,2,3,4,5,9,32,33,55,56,94,95,96,97,98,99,100,101,170,171,175,176,177,178,179];
+
+    public RosterView Apply(RosterView roster)
+    {
+        var policy=catalog.Attributes();
+        if (policy is null) return roster;
+        var evolution=catalog.Evolution();
+        return roster with { Heroes=roster.Heroes.Select(h=>h with {
+            Attributes=Calculate(h,policy,evolution) }).ToArray() };
+    }
+
+    public static HeroAttributeView? Calculate(HeroEntry hero, AttributePolicy policy, EvolutionPolicy? evolution)
+    {
+        var rules=policy.Rules;
+        if (hero.Star!=0 || !rules.Heroes.TryGetValue(hero.TemplateId,out var row) ||
+            hero.PrototypeId!=row.PrototypeId) return null;
+        var values=new Dictionary<int,double>();
+        void Add(int key,double value) => values[key]=values.GetValueOrDefault(key)+value;
+        foreach (var (key,value) in row.Base) Add(key,value);
+        foreach (var (key,value) in row.Grow ?? []) Add(key,value*(hero.Level-1));
+        foreach (var (key,value) in row.Progress ?? []) Add(key,value*hero.EvolveStep);
+        foreach (var (key,value) in row.UpgradeBase ?? []) Add(key,value);
+        foreach (var (step,gift) in row.Gifts ?? [])
+        {
+            if (step>hero.EvolveStep) break;
+            foreach (var pair in gift.Additions ?? []) Add((int)pair[0],pair[1]);
+        }
+
+        var arms=new Dictionary<int,double>();
+        if (hero.Slot!=null)
+        {
+            foreach (var item in hero.Arms)
+            {
+                if (item.Position is <1 or >4 ||
+                    rules.Arms?.GetValueOrDefault(item.TemplateId)?.AtLevel(item.Level) is not { } arm) return null;
+                foreach (var (key,value) in arm) arms[key]=arms.GetValueOrDefault(key)+value;
+            }
+        }
+        // Keep the two percentage additions separate to match LuaJIT at floor boundaries.
+        double Flat(int key) => values.GetValueOrDefault(key)+arms.GetValueOrDefault(key);
+        double Factor(int key) => values.GetValueOrDefault(key)/10000+1+arms.GetValueOrDefault(key)/10000;
+        double Raw(int key)
+        {
+            var rate=key is >=1 and <=10 ? Factor(key+10) : 1;
+            var final=key switch { 1=>111,4=>114,5=>115,9=>109,_=>0 };
+            var percent=key switch { 1=>174,4 or 5=>173,9=>172,_=>0 };
+            return (Flat(key)*rate+Flat(final))*Factor(percent);
+        }
+
+        var rule=evolution?.Rules.GetValueOrDefault((hero.TemplateId,hero.EvolveStep+1));
+        if (rule?.PrototypeId!=hero.PrototypeId) rule=null;
+        HeroAttributeValue Display(int key)
+        {
+            var current=Math.Floor(Raw(key));
+            double? preview=null;
+            // HeroProgressUIAdapter intentionally does not recalculate the post-commit gift list.
+            if (rule?.NewTemplateId is int id)
+            {
+                if (rules.Heroes.TryGetValue(id,out var target) && target.PrototypeId==hero.PrototypeId)
+                {
+                    var growth=target.Grow?.GetValueOrDefault(key) ?? 0;
+                    preview=Math.Floor(target.Base.GetValueOrDefault(key)+growth*(hero.Level-1)+
+                        (target.Progress?.GetValueOrDefault(key) ?? 0)*hero.EvolveStep+growth);
+                }
+            }
+            else if (rule!=null) preview=current+(row.Progress?.GetValueOrDefault(key) ?? 0);
+            return new(key,current,row.Grow?.GetValueOrDefault(key) ?? 0,preview);
+        }
+        var raw=LuaBattleMath.CombatPower(PowerKeys.Select(k=>(Raw(k),rules.Weights.GetValueOrDefault(k))));
+        return new(policy.Revision,hero.OwnerRevision.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            arms.Count>0 ? "hero_and_arm_base" : "hero_base",raw,
+            row.Display.Concat(rules.Tri).Select(Display).ToArray(),rule?.RuleId,rule==null ? null : evolution!.Revision);
+    }
+}

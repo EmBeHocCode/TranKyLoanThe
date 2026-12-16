@@ -27,11 +27,13 @@ public sealed class AssetInventory(SqliteAssetRepository repository, AssetCatalo
         var current = catalog.Read();
         var view = repository.Read(accountId,current.Revision,current.Rules,catalog.Bags());
         var gear = catalog.Equipment();
+        var arms = catalog.Attributes()?.Rules.Arms;
         var gate = unlocks?.FindUnlock(3);
         return view with {
             EquipmentLevel = gate is { RequiredStage:null, RequiredVip:null } ? gate.RequiredLevel : null,
             Equipment = view.Equipment.Select(entry => gear.Types.TryGetValue(entry.TemplateId,out int type)
-                ? entry with { EquipType=type } : entry).ToArray()
+                ? entry with { EquipType=type,
+                    BaseAttributes=arms?.GetValueOrDefault(entry.TemplateId)?.AtLevel(entry.Level) } : entry).ToArray()
         };
     }
 

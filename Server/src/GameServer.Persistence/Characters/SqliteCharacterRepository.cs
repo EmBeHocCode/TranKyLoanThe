@@ -105,13 +105,16 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database)
     public RosterView ReadRoster(string accountId)
     {
         using var db = database.Open();
-        return ReadRoster(db, null, accountId);
+        using var tx = db.BeginTransaction(deferred: true);
+        var roster = ReadRoster(db, tx, accountId);
+        tx.Commit();
+        return roster;
     }
 
     private static RosterView ReadRoster(SqliteConnection db, SqliteTransaction? tx, string accountId)
     {
         using var query = Command(db, tx, """
-            SELECT h.id,h.template_id,h.level,h.is_main,f.slot,h.prototype_id,h.evolve_step,b.capacity FROM characters c
+            SELECT h.id,h.template_id,h.level,h.is_main,f.slot,h.prototype_id,h.evolve_step,b.capacity,h.star,c.revision FROM characters c
             JOIN hero_instances h ON h.character_id=c.id
             LEFT JOIN character_bag_limits b ON b.character_id=c.id AND b.bag='hero'
             LEFT JOIN formation_slots f ON f.character_id=c.id AND f.hero_instance_id=h.id AND f.mode='main'
@@ -125,8 +128,20 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database)
             if (!rows.IsDBNull(7)) capacity ??= rows.GetInt32(7);
             heroes.Add(new HeroEntry(rows.GetInt64(0), rows.GetInt32(1), rows.GetInt32(2),
                 rows.GetBoolean(3), rows.IsDBNull(4) ? null : rows.GetInt32(4))
-                { PrototypeId = rows.GetInt32(5), EvolveStep = rows.GetInt32(6) });
+                { PrototypeId = rows.GetInt32(5), EvolveStep = rows.GetInt32(6), Star = rows.GetInt32(8),
+                    OwnerRevision = rows.GetInt64(9) });
         }
+        rows.Close();
+        var byId = heroes.ToDictionary(h => h.Id);
+        using var gear = Command(db, tx, """
+            SELECT e.hero_id,e.template_id,e.position,e.level FROM equipment_instances e
+            JOIN characters c ON c.id=e.character_id
+            WHERE c.account_id=$account AND e.hero_id IS NOT NULL ORDER BY e.hero_id,e.position
+            """, ("$account", accountId));
+        using var items = gear.ExecuteReader();
+        while (items.Read())
+            byId[items.GetInt64(0)].Arms.Add(new(items.GetInt32(1),items.GetInt32(2),
+                items.IsDBNull(3) ? null : items.GetInt32(3)));
         return new RosterView(heroes) { HeroCapacity=capacity };
     }
 

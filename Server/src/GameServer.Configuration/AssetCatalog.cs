@@ -68,6 +68,8 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                     ImportGrowth(db,tx,directory,growth,normal,item,heroes,arms,rules);
                 if (root.TryGetProperty("evolution",out var evolution))
                     ImportEvolution(db,tx,directory,evolution,normal,item,heroes);
+                if (root.TryGetProperty("attributes",out var attributes))
+                    ImportAttributes(db,tx,directory,attributes,heroes,arms);
                 if (root.TryGetProperty("equipment",out var equipment))
                 {
                     var types = equipment.Deserialize<EquipmentRule[]>(JsonSerializerOptions.Web)
@@ -105,7 +107,7 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                 if (!root.TryGetProperty("fragments",out _) &&
                     (root.TryGetProperty("bags",out _) || root.TryGetProperty("levels",out _) ||
                      root.TryGetProperty("equipment",out _) || root.TryGetProperty("growth",out _) ||
-                     root.TryGetProperty("evolution",out _)))
+                     root.TryGetProperty("evolution",out _) || root.TryGetProperty("attributes",out _)))
                 {
                     using var active = Command(db,tx,"SELECT 1 FROM active_config WHERE feature='fragments'");
                     if (active.ExecuteScalar()!=null)

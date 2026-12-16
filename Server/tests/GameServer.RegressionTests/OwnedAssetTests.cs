@@ -4,6 +4,7 @@ using TranKyLoanThe.GameServer.Modules.Formation;
 using TranKyLoanThe.GameServer.Modules.Economy;
 using TranKyLoanThe.GameServer.Modules.Inventory;
 using TranKyLoanThe.GameServer.Modules.Hero;
+using TranKyLoanThe.GameServer.Modules.Campaign;
 using TranKyLoanThe.GameServer.Modules.Equipment;
 using TranKyLoanThe.GameServer.Persistence;
 using TranKyLoanThe.GameServer.Protocol;
@@ -85,6 +86,13 @@ public sealed class OwnedAssetTests
             tx.Commit();
         }
         Reference("hero","CREATE TABLE hero(id INTEGER); INSERT INTO hero VALUES(500)");
+        Reference("copy","""
+            CREATE TABLE copy(id INTEGER,copy_type TEXT);
+            INSERT INTO copy VALUES(1000,'1'),(1001,'1'),(1002,'1');
+            CREATE TABLE strongh(id INTEGER);
+            INSERT INTO strongh VALUES(101),(102),(103),(104);
+            """);
+        Reference("copy_small","CREATE TABLE copy_elite(id INTEGER); INSERT INTO copy_elite VALUES(2001)");
         Reference("avatar_box","CREATE TABLE avatar_box(id INTEGER); INSERT INTO avatar_box VALUES(9)");
         Reference("level_limit","CREATE TABLE level_limit(id INTEGER); INSERT INTO level_limit VALUES(1)");
         Reference("equip_lv_up","CREATE TABLE equip_lv_up(id INTEGER); INSERT INTO equip_lv_up VALUES(1)");
@@ -134,6 +142,29 @@ public sealed class OwnedAssetTests
         File.WriteAllText(input,valid);
         target.Initialize(directory,input);
         var committed=target.Read().Revision;
+        var campaign=new CampaignRules([
+            new(1000,1,0,null,null,[new(102,3),new(101,4)]),
+            new(1001,1,1,0,[1000],[new(103,3)]),
+            new(2001,2,15,300,[1001],[new(104,2)])],[new(3,10010,1)]);
+        void ImportCampaign(CampaignRules campaign)
+        {
+            File.WriteAllText(input,System.Text.Json.JsonSerializer.Serialize(new {version="1.4.4199",campaign}));
+            target.Initialize(directory,input);
+        }
+        ImportCampaign(campaign);
+        var saved=target.Campaign()!.Value;
+        Assert.Equal(102,saved.Rules.Chapters[0].Stages[0].Id);
+        Assert.Equal(committed,target.Read().Revision);
+        foreach (var invalid in new ChapterRule[] {
+            campaign.Chapters[0] with {Requires=[1001]},
+            campaign.Chapters[0] with {Stages=[new(103,3)]},
+            campaign.Chapters[0] with {Opens=[999]},
+            campaign.Chapters[0] with {Stages=[new(101,1,[999])]},
+            campaign.Chapters[0] with {Kind=2}})
+            Assert.Throws<InvalidDataException>(()=>ImportCampaign(campaign with
+                {Chapters=[invalid,..campaign.Chapters.Skip(1)]}));
+        Assert.Equal(saved.Revision,target.Campaign()!.Value.Revision);
+        File.WriteAllText(input,valid);
         Assert.Equal(5,target.Read().Rules[50001].Required);
         Assert.Equal(2,target.Equipment().Types[113001]);
         void ImportRefinement(RefinementRules rules)
@@ -1055,6 +1086,68 @@ public sealed class OwnedAssetTests
         Assert.Null(fk.ExecuteScalar());
         using var changes = Command(db,null,"SELECT count(*) FROM asset_changes");
         Assert.Equal(8L,changes.ExecuteScalar());
+    }
+
+    [Fact]
+    public void CampaignKeepsLegacyDataUnknownAndReadsOnlyOwnedUnexpiredCounters()
+    {
+        var clock=new GameClock(1000);
+        var reader=new SqliteCampaignReader(database,clock);
+        var service=new CampaignService(reader,catalog);
+        Assert.Equal("campaign_unverified",service.Read(account).Status);
+        var rules=new CampaignRules([
+            new(1000,1,0,null,null,[new(101,3)]),
+            new(1001,1,5,100,[1000],[new(102,3),new(103,4,[106])],[1002]),
+            new(1002,1,1,null,[1001],[new(104,3)]),
+            new(2001,2,1,null,[1001],[new(105,2)]),
+            new(2002,2,1,null,null,[new(107,2),new(106,3)])],
+            [new(3,10010,1),new(4,10012,2)]);
+        CampaignView Read(string user)=>CampaignService.Evaluate(reader.Read(user),(Revision,rules));
+        var start=Read(account);
+        Assert.True(start.Chapters[0].Stages[0].Open);
+        Assert.False(start.Chapters[1].Open);
+        Assert.Equal(0,start.Milestone!.Current);
+        Assert.Equal(1,start.Milestone.Total);
+        var onlyIntro=reader.Read(account) with {CatalogRevision=Revision,Passed=new(){{1000,1}}};
+        var fallback=CampaignService.Evaluate(onlyIntro,(Revision,rules));
+        Assert.Equal(0,fallback.Completed);
+        Assert.Equal(0,fallback.Chapters[0].Passed);
+        Assert.False(fallback.Chapters[1].Open);
+        Change($"""
+            UPDATE campaign_state SET catalog_revision='{Revision}' WHERE character_id=$id;
+            INSERT INTO campaign_chapters VALUES($id,1000,1),($id,1001,0);
+            INSERT INTO campaign_attempts VALUES($id,1001,102,1,4,1001);
+            """);
+        Assert.Null(Read(account).Chapters[1].Open);
+        Change("UPDATE campaign_state SET peak_force=100 WHERE character_id=$id");
+        var side=Read(account).Chapters[1];
+        Assert.True(side.Open);
+        Assert.True(side.Stages[0].Open);
+        Assert.False(side.Stages[1].Open);
+        Assert.Equal(2,side.Stages[0].Remaining);
+        Assert.Null(Read(other).Chapters[1].Stages[0].Remaining);
+        clock.Now=1001;
+        Assert.Null(Read(account).Chapters[1].Stages[0].Remaining);
+        Change("UPDATE campaign_chapters SET passed=2 WHERE chapter_id=1001 AND character_id=$id");
+        var unlocked=Read(account);
+        Assert.True(unlocked.Chapters[2].Stages[0].Open);
+        Assert.True(unlocked.Chapters[3].Open);
+        Assert.False(unlocked.Chapters[4].Stages[0].Open);
+        Assert.True(unlocked.Chapters[4].Stages[1].Open);
+        Assert.Equal(2,unlocked.Completed);
+        Change("INSERT INTO campaign_chapters VALUES($id,1002,1),($id,2001,1)");
+        CharacterMigration.Apply(database);
+        Assert.Equal(3,Read(account).Completed);
+        Assert.Equal(1,Read(account).Milestone!.Current);
+        Change("UPDATE campaign_state SET claimed_milestones=1 WHERE character_id=$id");
+        Assert.Equal(2,Read(account).Milestone!.Index);
+        Assert.Equal("catalog_changed",CampaignService.Evaluate(reader.Read(account),(new string('c',64),rules)).Status);
+        Change("UPDATE campaign_chapters SET passed=3 WHERE character_id=$id AND chapter_id=1001");
+        Assert.Equal("progress_mismatch",Read(account).Status);
+        Change("DELETE FROM campaign_state WHERE character_id<>$id");
+        CharacterMigration.Apply(database);
+        Assert.Equal("progress_unavailable",Read(other).Status);
+        Assert.Empty(Read(other).Chapters);
     }
 
     [Fact]

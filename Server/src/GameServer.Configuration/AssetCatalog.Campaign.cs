@@ -1,0 +1,87 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+using TranKyLoanThe.GameServer.Protocol;
+using static TranKyLoanThe.GameServer.Persistence.SqliteDatabase;
+
+namespace TranKyLoanThe.GameServer.Configuration;
+
+public sealed partial class AssetCatalog
+{
+    private static void ImportCampaign(SqliteConnection db, SqliteTransaction tx, string directory,
+        JsonElement section, SqliteConnection normal, SqliteConnection item)
+    {
+        var rules=section.Deserialize<CampaignRules>(JsonSerializerOptions.Web);
+        if (rules?.Chapters is not {Length:>0}) throw new InvalidDataException("Missing chapters.");
+        using var copy=Reference(directory,"copy.db");
+        using var elite=Reference(directory,"copy_small.db");
+        var ordinary=Ids(copy,"SELECT id FROM copy WHERE id>0 AND copy_type='1'");
+        var special=Ids(elite,"SELECT id FROM copy_elite WHERE id>0");
+        var available=Ids(copy,"SELECT id FROM strongh WHERE id>0");
+        var chapters=new HashSet<int>();
+        var stages=new HashSet<int>();
+        foreach (var chapter in rules.Chapters)
+        {
+            if (chapter==null || !chapters.Add(chapter.Id) || chapter.Level<0 || chapter.PeakForce<0 ||
+                chapter.Stages is not {Length:>0} || chapter.Kind is not (1 or 2) ||
+                !(chapter.Kind==1 ? ordinary : special).Contains(chapter.Id))
+                throw new InvalidDataException("Invalid campaign chapter.");
+            foreach (var stage in chapter.Stages)
+                if (stage==null || !stages.Add(stage.Id) || !available.Contains(stage.Id) || stage.Limit<1)
+                    throw new InvalidDataException("Invalid campaign stage.");
+        }
+        if (!chapters.IsSupersetOf([1000,1001,2001]))
+            throw new InvalidDataException("Missing initial campaign chapters.");
+        var byId=rules.Chapters.ToDictionary(c=>c.Id);
+        var visiting=new HashSet<int>();
+        var done=new HashSet<int>();
+        void Visit(int id)
+        {
+            if (done.Contains(id)) return;
+            if (!visiting.Add(id) || !byId.TryGetValue(id,out var chapter))
+                throw new InvalidDataException("Invalid campaign prerequisite.");
+            var requires=chapter.Requires??[];
+            if (requires.Distinct().Count()!=requires.Length) throw new InvalidDataException("Repeated prerequisite.");
+            foreach (var prior in requires) Visit(prior);
+            visiting.Remove(id);
+            done.Add(id);
+        }
+        foreach (var chapter in rules.Chapters)
+        {
+            Visit(chapter.Id);
+            if ((chapter.Opens??[]).Any(id=>!chapters.Contains(id) || id==chapter.Id) ||
+                chapter.Stages.Any(stage=>(stage.Opens??[]).Any(id=>!stages.Contains(id) || id==stage.Id)))
+                throw new InvalidDataException("Unknown campaign unlock destination.");
+        }
+        int last=2;
+        foreach (var milestone in rules.Milestones??[])
+        {
+            if (milestone==null || milestone.Chapters<=last || milestone.Chapters>ordinary.Count ||
+                milestone.Icon<1 || ItemBagCatalog.TableFor(milestone.ItemId)==null ||
+                !ContainsItem(normal,item,milestone.ItemId))
+                throw new InvalidDataException("Invalid fresher reward.");
+            last=milestone.Chapters;
+        }
+        // Never sort stage lists. Their ordinal is the meaning of pass_strongh.
+        Array.Sort(rules.Chapters,(a,b)=>a.Id.CompareTo(b.Id));
+        var json=JsonSerializer.SerializeToUtf8Bytes(rules);
+        var revision=Convert.ToHexStringLower(SHA256.HashData(json));
+        Execute(db,tx,"""
+            INSERT OR IGNORE INTO catalog_revisions VALUES($r,'1.4.4199','campaign');
+            INSERT OR IGNORE INTO campaign_rules VALUES($r,$json);
+            INSERT INTO active_config VALUES('campaign',$r)
+                ON CONFLICT(feature) DO UPDATE SET revision_id=excluded.revision_id;
+            """,("$r",revision),("$json",System.Text.Encoding.UTF8.GetString(json)));
+    }
+
+    public (string Revision, CampaignRules Rules)? Campaign()
+    {
+        using var db=catalog.Open();
+        using var query=Command(db,null,"""
+            SELECT revision_id,rules_json FROM campaign_rules
+            WHERE revision_id=(SELECT revision_id FROM active_config WHERE feature='campaign')
+            """);
+        using var row=query.ExecuteReader();
+        return row.Read() ? (row.GetString(0),JsonSerializer.Deserialize<CampaignRules>(row.GetString(1))!) : null;
+    }
+}

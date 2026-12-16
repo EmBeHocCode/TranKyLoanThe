@@ -46,6 +46,7 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database)
         // Migration keeps the same initial values established by the Dev 06 profile.
         Execute(db, tx, """
             INSERT INTO wallet_balances VALUES($id,'execution',100),($id,'copper',0),($id,'gold',0);
+            INSERT INTO campaign_state(character_id,claimed_milestones) VALUES($id,0);
             """, ("$id", id));
 
         if (bags!=null) SqliteAssetRepository.SeedBags(db,tx,bags,id);

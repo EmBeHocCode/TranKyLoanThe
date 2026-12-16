@@ -1,6 +1,7 @@
 using TranKyLoanThe.GameServer.Configuration;
 using TranKyLoanThe.GameServer.Modules.Account;
 using TranKyLoanThe.GameServer.Modules.Character;
+using TranKyLoanThe.GameServer.Modules.Campaign;
 using TranKyLoanThe.GameServer.Modules.Economy;
 using TranKyLoanThe.GameServer.Modules.Equipment;
 using TranKyLoanThe.GameServer.Modules.Formation;
@@ -62,6 +63,8 @@ internal static class HostBootstrap
             builder.Services.AddSingleton(assets);
             builder.Services.AddSingleton<SqliteAssetRepository>();
             builder.Services.AddSingleton<AssetInventory>();
+            builder.Services.AddSingleton<SqliteCampaignReader>();
+            builder.Services.AddSingleton<CampaignService>();
             builder.Services.AddSingleton<EquipmentService>();
             CharacterMigration.Apply(playerDatabase);
             if (assets.Bags() is { } bags)

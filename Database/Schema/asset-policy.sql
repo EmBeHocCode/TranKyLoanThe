@@ -58,3 +58,7 @@ CREATE TABLE IF NOT EXISTS equipment_rules (
     equippable INTEGER NOT NULL CHECK(equippable IN (0,1)),
     PRIMARY KEY(revision_id,template_id)
 ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS campaign_rules (
+    revision_id TEXT PRIMARY KEY REFERENCES catalog_revisions(id),
+    rules_json TEXT NOT NULL CHECK(json_valid(rules_json))
+) WITHOUT ROWID;

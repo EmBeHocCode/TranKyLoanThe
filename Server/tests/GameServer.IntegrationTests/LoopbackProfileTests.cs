@@ -25,6 +25,8 @@ public class LoopbackProfileTests
         using var guestGrowth = await http.GetAsync("api/local-dev/v1/growth");
         using var guestClaim = await http.PostAsJsonAsync("api/local-dev/v1/growth/claim", new {level=1});
         Assert.Equal(HttpStatusCode.Unauthorized,guestGrowth.StatusCode);
+        using var guestCampaign=await http.GetAsync("api/local-dev/v1/campaign");
+        Assert.Equal(HttpStatusCode.Unauthorized,guestCampaign.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized,guestClaim.StatusCode);
         using var signup = await http.PostAsJsonAsync("api/accounts", new { username, password });
         Assert.Equal(HttpStatusCode.Created, signup.StatusCode);
@@ -37,11 +39,17 @@ public class LoopbackProfileTests
         Assert.Equal("missing", empty.GetProperty("status").GetString());
         using var noBag = await http.GetAsync("api/local-dev/v1/inventory/bag");
         Assert.Equal(HttpStatusCode.NotFound, noBag.StatusCode);
+        using var noCampaign=await http.GetAsync("api/local-dev/v1/campaign");
+        Assert.Equal(HttpStatusCode.NotFound,noCampaign.StatusCode);
         using var create = await http.PostAsJsonAsync("api/local-dev/v1/profile", new { templateId = 1, name = username[5..11] });
         create.EnsureSuccessStatusCode();
         var source = await create.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(JsonValueKind.Null, source.GetProperty("formation_slot").ValueKind);
         Assert.Empty(source.GetProperty("owned_frames").EnumerateArray());
+        var campaign=await http.GetFromJsonAsync<JsonElement>("api/local-dev/v1/campaign");
+        Assert.Equal("campaign_unverified",campaign.GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.Null,campaign.GetProperty("completed").ValueKind);
+        Assert.Empty(campaign.GetProperty("chapters").EnumerateArray());
         using var injected = await http.PostAsJsonAsync("api/local-dev/v1/growth/claim",
             new {level=1,revision=1,reward=new[]{new {type=2,amount=100}}});
         Assert.Equal(HttpStatusCode.BadRequest,injected.StatusCode);

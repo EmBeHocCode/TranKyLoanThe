@@ -21,6 +21,7 @@ internal static class DevNetwork
             or "/api/local-dev/v1/profile" or "/api/local-dev/v1/profile/name"
             or "/api/local-dev/v1/profile/head-frame" or "/api/local-dev/v1/inventory/bag"
             or "/api/local-dev/v1/formation/snapshot"
+            or "/api/local-dev/v1/campaign"
             or "/api/local-dev/v1/formation/remove" or "/api/local-dev/v1/inventory/owned"
             or "/api/local-dev/v1/inventory/compose" or "/api/local-dev/v1/inventory/use"
             or "/api/local-dev/v1/inventory/expand"

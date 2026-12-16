@@ -105,6 +105,11 @@ public class LoopbackProfileTests
         using var evolution = await http.GetAsync("api/local-dev/v1/roster/evolution?heroId=" + starter.GetProperty("id").GetInt64());
         Assert.Equal(HttpStatusCode.ServiceUnavailable,evolution.StatusCode);
         Assert.Equal("evolution_unverified",(await evolution.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+        var materials=await http.GetFromJsonAsync<JsonElement>("api/local-dev/v1/roster/materials?heroId="+starter.GetProperty("id").GetInt64());
+        Assert.Equal(starter.GetProperty("id").GetInt64().ToString(),materials.GetProperty("heroId").GetString());
+        Assert.False(materials.TryGetProperty("configRevision",out _));
+        Assert.False(materials.TryGetProperty("offers",out _));
+        Assert.Equal("0",Assert.Single(materials.GetProperty("heroes").EnumerateObject()).Value.GetProperty("held").GetString());
         using var invalidEvolve = await http.PostAsJsonAsync("api/local-dev/v1/roster/evolution",new {heroId=0});
         Assert.Equal(HttpStatusCode.BadRequest,invalidEvolve.StatusCode);
         Assert.Equal("main_hero",(await mainLevel.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());

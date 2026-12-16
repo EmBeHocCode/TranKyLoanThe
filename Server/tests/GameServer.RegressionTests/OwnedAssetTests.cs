@@ -1170,6 +1170,52 @@ public sealed class OwnedAssetTests
     }
 
     [Fact]
+    public void MaterialGuideReportsAllOwnedLotsWithoutAuthorizingRestrictedPayments()
+    {
+        Limits();
+        rewards.Grant(id,new("fixture","source","1"),new([],[new(20001,1)],[new("hero",500,1,500)]));
+        var hero=profiles.ReadRoster(account).Heroes.Single(h=>!h.IsMain);
+        var levels=new LevelRules([10000,1,5],new(){{20001,2},{10012,4},{10014,8},{10015,16}},
+            new(){{500,1}},new(){{1,[0,20,16]}})
+            {Payments=[new(500,1,0,"single",2,true,new(){[20001]=10})]};
+        EvolutionRule[] steps=[new(500,1,701,1,0,new(20001,2),null,null,null,500,false,false)];
+        using (var db=new SqliteDatabase(path+".catalog.sqlite3").Open())
+        using (var tx=db.BeginTransaction())
+        {
+            Execute(db,tx,"""
+                INSERT INTO hero_level_rules VALUES($r,$levels);
+                INSERT INTO evolution_rules VALUES($r,$steps);
+                INSERT INTO active_config VALUES('hero_exp',$r),('evolution',$r);
+                """,("$r",Revision),("$levels",System.Text.Json.JsonSerializer.Serialize(levels)),
+                ("$steps",System.Text.Json.JsonSerializer.Serialize(steps)));
+            tx.Commit();
+        }
+        var settle=new RewardSettlement(new SqliteRewardRepository(database));
+        foreach (var owner in new[]{id,profiles.Read(other)!.Uid})
+            settle.Grant(owner,new("test","material","1"),new([],[new(20001,long.MaxValue,TrackAcquisition:true)]));
+        var repo=new SqliteAssetRepository(database);
+        var level=new HeroProgression(repo,catalog);
+        var evolution=new HeroEvolution(repo,catalog);
+        var quote=level.Check(account,hero.Id);
+        var exp=quote.Materials.Single(m=>m.TemplateId==20001);
+        var progress=Assert.Single(evolution.Quote(account,hero.Id).Materials);
+        Assert.Equal(9223372036854775808m,exp.Owned);
+        var stock=level.Materials(account,hero.Id);
+        Assert.Equal(new MaterialCount(1,exp.Owned),stock.Items[20001]);
+        Assert.Equal(new MaterialCount(0,1),stock.Heroes[500]);
+        Reject("hero_unavailable",()=>level.Materials(other,hero.Id));
+        Reject("invalid_hero",()=>level.Materials(account,0));
+        Assert.Equal(exp.Owned,progress.Owned);
+        Assert.Equal(1,exp.Quantity);
+        Assert.Equal(1,progress.Held);
+        Assert.Empty(quote.Offers);
+        Reject("item_limit",()=>level.LevelUp(account,new(hero.Id,"single",quote.Revision,Revision,Guid.NewGuid())));
+        Reject("insufficient_materials",()=>evolution.Evolve(account,new(hero.Id,701,quote.Revision,Revision,Guid.NewGuid())));
+        Assert.Equal(quote.Revision,level.Check(account,hero.Id).Revision);
+        Assert.Equal(2,new SqliteInventoryReader(database).Read(account).Items.Count);
+    }
+
+    [Fact]
     public void EvolutionProtectsDeployedAndInvestedHeroesAndCommitsOneExactSet()
     {
         Limits();
@@ -1211,6 +1257,17 @@ public sealed class OwnedAssetTests
         var quote=service.Quote(account,target);
         Assert.True(quote.Eligible);
         Assert.Equal(1,quote.Materials.Single(m=>m.Slot==2).Held);
+        Assert.Equal(6,quote.Materials.Single(m=>m.Slot==2).Owned);
+        Assert.Equal(new MaterialCount(1,6),new SqliteAssetRepository(database).ReadMaterialStock(account,target).Heroes[500]);
+        Assert.All(quote.Materials.Where(m=>m.Slot!=2),m=>Assert.Equal(m.Held,m.Owned));
+        using (var json=System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(quote,
+            System.Text.Json.JsonSerializerOptions.Web)))
+        {
+            var heroCost=json.RootElement.GetProperty("materials").EnumerateArray()
+                .Single(m=>m.GetProperty("slot").GetInt32()==2);
+            Assert.Equal("6",heroCost.GetProperty("owned").GetString());
+            Assert.Equal("1",heroCost.GetProperty("held").GetString());
+        }
         Change("CREATE TRIGGER fail_evolve BEFORE INSERT ON hero_evolutions BEGIN SELECT RAISE(ABORT,'test rollback'); END");
         Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(()=>service.Evolve(account,request));
         Assert.True(service.Quote(account,target).Eligible);

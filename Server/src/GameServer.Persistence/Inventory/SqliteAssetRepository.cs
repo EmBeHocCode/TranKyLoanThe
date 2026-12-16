@@ -38,9 +38,26 @@ public sealed partial class SqliteAssetRepository(SqliteDatabase database,TimePr
         using var db = database.Open();
         using var tx = db.BeginTransaction(deferred:true);
         var owner = Owner(db,tx,account);
-        var state = ReadLevelInputs(db,tx,owner,heroId);
+        var state = ReadLevelInputs(db,tx,owner,heroId) with {LotQuantities=LotQuantities(db,tx,owner.Id)};
         tx.Commit();
         return state;
+    }
+
+    // BagData.getNumByTempId sums all positive lots. Display only. Payment must
+    // keep using permanent quantities until the spend order is verified.
+    private static Dictionary<int,decimal> LotQuantities(SqliteConnection db,SqliteTransaction tx,long owner)
+    {
+        var result=new Dictionary<int,decimal>();
+        using var query=Command(db,tx,"""
+            SELECT item_template_id,quantity FROM inventory_lots WHERE character_id=$id AND quantity>0
+            """,("$id",owner));
+        using var rows=query.ExecuteReader();
+        while (rows.Read())
+        {
+            int tid=rows.GetInt32(0);
+            result[tid]=result.GetValueOrDefault(tid)+rows.GetInt64(1);
+        }
+        return result;
     }
 
     private static LevelInputs ReadLevelInputs(SqliteConnection db, SqliteTransaction tx,

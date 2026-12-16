@@ -9,6 +9,9 @@ namespace TranKyLoanThe.GameServer.Modules.Hero;
 // requires an explicit, exact item settlement. Never infer order or excess EXP.
 public sealed class HeroProgression(SqliteAssetRepository assets, AssetCatalog catalog)
 {
+    public HeroMaterialStock Materials(string account,long heroId) => heroId>0
+        ? assets.ReadMaterialStock(account,heroId) : throw new GameFault(400,"invalid_hero");
+
     public LevelCheck Check(string account, long heroId)
     {
         if (heroId < 1) throw new GameFault(400,"invalid_hero");
@@ -42,7 +45,8 @@ public sealed class HeroProgression(SqliteAssetRepository assets, AssetCatalog c
         // defines display order. It is not a billing priority.
         var materials = rules.ItemExp.Select(pair=>new LevelMaterial(pair.Key,
             ItemBagCatalog.TableFor(pair.Key) ?? throw new GameFault(503,"level_policy_unavailable"),
-            pair.Value,hero.Quantities.GetValueOrDefault(pair.Key))).ToArray();
+            pair.Value,hero.Quantities.GetValueOrDefault(pair.Key))
+            {Owned=hero.Quantities.GetValueOrDefault(pair.Key)+(hero.LotQuantities?.GetValueOrDefault(pair.Key)??0)}).ToArray();
         var capped = new LevelCheck(hero.Level,limit,null,null,false,"level_limit") {Materials=materials};
         if (!rules.HeroCurves.TryGetValue(hero.TemplateId,out var curveId) ||
             !rules.Curves.TryGetValue(curveId,out var curve) || hero.Level >= curve.Length)

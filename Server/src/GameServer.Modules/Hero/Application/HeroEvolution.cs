@@ -33,14 +33,15 @@ public sealed class HeroEvolution(SqliteAssetRepository assets, AssetCatalog cat
         void Item(int slot,EvolutionCost cost)
         {
             var held=state.Items.GetValueOrDefault(cost.TemplateId);
-            materials.Add(new(slot,cost.TemplateId,cost.Count,held,ItemBagCatalog.TableFor(cost.TemplateId)!));
+            materials.Add(new(slot,cost.TemplateId,cost.Count,held,ItemBagCatalog.TableFor(cost.TemplateId)!)
+                {Owned=held+(state.LotQuantities?.GetValueOrDefault(cost.TemplateId)??0)});
             if (held<cost.Count) reason??="insufficient_materials";
         }
         Item(1,r.Item);
         if (r.Hero is { } hero)
         {
             var count=state.Candidates.Length;
-            materials.Add(new(2,hero.TemplateId,hero.Count,count,"hero"));
+            materials.Add(new(2,hero.TemplateId,hero.Count,count,"hero"){Owned=state.OwnedHeroes});
             if (count<hero.Count) reason??="insufficient_heroes";
             if (count>hero.Count) reason??="ambiguous_hero_cost";
         }

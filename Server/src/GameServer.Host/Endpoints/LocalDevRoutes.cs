@@ -59,6 +59,8 @@ internal static class LocalDevRoutes
         api.MapPost("/formation/swap", (SwapFormationHeroes request, ClaimsPrincipal user, FormationService store) =>
             Results.Ok(store.Swap(UserId(user), request)));
         api.MapGet("/roster", (ClaimsPrincipal user, HeroRoster store) => Results.Ok(store.Read(UserId(user))));
+        api.MapGet("/roster/materials", (long heroId, ClaimsPrincipal user, HeroProgression service) =>
+            Results.Ok(service.Materials(UserId(user),heroId)));
         api.MapGet("/roster/level-check", (long heroId, ClaimsPrincipal user, HeroProgression service) =>
             Results.Ok(service.Check(UserId(user),heroId)));
         api.MapPost("/roster/level-up", (LevelHero request, ClaimsPrincipal user, HeroProgression service) =>

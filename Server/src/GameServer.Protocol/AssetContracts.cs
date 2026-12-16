@@ -49,7 +49,10 @@ public sealed record EquipmentResult(long Revision, long EquipmentId, long Equip
     public long? ReturnedId { get; init; }
 }
 public sealed record LevelInputs(int CharacterLevel, int TemplateId, bool IsMain, int Level, long TotalExp,
-    IReadOnlyDictionary<int,long> Quantities, long Revision=0);
+    IReadOnlyDictionary<int,long> Quantities, long Revision=0)
+{
+    public IReadOnlyDictionary<int,decimal>? LotQuantities { get; init; }
+}
 public sealed record LevelPayment(int TemplateId, int Level, int? CurrentExp, string Mode, int TargetLevel,
     bool? ItemsOnly, SortedDictionary<int,int> ItemCost);
 public sealed record LevelOffer(string Mode, int TargetLevel, long TotalExp, SortedDictionary<int,int> ItemCost);
@@ -57,7 +60,11 @@ public sealed record LevelHero(long HeroId, string Mode, long Revision, string C
 public sealed record LevelResult(long Revision, long HeroId, int OldLevel, int NewLevel, long Exp,
     SortedDictionary<int,int> ItemCost);
 public sealed record LevelMaterial(int TemplateId, string Table, int UnitExp,
-    [property:JsonNumberHandling(JsonNumberHandling.WriteAsString)] long Quantity);
+    [property:JsonNumberHandling(JsonNumberHandling.WriteAsString)] long Quantity)
+{
+    [JsonNumberHandling(JsonNumberHandling.WriteAsString)]
+    public decimal Owned { get; init; } = Quantity;
+}
 public sealed record LevelCheck(int Level, int Limit, long? ExpNeeded, decimal? ExpHeld, bool Eligible, string? Reason)
 {
     public long? CurrentExp { get; init; }

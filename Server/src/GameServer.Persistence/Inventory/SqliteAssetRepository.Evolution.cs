@@ -7,10 +7,47 @@ using static TranKyLoanThe.GameServer.Persistence.SqliteDatabase;
 namespace TranKyLoanThe.GameServer.Persistence;
 
 public sealed record EvolutionInputs(long Revision,string ConfigRevision,EvolutionRule Rule,int Level,bool Main,
-    long Copper,Dictionary<int,long> Items,long[] Candidates);
+    long Copper,Dictionary<int,long> Items,long[] Candidates,long OwnedHeroes)
+{
+    public IReadOnlyDictionary<int,decimal>? LotQuantities { get; init; }
+}
 
 public sealed partial class SqliteAssetRepository
 {
+    // Common condition for the guide counters and the transaction. Never
+    // expose candidate IDs through the read-only material snapshot.
+    private const string CanConsumeHero="""
+        h.id<>$hero AND h.is_main=0 AND h.level=1 AND h.exp=0 AND h.evolve_step=0 AND h.star=0
+        AND NOT EXISTS(SELECT 1 FROM formation_slots f WHERE f.character_id=$owner AND f.hero_instance_id=h.id)
+        AND NOT EXISTS(SELECT 1 FROM equipment_instances e WHERE e.character_id=$owner AND e.hero_id=h.id)
+        """;
+
+    public HeroMaterialStock ReadMaterialStock(string account,long heroId)
+    {
+        using var db=database.Open();
+        using var tx=db.BeginTransaction(deferred:true);
+        var owner=Owner(db,tx,account);
+        var state=ReadLevelInputs(db,tx,owner,heroId);
+        using var step=Command(db,tx,"SELECT evolve_step FROM hero_instances WHERE character_id=$owner AND id=$hero",
+            ("$owner",owner.Id),("$hero",heroId));
+        int evolve=checked((int)(long)step.ExecuteScalar()!);
+        var items=state.Quantities.ToDictionary(p=>p.Key,p=>new MaterialCount(p.Value,p.Value));
+        foreach (var (tid,count) in LotQuantities(db,tx,owner.Id))
+        {
+            long held=state.Quantities.GetValueOrDefault(tid);
+            items[tid]=new(held,held+count);
+        }
+        var heroes=new Dictionary<int,MaterialCount>();
+        using var counts=Command(db,tx,$"""
+            SELECT h.template_id,SUM(CASE WHEN {CanConsumeHero} THEN 1 ELSE 0 END),COUNT(*)
+            FROM hero_instances h WHERE h.character_id=$owner GROUP BY h.template_id
+            """,("$owner",owner.Id),("$hero",heroId));
+        using (var rows=counts.ExecuteReader())
+            while (rows.Read()) heroes.Add(rows.GetInt32(0),new(rows.GetInt64(1),rows.GetInt64(2)));
+        tx.Commit();
+        return new(heroId,state.TemplateId,state.Level,evolve,owner.Revision,items,heroes);
+    }
+
     private static EvolutionInputs ReadInputs(SqliteConnection db,SqliteTransaction tx,long owner,long revision,
         long heroId,EvolutionPolicy? policy)
     {
@@ -42,21 +79,24 @@ public sealed partial class SqliteAssetRepository
         using (var rows=stacks.ExecuteReader())
             while (rows.Read()) items.Add(rows.GetInt32(0),rows.GetInt64(1));
         var candidates=new List<long>();
+        long ownedHeroes=0;
         if (rule.Hero is { } cost)
         {
+            using var total=Command(db,tx,"""
+                SELECT count(*) FROM hero_instances WHERE character_id=$owner AND template_id=$template
+                """,("$owner",owner),("$template",cost.TemplateId));
+            ownedHeroes=(long)total.ExecuteScalar()!;
             // V4 has no wash, buddy or reserve state. Check every formation mode,
             // including non-main rows, and never consume the target or equipped heroes.
-            using var eligible=Command(db,tx,"""
+            using var eligible=Command(db,tx,$"""
                 SELECT h.id FROM hero_instances h WHERE h.character_id=$owner AND h.template_id=$template
-                AND h.id<>$hero AND h.is_main=0 AND h.level=1 AND h.exp=0 AND h.evolve_step=0 AND h.star=0
-                AND NOT EXISTS(SELECT 1 FROM formation_slots f WHERE f.character_id=$owner AND f.hero_instance_id=h.id)
-                AND NOT EXISTS(SELECT 1 FROM equipment_instances e WHERE e.character_id=$owner AND e.hero_id=h.id)
+                AND {CanConsumeHero}
                 ORDER BY h.id
                 """,("$owner",owner),("$template",cost.TemplateId),("$hero",heroId));
             using var rows=eligible.ExecuteReader();
             while (rows.Read()) candidates.Add(rows.GetInt64(0));
         }
-        return new(revision,policy.Revision,rule,level,main,copper,items,candidates.ToArray());
+        return new(revision,policy.Revision,rule,level,main,copper,items,candidates.ToArray(),ownedHeroes);
     }
 
     public EvolutionQuote ReadEvolution(string account,long heroId,EvolutionPolicy? policy,
@@ -65,7 +105,8 @@ public sealed partial class SqliteAssetRepository
         using var db=database.Open();
         using var tx=db.BeginTransaction(deferred:true);
         var owner=Owner(db,tx,account);
-        var quote=evaluate(ReadInputs(db,tx,owner.Id,owner.Revision,heroId,policy));
+        var quote=evaluate(ReadInputs(db,tx,owner.Id,owner.Revision,heroId,policy) with
+            {LotQuantities=LotQuantities(db,tx,owner.Id)});
         tx.Commit();
         return quote;
     }

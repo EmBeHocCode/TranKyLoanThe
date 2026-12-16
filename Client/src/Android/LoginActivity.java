@@ -138,6 +138,9 @@ public final class LoginActivity extends Cocos2dxActivity {
     public static boolean beginUseDirect(int template, int count, String revision, String config) {
         return server.useDirect(template,count,revision,config);
     }
+    public static boolean beginUseChoice(int template, int count, int index, String revision, String config) {
+        return server.useChoice(template,count,index,revision,config);
+    }
     public static boolean beginChangeEquipment(int slot, String hero, String item, String revision, String itemRevision, int equip) {
         return server.changeEquipment(slot,hero,item,revision,itemRevision,equip,0,"","");
     }

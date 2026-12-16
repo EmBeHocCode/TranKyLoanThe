@@ -120,7 +120,7 @@ end
 local function startSound(scene)
     local packaged = require("scripts/login_sounds")
     playMusic(120000)
-    for _, id in ipairs({2, 4, 5, 27, 28, 29, 58, 62, 63, 99, 1000018, 1000019}) do
+    for _, id in ipairs({2, 4, 5, 27, 28, 29, 58, 62, 63, 64, 65, 99, 1000018, 1000019}) do
         local found, effect = pcall(soundForId, "sound", id)
         if found and effect then
             log("Original login sound ID " .. id .. ": " .. effect.path)

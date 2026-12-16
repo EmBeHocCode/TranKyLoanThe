@@ -137,6 +137,41 @@ local function growth(data)
     return result
 end
 
+-- Only visit boxes actually referenced by the two growth variants. Candidates
+-- are evidence for review, never auto-imported as authoritative directUse.
+local function growthChoices(data,tiers)
+    local seen,rows,skipped={},{},0
+    local function candidate(id)
+        local record=data.row("item","item_direct",id)
+        if not record.choose or record.choose=="" then return end
+        local row={templateId=id,bagInputLimit=number(data.row("current_config","current_config",1).bag_inputLimit),
+            rewards={},gates={}}
+        for _,key in ipairs({"level","user_level_max","select_max_num","daily_limit","delay_day","link_target_id",
+            "limit_use","use_max_type","new_year_id","use_bag_ids","require_ids"}) do
+            if record[key] and record[key]~="" then row.gates[key]=tonumber(record[key]) or true end
+        end
+        for _,t in ipairs(require("scripts/item_choice").tuples(record)) do
+            local reward={type=t[1],templateId=t[2],amount=t[3]}
+            if t[1]==5 then reward.prototypeId=number(data.row("hero","hero",t[2]).prototype) end
+            row.rewards[#row.rewards+1]=reward
+        end
+        rows[#rows+1]=row
+    end
+    for _,tier in ipairs(tiers.rows) do
+        for _,bundle in ipairs({tier.reward,tier.rewardAfter}) do
+            for _,p in ipairs(bundle) do
+                local id=p.templateId
+                if p.type==4 and id>20000 and id<=30000 and not seen[id] then
+                    seen[id]=true
+                    if not pcall(candidate,id) then skipped=skipped+1 end
+                end
+            end
+        end
+    end
+    if #rows>0 then return rows,skipped end
+    return nil,skipped
+end
+
 local function project(folder)
     local request = io.open(folder .. "gameplay_catalog.request", "rb")
     if not request then return end
@@ -155,6 +190,7 @@ local function project(folder)
     if hasBags then result.bags=bagRules else result.bagsUnavailable=true end
     local hasGrowth, tiers=pcall(growth,data)
     if hasGrowth then result.growth=tiers else result.growthUnavailable=true end
+    if hasGrowth then result.choiceCandidates,result.choiceSkipped=growthChoices(data,tiers) end
     local heroes, targets = {}, {}
     local linked = pcall(function()
         local ids = data.ids("item","item_soul")

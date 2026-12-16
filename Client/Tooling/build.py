@@ -56,11 +56,17 @@ ORIGINAL_SCRIPTS = (
     "ui/progressBar/CustomProgressBar.lua",
     "ui/UILang.lua",
 )
-LOGIN_SOUNDS = (
+GAMEPLAY_SOUNDS = (
     "sound/bgm_main01.mp3", "sound/UI_normal_click.mp3", "sound/UI_fuben.mp3", "sound/AMB_zhanchang.mp3",
     "sound/UI_shaizi.mp3", "sound/UI_tongyongdianji2.mp3", "sound/TX_nanzhujuedc.mp3", "sound/TX_nvzhujuedc.mp3",
     "sound/bgm_main02.mp3",
 )
+# Resolve UI event IDs through the baseline sound reader at runtime. No
+# guessed mapping between a button and a similarly named audio file.
+GAMEPLAY_SOUNDS = sorted(set(GAMEPLAY_SOUNDS) | {
+    "sound/" + path.name for path in (RES_RAW / "sound").glob("UI_*.mp3")
+    if re.fullmatch(r"UI_[A-Za-z0-9_.-]+\.mp3", path.name)
+})
 ATLAS_FOLDERS = {
     "UI_createUser": ("createUser", ".pvr.ccz"),
     "UI_main": ("main", ".pvr.ccz"),
@@ -209,6 +215,8 @@ CONTROLLERS = (
     "game.modules.bag.bagArm.BagFragmentCell",
     "game.modules.bag.components.bagFragmentCompose.BagFragmentCompose",
     "ui.BaseItemBatchUsePanel",
+    "game.modules.bag.components.bagItemChoose.BagItemChoosePanel",
+    "game.modules.bag.components.bagItemChoose.BagChooseCell",
     "game.consts.QualityColourConst",
     "game.consts.ItemConsts",
     "game.manager.MotionManager",
@@ -301,7 +309,7 @@ def asset_files(layouts=LAYOUTS):
     resources.update(f"jsonUI/publicSource/main_button/{key}.png" for key in (
         "activity_mission","activity_shop","activity_activity","activity_reward","function_xianshihuodong2",
         "function_kuafuzhengba2","function_xiaozhushou","activity_firstCharge","function_wenjuan2"))
-    resources.update(LOGIN_SOUNDS)
+    resources.update(GAMEPLAY_SOUNDS)
     avatar_folder = RES_RAW / "jsonUI/publicSource/avatar_box"
     resources.update(f"jsonUI/publicSource/avatar_box/{icon.name}" for icon in avatar_folder.glob("*.png"))
     resources.update(f"jsonUI/publicSource/main_button/function_{name}.png" for name in MENU_IMAGES + BAG_MENU_ICONS)
@@ -329,7 +337,7 @@ def asset_files(layouts=LAYOUTS):
 
 
 def sound_script():
-    return "return {" + ",".join(f'["{path}"]=true' for path in LOGIN_SOUNDS) + "}\n"
+    return "return {" + ",".join(f'["{path}"]=true' for path in GAMEPLAY_SOUNDS) + "}\n"
 
 
 def stage_assets(archive, probe_rules=False):

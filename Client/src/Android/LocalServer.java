@@ -287,6 +287,14 @@ final class LocalServer {
                 .put("configRevision",config)));
     }
 
+    synchronized boolean useChoice(int template, int count, int index, String revision, String config) {
+        String session=bearer;
+        if (session==null || template<=20000 || template>30000 || count<1 || index<0) return false;
+        return begin(() -> mutate(session,"/api/local-dev/v1/inventory/use",new JSONObject()
+                .put("templateId",template).put("count",count).put("choiceIndex",index)
+                .put("revision",Long.parseLong(revision)).put("configRevision",config)));
+    }
+
     synchronized boolean compose(int template, int count, String revision, String config) {
         String session = bearer;
         if (session == null) return false;

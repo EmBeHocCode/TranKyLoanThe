@@ -2,31 +2,7 @@
 -- authenticated host selects the reward variant and changes player state.
 local data = require("scripts/client_data")
 local controllers = require("scripts/controller")
-local currencies = {[1]="coppericon",[2]="goldicon",[14]="execution"}
-
-local function display(prize)
-    local kind,id=prize.type,prize.templateId
-    if currencies[kind] then
-        local row=data.row("priceicon","resource_des",kind)
-        return "gameImage/priceIcon/"..currencies[kind]..".png",tonumber(row.quality) or 1
-    end
-    local key,quality
-    if kind==5 then
-        local row=data.row("hero","hero",id)
-        key,quality=row.head_pic,row.init_quality
-    elseif kind==4 then
-        local name=id>10000 and id<=20000 and "item_normal" or id>20000 and id<=30000 and "item_direct"
-            or id>30000 and id<=40000 and "item_randgift" or id>50000 and id<=60000 and "item_soul"
-            or id>100000 and id<=180000 and "item_arm" or id>1100000 and id<=1200000 and "item_godarm_gem"
-            or id>3100000 and id<=3200000 and "item_fragment"
-        if not name then return end
-        local row=data.row(name=="item_normal" and name or "item",name,id)
-        key,quality=row.small_pic,row.quality
-    end
-    if type(key)=="string" and key:match("^[%w_]+/[%w_.-]+$") then
-        return "gameImage/icon/"..key..".png",tonumber(quality)
-    end
-end
+local rewardIcon=require("scripts/reward_icon")
 
 return function(host,open,layout,close,current,sync,notify,profile)
     local function message(text) notify("Quà cấp độ",text) end
@@ -126,17 +102,8 @@ return function(host,open,layout,close,current,sync,notify,profile)
                 model:setData(frame.id,style,true)
                 return node
             end
-            local path,quality=display(prize)
-            assert(path and quality and quality>=1 and quality<=9)
-            assert(CCFileUtils:sharedFileUtils():fullPathForFilename(path)~=path)
-            self.path,self.quality=path,quality
-            local node=Layout:create()
-            price.regInfo({addChild=function(_,child) node:addChild(child) end,
-                setSize=function(_,size) node:setSize(size) end},prize.type,prize.amount,style,true,false)
-            return node
+            return rewardIcon(factory,price,prize,style)
         end
-        function factory:getPriceIconPath() return self.path end
-        function factory:getPriceQualityByTypeAndID() return self.quality end
         for _, tier in ipairs(view.entries) do
             local item=layout("UI_activity_levelGiftCell")
             local button=item:getUIByName("Button_get")

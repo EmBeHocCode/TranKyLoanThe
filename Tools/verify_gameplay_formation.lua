@@ -296,6 +296,88 @@ do
     show()
     selectDirect()
     assert(requests[#requests-1][2][2]==1 and synced==2)
+    local previous=data.row
+    local choose="4|10001|3,2|0|7"
+    data.row=function(db,kind,id)
+        if db=="current_config" then return {bag_inputLimit="5"} end
+        if db=="priceicon" then return {name="Gold",quality="2"} end
+        if id==20001 then return {name="Box",quality="3",bag_type="2|1",choose=choose,select_max_num="2",use_bag_ids="1|2"} end
+        return previous(db,kind,id)
+    end
+    local cells={}
+    local function wrap(name)
+        local view=layout(name)
+        if name=="UI_Bag_ItemChooseCell" then cells[#cells+1]=view end
+        return view
+    end
+    local oldEffect=host.playEffect
+    host.playEffect=function(id) assert(id==65) end
+    ImageView,CCPoint,CCRect=Layout,ccp,function(...) return {...} end
+    local edit
+    CCScale9Sprite=Layout
+    CCEditBox={create=function()
+        edit=widget()
+        for _,method in ipairs({"setFont","setMaxLength","setInputMode","setReturnType","setTouchPriority"}) do
+            edit[method]=function() end
+        end
+        function edit:getText() return self.text end
+        function edit:registerScriptEditBoxHandler(fn) self.handler=fn end
+        function edit:unregisterScriptEditBoxHandler() self.handler=nil end
+        return edit
+    end}
+    direct.quantity,direct.useMax,direct.useBagIds="8",2,{1,2}
+    direct.choices={{type=4,templateId=10001,amount=3},{type=2,templateId=0,amount=7}}
+    show=require("scripts/item_bag")(host,layout,wrap,function() end,notify,error,
+        {bag_quality_type="All|0"},nil,function(p) return p==opened.UI_Bag_ItemPanel end,
+        function() synced=synced+1; return true end)
+    direct.useBlock="bag_full"
+    show()
+    selectDirect()
+    assert(#cells==0 and notices[#notices]:find("đủ chỗ",1,true))
+    direct.useBlock=nil
+    show()
+    selectDirect()
+    local panel=assert(opened.UI_Bag_ItemChoose)
+    assert(#cells==2 and cells[1]:getUIByName("Label_item").text=="A" and cells[2]:getUIByName("Label_item").text=="Gold")
+    local function selectCell(i)
+        local button=cells[i]:getUIByName("Image_chooseBg")
+        button.click(button,2)
+    end
+    local before=#requests
+    panel.events.Button_confirm()
+    assert(#requests==before)
+    selectCell(1)
+    assert(cells[1]:getUIByName("Image_choose").visible)
+    panel.events.Button_add50()
+    selectCell(2)
+    assert(not cells[1]:getUIByName("Image_choose").visible and cells[2]:getUIByName("Image_choose").visible)
+    assert(panel:getUIByName("Label_num").text=="1")
+    selectCell(2)
+    panel.events.Button_confirm()
+    assert(#requests==before)
+    selectCell(2)
+    edit.handler(edit,"began")
+    edit:setText("55")
+    edit.handler(edit,"changed")
+    edit.handler(edit,"ended")
+    assert(panel:getUIByName("Label_num").text=="2")
+    failure="bag_full"
+    panel.events.Button_confirm()
+    assert(not panel.root.removed and synced==2)
+    failure=nil
+    panel.events.Button_confirm()
+    local chosen=requests[#requests-1]
+    assert(chosen[1]=="beginUseChoice" and chosen[2][1]==20001 and chosen[2][2]==2 and chosen[2][3]==1)
+    assert(chosen[2][4]=="77" and synced==3 and panel.root.removed and not edit.handler)
+    choose="2|0|7,4|10001|3"
+    show()
+    selectDirect()
+    before=#requests
+    selectCell(3)
+    opened.UI_Bag_ItemChoose.events.Button_confirm()
+    assert(#requests==before and synced==3)
+    data.row,host.playEffect=previous,oldEffect
+    CCEditBox,CCScale9Sprite=nil,nil
     payload.itemBag=initial
 end
 
@@ -912,7 +994,9 @@ data.row=function(_,kind,id)
     if kind=="activity" then assert(id==2); return {function_node_id="4"} end
     if kind=="avatar_box" then return {avatar_box_class=id==11 and "1" or "3",private_field="excluded",
         recycle_item=id==9 and "2|0|4,4|50001|2" or "35|10|1"} end
-    if kind=="activity_grow_up" then return {lv=tostring(id),open_lv="1",reward="1|0|8,35|9|1,35|10|1,35|11|1",reward_after="5|500|1,4|50001|6"} end
+    if kind=="item_direct" then return {choose=id==20001 and "4|50001|5,5|500|1" or "4|bad|2",
+        level="2",select_max_num="3",private_field="excluded"} end
+    if kind=="activity_grow_up" then return {lv=tostring(id),open_lv="1",reward="1|0|8,35|9|1,35|10|1,35|11|1,4|20001|1",reward_after="5|500|1,4|50001|6,4|20002|1"} end
     if kind=="level_limit" then assert(id==1); return {hero_lv_factor="12500|1|30",item_enhance_lv_factor="15000|1|10",
         item_progress_lv_factor="5000|1|12",red_arm_progress_lv="0|1,35|2,45|5"} end
     if kind=="level_up_exp" and id==3 then return {exp_0="10",exp_1="12"} end
@@ -929,7 +1013,7 @@ data.row=function(_,kind,id)
         show_base_attr="1|4|5|9",base_attrs="1|100,4|15",grow_attrs="1|2.5",progress_attrs="1|4.25",
         hero_upgrade_base="1|1",gift_ids=id==500 and "1|1001" or "invalid",
         composite_after="10010",composite_number="4",exp_item="10010|10012|10014|10015",
-        activity_decollate_time="20260501000000",hero_lv_factor="10000|0|30",exp_1="20",hero_provide_exp="7",private_field="omitted"}
+        bag_inputLimit="5",activity_decollate_time="20260501000000",hero_lv_factor="10000|0|30",exp_1="20",hero_provide_exp="7",private_field="omitted"}
 end
 marker=token
 project(nil,"fixture/")
@@ -951,6 +1035,10 @@ assert(encoded.attributes.arms["1"].strengthGifts["3"].additions[2][2]==3)
 assert(not encoded.attributes.heroes["500"].private_field and not encoded.attributes.heroes["501"])
 assert(encoded.evolution[1].item.count==2 and encoded.evolution[1].hero.templateId==500)
 assert(#encoded.growth.rows==24 and encoded.growth.rows[1].rewardAfter[1].prototypeId==501)
+assert(#encoded.choiceCandidates==1 and encoded.choiceSkipped==1 and not encoded.directUse)
+local choice=encoded.choiceCandidates[1]
+assert(choice.templateId==20001 and choice.gates.select_max_num==3 and choice.bagInputLimit==5)
+assert(choice.rewards[2].prototypeId==501 and not choice.private_field)
 assert(encoded.growth.rows[1].rewardAfter[2].templateId==50001 and encoded.growth.rows[1].reward[1].amount==8)
 local frames=encoded.growth.activityFrames
 assert(#frames==2 and frames[1].id==9 and frames[1].frameClass==3 and not frames[1].private_field)

@@ -13,6 +13,7 @@ LAYOUTS = (
     "UI_heroFormation_main", "UI_heroFormation_mainItem", "UI_heroFormation_choose",
     "UI_heroFormation_chooseItem", "UI_heroFormation_armChooseItem_title", "UI_heroFormation_unionLock",
     "UI_Bag_ItemPanel", "UI_Bag_ItemCell", "UI_Bag_ItemPanel_quality", "UI_Bag_ArmFragmentCell", "UI_Bag_ItemUsePanel",
+    "UI_Bag_ItemChoose", "UI_Bag_ItemChooseCell",
     "UI_emptyBag_Bg", "UI_head_avatarBox", "UI_head_avatarBox_item", "UI_Bag_heroPanel", "UI_Bag_heroCell",
     "UI_main_bottom", "UI_main_flex", "UI_main_more",
     "UI_Bag_ArmPanel", "UI_Bag_ArmCell", "UI_Bag_heroFragmentCell", "UI_Bag_hecheng",
@@ -161,6 +162,13 @@ def verify(apk, assets):
         assert len(entries) == len(set(entries)), "Duplicate APK entries"
         assert archive.testzip() is None, "An APK member failed CRC"
         assert "assets/scripts/ui_preview_index.lua" not in entries
+        sounds = runtime.execute(archive.read("assets/scripts/login_sounds.lua").decode("utf-8"))
+        ui_audio = [p for p in (assets / "assets/res/sound").glob("UI_*.mp3")
+                    if re.fullmatch(r"UI_[A-Za-z0-9_.-]+\.mp3", p.name)]
+        assert ui_audio
+        for source in ui_audio:
+            path = "sound/" + source.name
+            assert sounds[path] and archive.read("assets/res/" + path) == source.read_bytes(), path
         packaged_layouts = [n for n in entries if n.startswith("assets/res/jsonUI/") and n.endswith(".pb")]
         for path in packaged_layouts:
             assert archive.read(path) == (assets / path).read_bytes(), path
@@ -191,7 +199,7 @@ def verify(apk, assets):
             metadata = json.loads((assets / "exported/ui_layouts" / (path + ".json")).read_bytes())
             layout_names[name] = runtime.table_from({widget: True for widget in names(metadata["widgetTree"])})
         lua_files = ["formation_controls", "hero_view", "hero_portraits", "controller", "lobby_controls",
-                     "item_bag", "profile_frames", "ui/TabButtonList", "client_data",
+                     "item_bag", "item_choice", "reward_icon", "profile_frames", "ui/TabButtonList", "client_data",
                      "owned_assets", "feature_catalog_export", "version", "growth_rewards", "hud_status",
                      "game/dbReader/LevelUpExpReader", "hero_evolution", "hero_attributes", "equipment_detail",
                      "equipment_refinement"]
@@ -219,6 +227,7 @@ def verify(apk, assets):
     print(json.dumps({"layout_byte_matches": len(packaged_layouts), "widget_contracts": len(LAYOUTS),
                       "portrait_png_signatures": len(portraits), "equipment_png_signatures": len(gear),
                       "complete_modules": len(list(modules.keys())), "item_png_signatures": len(icons),
+                      "ui_audio_byte_matches": len(ui_audio),
                       "lua_implementation": runtime.lua_implementation, "apk_entries_with_crc": len(entries)}))
 
 

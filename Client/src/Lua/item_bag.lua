@@ -28,6 +28,7 @@ local function item(stack, types, colours)
     if record.use_icon_text == "" then record.use_icon_text = nil end
     record.function_des = record.function_des or ""
     return {templateId = stack.templateId, dbItem = record, quantity = stack.quantity,useMax=stack.useMax,batch=stack.batch,
+        choices=stack.choices,useBagIds=stack.useBagIds,useBlock=stack.useBlock,
         tempItemType = routes[stack.table], text = {}}
 end
 
@@ -47,6 +48,8 @@ end
 local function render(host, open, layout, close, notify, unsupported, config, snapshot, assets, refresh, active, sync)
     local current = setmetatable({
         mainData = {bagData = snapshot},
+        resPathConst={PublicSource="jsonUI/publicSource/"},
+        soundConst=setmetatable({SOUND_BAG_OPEN_GRID_BTN=64},{__index=g.soundConst}),
         util = {performWithDelay = function(_, node, fn, delay)
             node:runAction(CCSequence:createWithTwoActions(CCDelayTime:create(delay), CCCallFunc:create(fn)))
         end},
@@ -72,34 +75,50 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
     local function use(entry)
         if pending or popup then return end
         local record,max=entry.dbItem,entry.useMax
-        if entry.tempItemType~=types.ITEM_TYPE_DIRECT or not active or not active(panel) or not sync
-            or type(max)~="number" or max%1~=0 or max<0 or max>99999 or max>tonumber(entry.quantity)
+        if entry.tempItemType~=types.ITEM_TYPE_DIRECT or not active or not active(panel) or not sync then unsupported(); return end
+        local choice=record.choose and record.choose~="" and record.choose~="0"
+        local blocked=type(max)~="number" or max%1~=0 or max<0 or max>tonumber(entry.quantity)
             or type(entry.batch)~="boolean" or type(snapshot.revision)~="string"
-            or type(snapshot.useRevision)~="string" or #snapshot.useRevision~=64 then unsupported(); return end
-        -- A fixed-use rule must never override local navigation, timed or choice items.
-        for _,key in ipairs({"link_target_id","use_bag_ids","choose","daily_limit","delay_day","new_year_id",
+            or type(snapshot.useRevision)~="string" or #snapshot.useRevision~=64
+        if not choice and (blocked or max>99999 or type(entry.choices)=="table") then unsupported(); return end
+        local gates=type(entry.useBagIds)=="table" and entry.useBagIds or {}
+        local raw=record.use_bag_ids or ""
+        local ids=raw~="" and raw~="0" and data.fields(raw:gsub("|",","),",") or {}
+        if #ids~=#gates then blocked=true end
+        for i,key in ipairs(ids) do if tonumber(key)~=gates[i] then blocked=true end end
+        if blocked and not choice then unsupported(); return end
+        if entry.useBlock=="bag_full" then notify("Túi","Túi không đủ chỗ."); return end
+        if entry.useBlock=="capacity_unverified" then notify("Túi","Chưa xác minh sức chứa túi."); return end
+        for _,key in ipairs({"link_target_id","daily_limit","delay_day","new_year_id",
             "use_max_type","require_ids"}) do
             local value=record[key]
             if value and value~="" and value~="0" and value~=0 then unsupported(); return end
         end
         if max==0 then notify("Túi","Cấp hiện tại chưa phù hợp để dùng vật phẩm."); return end
+        local input
         local function dismiss()
+            if input then input:unregisterScriptEditBoxHandler(); input=nil end
             if popup then popup.root:removeFromParentAndCleanup(true); popup=nil end
         end
-        local function submit(count)
+        local function submit(count,index)
             if pending or not active(panel) or count<1 or count>max or count%1~=0 then return end
+            if choice and (blocked or type(index)~="number" or index%1~=0 or index<0 or index>=#entry.choices) then return end
             pending=true
             local function failed()
                 pending=false
                 if active(panel) then notify("Túi","Chưa xác nhận được việc sử dụng vật phẩm.") end
             end
-            host.request("beginUseDirect",{entry.templateId,count,snapshot.revision,snapshot.useRevision},
-                "(IILjava/lang/String;Ljava/lang/String;)Z",function(status)
+            local args={entry.templateId,count,snapshot.revision,snapshot.useRevision}
+            if choice then table.insert(args,3,index) end
+            host.request(choice and "beginUseChoice" or "beginUseDirect",args,
+                choice and "(IIILjava/lang/String;Ljava/lang/String;)Z" or "(IILjava/lang/String;Ljava/lang/String;)Z",function(status)
                     pending=false
                     if status=="ok" and not sync() then failed(); return end
                     if not active(panel) then return end
                     if status~="ok" then
                         local errors={item_limit="Không đủ vật phẩm.",direct_use_locked="Chưa đủ điều kiện sử dụng.",
+                            bag_full="Túi không đủ chỗ.",capacity_unverified="Chưa xác minh sức chứa túi.",
+                            invalid_choice="Lựa chọn không hợp lệ.",
                             stale_profile="Túi đã thay đổi.",catalog_changed="Cấu hình vật phẩm đã thay đổi.",
                             balance_limit="Số dư sau khi dùng vượt giới hạn.",direct_use_unverified="Chưa xác minh phần thưởng."}
                         notify("Túi",errors[status] or "Máy chủ chưa xác nhận giao dịch.")
@@ -109,23 +128,60 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
                     refresh()
                 end,failed)
         end
-        if not entry.batch then submit(1); return end
-        local dialog=layout("UI_Bag_ItemUsePanel")
-        local nav={page=1}
+        if not choice and not entry.batch then submit(1); return end
+        local dialog=layout(choice and "UI_Bag_ItemChoose" or "UI_Bag_ItemUsePanel")
+        local model,limit
+        if choice then
+            local ok
+            ok,model,limit=pcall(require("scripts/item_choice").bind,dialog,entry,max,layout,host,
+                function(n,index) if popup==dialog then submit(n,index) end end,notify,blocked)
+            if not ok then notify("Túi","Chưa đọc được cấu hình chọn thưởng."); return end
+        else
+            limit=max
+            model=setmetatable({_max_num=max,use_max=max,
+                _callBack=function(n) if popup==dialog then submit(n) end end},{__index=controller("BaseItemBatchUsePanel")})
+            local name=dialog:getUIByName("Label_name")
+            name:setText(record.name)
+            name:setColor(ccc3(colours.getColourByQualityId(record.quality)))
+            dialog:getUIByName("Label_ownNum"):setText(entry.quantity)
+            icon(dialog:getUIByName("Image_icon"),record)
+        end
+        local nav={page=1,limit=limit}
+        model._pageNavigator=nav
+        function nav:regPageInfo(n) self.limit=math.min(n,limit) end
         function nav:getCurrentPage() return self.page end
         function nav:setCurrentPage(n)
-            self.page=math.max(1,math.min(n,max))
+            self.page=math.max(1,math.min(math.floor(n),self.limit))
             dialog:getUIByName("Label_num"):setText(tostring(self.page))
         end
-        local model=setmetatable({_pageNavigator=nav,_max_num=max,use_max=max,
-            _callBack=function(n) if popup==dialog then submit(n) end end},{__index=controller("BaseItemBatchUsePanel")})
-        local name=dialog:getUIByName("Label_name")
-        name:setText(record.name)
-        name:setColor(ccc3(colours.getColourByQualityId(record.quality)))
-        dialog:getUIByName("Label_ownNum"):setText(entry.quantity)
-        icon(dialog:getUIByName("Image_icon"),record)
         nav:setCurrentPage(1)
+        model.panel,model.lb_nums,model.inputBgImg=dialog,dialog:getUIByName("Label_num"),dialog:getUIByName("Image_numBg")
+        model.bt=dialog:getUIByName(choice and "Button_confirm" or "Button_use")
+        model.bt_use=model.bt
+        for i,key in ipairs({"Button_add10","Button_reduce10","Button_add50","Button_reduce50","Button_reduce","Button_add"}) do
+            model["bt_"..i]=dialog:getUIByName(key)
+        end
+        model.bt:enableTitleStroke(ccc3(92,51,32),1,true)
+        model.getTouchPriority=function() return -128 end
+        if CCEditBox and CCScale9Sprite then
+            model.useInputBox=true
+            local ok=pcall(model.initTouchBox,model)
+            input=model.mainInputField
+            if not ok then
+                if input then input:removeFromParentAndCleanup(true); input=nil end
+                model.useInputBox=false
+                notify("Túi","Không mở được bàn phím. Có thể dùng nút tăng giảm số lượng.")
+            end
+        end
         local events=model:createTabEvent()
+        events.Image_bg=function()
+            if input and model.openKeyboard then
+                input:onExit()
+                dialog.root:runAction(CCSequence:createWithTwoActions(CCDelayTime:create(1),CCCallFunc:create(function()
+                    if input and popup==dialog then input:onEnter() end
+                end)))
+            end
+        end
         events.Button_add=function() nav:setCurrentPage(nav.page+1) end
         events.Button_reduce=function() nav:setCurrentPage(nav.page-1) end
         dialog:addEvent(events)

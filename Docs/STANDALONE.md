@@ -12,6 +12,12 @@ Cần Windows, PowerShell 7 với pwsh.exe trong PATH, ASP.NET Core Runtime 10 v
 ./Scripts/BackupDatabase.ps1 -RestoreFrom 'D:\Backups\BanThu'
 ```
 
+### Kiểm tra cấu trúc trước khi dùng lại Runtime
+
+Gói lưu `accountSchema`, `playerSchema`, `assetSchema` và `playerSchemaSha256` trong deployment.json cùng Config/Gameplay/revisions.json. SHA-256 bao gồm định nghĩa bảng, chỉ mục, view và trigger do ứng dụng tạo, loại trừ dữ liệu người chơi và đối tượng nội bộ SQLite. Host đọc và kiểm DB đã có trước khi chạy migration. Công cụ backup và restore kiểm các giá trị này trên bản sao.
+
+Nếu thấy `Incompatible player schema` hoặc `Player schema differs from the release`, giữ nguyên Runtime. Kiểm đúng thư mục gói và bản sao lưu của nó. Dù cùng V4, hai DB có thể khác migration bổ sung. Dùng quy trình nâng cấp riêng trên bản sao nếu cần chuyển phiên bản.
+
 ## Thay đổi nội dung hoặc kết nối
 
 Dùng checkout sạch tại commit phù hợp. Đặt tài nguyên được phép trong Resources/Local. Định nghĩa template theo Resources/README.md và dùng Tools/content.py import, validate để tạo pack có origin authored. Thay đổi quy tắc thuộc catalog phải qua importer và test tương ứng. Không sửa trực tiếp seed, không nhập fixture và không đổi revision bằng tay.

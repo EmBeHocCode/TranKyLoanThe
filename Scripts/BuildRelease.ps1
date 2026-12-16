@@ -70,7 +70,9 @@ $revisions=Join-Path $gameplay 'revisions.json'
 from pathlib import Path
 import sqlite3,sys,json
 from contextlib import closing
-catalog,players,output=map(Path,sys.argv[1:])
+catalog,players,output,tools=map(Path,sys.argv[1:])
+sys.path.insert(0,str(tools))
+from backup_database import player_schema_hash
 with closing(sqlite3.connect(catalog.as_uri()+"?mode=ro&immutable=1",uri=True)) as c:
     heads=dict(c.execute("select feature,revision_id from active_config order by feature"))
     if c.execute("select 1 from catalog_revisions where source_kind='content-fixture'").fetchone():
@@ -79,12 +81,16 @@ with closing(sqlite3.connect(players.as_uri()+"?mode=ro",uri=True)) as p:
     if p.execute("select count(*) from players").fetchone()[0]:
         raise ValueError("Unexpected player data")
     schema=p.execute("select version from local_dev_schema where id=1").fetchone()[0]
+    account=p.execute("pragma user_version").fetchone()[0]
+    assets=p.execute("select version from asset_schema where id=1").fetchone()[0]
+    fingerprint=player_schema_hash(p)
     for table in ("campaign_victories","campaign_replays","campaign_daily_windows"):
         if not p.execute("select 1 from sqlite_master where type='table' and name=?",(table,)).fetchone():
             raise ValueError("Missing campaign migration for "+table)
 with output.open("x",encoding="utf8") as out:
-    json.dump({"playerSchema":schema,"catalog":heads},out,indent=2)
-'@ | python - (Join-Path $root 'Database/catalog.sqlite3') $player $revisions
+    json.dump({"accountSchema":account,"playerSchema":schema,"assetSchema":assets,
+               "playerSchemaSha256":fingerprint,"catalog":heads},out,indent=2)
+'@ | python -B - (Join-Path $root 'Database/catalog.sqlite3') $player $revisions (Get-GamePath 'Tools')
 if ($LASTEXITCODE) { throw 'Cannot establish deployable catalog and player schema.' }
 [IO.File]::Copy((Get-GamePath 'Docs/STANDALONE.md'),(Join-Path $root 'README.md'),$false)
 foreach ($pair in @{StartServer='RunServer';StopServer='StopServer';BackupDatabase='BackupDatabase'}.GetEnumerator()) {
@@ -116,7 +122,9 @@ foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File) {
     $files[$relative]=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
 }
 [ordered]@{source=$SourceRevision;endpoint=$endpoint;baseline='1.4.4199';content=$meta.revision
-    playerSchema=$heads.playerSchema;catalog=$heads.catalog;gameplayRules=$review;editable=@('Runtime/Config/log-level.txt')
+    accountSchema=$heads.accountSchema;playerSchema=$heads.playerSchema;assetSchema=$heads.assetSchema
+    playerSchemaSha256=$heads.playerSchemaSha256
+    catalog=$heads.catalog;gameplayRules=$review;editable=@('Runtime/Config/log-level.txt')
     hudRevision=$meta.hud.revision;unsigned=$true;resourceIssues=$meta.issues.Count;files=$files} | ConvertTo-Json -Depth 5 |
     Set-Content -LiteralPath (Join-Path $root 'deployment.json') -Encoding utf8
 Write-Output $root

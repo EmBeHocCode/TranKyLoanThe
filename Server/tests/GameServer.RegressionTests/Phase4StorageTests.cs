@@ -22,6 +22,41 @@ public class Phase4StorageTests
     }
 
     [Fact]
+    public void StandaloneRejectsDriftBeforeMigratingAnExistingV4Database()
+    {
+        // Synthetic DDL. Expected hash produced by Tools/backup_database.py.
+        var path=NewDatabase();
+        var metadata=path+".revisions.json";
+        File.WriteAllText(metadata,"""
+            {"accountSchema":2,"playerSchema":4,"assetSchema":1,
+             "playerSchemaSha256":"93ad46d7ae39595f0e538cc113568a7ef8bfa5d9e67f9fd0b5f8d6ba9024a095"}
+            """);
+        using var db=new SqliteDatabase(path).Open();
+        void Apply(string statement)
+        {
+            using var tx=db.BeginTransaction();
+            Execute(db,tx,statement);
+            tx.Commit();
+        }
+        Apply("""
+            CREATE TABLE local_dev_schema(id INTEGER PRIMARY KEY,version INTEGER); INSERT INTO local_dev_schema VALUES(1,4);
+            CREATE TABLE asset_schema(id INTEGER PRIMARY KEY,version INTEGER); INSERT INTO asset_schema VALUES(1,1);
+            CREATE TABLE sample(id INTEGER PRIMARY KEY, label TEXT); CREATE INDEX idx_sample ON sample(label);
+            """);
+        Assert.Throws<InvalidDataException>(()=>CharacterMigration.VerifyStandalone(path,metadata));
+        Apply("PRAGMA user_version=2");
+        CharacterMigration.VerifyStandalone(path,metadata);
+        Apply("INSERT INTO sample VALUES(1,'fixture')");
+        CharacterMigration.VerifyStandalone(path,metadata);
+        Apply("UPDATE asset_schema SET version=2");
+        Assert.Throws<InvalidDataException>(()=>CharacterMigration.VerifyStandalone(path,metadata));
+        Apply("UPDATE asset_schema SET version=1; ALTER TABLE sample ADD COLUMN extra TEXT");
+        Assert.Throws<InvalidDataException>(()=>CharacterMigration.VerifyStandalone(path,metadata));
+        using var before=Command(db,null,"SELECT count(*) FROM sqlite_master WHERE name='campaign_daily_windows'");
+        Assert.Equal(0L,before.ExecuteScalar());
+    }
+
+    [Fact]
     public void MigrationKeepsAccountSessionCharacterBalanceAndFormationThroughRestart()
     {
         string path = NewDatabase();

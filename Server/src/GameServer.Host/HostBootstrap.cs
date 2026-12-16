@@ -45,6 +45,10 @@ internal static class HostBootstrap
 
         var storage = builder.Configuration["Storage:Path"] ?? Path.Combine("data", "game.sqlite3");
         string storagePath = Path.GetFullPath(storage, builder.Environment.ContentRootPath);
+        var release=builder.Environment.IsEnvironment("Standalone")
+            ? Path.Combine(builder.Environment.ContentRootPath,"Config/Gameplay/revisions.json") : null;
+        var verifyAfterCreate=release!=null && !File.Exists(storagePath);
+        if (release!=null && !verifyAfterCreate) CharacterMigration.VerifyStandalone(storagePath,release);
         var store = new SqliteAccountStore(storagePath);
         store.Initialize();
         var playerDatabase = new SqliteDatabase(storagePath);
@@ -77,6 +81,7 @@ internal static class HostBootstrap
             builder.Services.AddSingleton<CampaignService>();
             builder.Services.AddSingleton<EquipmentService>();
             CharacterMigration.Apply(playerDatabase);
+            if (verifyAfterCreate) CharacterMigration.VerifyStandalone(storagePath,release!);
             if (assets.Bags() is { } bags)
                 new SqliteAssetRepository(playerDatabase).InitializeBags(bags);
             builder.Services.AddSingleton(catalog);

@@ -10,6 +10,16 @@ namespace TranKyLoanThe.GameServer.Modules.Campaign;
 public sealed partial class CampaignService(SqliteCampaignReader reader, AssetCatalog catalog,
     SqliteAssetRepository inventory, ConfigCatalog unlocks)
 {
+    public OpponentView Opponents(string account,int stageId)
+    {
+        if (stageId<=0) throw new GameFault(400,"invalid_stage");
+        var view=Evaluate(reader.Read(account),catalog.Campaign());
+        if (view.Status!="ok") throw new GameFault(409,view.Status);
+        if (!view.Chapters.Any(c=>c.Open==true && c.Stages.Any(s=>s.Id==stageId && s.Open==true)))
+            throw new GameFault(409,"campaign_locked");
+        return catalog.Opponents(stageId,view.ConfigRevision!) ?? throw new GameFault(409,"opponents_unverified");
+    }
+
     public CampaignView Read(string account)
     {
         var view=Evaluate(reader.Read(account),catalog.Campaign());

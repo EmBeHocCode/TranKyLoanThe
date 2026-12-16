@@ -160,7 +160,7 @@ def mapped_state(row, matches, names, packaged):
         integrated = "CLIENT_AND_API_TESTED_SEPARATELY" if count else "SERVER_ONLY"
     if key in {"operation:copy-pass", "scope:shared/game/battle/skill", "scope:shared/game/battle/fight",
                "scope:shared/game/battle/unit", "scope:shared/game/battle/buffs", "scope:shared/lib",
-               "scope:shared/game/manager"}:
+               "scope:shared/game/manager", "scope:shared/game/struct/copy"}:
         logic = "FIXTURE_VERIFIED_PARTIAL"
         integrated = "SERVER_ONLY"
     if key == "scope:shared/game/dbReader":
@@ -233,6 +233,11 @@ def main():
                 row["milestone2_evidence"] = (
                     "LuaJIT verified 21 synthetic transitions for attack restrictions, force dodge charges, "
                     "skip and removal. Weighted duration rules tested. No live expressions or priority resolution.")
+            if row["id"] == "scope:shared/game/struct/copy":
+                row["milestone2_status"] = "PARTIAL"
+                row["milestone2_evidence"] = (
+                    "First team projection only. Synthetic LuaJIT slots checked against the SQLite import fixture. "
+                    "Server validates stage access and campaign revision. No native reader, waves or battle results verified.")
             if row["id"] == "scope:shared/game/manager":
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (

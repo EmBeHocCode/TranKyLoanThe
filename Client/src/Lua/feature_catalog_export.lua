@@ -227,6 +227,18 @@ local function traceBoxes(data,result)
     result.choiceSkipped=skipped
 end
 
+local function selected(folder,nonce,name,data)
+    local marker=io.open(folder..name..".request","rb")
+    if not marker then return end
+    local text=marker:read(3073) or ""
+    marker:close()
+    local key,ids=text:match("^([a-f0-9]+)\n([%d,]+)$")
+    if key~=nonce or #text>3072 then return end
+    local ok,value=pcall(function() return require("scripts/dev/"..name)(data,ids) end)
+    if ok then return value end
+    return nil,true
+end
+
 local function project(folder)
     local request = io.open(folder .. "gameplay_catalog.request", "rb")
     if not request then return end
@@ -241,17 +253,9 @@ local function project(folder)
     local data = require("scripts/client_data")
     local result = {version=require("scripts/version").script}
     assert(result.version == "1.4.4199")
-    local skillJson
-    local marker=io.open(folder.."battle_skills.request","rb")
-    if marker then
-        local requestText=marker:read(3073) or ""
-        marker:close()
-        local key,ids=requestText:match("^([a-f0-9]+)\n([%d,]+)$")
-        if key==nonce and #requestText<=3072 then
-            local ok,value=pcall(function() return require("scripts/dev/battle_skills")(data,ids) end)
-            if ok then skillJson=value else result.battleSkillsUnavailable=true end
-        end
-    end
+    local skillJson,missing=selected(folder,nonce,"battle_skills",data)
+    result.battleSkillsUnavailable=missing
+    result.campaignOpponents,result.campaignOpponentsUnavailable=selected(folder,nonce,"campaign_opponents",data)
     -- The larger stage projection needs a separate opt-in for the same request.
     local opt=io.open(folder.."campaign_catalog.request","rb")
     if opt then
@@ -387,7 +391,7 @@ local function project(folder)
         if hasGear and next(arms) then projection.arms=arms end
         result.attributes=projection
     else result.attributesUnavailable=true end
-    if not (skillJson or result.campaign or result.fragments or result.bags or result.equipment or result.levels or result.growth or result.evolution or result.attributes) then
+    if not (skillJson or result.campaignOpponents or result.campaign or result.fragments or result.bags or result.equipment or result.levels or result.growth or result.evolution or result.attributes) then
         result.error="no_verified_numeric_groups"
     end
     local payload = (cjson or require("cjson")).encode(result)

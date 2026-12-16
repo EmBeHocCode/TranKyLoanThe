@@ -377,12 +377,16 @@ def sound_script():
     return "return {" + ",".join(f'["{path}"]=true' for path in GAMEPLAY_SOUNDS) + "}\n"
 
 
-def stage_assets(archive, probe_rules=False, pack=None, revision="", skill_reader=False):
+def stage_assets(archive, probe_rules=False, pack=None, revision="", skill_reader=False, opponent_reader=False):
     main = LUA / "entry.lua"
     for name in ("main.lua", "scripts/main.lua"):
         archive.writestr(f"assets/{name}", main.read_bytes())
     archive.writestr("assets/scripts/login_sounds.lua", sound_script())
     staged_files = dict(asset_files(stage_controllers(archive)))
+    if opponent_reader:
+        staged_files["scripts/dev/campaign_opponents.lua"] = LUA / "dev/campaign_opponents.lua"
+        for db in ("team.db","monster.db"):
+            staged_files["res/database/"+db] = RES_RAW / "database" / db
     if skill_reader:
         staged_files["scripts/dev/battle_skills.lua"] = LUA / "dev/battle_skills.lua"
         staged_files["res/database/skill.db"] = RES_RAW / "database/skill.db"
@@ -497,13 +501,13 @@ def checked_endpoint(value):
 
 
 def build(destination, abi, server_url=DEFAULT_ENDPOINT, server_ca=None, probe_rules=False,
-          ui_preview_report=None, unsigned_only=False, content_pack=None, skill_reader=False):
+          ui_preview_report=None, unsigned_only=False, content_pack=None, skill_reader=False, opponent_reader=False):
     pack,revision=content.verified(content_pack) if content_pack else (None,"")
     if pack and (ui_preview_report or (pack["origin"]=="fixture" and not unsigned_only)):
         raise ValueError("Use the main client. Fixture builds must remain unsigned.")
     if destination.exists():
         raise FileExistsError(destination)
-    if ui_preview_report and (server_ca or probe_rules or skill_reader):
+    if ui_preview_report and (server_ca or probe_rules or skill_reader or opponent_reader):
         raise ValueError("The UI preview uses the passive bootstrap only.")
     if not unsigned_only and not os.environ.get("TRANKY_DEV_KEYSTORE_PASSWORD"):
         raise RuntimeError("Set TRANKY_DEV_KEYSTORE_PASSWORD for the local signing keystore.")
@@ -565,7 +569,7 @@ def build(destination, abi, server_url=DEFAULT_ENDPOINT, server_ca=None, probe_r
                 write_archive(apk, entries, files)
                 print(json.dumps(write_report(ui_preview_report, entries, files)))
             else:
-                stage_assets(apk, probe_rules, pack, revision, skill_reader)
+                stage_assets(apk, probe_rules, pack, revision, skill_reader, opponent_reader)
         aligned = work / "aligned.apk"
         run(tools / "zipalign.exe", "4", unsigned, aligned)
         artifact = aligned
@@ -587,6 +591,7 @@ if __name__ == "__main__":
     parser.add_argument("destination", type=Path)
     parser.add_argument("--content-pack",type=Path)
     parser.add_argument("--skill-reader", action="store_true", help="Include optional local skill projection and its table in the Dev client.")
+    parser.add_argument("--opponent-reader", action="store_true", help="Include local opponent projection and its tables in the Dev client.")
     parser.add_argument("--abi", choices=("arm64-v8a", "armeabi-v7a"), default="arm64-v8a")
     parser.add_argument("--server-url", default=DEFAULT_ENDPOINT)
     parser.add_argument("--server-ca", type=Path, help="Public CA PEM trusted only for this Dev LAN IP.")
@@ -595,4 +600,5 @@ if __name__ == "__main__":
     parser.add_argument("--unsigned", action="store_true", help="Package an aligned APK for inspection without a signing key.")
     arguments = parser.parse_args()
     build(arguments.destination.resolve(), arguments.abi, arguments.server_url, arguments.server_ca,
-          arguments.probe_rules, arguments.ui_preview_report, arguments.unsigned, arguments.content_pack, arguments.skill_reader)
+          arguments.probe_rules, arguments.ui_preview_report, arguments.unsigned, arguments.content_pack,
+          arguments.skill_reader, arguments.opponent_reader)

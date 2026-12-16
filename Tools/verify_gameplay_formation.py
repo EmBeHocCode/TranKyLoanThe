@@ -377,6 +377,14 @@ def verify(apk, assets, skill_fixture=None):
             assert archive.read("assets/res/database/skill.db") == (assets / "assets/res/database/skill.db").read_bytes()
             assert archive.read("assets/res/database/fightBaseData.db") == (assets / "assets/res/database/fightBaseData.db").read_bytes()
             lua_files.append("dev/battle_skills")
+        opponents = "assets/scripts/dev/campaign_opponents.lua" in entries
+        for db in ("team", "monster"):
+            path = f"assets/res/database/{db}.db"
+            assert opponents == (path in entries), path
+            if opponents:
+                assert archive.read(path) == (assets / path).read_bytes(), path
+        if opponents:
+            lua_files.append("dev/campaign_opponents")
         lua_files.extend(path[len("assets/scripts/"):-4] for path in entries
                          if path.startswith("assets/scripts/controllers/") and path.endswith(".lua"))
         sources = {name: archive.read(f"assets/scripts/{name}.lua").decode("utf-8") for name in lua_files}
@@ -398,6 +406,15 @@ def verify(apk, assets, skill_fixture=None):
     for name, source in sources.items():
         runtime.execute(f'package.preload["scripts/{name}"] = assert(loadstring(...))', source)
     runtime.execute((Path(__file__).with_name("verify_gameplay_formation.lua")).read_text(encoding="utf-8"))
+    if opponents:
+        reference=Path(__file__).resolve().parents[1]/"Server/tests/GameServer.RegressionTests/Fixtures/opponent-reader.fixture.json"
+        projection=runtime.globals().opponentFixture
+        assert list(projection.keys())==[1]
+        stage=dict(projection[1].items())
+        members=stage["members"]
+        assert sorted(members.keys())==[1,2]
+        stage["members"]=[dict(members[i].items()) for i in (1,2)]
+        assert json.loads(reference.read_text(encoding="utf-8"))=={"version":"1.4.4199","campaignOpponents":[stage]}
     if skill_fixture and not reader:
         raise ValueError("The synthetic skill fixture requires a -SkillReader build")
     if reader:
@@ -421,7 +438,7 @@ def verify(apk, assets, skill_fixture=None):
                       "portrait_png_signatures": len(portraits), "equipment_png_signatures": len(gear),
                       "complete_modules": len(list(modules.keys())), "item_png_signatures": len(icons),
                       "ui_audio_byte_matches": len(ui_audio), "guide_icon_byte_matches": len(guide_icons),
-                      "skill_reader_fixture": reader,
+                      "skill_reader_fixture": reader, "opponent_reader_fixture": opponents,
                       "lua_implementation": runtime.lua_implementation, "apk_entries_with_crc": len(entries)}))
 
 

@@ -1495,9 +1495,12 @@ end
 -- In-memory Dev projection. No device, player records or real output files.
 local project=require("scripts/feature_catalog_export")
 local token=string.rep("a",32)
-local marker, campaignMarker, encoded, written, renamed, skillMarker
+local marker, campaignMarker, encoded, written, renamed, skillMarker, opponentMarker
 local originalOpen, originalRename=io.open,os.rename
 io.open=function(path,mode)
+    if path=="fixture/campaign_opponents.request" and opponentMarker then
+        return {read=function(_,n) return opponentMarker:sub(1,n) end,close=function() end}
+    end
     if path=="fixture/battle_skills.request" and skillMarker then
         return {read=function(_,n) return skillMarker:sub(1,n) end,close=function() end}
     end
@@ -1684,6 +1687,74 @@ do
     assert(encoded.randomObservations[2].incomplete and not encoded.randomObservations[2].requirements)
     for _,id in ipairs({20003,20004,20005,30001,30002}) do assert(counts[id]==1) end
     campaign.project=originalProject
+end
+do
+    local oldRow,reads=data.row,0
+    local stage={id="102",team_id="1|51,2|52"}
+    local team={id="51",monsters="501|5,502|3",private_field="omit"}
+    local monster={id="501",prototype_id="21"}
+    local template={id="21",com_atk="12",angry_atk="11",private_field="omit"}
+    campaignMarker=nil
+    data.row=function(db,kind,id)
+        if db=="copy" and kind=="strongh" then
+            reads=reads+1
+            if id==102 then return stage end
+            if id>=200 then return {id=tostring(id),team_id=stage.team_id} end
+            error("unknown stage")
+        end
+        if db=="team" then assert(kind=="team" and id==51); return team end
+        if db=="monster" then
+            if kind=="monster" then
+                assert(id==501 or id==502)
+                return id==501 and monster or {id="502",prototype_id="22"}
+            end
+            assert(kind=="monster_tmpl" and (id==21 or id==22))
+            return id==21 and template or {id="22",com_atk="12",angry_atk="11"}
+        end
+        return oldRow(db,kind,id)
+    end
+    project(nil,"fixture/")
+    opponentMarker=string.rep("b",32).."\n102"
+    project(nil,"fixture/")
+    assert(reads==0 and not encoded.campaignOpponents and not encoded.campaignOpponentsUnavailable)
+    local function request(ids)
+        opponentMarker=token.."\n"..ids
+        encoded=nil
+        project(nil,"fixture/")
+        assert(encoded and encoded.bags)
+        return encoded.campaignOpponents
+    end
+    local rows=request("102")
+    if package.preload["scripts/dev/campaign_opponents"] then
+        assert(#rows==1 and rows[1].stageId==102 and rows[1].teamId==51 and not rows[1].private_field)
+        local slots=rows[1].members
+        assert(#slots==2 and slots[1].position==5 and slots[2].position==3)
+        for i,slot in ipairs(slots) do
+            assert(slot.monsterId==500+i and slot.prototypeId==20+i and not slot.private_field)
+            assert(slot.commonSkill==12 and slot.angrySkill==11)
+        end
+        opponentFixture=rows
+        team.monsters="501|5\\~502|3"
+        assert(#request("102")[1].members==2)
+        for _,bad in ipairs({{team,"monsters","501|4"},{team,"monsters","501|5,502|5"},
+            {team,"monsters","501|5|2"},{stage,"team_id","1|51|52"},{stage,"id","101"},
+            {monster,"prototype_id","0"},{template,"com_atk","1+1"},{template,"angry_atk",""}}) do
+            local row,key,value=unpack(bad)
+            local old=row[key]
+            row[key]=value
+            assert(not request("102") and encoded.campaignOpponentsUnavailable,key)
+            row[key]=old
+        end
+        local ids={}
+        for i=200,327 do ids[#ids+1]=i end
+        assert(#request(table.concat(ids,","))==128)
+        for _,bad in ipairs({"102,103","102,102","102,,200",table.concat(ids,",")..",328"}) do
+            assert(not request(bad) and encoded.campaignOpponentsUnavailable)
+        end
+    else
+        assert(not rows and encoded.campaignOpponentsUnavailable and reads==0)
+    end
+    opponentMarker,data.row=nil,oldRow
 end
 do
     local oldIds,oldRow=data.ids,data.row

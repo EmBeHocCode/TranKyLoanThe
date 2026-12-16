@@ -1,0 +1,13 @@
+{
+  "version": "1.4.4199",
+  "campaignOpponents": [
+    {
+      "stageId": 102,
+      "teamId": 51,
+      "members": [
+        {"position": 5, "monsterId": 501, "prototypeId": 21, "commonSkill": 12, "angrySkill": 11},
+        {"position": 3, "monsterId": 502, "prototypeId": 22, "commonSkill": 12, "angrySkill": 11}
+      ]
+    }
+  ]
+}

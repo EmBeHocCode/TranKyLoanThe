@@ -28,6 +28,9 @@ public class LoopbackProfileTests
         using var guestCampaign=await http.GetAsync("api/local-dev/v1/campaign");
         Assert.Equal(HttpStatusCode.Unauthorized,guestCampaign.StatusCode);
         const string history="api/local-dev/v1/campaign/victories/100206";
+        const string opponents="api/local-dev/v1/campaign/opponents/100206";
+        using var guestTeam=await http.GetAsync(opponents);
+        Assert.Equal(HttpStatusCode.Unauthorized,guestTeam.StatusCode);
         using var guestHistory=await http.GetAsync(history);
         Assert.Equal(HttpStatusCode.Unauthorized,guestHistory.StatusCode);
         using var guestBox=await http.PostAsJsonAsync("api/local-dev/v1/campaign/claim",new {chapters=3});
@@ -45,6 +48,8 @@ public class LoopbackProfileTests
         using var noBag = await http.GetAsync("api/local-dev/v1/inventory/bag");
         Assert.Equal(HttpStatusCode.NotFound, noBag.StatusCode);
         using var noCampaign=await http.GetAsync("api/local-dev/v1/campaign");
+        using var noRoleTeam=await http.GetAsync(opponents);
+        Assert.Equal(HttpStatusCode.NotFound,noRoleTeam.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound,noCampaign.StatusCode);
         using var create = await http.PostAsJsonAsync("api/local-dev/v1/profile", new { templateId = 1, name = username[5..11] });
         create.EnsureSuccessStatusCode();
@@ -53,6 +58,8 @@ public class LoopbackProfileTests
         Assert.Empty(source.GetProperty("owned_frames").EnumerateArray());
         var campaign=await http.GetFromJsonAsync<JsonElement>("api/local-dev/v1/campaign");
         Assert.Equal("campaign_unverified",campaign.GetProperty("status").GetString());
+        using var noTeam=await http.GetAsync(opponents);
+        Assert.Equal(HttpStatusCode.Conflict,noTeam.StatusCode);
         Assert.Equal(JsonValueKind.Null,campaign.GetProperty("completed").ValueKind);
         Assert.Empty(campaign.GetProperty("chapters").EnumerateArray());
         Assert.Empty((await http.GetFromJsonAsync<JsonElement>(history)).EnumerateArray());

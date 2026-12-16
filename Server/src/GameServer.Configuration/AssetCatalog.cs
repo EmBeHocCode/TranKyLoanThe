@@ -82,6 +82,8 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                     ImportBags(db,tx,directory,bagRules);
                 if (root.TryGetProperty("campaign",out var campaign))
                     ImportCampaign(db,tx,directory,campaign,normal,item);
+                if (root.TryGetProperty("campaignOpponents",out var opponents))
+                    ImportOpponents(db,tx,directory,opponents);
                 if (root.TryGetProperty("battleSkills",out var skills))
                     ImportBattleSkills(db,tx,directory,skills,root);
                 else if (root.TryGetProperty("battleBuffs",out _))
@@ -136,7 +138,8 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                     (root.TryGetProperty("bags",out _) || root.TryGetProperty("levels",out _) || root.TryGetProperty("directUse",out _) ||
                      root.TryGetProperty("reinforcement",out _) || root.TryGetProperty("refinement",out _) ||
                      root.TryGetProperty("equipment",out _) || root.TryGetProperty("growth",out _) ||
-                     root.TryGetProperty("campaign",out _) || root.TryGetProperty("battleSkills",out _) ||
+                     root.TryGetProperty("campaign",out _) || root.TryGetProperty("campaignOpponents",out _) ||
+                     root.TryGetProperty("battleSkills",out _) ||
                      root.TryGetProperty("evolution",out _) || root.TryGetProperty("attributes",out _)))
                 {
                     using var active = Command(db,tx,"SELECT 1 FROM active_config WHERE feature='fragments'");

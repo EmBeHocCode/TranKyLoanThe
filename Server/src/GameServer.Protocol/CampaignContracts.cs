@@ -11,6 +11,9 @@ public sealed record ChapterRule(int Id, int Kind, [property:JsonRequired] int L
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int[]? Scores=null);
 public sealed record CampaignMilestone(int Chapters, int ItemId, int Icon);
 public sealed record CampaignRules(ChapterRule[] Chapters, CampaignMilestone[]? Milestones);
+public sealed record OpponentSlot(int Position,int MonsterId,int PrototypeId,int CommonSkill,int AngrySkill);
+public sealed record StageOpponents(int StageId,int TeamId,OpponentSlot[] Members);
+public sealed record OpponentView(string CampaignRevision,string OpponentRevision,StageOpponents Team);
 public sealed record CampaignStage(int Id, bool? Open, int Limit, int? Remaining,
     int? Stars=null,int? EliteBits=null,int? MaxStars=null);
 public sealed record CampaignChapter(int Id, int Kind, bool? Open, int Passed, CampaignStage[] Stages,

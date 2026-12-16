@@ -117,7 +117,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | XII.7 | Hero Progression | PARTIAL | Tăng cấp đơn và tự động theo định mức. Thử cộng EXP dư dưới trần với grantedExp tường minh và tính lại phí cấp kế tiếp. Tiến một bậc, tra nguồn và lượt theo chủ sở hữu. Còn phí thật, EXP vượt trần, tự chọn vật phẩm, tướng dư và hiệu ứng. |
 | XII.8 | Recruitment | BLOCKED | Thiếu pool, trọng số, quota và quy tắc bảo đảm khi chiêu mộ. |
 | XII.9 | Battle Engine | PARTIAL | LuaJIT đối chiếu 20 ca công thức, 68 chuyển trạng thái sao, 70 tình huống cuối đợt, 16 ca khởi tạo kỹ năng, 11 sự kiện kích hoạt liên tiếp và 98 ca chọn mục tiêu. Chưa dựng lượt, thực thi toàn bộ kỹ năng hay kiểm replay. Xem VII.4. |
-| XII.10 | Campaign và Dungeon | PARTIAL | Đối chiếu 7 ca đọc HTTP với Lua. Đã thử kết quả thắng nội bộ, kiểm đội hình, trừ lượt và thể lực, mở mốc 62 và dùng hộp. Đã kiểm EXP chủ tướng khi thắng ải thường trên fixture. Thiếu định mức thật, nguồn trận, thua, EXP tinh anh, rơi đồ, càn quét, reset, rương sao và phụ bản ngày. |
+| XII.10 | Campaign và Dungeon | PARTIAL | Đối chiếu 7 ca đọc HTTP với Lua. Đã thử kết quả thắng nội bộ, kiểm đội hình, trừ lượt và thể lực, mở mốc 62 và dùng hộp. Đã kiểm EXP chủ tướng và đọc đội quái đầu theo ải trên fixture. Thiếu định mức thật, nguồn trận, thua, EXP tinh anh, rơi đồ, càn quét, reset, rương sao và phụ bản ngày. |
 | XII.11 | Mọi hệ thống khác theo FEATURE_MATRIX | PARTIAL | Đã nối menu hoạt động và nhận quà hoạt động 2 trên fixture. Theo dõi các phần còn lại theo FEATURE_MATRIX. |
 | XII.12 | Code mới trong cấu trúc mới, config hợp lệ và không đoán luật | PARTIAL | Đổi tên, đội hình và preview phát triển trong cấu trúc đã nghiệm thu. Nguồn phí, gate và luồng đổi chỗ theo Lua/reader có bằng chứng. |
 | XII.13 | Tích hợp client/server/database từng tính năng | PARTIAL | Luồng baseline có MSI. Phần gameplay mới test HTTP/SQLite ở Windows, UI preview thử LuaJIT mô phỏng và APK. MSI đang tạm dừng theo yêu cầu. |
@@ -301,7 +301,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | A2.3 | PARTIAL | LuaJIT đã thử scale, offset, anchor, crop và tỷ lệ. Đã nối túi, đội hình, danh sách tướng, trang bị và quà. Còn sảnh, chi tiết nhân vật, shop, chiến đấu, vòng đời texture và kiểm tra Cocos. |
 | A3.1 | PARTIAL | Tách config vận hành, Game Config DB, Player DB. Dùng lại schema, tách template và instance. Phân biệt baseline, authored và fixture. |
 | A3.2 | PARTIAL | Catalog item, tiền tệ, hero, tăng trưởng, equipment, resource và unlock. Thêm nội dung qua dữ liệu cho cơ chế đã hỗ trợ. |
-| A3.3 | PARTIAL | Nhập thử battleSkills và battleBuffs cùng revision, kiểm buffer, buff_condition và target. Chưa có bản ghi thật. Catalog effect, monster, NPC, campaign, dungeon, recruitment, reward, drop, shop, mission, achievement, activity và VIP theo mức xác minh từng module trong XII. |
+| A3.3 | PARTIAL | Nhập thử battleSkills và battleBuffs cùng revision, kiểm buffer, buff_condition và target. campaignOpponents gắn với revision campaign, kiểm liên kết monster và skill. Chưa có bản ghi thật. Catalog effect, NPC, campaign, dungeon, recruitment, reward, drop, shop, mission, achievement, activity và VIP theo mức xác minh từng module trong XII. |
 | A4.1 | PARTIAL | Import JSON, CSV, SQL giới hạn theo schema, export từng module. Kiểm ID, kiểu, liên kết và resource. Đồng bộ revision giữa server và APK. |
 | A4.2 | PARTIAL | Ví dụ item, tướng, trang bị tự tạo dùng resource thử hợp lệ, kiểm seed, migration, backup và rollback. |
 | A5 | PARTIAL | Release sạch có server, config, database khởi tạo, tài nguyên và Build/Start/Stop. Không dùng DB người chơi hiện tại hoặc file nghiên cứu tạm. |
@@ -391,3 +391,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - PARTIAL. BuffTiming kiểm trạng thái miễn nhiễm trước R_3, xử lý sameCastType 1–5 cho nhóm trạng thái số tức thời. Kiểm ưu tiên, khóa khi hòa, số đếm, làm mới và kéo dài. Chặn catalog thiếu prototype, số đếm khi hòa hoặc giới hạn tích lũy. Chưa xử lý nguồn miễn nhiễm có số lượt, biểu thức và thuộc tính động.
 - 23 lần gắn liên tiếp khớp thứ tự RNG và từng hiệu ứng còn lại với BuffManager trong LuaJIT trên dữ liệu tổng hợp. Build/Tests/20261216-125347396 đạt 69/69. Ma trận công khai giữ nguyên, cập nhật bằng chứng scope:shared/game/manager. Gói f72ddbb giữ nguyên và chưa chứa thay đổi này.
 - Tiếp theo nối đội hình quái theo reader team, monster và monster_tmpl với catalog chiến đấu. Không suy ra đội hình từ tên file hay ID. CONFIG-01 và các giới hạn vận hành vẫn áp dụng.
+
+## XII.10 và A3.3 · 16/12/2026 · Đội quái theo ải
+
+- PARTIAL. Đã thử cùng mẫu số tổng hợp qua LuaJIT và C# SQLite, gồm quan hệ ải → đội đầu → vị trí → quái → mẫu → hai ID kỹ năng. Có API đọc theo nhân vật và trạng thái mở ải. Từ chối thay thiếu, xung đột, dữ liệu khác revision. Chưa chứng minh các đợt quái, chỉ số, cấp kỹ năng hay kết quả trận.
+- Build/Tests/20261216-130200998 đạt 69/69, HTTP kiểm 401, 404, 409. ImportChecksIndexedProducts đạt lại sau khi nối mẫu chung. Hai APK chưa ký qua LuaJIT, 78 layout, 53 hợp đồng widget. Bản Dev 3.866 mục có hai reader, bản mặc định 3.860 mục loại cả hai và bốn DB bổ sung. Ma trận 3.538 dòng chỉ đổi scope:shared/game/struct/copy. Chưa kiểm native.
+- Tiếp theo kiểm thứ tự lượt thường và ưu tiên kỹ năng nộ với FightOperateLogic. CONFIG-01, APK-01, MSI-01, HOST-01 vẫn áp dụng.

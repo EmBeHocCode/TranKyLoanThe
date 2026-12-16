@@ -3410,7 +3410,7 @@ scope:shared/game/struct/chickenCity,source_scope,shared/game/struct/chickenCity
 scope:shared/game/struct/classicsWar,source_scope,shared/game/struct/classicsWar,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
 scope:shared/game/struct/coinBar,source_scope,shared/game/struct/coinBar,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
 scope:shared/game/struct/contest,source_scope,shared/game/struct/contest,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
-scope:shared/game/struct/copy,source_scope,shared/game/struct/copy,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
+scope:shared/game/struct/copy,source_scope,shared/game/struct/copy,PARTIAL,NO_LINK,NO_STATIC_LAYOUT_LINKED,FIXTURE_VERIFIED_PARTIAL,SERVER_ONLY,0,0,0,0
 scope:shared/game/struct/counter,source_scope,shared/game/struct/counter,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
 scope:shared/game/struct/dialog,source_scope,shared/game/struct/dialog,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
 scope:shared/game/struct/fashionIcon,source_scope,shared/game/struct/fashionIcon,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0

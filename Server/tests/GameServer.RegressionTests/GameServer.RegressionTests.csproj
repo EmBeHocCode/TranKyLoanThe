@@ -13,5 +13,6 @@
     <ProjectReference Include="../../src/GameServer.Configuration/GameServer.Configuration.csproj" />
     <None Include="../GameServer.BattleTests/Fixtures/battle-luajit-4199.json" Link="battle-luajit-4199.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures/skill-reader.fixture.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Fixtures/opponent-reader.fixture.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

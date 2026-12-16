@@ -94,6 +94,14 @@ Dùng lại schema 013. Một transaction kiểm chủ sở hữu, tăng chỉ s
 
 GET `/api/local-dev/v1/campaign/victories/{stageId}` trả tối đa 20 kết quả của nhân vật hiện tại. Không nhận kết quả từ client. Chưa có nguồn kết quả trận thật. Bản thử dùng dữ liệu tổng hợp và khôi phục bằng bản sao trước migration.
 
+### Đội quái hiển thị theo ải
+
+Chỉ bật `-OpponentReader` cho bản Dev cần đọc team.db và monster.db. Cạnh `gameplay_catalog.request`, tệp `campaign_opponents.request` chứa cùng mã hex thường 32 ký tự, một LF, rồi tối đa 128 ID ải khác nhau phân cách bằng dấu phẩy, không xuống dòng cuối. Giới hạn 3.072 byte. Nếu một dòng sai, bỏ cả nhóm và ghi `campaignOpponentsUnavailable`.
+
+Kiểm nguồn và quyền trước khi lấy `version` và `campaignOpponents` từ JSON kết quả. Xem mẫu tổng hợp trong `Server/tests/GameServer.RegressionTests/Fixtures/opponent-reader.fixture.json`. Reader dùng cặp đầu của team_id, giữ thứ tự monsters và các vị trí 3, 6, 9, 2, 5, 8. Không suy ra thứ tự tấn công, sóng quái hoặc cấp kỹ năng.
+
+Nhập sau hoặc cùng campaign. Gộp các đợt đọc theo stageId trước khi thay thế để giữ đủ tập ải hiện hành. Server kiểm ID qua team, monster, monster_tmpl và skill, kiểm xung đột, gắn revision với campaign. GET `/api/local-dev/v1/campaign/opponents/{stageId}` chỉ trả đội của ải đã mở cho nhân vật đăng nhập. Đổi campaign làm dữ liệu khác revision hết hiệu lực. Không khởi tạo trận hoặc cấp thưởng qua đường đọc này.
+
 ### Cấu hình khởi tạo kỹ năng
 
 Mảng tùy chọn `battleSkills` chứa các bản ghi số theo ID. Mỗi dòng cần `id`, `type` (1, 2, 3 hoặc 5), danh sách ID `before`, `after`, `children`, hệ số `phases` và các cặp [chỉ số 1–30, giá trị] trong `initial`, `growth`. Giữ thứ tự và phần tử lặp trong các danh sách. Tổng hệ số phải bằng 10.000 nếu có. Thiếu `executeCount` dùng 9.999. Xem ca thử tổng hợp trong OwnedAssetTests.

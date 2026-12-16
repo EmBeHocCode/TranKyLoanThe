@@ -95,6 +95,11 @@ public sealed class OwnedAssetTests
             """);
         Reference("copy_small","CREATE TABLE copy_elite(id INTEGER); INSERT INTO copy_elite VALUES(2001)");
         Reference("skill","CREATE TABLE skill(id INTEGER); INSERT INTO skill VALUES(11),(12)");
+        Reference("team","CREATE TABLE team(id INTEGER); INSERT INTO team VALUES(51),(52)");
+        Reference("monster","""
+            CREATE TABLE monster(id INTEGER); INSERT INTO monster VALUES(501),(502);
+            CREATE TABLE monster_tmpl(id INTEGER); INSERT INTO monster_tmpl VALUES(21),(22);
+            """);
         Reference("fightBaseData","""
             CREATE TABLE buffer(id INTEGER); INSERT INTO buffer VALUES(41),(42);
             CREATE TABLE target(id INTEGER); INSERT INTO target VALUES(101),(102);
@@ -163,6 +168,7 @@ public sealed class OwnedAssetTests
         }
         ImportCampaign(campaign);
         var saved=target.Campaign()!.Value;
+        VerifyOpponentImport(target,directory,input,saved.Revision,campaign);
         Assert.Equal(102,saved.Rules.Chapters[0].Stages[0].Id);
         Assert.Equal(6,saved.Rules.Chapters[0].Stages[0].WinCost);
         Assert.Equal(7,saved.Rules.Chapters[0].Stages[0].NormalPlayerReward);
@@ -1135,6 +1141,57 @@ public sealed class OwnedAssetTests
         Assert.Null(fk.ExecuteScalar());
         using var changes = Command(db,null,"SELECT count(*) FROM asset_changes");
         Assert.Equal(8L,changes.ExecuteScalar());
+    }
+
+    private void VerifyOpponentImport(AssetCatalog target,string directory,string input,string revision,CampaignRules campaign)
+    {
+        var service=new CampaignService(new SqliteCampaignReader(database),target,new SqliteAssetRepository(database),
+            new ConfigCatalog(path+".catalog.sqlite3"));
+        Reject("opponents_unverified",()=>service.Opponents(account,102));
+        var a=new OpponentSlot(5,501,21,12,11);
+        var b=new OpponentSlot(3,502,22,12,11);
+        var first=new StageOpponents(102,51,[a,b]);
+        var second=new StageOpponents(101,52,[a]);
+        void Save(params StageOpponents[] rows)
+        {
+            File.WriteAllText(input,System.Text.Json.JsonSerializer.Serialize(new {version="1.4.4199",campaignOpponents=rows},
+                System.Text.Json.JsonSerializerOptions.Web));
+            target.Initialize(directory,input);
+        }
+        target.Initialize(directory,Path.Combine(AppContext.BaseDirectory,"Fixtures","opponent-reader.fixture.json"));
+        var projected=service.Opponents(account,102);
+        Assert.Equal(first.Members,projected.Team.Members);
+        Assert.Equal(first.TeamId,projected.Team.TeamId);
+        Save(first,second);
+        var displayed=service.Opponents(account,102);
+        Assert.NotEqual(projected.OpponentRevision,displayed.OpponentRevision);
+        Assert.Equal(revision,displayed.CampaignRevision);
+        Assert.Equal(51,displayed.Team.TeamId);
+        Assert.Equal([5,3],displayed.Team.Members.Select(m=>m.Position));
+        Assert.Null(target.Opponents(102,"stale"));
+        Reject("campaign_locked",()=>service.Opponents(account,101));
+        Reject("campaign_locked",()=>service.Opponents(account,104));
+        Reject("missing_character",()=>service.Opponents("missing",102));
+        Save(second,first);
+        Assert.Equal(displayed.OpponentRevision,service.Opponents(account,102).OpponentRevision);
+        Assert.Throws<InvalidDataException>(()=>Save(first));
+        foreach (var bad in new[]{first,second with {StageId=999},second with {TeamId=999},second with {TeamId=51},
+            second with {Members=[]},second with {Members=[a,a]},second with {Members=[a with {Position=1}]},
+            second with {Members=[a with {MonsterId=999}]},second with {Members=[a with {PrototypeId=999}]},
+            second with {Members=[a with {PrototypeId=22}]},second with {Members=[a with {CommonSkill=11}]},
+            second with {Members=[a with {AngrySkill=999}]}})
+        {
+            Assert.Throws<InvalidDataException>(()=>Save(first,bad));
+            Assert.Equal(displayed.OpponentRevision,service.Opponents(account,102).OpponentRevision);
+        }
+        var changed=campaign with {Chapters=[campaign.Chapters[0] with {Level=2},..campaign.Chapters.Skip(1)]};
+        File.WriteAllText(input,System.Text.Json.JsonSerializer.Serialize(new {version="1.4.4199",campaign=changed}));
+        target.Initialize(directory,input);
+        Assert.Null(target.Opponents(102,revision));
+        Assert.Null(target.Opponents(102,target.Campaign()!.Value.Revision));
+        File.WriteAllText(input,System.Text.Json.JsonSerializer.Serialize(new {version="1.4.4199",campaign}));
+        target.Initialize(directory,input);
+        Assert.Equal(displayed.OpponentRevision,service.Opponents(account,102).OpponentRevision);
     }
 
     private static void VerifyBattleImport(AssetCatalog target,string directory,string input)

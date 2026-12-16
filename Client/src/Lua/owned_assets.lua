@@ -272,7 +272,20 @@ return function(host, controller, layout, open, close, notify, unavailable, curr
                     cell:getUIByName("Label_breakLevel"):setVisible(false)
                     cell:getUIByName("Panel_attribute"):setVisible(false)
                     icon(cell:getUIByName("Image_icon"),record.small_pic)
-                    cell:addEvent({Panel_87=unavailable})
+                    cell:addEvent({Panel_87=function()
+                        if popup or not current(panel) then return end
+                        local info=layout("UI_armAndTreasure_main")
+                        popup=info
+                        require("scripts/equipment_detail").bind(host,layout,info,entry,record,snapshot,profile,{
+                            active=function() return current(panel) and popup==info end,
+                            dismiss=dismiss,unavailable=unavailable,
+                            message=function(text) notify("Trang bị",text) end,
+                            refresh=function()
+                                if not sync() then failure(); return end
+                                equipment(false)
+                            end})
+                        panel.root:addChild(info.root,10)
+                    end})
                     return cell
                 end)
                 fragments(panel,parts,"equipment",snapshot,function() equipment(true) end)

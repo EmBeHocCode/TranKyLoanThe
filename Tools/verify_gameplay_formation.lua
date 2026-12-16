@@ -284,7 +284,11 @@ data.row = function(db, kind, id)
         return {exp_0="0",exp_1="10",exp_2="10",exp_3="10",exp_4="10",exp_5="10",exp_6="10",exp_7="2",exp_8="20"}
     end
     if db=="affix" then return {display_name="Attribute "..id,type=id==11 and "2" or "1"} end
-    if kind=="item_arm" then return {name="Arm",base_ids="11|250,1|8",grow_ids="1|2"} end
+    if kind=="item_arm" then return {name="Arm",base_ids="11|250,1|8",grow_ids="1|2",type="2",
+        des="Fixture equipment",en_id="1",strength_gift="8|1002,2|1001,5|1003"} end
+    if kind=="level_limit" then return {item_enhance_lv_factor="12500|1|10"} end
+    if kind=="herogift" then assert(id==1003); return {name="Next",des="Fixture"} end
+    if kind=="equip_lv_up" then assert(id==1); return {en_lv_3="2|9",en_lv_4="3|4",en_lv_5="5"} end
     if db=="hero_progress" then
         assert(id==701)
         return {progress_item_cost="10010|2",progress_new_item_id="10012|1",progress_hero_cost="800|1",
@@ -391,6 +395,17 @@ assert(requests[#requests-1][1]=="beginCompose" and requests[#requests-1][2][1]=
 assert(lobby.close())
 lobby.equipment()
 local equipment=opened.UI_Bag_ArmPanel
+do
+    opened.UI_Bag_ArmCell.events.Panel_87()
+    local window=opened.UI_armAndTreasure_main
+    assert(not window:getUIByName("Button_discharge").visible)
+    assert(opened.UI_Tips_ArmDesCell:getUIByName("Label_des").text=="Fixture equipment")
+    local count=#requests
+    press(window:getUIByName("Button_label1"))
+    assert(#requests==count)
+    window.events.Button_back()
+    assert(window.root.removed)
+end
 assert(equipment:getUIByName("Label_limitNum2").text=="/2")
 equipment.events.Button_addLimit()
 payload.ownedAssets.equipmentCapacity=5
@@ -468,6 +483,60 @@ local wear=requests[#requests-2]
 assert(wear[1]=="beginChangeEquipment" and wear[2][1]==2 and wear[2][2]==first and wear[2][3]==arm.id)
 assert(wear[2][4]=="42" and wear[2][5]=="3" and wear[2][6]==1)
 arm.heroId,arm.position,arm.revision=first,2,"4"
+do
+    opened.UI_heroFormation_hero3.events.Image_slot1()
+    local window=opened.UI_armAndTreasure_main
+    local info=opened.UI_armAndTreasure_mainItem
+    assert(#info:getUIByName("ListView_info").children==2)
+    assert(not opened.UI_Tips_ArmStrengthCell:getUIByName("Button_strength").visible)
+    local price={equipmentId=arm.id,templateId=arm.templateId,equipmentRevision="4",revision="42",
+        configRevision=string.rep("a",194),level=3,limit=9,currentCost=2,offers={},reason="reinforcement_outcome_unknown"}
+    payload.reinforcementQuote=price
+    failure="reinforcement_unverified"
+    press(window:getUIByName("Button_label1"))
+    local readOnly=assert(opened.UI_armAndTreasure_strength)
+    assert(notices[#notices]:find("Chỉ xem",1,true))
+    local before=#requests
+    readOnly.events.Button_one_times()
+    readOnly.events.Button_multile_times()
+    assert(#requests==before)
+    failure=nil
+    press(window:getUIByName("Button_label3"))
+    price.currentCost=9
+    press(window:getUIByName("Button_label1"))
+    assert(notices[#notices]:find("Bảng phí",1,true) and opened.UI_armAndTreasure_strength==readOnly)
+    price.currentCost=2
+    press(window:getUIByName("Button_label1"))
+    local page=assert(opened.UI_armAndTreasure_strength)
+    assert(info.root.removed and page:getUIByName("Label_level").text=="3/9")
+    assert(page:getUIByName("Label_next_level").text=="4/9" and page:getUIByName("Label_cost").text=="2")
+    assert(page:getUIByName("Label_talent").text:find("Next",1,true))
+    assert(#page:getUIByName("ListView_att").children==2)
+    assert(opened.UI_armAtt_cell:getUIByName("Label_add_att").text=="+2")
+    local count=#requests
+    page.events.Button_one_times()
+    assert(#requests==count and notices[#notices]:find("quy tắc",1,true))
+    price.reason=nil
+    price.offers={{mode="single",targetLevel=5,copper=2,affordable=true},
+        {mode="multi",targetLevel=6,copper=9,affordable=true}}
+    page.events.Button_multile_times()
+    assert(#requests==count and notices[#notices]:find("Bảng phí",1,true))
+    price.offers[2].copper=10
+    failure="insufficient_copper"
+    page.events.Button_multile_times()
+    assert(requests[#requests][1]=="beginReinforce" and requests[#requests][2][3]=="multi")
+    assert(notices[#notices]:find("Không đủ bạc",1,true))
+    failure=nil
+    press(window:getUIByName("Button_label3"))
+    count=#requests
+    page.events.Button_one_times()
+    assert(#requests==count and page.root.removed)
+    press(window:getUIByName("Button_label1"))
+    opened.UI_armAndTreasure_strength.events.Button_one_times()
+    local sent=requests[count+2]
+    assert(sent[1]=="beginReinforce" and sent[2][1]==arm.id and sent[2][2]=="4")
+    assert(sent[2][3]=="single" and sent[2][4]=="42" and sent[2][5]==price.configRevision and window.root.removed)
+end
 do
     local gear=payload.ownedAssets.equipment
     gear[2]={id="9007199254740996",templateId=113001,equipType=2,revision="3",heroId="1",position=2}
@@ -702,11 +771,12 @@ data.row=function(_,kind,id)
     end
     if kind=="activity" then assert(id==2); return {function_node_id="4"} end
     if kind=="activity_grow_up" then return {lv=tostring(id),open_lv="1",reward="1|0|8",reward_after="5|500|1,4|50001|6"} end
-    if kind=="level_limit" then assert(id==1); return {hero_lv_factor="12500|1|30"} end
+    if kind=="level_limit" then assert(id==1); return {hero_lv_factor="12500|1|30",item_enhance_lv_factor="15000|1|10"} end
+    if kind=="equip_lv_up" then assert(id==1); return {en_lv_0="2|7",en_lv_1="3",en_lv_2="",unrelated="omitted"} end
     if kind=="bag" then return {base_bag_storage="6",buy_storage="2",buy_storage_limit="3",
         buy_storage_price="1|2,3|5"} end
     if kind=="vip" then assert(id==1000); return {increase_hero_storage="0",increase_arm_storage="2"} end
-    if kind=="item_arm" then return {type="2",if_exp="0",if_not_equip=id==1 and "0" or nil,
+    if kind=="item_arm" then return {type="2",if_exp="0",if_not_equip=id==1 and "0" or nil,en_id="1",
         base_ids="1|8",grow_ids="1|2"} end
     return {composit_hero_id="500",prototype="501",progress_id=id==500 and "701" or "702",exp_id="1",frag_count="3",composit_id="113001",
         show_base_attr="1|4|5|9",base_attrs="1|100,4|15",grow_attrs="1|2.5",progress_attrs="1|4.25",
@@ -721,6 +791,9 @@ assert(not encoded.token and not encoded.fragments[1].private_field and encoded.
 assert(encoded.levels.itemExp["10010"]==7 and encoded.levels.curves["1"][2]==20)
 assert(encoded.levels.heroCurves["501"]==1 and not encoded.levels.payments)
 assert(encoded.levels.factor[1]==12500 and encoded.levels.factor[2]==1)
+assert(encoded.reinforcement.templateCurves["1"]==1 and encoded.reinforcement.factor[1]==15000)
+assert(encoded.reinforcement.curves["1"]["0"]==2 and encoded.reinforcement.curves["1"]["1"]==3)
+assert(not encoded.reinforcement.outcomes and not encoded.reinforcement.curves["1"].unrelated)
 assert(#encoded.evolution==1 and encoded.evolutionSkipped==1 and encoded.evolution[1].ruleId==701)
 assert(encoded.attributeSkipped==1 and encoded.attributes.heroes["500"].gifts["1"].additions[2][2]==3)
 assert(encoded.attributes.arms["1"].grow["1"]==2 and encoded.attributes.weights["4"]==0.5)

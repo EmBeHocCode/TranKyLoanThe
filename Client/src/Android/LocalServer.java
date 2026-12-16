@@ -35,6 +35,8 @@ final class LocalServer {
     private String assets;
     private String level;
     private String evolution;
+    private String reinforcement;
+    private static final String REINFORCEMENT="/api/local-dev/v1/equipment/reinforcement";
     private String growth;
 
     synchronized boolean authenticate(String username, String password, boolean register) {
@@ -130,6 +132,28 @@ final class LocalServer {
 
     synchronized String levelResult() { return level; }
     synchronized String evolutionResult() { return evolution; }
+    synchronized String reinforcementResult() { return reinforcement; }
+
+    synchronized boolean readReinforcement(String item) {
+        String session=bearer;
+        if (session==null) return false;
+        return begin(() -> {
+            JSONObject quote=request("GET",REINFORCEMENT+"?equipmentId="+Long.parseLong(item),session,null);
+            for (String key : new String[]{"equipmentId","equipmentRevision","revision"})
+                quote.put(key,Long.toString(quote.getLong(key)));
+            Result result=new Result("ok",null,null);
+            result.reinforcement=quote.toString();
+            return result;
+        });
+    }
+
+    synchronized boolean reinforce(String item, String itemRevision, String mode, String revision, String config) {
+        String session=bearer;
+        if (session==null || !("single".equals(mode) || "multi".equals(mode))) return false;
+        return begin(() -> mutate(session,REINFORCEMENT,new JSONObject()
+            .put("equipmentId",Long.parseLong(item)).put("equipmentRevision",Long.parseLong(itemRevision))
+            .put("mode",mode).put("revision",Long.parseLong(revision)).put("configRevision",config)));
+    }
 
     synchronized boolean readEvolution(String hero) {
         String session = bearer;
@@ -360,6 +384,7 @@ final class LocalServer {
                 level = null;
                 growth = null;
                 evolution = null;
+                reinforcement = null;
             }
             if (result.bearer != null) bearer = result.bearer;
             if (result.profile != null) profile = result.profile;
@@ -370,6 +395,7 @@ final class LocalServer {
             if (result.level != null) level = result.level;
             if (result.growth != null) growth = result.growth;
             if (result.evolution != null) evolution = result.evolution;
+            if (result.reinforcement != null) reinforcement = result.reinforcement;
             return result.status;
         } catch (InterruptedException failure) {
             Thread.currentThread().interrupt();
@@ -392,6 +418,7 @@ final class LocalServer {
         level = null;
         growth = null;
         evolution = null;
+        reinforcement = null;
         if (pending != null) pending.cancel(true);
         pending = null;
         if (ending != null) {
@@ -513,6 +540,7 @@ final class LocalServer {
         String level;
         String growth;
         String evolution;
+        String reinforcement;
 
         Result(String status, String bearer, String profile) {
             this(status, bearer, profile, null);

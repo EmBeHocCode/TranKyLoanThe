@@ -496,25 +496,13 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         local selectArm
         local function showWorn(item)
             local info = layout("UI_armAndTreasure_main")
-            local base = modules("ArmExtMainPanel")
-            local actions = base.createEventTable({closeHandler=dismiss,disChangeArmHandler=function() submit(item,0) end,
-                changeArmHanlder=function()
-                    if active() and chooser==info then selectArm(nil,item.position,item) end
-                end})
-            for key in pairs(actions) do
-                if key~="Button_back" and key~="Button_discharge" and key~="Button_change" then actions[key]=unavailable end
-            end
-            for i=1,5 do actions["Button_label"..i]=unavailable end
-            info:addEvent(actions)
-            info:addTouchBeginSoundMap(base.createTabSound())
-            info:getUIByName("Label_name"):setText(metadata(item).name or ("#"..item.templateId))
-            info:getUIByName("Label_owner"):setText(hero.name)
-            info:getUIByName("Label_gradeNum"):setText(type(item.level)=="number" and tostring(item.level) or "")
-            info:getUIByName("Label_pinzhi"):setVisible(false)
-            info:getUIByName("Button_discharge"):setVisible(true)
-            info:getUIByName("Button_change"):setVisible(true)
-            info.root:setTouchEnabled(true)
             chooser=info
+            require("scripts/equipment_detail").bind(host,layout,info,item,metadata(item),inventory,profile,{
+                owner=hero.name,active=function() return active() and chooser==info end,
+                dismiss=dismiss,message=message,unavailable=unavailable,
+                refresh=function() load(slot.slot,false) end,
+                takeOff=function() if active() and chooser==info then submit(item,0) end end,
+                change=function() if active() and chooser==info then selectArm(nil,item.position,item) end end})
             parent.root:addChild(info.root,10)
         end
         selectArm = function(_,kind,previous)

@@ -76,8 +76,7 @@ local function reader(modules)
     return affix
 end
 
-function attributes.armLabels(modules,environment,state,cell,gear,record)
-    if type(gear.baseAttributes)~="table" or type(gear.level)~="number" then return end
+function attributes.armRows(modules,gear,record)
     local affix=reader(modules)
     local factors=attributes.arm(record)
     local rows={}
@@ -86,9 +85,15 @@ function attributes.armLabels(modules,environment,state,cell,gear,record)
         local value=assert(gear.baseAttributes[id])
         local expected=factors.base[id]+(gear.level-1)*(factors.grow and factors.grow[id] or 0)
         assert(value==expected and affix:getRowById(entry[1]).type)
-        rows[#rows+1]={entry[1],value}
+        rows[#rows+1]={entry[1],value,factors.base[id]+gear.level*(factors.grow and factors.grow[id] or 0)}
     end
     for id in pairs(gear.baseAttributes) do assert(factors.base[id]) end
+    return rows,affix
+end
+
+function attributes.armLabels(modules,environment,state,cell,gear,record)
+    if type(gear.baseAttributes)~="table" or type(gear.level)~="number" then return end
+    local rows,affix=attributes.armRows(modules,gear,record)
     environment.databaseManager={affixReader=affix}
     state.image_bg=cell:getUIByName("Image_bg")
     state:addAttr(rows)

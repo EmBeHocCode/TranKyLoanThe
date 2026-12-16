@@ -20,6 +20,8 @@ LAYOUTS = (
     "UI_heroDetail_detailBg", "UI_heroDetail_attr",
     "UI_heroFormation_hero3", "UI_heroFormation_armChoose", "UI_heroFormation_armChooseItem",
     "UI_armAndTreasure_main", "UI_current_buy",
+    "UI_armAndTreasure_strength", "UI_armAtt_cell", "UI_armAndTreasure_mainItem",
+    "UI_Tips_ArmStrengthCell", "UI_Tips_ArmDesCell",
     "UI_activity_commonMenu", "UI_activity_activityCell", "UI_activity_levelGift", "UI_activity_levelGiftCell",
 )
 
@@ -39,7 +41,10 @@ def verify_attribute_math(assets):
     vm.execute("AttrConst=_G")
     for file, functions in (("modules/heroFormation/AttrCalculateUtil", ("_getAttr", "getFc")),
                             ("struct/hero/HeroInfo", ("_getValue", "getAttr_newHero")),
-                            ("struct/item/ArmItem", ("_calculateAttrBase",))):
+                            ("struct/item/ArmItem", ("_calculateAttrBase",)),
+                            ("gamedata/UserData", ("getLevelLimit",)),
+                            ("dbReader/EquipLvUpReader", ("getCopper","getTotalCopper")),
+                            ("modules/arm/ArmProxy", ("onReinforceResponse","onMultiTimesReinforceResponse"))):
         source = (root / (file + ".lua")).read_text(encoding="utf-8-sig")
         for name in functions:
             vm.execute(re.search(r"^function " + name + r"\(.*?^end\b", source, re.M | re.S)[0])
@@ -57,6 +62,23 @@ def verify_attribute_math(assets):
         assert(getAttr_newHero(h,1,{base_attrs_map={100},grow_attrs_map={2.5},progress_attrs_map={4.25}})==111)
         assert(_calculateAttrBase({dbItem={attrBaseMap={8},attrGrowMap={2}}},1,3)==12)
         assert(_calculateAttrBase({dbItem={attrBaseMap={8},attrGrowMap={2}}},1,0)==6)
+        assert(getLevelLimit({level=7},{12500,1,10})==9 and getLevelLimit({level=3},{15000,1,5})==5)
+        local charge
+        local reader={getCopper=getCopper,getRowById=function(_,id)
+            assert(id==1)
+            return {en_lv_0={1},en_lv_1={3},en_lv_2={4},en_lv_3={2},en_lv_4={3}}
+        end}
+        g.databaseManager.equipLvUpReader=reader
+        g.mainData.userdata={delCopper=function(_,n) charge=n end}
+        g.guideManager={register=function() end}
+        g.noteConst={}
+        sendNotification=function() end
+        local arm={dbItem={en_id=1},reinforce_level=0,setReinforceLevel=function(self,n) self.reinforce_level=n end,
+            addReinforceCost=function(_,n) assert(n==charge) end}
+        onMultiTimesReinforceResponse({},{level=3,upLevel=3},nil,arm)
+        assert(arm.reinforce_level==3 and charge==8 and charge==getTotalCopper(reader,1,0,3))
+        onReinforceResponse({},{level=5,upLevel=2},nil,arm,getCopper(reader,1,3))
+        assert(arm.reinforce_level==5 and charge==2)
     """)
 
 
@@ -73,6 +95,7 @@ def verify(apk, assets):
         for path in packaged_layouts:
             assert archive.read(path) == (assets / path).read_bytes(), path
         for relative in ("database/activity.db", "database/level_limit.db", "database/priceicon.db", "database/hero_progress.db",
+                         "database/equip_lv_up.db",
                          "database/affix.db", "database/hero_interface.db", "database/herogift.db",
                          "jsonUI/publicSource/big/public_big_dengjilibao.pvr.ccz",
                          "jsonUI/uiSourcePkg/UI_activity.plist", "jsonUI/uiSourcePkg/UI_activity.pvr.ccz",
@@ -100,7 +123,7 @@ def verify(apk, assets):
         lua_files = ["formation_controls", "hero_view", "hero_portraits", "controller", "lobby_controls",
                      "item_bag", "profile_frames", "ui/TabButtonList", "client_data",
                      "owned_assets", "feature_catalog_export", "version", "growth_rewards", "hud_status",
-                     "game/dbReader/LevelUpExpReader", "hero_evolution", "hero_attributes"]
+                     "game/dbReader/LevelUpExpReader", "hero_evolution", "hero_attributes", "equipment_detail"]
         lua_files.extend(path[len("assets/scripts/"):-4] for path in entries
                          if path.startswith("assets/scripts/controllers/") and path.endswith(".lua"))
         sources = {name: archive.read(f"assets/scripts/{name}.lua").decode("utf-8") for name in lua_files}

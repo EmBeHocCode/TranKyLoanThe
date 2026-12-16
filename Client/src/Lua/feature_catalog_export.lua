@@ -190,12 +190,23 @@ local function project(folder)
     local attributes=require("scripts/hero_attributes")
     local hasAttributes,projection=pcall(attributes.interface)
     local gear,arms = {},{}
+    local reinforcement=require("scripts/equipment_detail")
+    local prices={templateCurves={},curves={}}
+    local haveLimits,limits=pcall(reinforcement.limits)
     local hasGear = pcall(function()
         for _, id in ipairs(data.ids("item","item_arm")) do
             local row = data.row("item","item_arm",id)
             local kind, exp, blocked = tonumber(row.type), tonumber(row.if_exp), tonumber(row.if_not_equip)
             if kind and kind >= 1 and kind <= 4 and (exp==0 or exp==1) and (blocked==0 or blocked==1) then
                 gear[#gear+1] = {templateId=id,type=kind,ifExp=exp,ifNotEquip=blocked}
+                if haveLimits and exp==0 and blocked==0 and tonumber(row.en_id) then
+                    local ok=pcall(function()
+                        local key=tostring(number(row.en_id))
+                        prices.curves[key]=prices.curves[key] or reinforcement.prices(tonumber(key))
+                        prices.templateCurves[tostring(id)]=tonumber(key)
+                    end)
+                    if not ok then result.reinforcementSkipped=(result.reinforcementSkipped or 0)+1 end
+                end
                 if hasAttributes and exp==0 and blocked==0 then
                     local valid,factors=pcall(attributes.arm,row)
                     if valid then arms[tostring(id)]=factors end
@@ -204,6 +215,10 @@ local function project(folder)
         end
     end)
     if hasGear and #gear > 0 then result.equipment = gear else result.equipmentUnavailable=true end
+    if hasGear and next(prices.templateCurves) then
+        prices.factor=limits
+        result.reinforcement=prices
+    else result.reinforcementUnavailable=true end
     -- A hero can be obtained without a soul recipe. Share the existing indexed
     -- hero walk with evolution and attributes, keeping only numeric EXP data.
     local hasLevels,rules=pcall(levels,data)

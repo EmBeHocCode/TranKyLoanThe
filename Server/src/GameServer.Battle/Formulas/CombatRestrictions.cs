@@ -16,6 +16,7 @@ namespace TranKyLoanThe.GameServer.Battle
         }
 
         private readonly SortedDictionary<int,Entry> active=new SortedDictionary<int,Entry>();
+        internal readonly SortedDictionary<int,BuffTiming> Timings=new SortedDictionary<int,BuffTiming>();
         private int lastKey;
         public long Common { get; private set; }
         public long Angry { get; private set; }
@@ -58,6 +59,7 @@ namespace TranKyLoanThe.GameServer.Battle
         {
             if (!active.TryGetValue(key,out var entry)) return false;
             active.Remove(key);
+            Timings.Remove(key);
             Common-=entry.Common;
             Angry-=entry.Angry;
             Trigger-=entry.Trigger;

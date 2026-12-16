@@ -112,13 +112,21 @@ Khối `trigger.target` theo bảng target của fightBaseData gồm `id`, `type
 
 Chỉ dùng trạng thái từng trận. Không ghi bộ đếm vào Player DB. BindRanges chọn một lần theo thứ tự đầu đợt và giữ đúng đối tượng vai trò. Thiếu phạm vi sẽ chặn bước này. Hệ thống gọi phải cung cấp thứ tự chủ sở hữu, dữ liệu đội đối thủ, trạng thái buff và RNG. Kiểm thử dùng đội tổng hợp. Chưa tự tạo các đầu vào này từ trận thật.
 
-### Buff độc lập có hiệu lực ngay
+### Buff có hiệu lực ngay
 
 Nhập `battleBuffs` cùng `battleSkills` trong một revision. Khi có nhóm buff, phải đủ chính xác tập ID trước và sau kỹ năng. Kiểm `id` ở buffer, `effectState` ở buff_condition. Không cho thay thế nhóm đã duyệt bằng bản thiếu ID. Định dạng cũ chỉ có danh sách kỹ năng vẫn đọc được.
 
-Hiện chỉ nhận bản chiếu số đã rà soát cho `sameCastType=1`, `effectTrigger=0`. Các trường cần có gồm jingli, banCommon, banAngry, banTrigger, force và durations theo thứ tự [số vòng, trọng số]. Giới hạn ở trạng thái cơ bản 1, 4, 5, 9, 10, 13 và né 163. Với 163, cần unlimited bằng 1 hoặc unlimited bằng 0 kèm charges. Ví dụ tổng hợp ở VerifyBattleImport trong OwnedAssetTests. Reader Dev chưa tự xuất nhóm này.
+Hiện chỉ nhận bản chiếu số đã rà soát cho `effectTrigger=0`. Các trường cần có gồm jingli, banCommon, banAngry, banTrigger, force và durations theo thứ tự [số vòng, trọng số]. Giới hạn ở trạng thái cơ bản 1, 4, 5, 9, 10, 13 và né 163. Với 163, cần unlimited bằng 1 hoặc unlimited bằng 0 kèm charges. Ví dụ tổng hợp ở VerifyBattleImport trong OwnedAssetTests. Reader Dev chưa tự xuất nhóm này.
 
-BuffTiming nhận đầu vào sau khi đã kiểm miễn nhiễm và điều kiện thêm, chưa giải quyết các bước này. Không áp dụng cho biểu thức động, thay thế, tăng thời hạn, kích hoạt theo sự kiện, điều kiện xóa khác hoặc thay đổi thuộc tính. Không dùng dữ liệu thử để bật giao dịch thật.
+| sameCastType | Cách xử lý trong nhóm trạng thái đã hỗ trợ |
+|---|---|
+| 1 | Cùng tồn tại độc lập. |
+| 2 | So theo prototype, priority rồi tích baseCount và số vòng còn lại. Loại ứng viên có ưu tiên thấp nhất, khi bằng nhau xét khóa lớn nhất trước. Phải biết prototype của tất cả bản ghi và số đếm của ứng viên có thể hòa ưu tiên. |
+| 3 | Cùng ID thì tăng baseCount và nạp lại thời hạn. |
+| 4 | Cùng ID tối đa limit bản. Chỉ thay nếu thời hạn mới dài hơn bản ngắn nhất, hòa thời hạn cũ thì chọn khóa nhỏ nhất. |
+| 5 | Cùng ID thì tăng thời hạn. Cả 3 và 5 đều đặt về 2 nếu thời hạn ban đầu bằng 1. |
+
+BuffImmunity nhận trạng thái miễn nhiễm có sẵn theo type, specialImmune, ID hiệu ứng, ID buff và danh sách bẩm sinh. Khi truyền null, bên gọi phải đã xét miễn nhiễm. Chưa xử lý tiêu hao lượt miễn nhiễm, biểu thức động, kích hoạt theo sự kiện, điều kiện xóa khác hoặc thay đổi thuộc tính. Không dùng dữ liệu thử để bật giao dịch thật.
 
 ### EXP chủ tướng sau thắng ải thường
 

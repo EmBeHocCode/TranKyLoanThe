@@ -457,11 +457,64 @@ end
 timings=[[rate,flag,hit,weight,timed(rate,flag,hit,weight).decode('ascii')]
          for rate,flag,hit in [(0,0,0),(4500,0,4501),(4500,0,4500),(10000,0,10000),(0,1,9999)]
          for weight in (1,2,4,5,6)]
+buff_vm.execute(slices('manager/BuffManager',['chackIsimmune','chackIsAllowAdd','checkIsBan','getBuffByID',
+    'getBuffByOriginalID','addBuffByOverrideRuleTwo','addBuffByOverrideRuleFour','addBuff']))
+stack=buff_vm.execute(b"""
+LuaAssert=assert
+local function noop() end
+local hero={buffsArray={},buffIDsArray={},getImmunedBuffIdById=noop,showDeclareCharacter=noop,teamId=1,
+    checkBuffStates=roleCheck}
+local trace,key,weight
+function createManualBuff(_,_,data)
+    local buff={key_id=key,buffData=data,base_count=data.base_count,changeAttribute=noop,removeBuffRes=noop}
+    createMaxRoundNum(buff)
+    return buff
+end
+function addToHero(h,buff)
+    h.buffsArray[buff.key_id]=buff
+    local id=buff.buffData.id
+    h.buffIDsArray[id]=(h.buffIDsArray[id] or 0)+1
+end
+function removeBuffByID(h,k)
+    local id=h.buffsArray[k].buffData.id
+    h.buffIDsArray[id]=h.buffIDsArray[id]-1
+    h.buffsArray[k]=nil
+end
+_FIGHTLOGIC={getSkillRateByTeamId=getSkillRateByTeamId}
+fightRandomSeed={next=function(_,lo,hi,tag)
+    table.insert(trace,tag)
+    return tag=='R_3' and 10000 or weight
+end}
+return function(index,id,kind,prototype,priority,count,draw,immune)
+    local data={id=id,same_cast_type=kind,prototype_id=prototype,overlap_piority=priority,base_count=count,
+        same_type=2,type=id%2+1,effect_state=4,special_immune_buff_id=77,last_rounds={{1,1},{2,1},{3,1}}}
+    g.databaseManager={bufferReader={getInfoById=function() return data end}}
+    hero.immuneBuffIds=immune==3 and {{77}} or immune==4 and {{4}} or {}
+    hero.immuneBuffRealIds=immune==5 and {{id}} or {}
+    hero.immuneIds=immune==6 and {4} or {}
+    hero.buffStates={is_ImmuneBuff=immune==1 and 1 or 0,is_ImmuneDebuff=immune==2 and 1 or 0}
+    trace,key,weight={},index,draw
+    addBuff(hero,hero,id,1,2,{},1)
+    table.insert(trace,'A')
+    for i=1,index do
+        local b=hero.buffsArray[i]
+        if b then table.insert(trace,table.concat({i,b.buffData.id,b.base_count,b.last_rounds},'/')) end
+    end
+    return table.concat(trace,',')
+end
+""")
+attempts=[(41,1,1,0,1,1,2),(40,1,1,0,1,1,1)]
+attempts+=[(40+i%2,1,1,0,1,1,i) for i in (3,4,5,6)]
+attempts+=[(40,1,1,2,1,2,0),(40,1,1,2,1,2,0),(42,2,1,1,2,3,0),
+           (43,2,1,2,1,1,0),(44,2,1,2,2,1,0),(45,2,1,3,1,1,0)]
+attempts+=[(50+kind,kind,kind,0,1,w,0) for kind,draws in [(3,[1,2,3]),(4,[1,1,1,3,2]),(5,[1,3,3])]
+           for w in draws]
+stacks=[[*a,stack(i,*a).decode('ascii')] for i,a in enumerate(attempts,1)]
 with args.output.open('x',encoding='utf8') as file:
     json.dump({'data_kind':'synthetic_inputs_original_luajit_outputs','cases':cases,
                'power':{'terms':terms,'expected':fc},'chapterStars':stars,'endings':endings,
                'playerProgress':progress,'skillSetup':skills,'triggerEvents':triggers,'targetSelection':targets,
-               'randomStreams':streams,'buffStates':buffs,'buffTiming':timings},file,indent=2)
+               'randomStreams':streams,'buffStates':buffs,'buffTiming':timings,'buffStack':stacks},file,indent=2)
     file.write('\n')
 print(f'{len(cases)+1} formula cases, {len(stars)} chapter transitions, {len(endings)} endings, {len(progress)} player EXP cases')
 print(f'{len(skills)} skill initialization cases with synthetic rows')
@@ -470,3 +523,4 @@ print(f'{len(targets)} target selection cases with synthetic roles')
 print(f'{len(streams)} streams of 1024 original LuaJIT draws')
 print(f'{len(buffs)} buff transitions with synthetic effect data')
 print(f'{len(timings)} independent buff hit and duration cases')
+print(f'{len(stacks)} sequential immunity and replacement attempts')

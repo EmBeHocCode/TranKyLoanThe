@@ -1240,6 +1240,29 @@ public sealed class OwnedAssetTests
             Assert.Throws<InvalidDataException>(()=>Buffs(bad));
             Assert.Equal(prior,target.BattleSkills()!.Value.Revision);
         }
+        string Policy(int mode,string fields)=>restrictions.Replace("\"sameCastType\":1",
+            $"\"sameCastType\":{mode},\"prototype\":15,\"priority\":2,\"type\":2,\"specialImmune\":0"+fields);
+        var replace=Policy(2,",\"baseCount\":1");
+        var peer=dodge.Replace("\"id\":42","\"id\":42,\"prototype\":15,\"priority\":2");
+        foreach (var blocked in new[]{replace+","+dodge,replace+","+peer,Policy(3,"")+","+dodge,
+            Policy(4,",\"limit\":0")+","+dodge,Policy(6,"")+","+dodge})
+        {
+            Assert.Throws<InvalidDataException>(()=>Buffs(blocked));
+            Assert.Equal(prior,target.BattleSkills()!.Value.Revision);
+        }
+        Buffs(replace+","+peer.Replace("\"priority\":2","\"priority\":2,\"baseCount\":1"));
+        var replaced=target.BattleSkills()!.Value;
+        Assert.NotEqual(prior,replaced.Revision);
+        var applied=new CombatRestrictions();
+        var priorDodge=BuffTiming.TryApply(replaced.Buffs[42],applied,1001,1,0,10000,random.Next);
+        Assert.NotNull(priorDodge);
+        var blockedByType=new BuffImmunity{BlocksDebuffs=true};
+        Assert.Null(BuffTiming.TryApply(replaced.Buffs[41],applied,1002,1,0,10000,random.Next,blockedByType));
+        Assert.True(priorDodge.Active);
+        Assert.NotNull(BuffTiming.TryApply(replaced.Buffs[41],applied,1002,1,0,10000,random.Next));
+        Assert.False(priorDodge.Active);
+        Assert.Equal(0,applied.ForceDodge);
+        Assert.Equal(1,applied.Trigger);
     }
 
     private void VerifyContentImport(string directory)

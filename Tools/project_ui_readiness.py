@@ -236,8 +236,8 @@ def main():
             if row["id"] == "scope:shared/game/manager":
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (
-                    "BuffManager independent numeric effects only. Verified R_3 and R_4 with 25 synthetic cases. "
-                    "No immunity, overrides, script evaluation or complete manager coverage.")
+                    "BuffManager immediate numeric effects. Verified R_3 and R_4 with 25 synthetic cases, "
+                    "23 sequential attempts covering immunity snapshots and policies 1-5. No finite immunity or script evaluation.")
             if row["id"] == "scope:shared/lib":
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (

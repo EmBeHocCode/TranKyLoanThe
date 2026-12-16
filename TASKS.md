@@ -385,3 +385,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - APK mặc định chưa ký (5f472804fe65), 3.860 mục CRC, 78 layout khớp byte, 53 hợp đồng widget. Chưa kiểm phụ thuộc atlas xuanjiangchangjing, nanzhujue1 và nvzhu1. Tái tạo cả hai ma trận từ APK này, 3.538 dòng không đổi. Không nâng UI_READY.
 - Build/ReleaseVerify-f72ddbb2 chạy 2/2 HTTP, backup và khởi động bản khôi phục không dùng GameAssets. Integrity và FK đạt, khớp 33 bảng người chơi thử (20 dòng), 21 bảng config (515 dòng). Từ chối checksum sai, khác deployment và Runtime đã có. Cổng 5107 và 5112 đã dừng. Chưa kiểm native hoặc triển khai thật.
 - Tiếp theo ưu tiên chuỗi xử lý miễn nhiễm, thứ tự gắn và thay buff, rồi nối nguồn đội hình quái và tiến trình trận. Giữ CONFIG-01, APK-01, MSI-01 và HOST-01.
+
+## VII.2b và A3.3 · 16/12/2026 · Miễn nhiễm và gắn lại hiệu ứng
+
+- PARTIAL. BuffTiming kiểm trạng thái miễn nhiễm trước R_3, xử lý sameCastType 1–5 cho nhóm trạng thái số tức thời. Kiểm ưu tiên, khóa khi hòa, số đếm, làm mới và kéo dài. Chặn catalog thiếu prototype, số đếm khi hòa hoặc giới hạn tích lũy. Chưa xử lý nguồn miễn nhiễm có số lượt, biểu thức và thuộc tính động.
+- 23 lần gắn liên tiếp khớp thứ tự RNG và từng hiệu ứng còn lại với BuffManager trong LuaJIT trên dữ liệu tổng hợp. Build/Tests/20261216-125347396 đạt 69/69. Ma trận công khai giữ nguyên, cập nhật bằng chứng scope:shared/game/manager. Gói f72ddbb giữ nguyên và chưa chứa thay đổi này.
+- Tiếp theo nối đội hình quái theo reader team, monster và monster_tmpl với catalog chiến đấu. Không suy ra đội hình từ tên file hay ID. CONFIG-01 và các giới hạn vận hành vẫn áp dụng.

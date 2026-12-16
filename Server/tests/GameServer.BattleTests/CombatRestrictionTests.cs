@@ -7,6 +7,41 @@ namespace TranKyLoanThe.GameServer.Tests.BattleTests;
 public class CombatRestrictionTests
 {
     [Fact]
+    public void BuffManagerImmunityAndAllFiveSameCastPoliciesMatchLua()
+    {
+        using var fixture=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory,"battle-luajit-4199.json")));
+        var cases=fixture.RootElement.GetProperty("buffStack");
+        Assert.Equal(23,cases.GetArrayLength());
+        var state=new CombatRestrictions();
+        var list=new List<BuffTiming>();
+        int key=0;
+        foreach (var row in cases.EnumerateArray())
+        {
+            var arg=row.EnumerateArray().Take(7).Select(n=>n.GetInt32()).ToArray();
+            var rule=new BuffRule {Id=arg[0],Type=arg[0]%2+1,SameCastType=arg[1],Prototype=arg[2],Priority=arg[3],
+                BaseCount=arg[4],Limit=2,SpecialImmune=77,EffectState=4,EffectTrigger=0,Jingli=0,
+                Force=0,BanCommon=0,BanAngry=0,BanTrigger=1,Durations=[[1,1],[2,1],[3,1]]};
+            var immunity=new BuffImmunity{BlocksBuffs=arg[6]==1,BlocksDebuffs=arg[6]==2};
+            if (arg[6]==3) immunity.States.Add(77);
+            if (arg[6]==4) immunity.States.Add(4);
+            if (arg[6]==5) immunity.BuffIds.Add(rule.Id);
+            if (arg[6]==6) immunity.InnateStates.Add(4);
+            var trace=new List<string>();
+            int Roll(int lo,int hi,string tag)
+            {
+                trace.Add(tag);
+                return tag=="R_3" ? 10000 : arg[5];
+            }
+            var added=BuffTiming.TryApply(rule,state,++key,1,2,10000,Roll,immunity);
+            if (added!=null && !list.Contains(added)) list.Add(added);
+            trace.Add("A");
+            trace.AddRange(list.Where(b=>b.Active).Select(b=>$"{b.Key}/{b.BuffId}/{b.Count}/{b.RoundsLeft}"));
+            Assert.Equal(row[7].GetString(),string.Join(",",trace));
+            Assert.Equal(list.Count(b=>b.Active),state.Trigger);
+        }
+    }
+
+    [Fact]
     public void IndependentBuffRollBoundsAndRoundExpiryFollowLua()
     {
         using var fixture=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory,"battle-luajit-4199.json")));

@@ -73,6 +73,14 @@ public sealed partial class AssetCatalog
                 effects[state.EffectState]=delta;
             }
             if (!referenced.SetEquals(stateIds)) throw new InvalidDataException("Missing buff definition.");
+            if (states.Any(r=>r.SameCastType==2))
+            {
+                if (states.Any(r=>r.Prototype==null))
+                    throw new InvalidDataException("Every potential replacement requires a prototype.");
+                var ranked=states.Where(r=>r.SameCastType==2).Select(r=>(r.Prototype,Priority:r.Priority??0)).ToHashSet();
+                if (states.Any(r=>r.BaseCount==null && ranked.Contains((r.Prototype,r.Priority??0))))
+                    throw new InvalidDataException("Tied buff priorities require explicit counts.");
+            }
         }
         using var previous=Command(db,tx,"""
             SELECT rules_json FROM battle_skill_rules WHERE revision_id=(

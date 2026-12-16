@@ -32,6 +32,8 @@ public sealed record CampaignDeployment(long CharacterId,long Revision,int Chapt
     internal PveDamageRules? Damage { get; init; }
     public int? EntryCost { get; init; }
     public int? WinRemainder=>WinCost-EntryCost;
+    public string? LevelRevision { get; init; }
+    public MainHeroProgress? ProjectedVictory { get; init; }
 
     public long[] MainSlots()
     {
@@ -123,6 +125,8 @@ public sealed partial class CampaignService
             ?? throw new GameFault(409,"stage_locked");
         var terms=Terms(chapter,stageId,policy!.Value.Rules,state.Level,requireDispatchTerms:true);
         if (terms.Cost>profile.Execution) throw new GameFault(409,"insufficient_execution");
+        var (levelRevision,progress)=VictoryProgress(chapter.Kind,terms.Rule,profile.TemplateId,
+            profile.Level,profile.Exp,null,preparing:true);
         var battle=catalog.BattleSkills();
         if (battle?.Grid is not { } grid || battle.Value.Damage==null)
             throw new GameFault(409,"battle_grid_unverified");
@@ -149,6 +153,7 @@ public sealed partial class CampaignService
         if (!members.Any(m=>m.Hero.IsMain)) throw new GameFault(409,"starter_required");
         return new(profile.Uid,profile.Revision,chapter.Id,stageId,policy.Value.Revision,battle.Value.Revision,
             revision,terms.Cost,terms.Remaining,members.AsReadOnly())
-            {Definitions=battle.Value.Definitions,Damage=battle.Value.Damage,EntryCost=terms.Rule.EntryCost};
+            {Definitions=battle.Value.Definitions,Damage=battle.Value.Damage,EntryCost=terms.Rule.EntryCost,
+                LevelRevision=levelRevision,ProjectedVictory=progress};
     }
 }

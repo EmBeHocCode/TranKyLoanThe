@@ -20,6 +20,8 @@ public sealed record OpponentView(string CampaignRevision,string OpponentRevisio
 public sealed record StageQuote(int WinCost,int? EntryCost,int? RequiredLevel,bool? Affordable,int? SweepLabel)
 {
     public int? WinRemainder=>WinCost-EntryCost;
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public string? PlayerExp { get; init; }
 }
 public sealed record CampaignStage(int Id, bool? Open, int Limit, int? Remaining,
     int? Stars=null,int? EliteBits=null,int? MaxStars=null,

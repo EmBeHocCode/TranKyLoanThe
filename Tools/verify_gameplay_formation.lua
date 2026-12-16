@@ -2103,7 +2103,7 @@ do
         older.stages[1].maxStars=1
         assert(not pcall(map.read,older))
         older.stages={{id=102,open=true,stars=2,maxStars=3,limit=3,remaining=2,
-            quote={winCost=5,entryCost=2,winRemainder=3,affordable=true,requiredLevel=1,sweepLabel=2}}}
+            quote={winCost=5,entryCost=2,winRemainder=3,affordable=true,requiredLevel=1,sweepLabel=2,playerExp="21"}}}
         local start=#requests
         local building=activeCell:getUIByName("Panel_building").children[1]
         local function tap() diagnostic=nil; press(building) end
@@ -2163,6 +2163,7 @@ do
         local portrait=info:getUIByName("Image_head")
         assert(portrait.sx==0.5 and portrait.anchor.y==125/portrait:getContentSize().height)
         assert(page:getUIByName("Label_lessNum").text=="2/3" and page:getUIByName("Label_executionNum").text=="5")
+        assert(page:getUIByName("Label_gainExpNum").text=="21")
         assert(page:getUIByName("Button_sweep").text=="Sweep 2" and not page:getUIByName("Button_sweep2").visible)
         local possible=page:getUIByName("ListView_drop").children
         assert(#possible==3,diagnostic)
@@ -2186,6 +2187,13 @@ do
         page.events.Button_sweep1()
         press(head); detail.events.Button_back(); detail.events.Button_formation()
         assert(#notices==count and formations==2 and not previous.root.removed)
+        for _,invalid in ipairs({cjson.null,21,"021","22","21.0"}) do
+            older.stages[1].quote.playerExp=invalid
+            press(passed:getUIByName("Panel_army").children[1])
+            assert(opened.UI_cuplicate_InfoPanel_common:getUIByName("Label_gainExpNum").text=="—")
+            opened.UI_cuplicate_InfoPanel.back()
+        end
+        older.stages[1].quote.playerExp="21"
         previous.events.Button_next()
         assert(previous.root.removed and opened.UI_cuplicate_main~=previous,diagnostic)
         opened.UI_cuplicate_main.events.Button_back()
@@ -2194,13 +2202,14 @@ do
         local previousLevel=view.level
         view.level=32
         elite.passed=1
-        elite.stages={{id=104,open=true,remaining=0,limit=3,stars=2,eliteBits=5,quote={winCost=5,affordable=false}}}
+        elite.stages={{id=104,open=true,remaining=0,limit=3,stars=2,eliteBits=5,quote={winCost=5,affordable=false,playerExp="672"}}}
         press(p:getUIByName("Button_elite"))
         press(opened.UI_cuplicate_chooseItem:getUIByName("Panel_building").children[1])
         local eliteRoad=opened.UI_cuplicate_main
         assert(not eliteRoad.root.removed,diagnostic)
         press(opened.UI_cuplicate_judian:getUIByName("Panel_army").children[1])
         local eliteInfo=assert(opened.UI_cuplicate_InfoPanel_elite,diagnostic)
+        assert(eliteInfo:getUIByName("Label_gainExpNum").text=="—")
         assert(#eliteInfo:getUIByName("ListView_drop").children==0 and diagnostic:find("Campaign display items"))
         assert(eliteInfo:getUIByName("Image_24").portrait=="cuplicate_bg_reward.png")
         assert(eliteInfo:getUIByName("Button_buyNum").visible and not eliteInfo:getUIByName("Button_sweep").visible)

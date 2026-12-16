@@ -45,7 +45,7 @@ GROWTH_SLICES = {
     "scope:base/activity/actGrowUp": "24 indexed tiers. Synthetic claim, frame reuse and mixed rewards. LuaJIT verified PriceIcon offsets leave the quality frame and quantity unchanged. Native render pending.",
 }
 CAMPAIGN_SLICES = {
-    "panel:copyInfo": "Owner-specific cost quote, formation and quota. LuaJIT exercised show_loops order, elite reward previews and original BitArray markers. No live drops, battle, sweep or native acceptance.",
+    "panel:copyInfo": "Owner-specific cost, nominal normal EXP checked against local reward and level, formation and quota. LuaJIT exercised show_loops order, elite reward previews and original BitArray markers. No live drops, battle, sweep or native acceptance.",
     "panel:copyPanel": "Original background, stage and navigation callbacks exercised with fixture snapshots. No native rendering, first-entry persistence, chest receipts or battle launch verified.",
     "module:main/copy": "Synthetic trusted victory settled once, then JVM, HTTP and SQLite verified milestone, roster, gear and level carry. No runtime combat or verified live drops.",
     "scope:base/copy": "Normal and elite selector, 68 LuaJIT star transitions, gate 62 and fixed box fixture. No daily dungeon, combat, sweep, reset or star chest. Native UI pending.",
@@ -314,7 +314,7 @@ def main():
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (
                     "Server terminal wave appraisal verified on 70 LuaJIT cases. Atomic attempts, stamina, stars and owner history. "
-                    "42 LuaJIT player EXP cases, cap and retry verified. One direct synthetic wave persisted with the receipt, "
+                    "42 LuaJIT player EXP cases, cap and retry verified. Level revision checked before dispatch and settlement. One direct synthetic wave persisted with the receipt, "
                     "recomputed using its historical skill catalog and read by the owner over HTTP. Saved formation cells "
                     "and gates checked before charging. Deployment reads progress, balance, worn gear and formation "
                     "together and pins both schedules. Missing entry fee or level blocks dispatch and simulated wins. "

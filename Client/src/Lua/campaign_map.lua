@@ -142,6 +142,7 @@ function map.read(chapter)
             p.stage=stage
             p.sourceCost=tonumber(src.stamina_cost_win)
             p.sourceEntry=tonumber(src.stamina_cost_lose)
+            p.sourceReward=tonumber(src.normal_player_reward)
             p.sourceLimit=tonumber(src.default_limit)
             p.displayItems=src.show_loops
             p.conditions=src.get_star
@@ -244,7 +245,7 @@ function map.render(host,layout,chapter,record,level,active,leave,message,unavai
             if p.infoHeroHalfPic and not model.pictures[p.infoHeroHalfPic] then
                 model.pictures[p.infoHeroHalfPic]=portrait(p.infoHeroHalfPic)
             end
-            return require("scripts/campaign_info")(host,layout,modules,proxy,p,chapter.kind,
+            return require("scripts/campaign_info")(host,layout,modules,proxy,p,chapter.kind,level,
                 present,dismiss,message,unavailable,formation,env.priceIconFactory)
         end
         local ok,child=pcall(render)

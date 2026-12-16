@@ -9,6 +9,13 @@ namespace TranKyLoanThe.GameServer.Modules.Hero;
 // requires an explicit item settlement. Never infer order or excess EXP.
 public sealed class HeroProgression(SqliteAssetRepository assets, AssetCatalog catalog)
 {
+    // CopyProxy.getCopyExp is the nominal reward before level-cap clipping.
+    public static long CampaignReward(int level,int reward)
+    {
+        if (level<1 || reward<0) throw new GameFault(409,"player_reward_unverified");
+        return (long)level*reward;
+    }
+
     // CopyProxy.getCopyExp -> HeroInfo.addExp. exp_0 is included in level 1.
     public static MainHeroProgress CampaignExp(LevelRules rules,int template,int level,long exp,int reward)
     {
@@ -22,7 +29,7 @@ public sealed class HeroProgression(SqliteAssetRepository assets, AssetCatalog c
         long floor=curve.Take(level).Sum(n=>(long)n);
         if (exp<floor || (level==cap ? exp!=floor : exp>=floor+curve[level]))
             throw new GameFault(409,"player_exp_mismatch");
-        long total=exp+(long)level*reward;
+        long total=exp+CampaignReward(level,reward);
         while (level<cap && total>=floor+curve[level])
             floor+=curve[level++];
         if (level==cap) total=floor;

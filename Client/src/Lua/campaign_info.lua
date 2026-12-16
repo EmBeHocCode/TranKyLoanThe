@@ -73,7 +73,18 @@ local function eliteConditions(point,proxy,modules,list)
     for _,root in ipairs(pending) do list:pushBackCustomItem(root) end
 end
 
-return function(host,layout,modules,proxy,point,kind,visible,dismiss,message,unavailable,formation,factory)
+-- BaseCopyInfoSprite displays nominal EXP. The actual credit may be capped.
+-- Compare the server string without rounding a 64-bit product in LuaJIT.
+local function previewExp(amount,reward,level)
+    if type(amount)~="string" or not reward or reward<0 or reward>2147483647 or reward%1~=0
+        or type(level)~="number" or level<1 or level>2147483647 or level%1~=0 then return "—" end
+    local low=reward%1000000*level
+    local high=math.floor(reward/1000000)*level+math.floor(low/1000000)
+    local expected=high==0 and tostring(low) or string.format("%.0f%06d",high,low%1000000)
+    return amount==expected and amount or "—"
+end
+
+return function(host,layout,modules,proxy,point,kind,level,visible,dismiss,message,unavailable,formation,factory)
     local stage=point.stage
     local quote=type(stage.quote)=="table" and stage.quote or nil
     local remaining=type(stage.remaining)=="number" and stage.remaining or nil
@@ -119,7 +130,7 @@ return function(host,layout,modules,proxy,point,kind,visible,dismiss,message,una
     get("Label_gainPrice"):setText(lang("shen_46"))
     get("Label_executionNum"):setText(quote and tostring(quote.winCost) or "—")
     get("Label_gainPriceNum"):setText("—")
-    get("Label_gainExpNum"):setText("—")
+    get("Label_gainExpNum"):setText(normal and quote and previewExp(quote.playerExp,point.sourceReward,level) or "—")
     local reset=remaining==0
     get("Label_lessNumTitle"):setText(lang(reset and "shen_47" or "shen_48"))
     get("Label_lessNum"):setText(remaining and not reset and (remaining.."/"..limit) or "—")

@@ -566,3 +566,10 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - CopyInfo dùng show_loops, DropItemCell_noName, PriceIcon và StarConditionCell. Tách xem trước khỏi cấp vật phẩm. Giữ thứ tự và bản ghi lặp. Dùng BitArray gốc đối chiếu từng điều kiện với eliteBits, không suy diễn từ tổng sao cũ. Kiểm thiếu icon, lệch số sao, bit ngoài phạm vi, nhấn sau khi đóng, thứ tự và số lượng hiển thị bằng fixture.
 - StageRewards-unsigned.apk, cổng thử 5145. 6.009 CRC, 127 module, 96 layout, 72 hợp đồng widget, 73 layout khớp tĩnh và 23 chờ. 15 dòng ma trận cập nhật, không nâng nghiệm thu native. Vẫn còn ba atlas chưa đọc, Java 8 và các điểm chờ CONFIG-01, APK-01, MSI-01, HOST-01.
 - Tiếp theo ghép EXP hiển thị trước trận với cùng công thức của server và kiểm đường cong cấp ở bước chuẩn bị.
+
+## IX.5, XII.9–10 · 17/12/2026 · EXP dự kiến và quyết toán
+
+- PARTIAL. Thông tin ải thường đối chiếu chuỗi playerExp với cấp và hệ số reader. Tinh anh, thiếu hoặc lệch dữ liệu hiển thị “—”. Chuẩn bị trận tính phần thực nhận theo trần và gắn revision bảng cấp. Ghi thắng kiểm lại trước khi trừ phí. Thử đổi bảng, rollback và gửi lại biên nhận đạt.
+- Build/Tests/20261216-191447860 qua 101/101 test, 0 lỗi và cảnh báo .NET, 42 ca EXP so LuaJIT. HTTP 5146 trên bản sao fixture cho 401/404/200, cấp 2 dự kiến 44, EXP lưu vẫn 22, kiểm FK và integrity hai DB đạt, host đã dừng. LuaJIT kiểm thêm 30 cặp đúng và 30 sai tới (2^31−1)^2.
+- StageExp-unsigned.apk qua 6.009 CRC, 127 module, 96 layout, 72 hợp đồng widget. 23 layout chờ, 3 atlas chưa đọc, Java 8 còn cảnh báo. Cập nhật bằng chứng hai dòng nội bộ, 3.538 trạng thái công khai giữ nguyên. Chưa có nghiệm thu Cocos, không đổi các mục chờ.
+- Tiếp theo đối chiếu điều kiện càn quét với dữ liệu tiến độ và lượt của chủ nhân vật, giữ chặn cấp thưởng chưa có bảng rơi.

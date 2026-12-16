@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using TranKyLoanThe.GameServer.Persistence;
 using TranKyLoanThe.GameServer.Protocol;
+using TranKyLoanThe.GameServer.Modules.Hero;
 
 namespace TranKyLoanThe.GameServer.Modules.Campaign;
 
@@ -65,13 +66,13 @@ public sealed partial class CampaignService(SqliteCampaignReader reader, AssetCa
 
     // BaseCopyInfoSprite._refreshAddTimes displays the unadjusted batch
     // when zero runs are affordable. That label is not a purchase or a grant.
-    private static StageQuote? Quote(StageRule rule,long? execution,int? remaining,int? stars)
+    private static StageQuote? Quote(StageRule rule,int kind,CampaignSnapshot state,int? remaining,int? stars)
     {
         if (rule.Id==100001 || rule.WinCost is not int cost || cost<0 ||
             rule.EntryCost<0 || rule.EntryCost>cost || rule.RequiredLevel<0) return null;
         int? label=null;
         bool? affordable=null;
-        if (execution is long balance && balance>=0)
+        if (state.Execution is long balance && balance>=0)
         {
             affordable=balance>=cost;
             if (cost>0 && remaining is >0 && stars>0)
@@ -80,7 +81,10 @@ public sealed partial class CampaignService(SqliteCampaignReader reader, AssetCa
                 label=(int)Math.Min(10,possible==0 ? remaining.Value : Math.Min(possible,remaining.Value));
             }
         }
-        return new(cost,rule.EntryCost,rule.RequiredLevel,affordable,label);
+        var amount=kind==1 && state.Level>0 && rule.NormalPlayerReward is int reward && reward>=0
+            ? HeroProgression.CampaignReward(state.Level,reward).ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : null;
+        return new(cost,rule.EntryCost,rule.RequiredLevel,affordable,label){PlayerExp=amount};
     }
 
     public static CampaignView Evaluate(CampaignSnapshot state, (string Revision, CampaignRules Rules)? policy)
@@ -172,7 +176,7 @@ public sealed partial class CampaignService(SqliteCampaignReader reader, AssetCa
                 else if (i<done) total=null; // Missing pre-migration history is not a zero-star clear.
                 stages[i]=new(stage.Id,visible ? open : false,stage.Limit,remaining,best?.Stars,
                     c.Kind==2 ? best?.Bits : null,stage.MaxStars,
-                    visible && open==true ? Quote(stage,state.Execution,remaining,best?.Stars) : null);
+                    visible && open==true ? Quote(stage,c.Kind,state,remaining,best?.Stars) : null);
             }
             result.Add(new(c.Id,c.Kind,open,done,stages,total,c.Scores));
         }

@@ -83,6 +83,19 @@ public sealed partial class CampaignService
         { throw new GameFault(409,"replay_unverified"); }
     }
 
+    private (string? Revision,MainHeroProgress? Progress) VictoryProgress(int kind,StageRule rule,
+        int template,int level,long exp,string? revision,bool preparing)
+    {
+        if (rule.NormalPlayerReward is not int reward || reward<0)
+            throw new GameFault(409,"player_reward_unverified");
+        if (reward==0) return (null,null);
+        if (kind!=1) throw new GameFault(409,"elite_exp_unverified");
+        var levels=catalog.Levels();
+        if (levels==null || !preparing && levels.Revision!=revision)
+            throw new GameFault(409,"level_catalog_changed");
+        return (levels.Revision,HeroProgression.CampaignExp(levels.Rules,template,level,exp,reward));
+    }
+
     private VictoryReceipt Settle(string account,ResolvedVictory result,CampaignEnd end,ReadOnlySpan<byte> report,bool archive,
         string? skillRevision=null,Deployment[]? lineup=null)
     {
@@ -110,7 +123,6 @@ public sealed partial class CampaignService
         var boundary=lineup==null ? JsonSerializer.SerializeToUtf8Bytes(end) :
             JsonSerializer.SerializeToUtf8Bytes(new {end,lineup});
         string digest=Digest(report,boundary,archive ? result.BattleId : null);
-        var levels=result.LevelRevision==null ? null : catalog.Levels();
         return inventory.SettleVictory(account,result,digest,(state,template,exp,saved)=>
         {
             var current=catalog.BattleSkills();
@@ -162,16 +174,7 @@ public sealed partial class CampaignService
                 throw new GameFault(409,"elite_progress_unverified");
             if (chapter.Kind==1 && result.ConfirmedElitePassed!=null)
                 throw new GameFault(409,"invalid_battle_result");
-            if (rule.NormalPlayerReward is not int reward || reward<0)
-                throw new GameFault(409,"player_reward_unverified");
-            MainHeroProgress? progress=null;
-            if (reward>0)
-            {
-                if (chapter.Kind!=1) throw new GameFault(409,"elite_exp_unverified");
-                if (levels==null || levels.Revision!=result.LevelRevision)
-                    throw new GameFault(409,"level_catalog_changed");
-                progress=HeroProgression.CampaignExp(levels.Rules,template,state.Level,exp,reward);
-            }
+            var (_,progress)=VictoryProgress(chapter.Kind,rule,template,state.Level,exp,result.LevelRevision,preparing:false);
             return new VictoryUpdate(passed,best.Stars,best.Bits,cost,left-1,progress);
         },archive ? (report.ToArray(),boundary) : null);
     }

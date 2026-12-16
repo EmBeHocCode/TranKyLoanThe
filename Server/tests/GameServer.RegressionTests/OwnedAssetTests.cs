@@ -1766,7 +1766,9 @@ public sealed partial class OwnedAssetTests
             Assert.Equal((level,total,board.Revision+count,100L-count*5),
                 (profile.Level,profile.Exp,profile.Revision,profile.Execution));
             Assert.Equal((level,(long)total),(owned.Level,owned.TotalExp));
-            Assert.Equal(5-count,Service().Read(account).Chapters.Single(c=>c.Id==1001).Stages[0].Remaining);
+            var stage=Service().Read(account).Chapters.Single(c=>c.Id==1001).Stages[0];
+            Assert.Equal(5-count,stage.Remaining);
+            Assert.Equal((level*22).ToString(),stage.Quote!.PlayerExp);
             Assert.Equal(count,Service().History(account,102).Length);
             Assert.Equal(1,profiles.ReadRoster(account).Heroes.Single(h=>!h.IsMain).Level);
             Assert.Equal(0,profiles.Read(other)!.Exp);

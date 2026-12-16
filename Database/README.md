@@ -170,7 +170,9 @@ Catalog dùng cùng revision với kỹ năng và buff. Nhập lại thiếu nh�
 
 ### EXP chủ tướng sau thắng ải thường
 
-Trường `stage.normalPlayerReward` lấy từ `strongh.normal_player_reward`. Thiếu giá trị sẽ chặn quyết toán. Giá trị 0 tường minh cho phép thử lượt và thể lực không kèm EXP. Khi giá trị dương, đầu vào nội bộ phải gắn `LevelRevision` với bản `hero_exp` đang dùng. Dùng `levels.playerLevelLimit` từ `current_config.current_version_lv_limit`, tra đường EXP bằng template chủ tướng và `exp_id`. Chưa có quy tắc EXP tinh anh được xác minh.
+Trường `stage.normalPlayerReward` lấy từ `strongh.normal_player_reward`. Thiếu giá trị sẽ chặn chuẩn bị và quyết toán. Giá trị 0 tường minh cho phép thử lượt và thể lực không kèm EXP. Khi giá trị dương, chuẩn bị trận trả về `LevelRevision` của `hero_exp` và `ProjectedVictory`. Ghi thắng kiểm lại revision và tính lại trong giao dịch. Gửi lại đúng biên nhận đã lưu không yêu cầu catalog còn hoạt động. Dùng `levels.playerLevelLimit` từ `current_config.current_version_lv_limit`, tra đường EXP bằng template chủ tướng và `exp_id`. Chưa có quy tắc EXP tinh anh được xác minh.
+
+`quote.playerExp` trong GET campaign là chuỗi thập phân bằng cấp hiện tại nhân thưởng thường, trước giới hạn cấp. Lua chỉ hiển thị khi khớp với reader. Số thực nhận nằm trong kết quả ghi thắng. Đọc thông tin ải không cấp EXP.
 
 Trong transaction V4-014, kiểm chủ tướng cùng template, cấp và tổng EXP với nhân vật. Cộng hệ số ải nhân cấp trước trận, giới hạn tổng EXP tại ngưỡng cấp tối đa. Lưu đồng thời `characters`, `hero_instances`, lượt, thể lực và biên nhận. API lịch sử đọc `progress.level`, `progress.exp` và `progress.appliedExp` trực tiếp từ biên nhận cùng chủ sở hữu. Không tự suy ra EXP cho lịch sử cũ. Khi đổi revision chương, thử đối chiếu tiến độ trên bản sao trước, không sửa revision người chơi để bỏ qua kiểm tra.
 

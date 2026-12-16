@@ -44,7 +44,7 @@ public sealed partial class OwnedAssetTests
         }
     }
 
-    private string SeedWave(bool mapped,bool heroRules=false,int? entryCost=2,int? requiredLevel=1)
+    private string SeedWave(bool mapped,bool heroRules=false,int? entryCost=2,int? requiredLevel=1,int? reward=0)
     {
         // Synthetic one-wave trial, unrelated to the actual stage templates.
         const string legacy="""
@@ -78,7 +78,7 @@ public sealed partial class OwnedAssetTests
         }
         var skills=WaveHash(rules);
         var chapters=new CampaignRules([new(1000,1,0,null,null,[new(100001,1)]),
-            new(1001,1,1,null,null,[new(102,3,MaxStars:3,WinCost:5,NormalPlayerReward:0,EntryCost:entryCost,RequiredLevel:requiredLevel)]),
+            new(1001,1,1,null,null,[new(102,3,MaxStars:3,WinCost:5,NormalPlayerReward:reward,EntryCost:entryCost,RequiredLevel:requiredLevel)]),
             new(2001,2,1,null,[1001],[new(104,3)])],null);
         var config=new SqliteDatabase(path+".catalog.sqlite3");
         using (var db=config.Open())
@@ -128,7 +128,7 @@ public sealed partial class OwnedAssetTests
     [Fact]
     public void HeroSelectionRequiresServerStateAndRechecksEquippedSkillBeforeCharging()
     {
-        SeedWave(true,true);
+        SeedWave(true,true,reward:22);
         var config=new SqliteDatabase(path+".catalog.sqlite3");
         var gates=new FormationPolicyCatalog(config);
         var json=File.ReadAllText(path+".json").Replace("\"fields\":{",
@@ -141,7 +141,24 @@ public sealed partial class OwnedAssetTests
         formation.PlaceStarter(account,1,1);
         var main=profiles.ReadRoster(account).Heroes.Single().Id;
         formation.Arrange(account,new(Guid.NewGuid(),2,gates.BattlePositions()!.Revision,[main,0,0,0,0,0]));
+        Reject("level_catalog_changed",()=>service.PrepareDeployment(account,102));
+        void SetLevels(string revision)
+        {
+            using var db=config.Open();
+            using var tx=db.BeginTransaction();
+            Execute(db,tx,"""
+                INSERT OR IGNORE INTO catalog_revisions VALUES($r,'synthetic','test');
+                INSERT OR IGNORE INTO hero_level_rules VALUES($r,$levels);
+                INSERT INTO active_config VALUES('hero_exp',$r)
+                    ON CONFLICT(feature) DO UPDATE SET revision_id=excluded.revision_id;
+                """,("$r",revision),("$levels",JsonSerializer.Serialize(PlayerCurve())));
+            tx.Commit();
+        }
+        SetLevels(Revision);
         var plan=service.PrepareDeployment(account,102);
+        Assert.Equal(Revision,plan.LevelRevision);
+        Assert.Equal(new MainHeroProgress(2,22,22),plan.ProjectedVictory);
+        Assert.Equal(0,profiles.Read(account)!.Exp);
         WaveFighter Member(int actor,bool enemy)=>new(actor,6,enemy,100,100,0,100,1,actor,false,
             10000,0,0,0,0,0,new(),new WaveSkill(12,1),null);
         var input=new WaveStart(1,3,false,true,[345],1,[Member(99,true),Member(40,false)]);
@@ -171,7 +188,8 @@ public sealed partial class OwnedAssetTests
         input.Fighters[0].Stats.Clear();
         Assert.Equal(new WaveSkill(14,1),wave.Fighters[1].Angry);
         var result=new ResolvedVictory(Guid.NewGuid(),plan.CharacterId,plan.Revision,plan.CampaignRevision,
-            plan.ChapterId,plan.StageId,plan.MainSlots(),2,0,DeploymentRevision:plan.DeploymentRevision);
+            plan.ChapterId,plan.StageId,plan.MainSlots(),2,0,LevelRevision:plan.LevelRevision,
+            DeploymentRevision:plan.DeploymentRevision);
         Reject("hero_skill_state_unverified",()=>service.SimulateVictory(account,result,wave,plan.SkillRevision,map));
         state[main]=new(false,false,true,null,null,13,14);
         Reject("hero_skills_changed",()=>service.SimulateVictory(account,result,wave,plan.SkillRevision,map,state));
@@ -179,9 +197,17 @@ public sealed partial class OwnedAssetTests
         Assert.Empty(service.History(account,102));
         var current=plan.Bind(input,map,state);
         Assert.Equal(new WaveSkill(13,1),current.Fighters[1].Angry);
+        SetLevels(WaveHash("replacement"));
+        Reject("level_catalog_changed",()=>service.SimulateVictory(account,result,current,plan.SkillRevision,map,state));
+        Assert.Equal(100,profiles.Read(account)!.Execution);
+        Assert.Empty(service.History(account,102));
+        SetLevels(Revision);
         var receipt=service.SimulateVictory(account,result,current,plan.SkillRevision,map,state);
         Assert.Equal(95,receipt.Execution);
+        Assert.Equal(plan.ProjectedVictory,receipt.Progress);
+        SetLevels(WaveHash("replacement"));
         Assert.Equal(receipt,service.SimulateVictory(account,result,current,plan.SkillRevision,map));
+        Assert.Equal(22,profiles.Read(account)!.Exp);
     }
 
     [Fact]
@@ -303,11 +329,11 @@ public sealed partial class OwnedAssetTests
                 UPDATE wallet_balances SET balance=4 WHERE character_id=$id AND currency_id='execution';
                 """);
             StageQuote ReadPrice()=>Service().Read(account).Chapters.Single(c=>c.Id==1001).Stages.Single().Quote!;
-            Assert.Equal(new StageQuote(5,2,1,false,null),ReadPrice());
+            Assert.Equal(new StageQuote(5,2,1,false,null){PlayerExp="0"},ReadPrice());
             Reject("insufficient_execution",()=>Service().PrepareDeployment(account,102));
             Change("UPDATE wallet_balances SET balance=100 WHERE character_id=$id AND currency_id='execution'");
             var plan=Service().PrepareDeployment(account,102);
-            Assert.Equal(new StageQuote(5,2,1,true,null),ReadPrice());
+            Assert.Equal(new StageQuote(5,2,1,true,null){PlayerExp="0"},ReadPrice());
             Assert.Equal(2,plan.EntryCost);
             Assert.Equal(3,plan.WinRemainder);
             Assert.Equal((id,receipt.Revision,1001,102,5,3),(plan.CharacterId,plan.Revision,plan.ChapterId,

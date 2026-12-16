@@ -858,6 +858,10 @@ data.row = function(db, kind, id)
         return {exp_0="0",exp_1="10",exp_2="10",exp_3="10",exp_4="10",exp_5="10",exp_6="10",exp_7="2",exp_8="20"}
     end
     if db=="affix" then return {display_name="Attribute "..id,type=id==11 and "2" or "1"} end
+    if db=="hero_union" then
+        return {name="Union "..id,type=id==21 and "2" or "1",des="Linked [name]",des_name="Hero",
+            use_ids=id==21 and "113001" or "795|800",arrange_piority="1"}
+    end
     if kind=="item_arm" then return {name="Arm",base_ids="11|250,1|8",grow_ids="1|2",type="2",
         des="Fixture equipment",en_id="1",strength_gift="8|1002,2|1001,5|1003",
         quality="4",item_class="16",if_progress="1",progress_exp_id="3",progress_add="4|3",advanced_gift="1|1003"} end
@@ -874,6 +878,7 @@ data.row = function(db, kind, id)
             require_gold_rank="",require_awake_rank=""}
     end
     if db == "hero" then return {name = "Hero " .. id, qualification="9", init_quality="3",
+        union_arm_id=id==795 and "1|21" or "",union_hero_id=id==795 and "22|23" or "",
         country=id==795 and "2" or "",career=id==795 and "3" or "999",
         exp_id="1",frag_count="5",
         show_base_attr="1|4|5|9",base_attrs="1|100,4|20,5|10,9|30",
@@ -1185,7 +1190,7 @@ assert(lobby.close())
 payload.formationBoard=slots(false,"1",first,nil,true)
 payload.formationBoard.dischargeLevel=30
 payload.roster.heroes[2].attributes={ownerRevision="42",evolutionRevision=string.rep("e",64),
-    previewRuleId=701,scope="hero_arm_and_strength_gifts",values={}}
+    previewRuleId=701,scope="hero_arm_and_strength_gifts",activeUnionIds={21,22},evaluatedUnionIds={21,22,23},values={}}
 for i,id in ipairs({1,4,5,9,2,3,6}) do
     payload.roster.heroes[2].attributes.values[i]={key=id,current=138+i,growth=2.5,preview=142.25+i}
 end
@@ -1383,6 +1388,23 @@ opened.UI_heroFormation_hero3.events.Image_slot1()
 opened.UI_armAndTreasure_main.events.Button_discharge()
 local detach=requests[#requests-2]
 assert(detach[1]=="beginChangeEquipment" and detach[2][5]=="4" and detach[2][6]==0)
+do
+    local right=opened.UI_heroFormation_hero3_list_cell
+    local summary=opened.UI_heroFormation_hero_union
+    assert(right:getUIByName("Label_1Num").text=="139")
+    assert(summary:getUIByName("Label_bind1").text=="Union 22")
+    assert(summary:getUIByName("Label_bind2").text=="Union 23")
+    assert(summary:getUIByName("Label_bind3").text=="Union 21")
+    assert(summary:getUIByName("Label_bind14").text==" ")
+    local before=#requests
+    right.events.Panel_union()
+    local popup=assert(opened.UI_heroFormation_unionPop)
+    local rows=popup:getUIByName("ListView_1").children
+    assert(#rows==3 and rows[1].widgets.Image_flag_light.visible and rows[2].widgets.Image_flag.visible)
+    assert(rows[3].widgets.Label_name.text=="Union 21" and rows[3].widgets.Label_attr.text=="Linked Hero")
+    popup.root.click(popup.root,2)
+    assert(popup.root.removed and #requests==before)
+end
 opened.UI_heroFormation_hero3.events.Panel_touch()
 local detail=opened.UI_heroDetail_main
 assert(detail:getUIByName("Image_country").portrait=="gameImage/country/country_2.png")
@@ -1888,6 +1910,12 @@ end
 data.row=function(_,kind,id)
     if kind=="hero_interface" then return {tri_attr_base="2,3,6",combat_multi="1|2,4|0.5"} end
     if kind=="herogift" then assert(id==1001); return {attri_ids="1|2,1|3"} end
+    if kind=="hero_union" then
+        if id==21 then return {type="2",use_ids="113001|113002",attributes="1|2,1|3"} end
+        if id==22 then return {type="1",use_ids="500,501",attributes="4|5"} end
+        if id==23 then return {type="4",condition_ids="501|502",condition_num="1",group_user_id="500",attributes="11|500"} end
+        error("unknown union")
+    end
     if kind=="hero_progress" then
         if id==702 then error("unsupported row") end
         return {progress_item_cost="10010|2",progress_new_item_id="",progress_hero_cost="500|1",progress_copper_cost="10",
@@ -1913,7 +1941,7 @@ data.row=function(_,kind,id)
         progress_exp_id="3",progress_add="4|3",advanced_gift="1|1001"} end
     return {composit_hero_id="500",prototype="501",progress_id=id==500 and "701" or "702",exp_id="1",frag_count="3",composit_id="113001",
         show_base_attr="1|4|5|9",base_attrs="1|100,4|15",grow_attrs="1|2.5",progress_attrs="1|4.25",
-        hero_upgrade_base="1|1",gift_ids=id==500 and "1|1001" or "invalid",
+        hero_upgrade_base="1|1",gift_ids=id==500 and "1|1001" or "invalid",union_arm_id="1|21",union_hero_id="22|23",
         composite_after="10010",composite_number="4",exp_item="10010|10012|10014|10015",current_version_lv_limit="7",
         bag_inputLimit="5",activity_decollate_time="20260501000000",hero_lv_factor="10000|0|30",exp_1="20",hero_provide_exp="7",private_field="omitted"}
 end
@@ -1935,6 +1963,11 @@ assert(#encoded.evolution==1 and encoded.evolutionSkipped==1 and encoded.evoluti
 assert(encoded.attributeSkipped==1 and encoded.attributes.heroes["500"].gifts["1"].additions[2][2]==3)
 assert(encoded.attributes.arms["1"].grow["1"]==2 and encoded.attributes.weights["4"]==0.5)
 assert(encoded.attributes.arms["1"].strengthGifts["3"].additions[2][2]==3)
+assert(table.concat(encoded.unionObservations.heroes["500"],",")=="21,22,23")
+assert(encoded.unionObservations.unions["21"].additions[2][2]==3)
+assert(encoded.unionObservations.unions["23"].conditionNum==1 and not encoded.attributes.unions)
+assert(not pcall(require("scripts/hero_attributes").unions,{union_arm_id="9|21"},{}))
+assert(not pcall(require("scripts/hero_attributes").unions,{union_hero_id="21"},{}))
 assert(not encoded.attributes.heroes["500"].private_field and not encoded.attributes.heroes["501"])
 assert(encoded.evolution[1].item.count==2 and encoded.evolution[1].hero.templateId==500)
 assert(#encoded.growth.rows==24 and encoded.growth.rows[1].rewardAfter[1].prototypeId==501)

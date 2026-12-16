@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Data.Sqlite;
 using static TranKyLoanThe.GameServer.Persistence.SqliteDatabase;
 using Values = System.Collections.Generic.SortedDictionary<int,double>;
@@ -8,7 +9,13 @@ namespace TranKyLoanThe.GameServer.Configuration;
 
 public sealed record GiftEffect(int Id, double[][]? Additions);
 public sealed record HeroFactors(int PrototypeId, int[] Display, Values Base, Values? Grow, Values? Progress,
-    Values? UpgradeBase, SortedDictionary<int,GiftEffect>? Gifts);
+    Values? UpgradeBase, SortedDictionary<int,GiftEffect>? Gifts)
+{
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public int[]? UnionIds { get; init; }
+}
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record UnionRule(int Type,int[] Members,double[][] Additions,int? GroupUserId=null,int? ConditionNum=null);
 public sealed record ArmFactors(Values Base, Values? Grow)
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -20,7 +27,11 @@ public sealed record ArmFactors(Values Base, Values? Grow)
         Base.ToDictionary(p=>p.Key,p=>p.Value+(level.Value-1)*(Grow?.GetValueOrDefault(p.Key) ?? 0)) : null;
 }
 public sealed record AttributeRules(int[] Tri, Values Weights, SortedDictionary<int,HeroFactors> Heroes,
-    SortedDictionary<int,ArmFactors>? Arms);
+    SortedDictionary<int,ArmFactors>? Arms)
+{
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public SortedDictionary<int,UnionRule>? Unions { get; init; }
+}
 public sealed record AttributePolicy(string Revision, AttributeRules Rules);
 
 public sealed partial class AssetCatalog
@@ -55,6 +66,34 @@ public sealed partial class AssetCatalog
                 a.StrengthGifts?.Any(p=>p.Key<0 || !Gift(p.Value) || p.Value.Additions is not { Length:>0 })==true)
                 throw new InvalidDataException("Invalid arm attribute projection.");
 
+        var links=new HashSet<int>();
+        foreach (var hero in rules.Heroes.Values)
+        {
+            if (hero.UnionIds is not { } ids) continue;
+            if (ids.Length==0 || ids.Distinct().Count()!=ids.Length)
+                throw new InvalidDataException("Empty or repeated hero union.");
+            links.UnionWith(ids);
+        }
+        if (links.Count!=0 || rules.Unions!=null)
+        {
+            if (rules.Unions is not {Count:>0} || !links.SetEquals(rules.Unions.Keys))
+                throw new InvalidDataException("Incomplete or unused union definition.");
+            using var unions=Reference(directory,"hero_union.db");
+            var known=Ids(unions,"SELECT id FROM hero_union WHERE id>0");
+            foreach (var (id,rule) in rules.Unions)
+            {
+                if (!known.Contains(id) || rule is not {Type:1 or 2 or 4,Members.Length:>0,Additions.Length:>0} ||
+                    rule.Members.Distinct().Count()!=rule.Members.Length ||
+                    rule.Members.Any(t=>rule.Type==2 ? !arms.Contains(t) || t is <=100000 or >180000 : !heroes.Contains(t)) ||
+                    (rule.Type==4 ? rule.GroupUserId is not int group || !heroes.Contains(group) ||
+                        rule.ConditionNum is not >0 || rule.ConditionNum>rule.Members.Length
+                        : rule.GroupUserId!=null || rule.ConditionNum!=null) ||
+                    rule.Additions.Any(a=>a is not {Length:2} || a[0]!=(int)a[0] ||
+                        !affixes.Contains((int)a[0]) || !Number(a[1])))
+                    throw new InvalidDataException("Invalid union type, members or affix.");
+            }
+        }
+
         using var old=Command(db,tx,"""
             SELECT rules_json FROM attribute_rules WHERE revision_id=(
                 SELECT revision_id FROM active_config WHERE feature='attributes')
@@ -63,6 +102,8 @@ public sealed partial class AssetCatalog
         {
             var before=JsonSerializer.Deserialize<AttributeRules>(prior)!;
             if (before.Heroes.Keys.Except(rules.Heroes.Keys).Any() ||
+                before.Heroes.Any(pair=>pair.Value.UnionIds?.Except(
+                    rules.Heroes.GetValueOrDefault(pair.Key)?.UnionIds??[]).Any()==true) ||
                 before.Arms?.Any(pair=>rules.Arms?.GetValueOrDefault(pair.Key) is not { } replacement ||
                     pair.Value.StrengthGifts?.Keys.Any(step=>replacement.StrengthGifts?.ContainsKey(step)!=true)==true)==true)
                 throw new InvalidDataException("Incomplete attribute replacement.");

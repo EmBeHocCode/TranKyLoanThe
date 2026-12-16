@@ -113,6 +113,7 @@ public sealed partial class OwnedAssetTests
         Reference("hero_progress","CREATE TABLE hero_progress(id INTEGER); INSERT INTO hero_progress VALUES(701),(702)");
         Reference("affix","CREATE TABLE affix(id INTEGER); INSERT INTO affix VALUES(1),(2),(3),(4),(5),(6),(9),(11)");
         Reference("herogift","CREATE TABLE herogift(id INTEGER); INSERT INTO herogift VALUES(1001)");
+        Reference("hero_union","CREATE TABLE hero_union(id INTEGER); INSERT INTO hero_union VALUES(21),(22),(23)");
         Reference("hero_interface","CREATE TABLE hero_interface(id INTEGER); INSERT INTO hero_interface VALUES(1)");
         Reference("activity","""
             CREATE TABLE activity(id INTEGER);
@@ -504,6 +505,23 @@ public sealed partial class OwnedAssetTests
             WithArmGift(3,new(1001,[[999,2]])),WithArmGift(3,new(999,[[4,1]]))})
             Assert.Throws<InvalidDataException>(()=>Import(bad));
         Assert.Equal(gifted.Revision,target.Attributes()!.Revision);
+        var bonded=gifted.Rules with
+        {
+            Heroes=new(){[500]=factors with {UnionIds=[22,21]}},
+            Unions=new(){[21]=new(2,[113001],[[1,2],[1,3]]),[22]=new(1,[500],[[4,5]])}
+        };
+        Import(bonded);
+        var bondRevision=target.Attributes()!.Revision;
+        Assert.NotEqual(gifted.Revision,bondRevision);
+        Assert.Equal(2,target.Attributes()!.Rules.Unions!.Count);
+        foreach (var bad in new UnionRule[]{
+            new(2,[999999],[[1,3]]),new(2,[113001],[[88,3]]),new(3,[113001],[[1,3]]),
+            new(4,[500],[[1,3]],500,2),new(4,[500],[[1,3]],999,1),new(1,[500,500],[[1,3]])})
+            Assert.Throws<InvalidDataException>(()=>Import(bonded with
+                {Unions=new(){[21]=bad,[22]=bonded.Unions![22]}}));
+        Assert.Throws<InvalidDataException>(()=>Import(gifted.Rules));
+        Assert.Throws<InvalidDataException>(()=>Import(bonded with {Unions=null}));
+        Assert.Equal(bondRevision,target.Attributes()!.Revision);
         EvolveProjection(one,two);
         Assert.Equal(evolution.Revision,target.Evolution()!.Revision);
         Assert.Throws<InvalidDataException>(()=>EvolveProjection(one));

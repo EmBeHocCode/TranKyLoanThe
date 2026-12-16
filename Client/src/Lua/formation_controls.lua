@@ -551,6 +551,12 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             g=setmetatable(env,{__index=g}),AudioEngine={playEffectByID=host.playEffect}})
         local group = modules("HeroArmSlotGroup")
         local original = modules("FormationDetailView")
+        if hero then
+            local ok=pcall(require("scripts/formation_unions"),view,hero,heroes,snapshot,layout,
+                function() return active() and not chooser end,
+                function(dialog) chooser=dialog end,dismiss,unavailable,message)
+            if not ok then message("Chưa đọc được thông tin duyên tướng.") end
+        end
         local function metadata(row)
             local ok, record = pcall(require("scripts/client_data").row,"item","item_arm",row.templateId)
             return ok and record or {}

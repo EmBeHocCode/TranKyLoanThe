@@ -24,6 +24,7 @@ LAYOUTS = (
     "UI_heroDetail_main", "UI_heroDetail_levelUpBg", "UI_heroDetail_progress",
     "UI_heroDetail_detailBg", "UI_heroDetail_attr",
     "UI_heroFormation_hero3", "UI_heroFormation_armChoose", "UI_heroFormation_armChooseItem",
+    "UI_heroFormation_hero3_list_cell", "UI_heroFormation_hero_union", "UI_heroFormation_unionPop", "UI_heroFormation_unionItem",
     "UI_armAndTreasure_main", "UI_current_buy",
     "UI_armAndTreasure_strength", "UI_armAtt_cell", "UI_armAndTreasure_mainItem",
     "UI_armAndTreasure_strength_0",
@@ -46,6 +47,9 @@ def verify_attribute_math(assets):
     vm.execute((root / "consts/AttrConst.lua").read_text(encoding="utf-8-sig"))
     vm.execute("AttrConst=_G")
     for file, functions in (("modules/bag/bagItem/BagItemCell", ("checkIsDelay",)),
+                            ("modules/hero/HeroUtil", ("getHeroUnionState","getArmUnionState")),
+                            ("struct/hero/HeroAttrInfo", ("_calculateUnionAttr",)),
+                            ("gamedata/HeroFormationData", ("updateUnionMap",)),
                             ("modules/bag/bagItem/BagItemProxy", ("checkIsExpire",)),
                             ("gamedata/BagData", ("fixedTimeRefreshNoDelay",)),
                             ("modules/heroFormation/AttrCalculateUtil", ("_getAttr", "getFc")),
@@ -66,6 +70,36 @@ def verify_attribute_math(assets):
         if "getFc" in functions:
             vm.execute(re.search(r"^key_list = .*", source, re.M)[0])
     vm.execute("""
+        do
+            local team={position={1,2},partner={},buddy={}}
+            local nextHero={htid=700,record={prototype=501,awake_arm={}},unionInfo={union_hero_map={},union_arm_map={}}}
+            local primary={htid=500,record={prototype=500,awake_arm={}},unionInfo={union_hero_map={},union_arm_map={}}}
+            g={heroUnionConst={UNION_TYPE_HERO_CONDITION=4},mainData={heroFormationData=team,
+                herosData={getHeroInfo=function(_,i) return i==1 and primary or nextHero end}}}
+            function team:isFormationPosHaveArm(pos,id) return pos==1 and id==113001,{type=1} end
+            updateUnionMap(team)
+            assert(team.unionMap[700] and team.unionMap[501] and team.unionMap[500])
+            local all={type=1,use_ids={500,501},attributes={{4,5}}}
+            local some={type=4,group_user_id=500,condition_ids={501,502},condition_num=1,attributes={{11,500}}}
+            local gear={type=2,use_ids={113002,113001},attributes={{1,2},{1,3}}}
+            assert(getHeroUnionState({},all) and getHeroUnionState({},some))
+            assert(not getHeroUnionState({},some,{[501]=true}))
+            assert(getArmUnionState({},gear,1) and not getArmUnionState({},gear,2))
+            local log={}
+            local hero={formationPos=1,getUnionInfo=function()
+                return {union_arm_list={{record=gear,state=true}},
+                        union_hero_list={{record=all,state=true},{record=some,state=true}}}
+            end}
+            local info={heroInfo=hero,_addValue=function(_,k,v) log[#log+1]=k.."="..v end}
+            _calculateUnionAttr(info)
+            assert(table.concat(log,",")=="1=2,1=3,4=5,11=500")
+            hero.formationPos=nil
+            _calculateUnionAttr(info)
+            assert(#log==4)
+            team.position={1}
+            updateUnionMap(team)
+            assert(not getHeroUnionState({},all) and not getHeroUnionState({},some))
+        end
         local midnight=20000*86400-28800
         local now=midnight-1
         g={timeManager={getServerTime=function() return now end},alertSuspend={showAlert=function() end}}
@@ -397,7 +431,7 @@ def verify(apk, assets, skill_fixture=None):
         for relative in ("database/activity.db", "database/level_limit.db", "database/priceicon.db", "database/hero_progress.db",
                          "database/equip_lv_up.db","jsonUI/uiSourcePkg/UI_cuplicate.plist",
                          "jsonUI/uiSourcePkg/UI_cuplicate.pvr.ccz",
-                         "database/affix.db", "database/hero_interface.db", "database/herogift.db",
+                         "database/affix.db", "database/hero_interface.db", "database/herogift.db", "database/hero_union.db",
                          "jsonUI/publicSource/big/public_big_dengjilibao.pvr.ccz",
                          "jsonUI/uiSourcePkg/UI_activity.plist", "jsonUI/uiSourcePkg/UI_activity.pvr.ccz",
                          "gameImage/number/bigvip.plist", "gameImage/number/bigvip.pvr.ccz"):
@@ -426,7 +460,7 @@ def verify(apk, assets, skill_fixture=None):
             assert "assets/res/" + path in entries
             metadata = json.loads((assets / "exported/ui_layouts" / (path + ".json")).read_bytes())
             layout_names[name] = runtime.table_from({widget: True for widget in names(metadata["widgetTree"])})
-        lua_files = ["formation_controls", "hero_view", "hero_portraits", "controller", "lobby_controls", "lobby_menu",
+        lua_files = ["formation_controls", "formation_unions", "hero_view", "hero_portraits", "controller", "lobby_controls", "lobby_menu",
                      "item_bag", "item_sales", "item_boxes", "item_choice", "reward_icon", "profile_frames", "ui/TabButtonList", "client_data",
                      "owned_assets", "feature_catalog_export", "version", "growth_rewards", "hud_status",
                      "game/dbReader/LevelUpExpReader", "hero_evolution", "hero_attributes", "equipment_detail",

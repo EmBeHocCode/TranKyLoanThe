@@ -36,7 +36,13 @@ public sealed record WornArm(int TemplateId, int Position, int? Level, int Refin
 public sealed record HeroAttributeValue(int Key, double Current, double Growth, double? Preview);
 // These are component values, never a complete battle rating.
 public sealed record HeroAttributeView(string Revision, string OwnerRevision, string Scope, double WeightedRaw,
-    HeroAttributeValue[] Values, int? PreviewRuleId, string? EvolutionRevision);
+    HeroAttributeValue[] Values, int? PreviewRuleId, string? EvolutionRevision)
+{
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public int[]? ActiveUnionIds { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public int[]? EvaluatedUnionIds { get; init; }
+}
 public sealed record RosterView(IReadOnlyList<HeroEntry> Heroes)
 {
     public int? HeroCapacity { get; init; }

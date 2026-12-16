@@ -43,6 +43,55 @@ function attributes.interface()
     return {tri=keys(row.tri_attr_base,3),weights=assert(map(row.combat_multi)),heroes={}}
 end
 
+local function ids(text)
+    assert(type(text)=="string" and text~="")
+    local list=data.fields((text:gsub(",","|")),"|")
+    local seen={}
+    for i,id in ipairs(list) do
+        list[i]=key(id)
+        assert(not seen[list[i]])
+        seen[list[i]]=true
+    end
+    return list
+end
+
+-- Opt-in observations. Do not infer attributes or activate an unknown bond.
+function attributes.unions(row,cache)
+    local links,seen={},{}
+    local function add(id,equipment)
+        assert(not seen[id])
+        local rule=cache[tostring(id)]
+        if not rule then
+            local source=data.row("hero_union","hero_union",id)
+            local kind=key(source.type)
+            assert(kind==1 or kind==2 or kind==4)
+            rule={type=kind,additions=assert(pairsOf(source.attributes))}
+            if kind==4 then
+                rule.groupUserId=key(source.group_user_id)
+                rule.conditionNum=key(source.condition_num)
+                rule.members=ids(source.condition_ids)
+                assert(rule.conditionNum<=#rule.members)
+            else rule.members=ids(source.use_ids) end
+            for _,pair in ipairs(rule.additions) do key(pair[1]) end
+        end
+        assert((rule.type==2)==equipment)
+        cache[tostring(id)]=rule
+        seen[id]=true
+        links[#links+1]=id
+    end
+    if row.union_arm_id and row.union_arm_id~="" then
+        for _,encoded in ipairs(data.fields(row.union_arm_id,",")) do
+            local values=data.fields(encoded,"|")
+            assert(#values>1 and key(values[1])<=4)
+            for i=2,#values do add(key(values[i]),true) end
+        end
+    end
+    if row.union_hero_id and row.union_hero_id~="" then
+        for _,id in ipairs(ids(row.union_hero_id)) do add(id,false) end
+    end
+    return #links>0 and links or nil
+end
+
 function attributes.project(row)
     local gifts={}
     for _,pair in ipairs(pairsOf(row.gift_ids) or {}) do

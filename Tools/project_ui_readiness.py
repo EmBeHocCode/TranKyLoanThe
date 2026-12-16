@@ -26,9 +26,11 @@ FORMATION_LAYOUTS = (
     "UI_heroFormation_main", "UI_heroFormation_mainItem", "UI_heroFormation_choose",
     "UI_heroFormation_chooseItem", "UI_heroFormation_armChooseItem_title", "UI_heroFormation_unionLock",
 )
+BOND_LAYOUTS = ("UI_heroFormation_hero3_list_cell","UI_heroFormation_hero_union",
+                "UI_heroFormation_unionPop","UI_heroFormation_unionItem")
 GAMEPLAY_FORMATION = {
     "scene:formationScene": "FormationScene list scrolling and FormationDetailView gesture handlers tested with LuaJIT. Empty slot uses the packed sketch. Verified 14 effect calls and frame 55 touch gate with a test scheduler. No team mutation on swipe. Native playback pending.",
-    "operation:formation-read": "One SQLite snapshot for profile, six slots and roster plus formation policy revision.",
+    "operation:formation-read": "One SQLite snapshot for profile, six slots and roster. JVM verified a prototype and a conditional union on placement and restart using fixture rows.",
     "operation:formation-place": "Main slot, vacant slot and guarded replacement. JVM placed a chapter reward hero in slot 2 and equipped it. Restart preserved both links on fixture.",
     "operation:formation-swap": "Selector dispatches the swap; local HTTP and SQLite restart checks passed.",
     "panel:formationHeroChoose": "Baseline panel and item layout, Lua callback fixture, authenticated API.",
@@ -68,6 +70,7 @@ GAMEPLAY_SLICES = {
     "panel:spendGoldPanel": "Bag expansion only. Confirm, cancel, insufficient gold and idempotent debit tested separately in Lua and HTTP.",
     "panel:bagFragmentCompose": "Baseline quantity callbacks, denied request and synthetic success.",
     "panel:formationHeroDetail": "Original country and career callbacks tested with numeric fixture records and unknown IDs. Seven component values, EXP, evolution and material guides. Native render pending.",
+    "panel:formationHeroUnion": "LuaJIT right cell, 14 labels, modal ordering, state and dismissal. SQLite tests for all, threshold and ordinary equipment unions. Conditional icons, partners, actual definitions and native render pending.",
     "panel:bagGuidePanel": "EXP, evolution and three fragment bags use chapter gates and unexpired attempt counts. Unknown and mismatched counters stay unknown. Sweep, shop and native UI pending.",
     "operation:hero-evolve": "One step on fixture. Separate owned and eligible counts, guide-only fallback, replay and relogin tested. Extra candidate order, wash and reserve persistence unverified.",
     "panel:armSelect": "ArmSelectItem displays reviewed base affixes in client order for known levels. Checkbox, equip and transfer tested with fixtures. Union pending.",
@@ -81,7 +84,8 @@ GAMEPLAY_SLICES = {
 ARM_DETAIL = ("UI_armAndTreasure_main", "UI_armAndTreasure_mainItem", "UI_Tips_ArmStrengthCell",
               "UI_Tips_ArmDesCell", "UI_armAndTreasure_strength", "UI_armAtt_cell", "UI_armAndTreasure_strength_0")
 LINKS = {
-    "scene:formationScene": ("UI_heroFormation_hero3","UI_heroDetail_main"),
+    "scene:formationScene": ("UI_heroFormation_hero3","UI_heroDetail_main",*BOND_LAYOUTS),
+    "panel:formationHeroUnion": BOND_LAYOUTS,
     "scene:mainScene": ("UI_main_name2", "UI_main_head", "UI_main_resource", "UI_main_bottom", "UI_main_flex", "UI_main_more"),
     "module:main/copy": CAMPAIGN_MAP + CAMPAIGN_REWARD,
     "scope:base/copy": CAMPAIGN_MAP + CAMPAIGN_REWARD,
@@ -116,7 +120,7 @@ LINKS = {
     "operation:item-craft": ("UI_guide_panel", "UI_Guide_Cell", "UI_Bag_hecheng", "UI_Bag_heroFragmentCell", "UI_Bag_ArmFragmentCell"),
     "operation:equipment": ("UI_heroFormation_hero3", "UI_heroFormation_armChoose",
                             "UI_heroFormation_armChooseItem", "UI_heroFormation_armChooseItem_title", *ARM_DETAIL),
-    "module:main/heroFormation": ("UI_heroFormation_hero3", "UI_heroDetail_main", "UI_heroDetail_levelUpBg",
+    "module:main/heroFormation": ("UI_heroFormation_hero3", "UI_heroDetail_main", "UI_heroDetail_levelUpBg", *BOND_LAYOUTS,
                                   "UI_heroDetail_progress", "UI_heroDetail_detailBg", "UI_heroDetail_attr"),
 }
 PUBLIC_FIELDS = ("id", "record_type", "scope", "milestone2_status", "UI_PACKAGED", "UI_READY",
@@ -168,7 +172,7 @@ def mapped_state(row, matches, names, packaged):
                    "panel:formationHeroDetail", "panel:bagGuidePanel", "operation:item-craft", "operation:equipment", "module:main/arm",
                    "panel:bagFragmentCompose", "panel:armSelect", "panel:armExtMain", "panel:spendGoldPanel",
                    "panel:bagSoulPanel", "panel:bagArmPanel", "scope:base/bag", "panel:bagItemPanel",
-                   "panel:bagFragmentSellPanel", "panel:bagSellChoosePanel", "panel:bagItemOneClickTipsPanel",
+                   "panel:bagFragmentSellPanel", "panel:bagSellChoosePanel", "panel:bagItemOneClickTipsPanel", "panel:formationHeroUnion",
                    "panel:baseItemBatchUsePanel", "panel:bagItemChoosePanel", "panel:changeHeadFramePanel", "operation:avatar-frame", "operation:item-use"}:
             logic = "FIXTURE_VERIFIED_PARTIAL"
         integrated = "CLIENT_AND_API_TESTED_SEPARATELY" if count else "SERVER_ONLY"

@@ -4,7 +4,7 @@ using TranKyLoanThe.GameServer.Protocol;
 
 namespace TranKyLoanThe.GameServer.Modules.Hero;
 
-// Component projection for the local roster. No inferred star, title, synergy, wash or suit bonus.
+// Component projection for the local roster. No inferred star, title, wash or suit bonus.
 public sealed class HeroAttributes(AssetCatalog catalog)
 {
     private static readonly int[] PowerKeys =
@@ -16,12 +16,16 @@ public sealed class HeroAttributes(AssetCatalog catalog)
         if (policy is null) return roster;
         var evolution=catalog.Evolution();
         var refinement=catalog.Refinement();
+        // HeroFormationData.updateUnionMap also knows partners and buddies.
+        // Only deployed positions exist in this server's current formation.
+        var deployed=roster.Heroes.Where(h=>h.Slot is >=1 and <=6)
+            .SelectMany(h=>new[]{h.TemplateId,h.PrototypeId}).ToHashSet();
         return roster with { Heroes=roster.Heroes.Select(h=>h with {
-            Attributes=Calculate(h,policy,evolution,refinement) }).ToArray() };
+            Attributes=Calculate(h,policy,evolution,refinement,deployed) }).ToArray() };
     }
 
     public static HeroAttributeView? Calculate(HeroEntry hero, AttributePolicy policy, EvolutionPolicy? evolution,
-        RefinementPolicy? refinement=null)
+        RefinementPolicy? refinement=null,IReadOnlySet<int>? deployed=null)
     {
         var rules=policy.Rules;
         if (hero.Star!=0 || !rules.Heroes.TryGetValue(hero.TemplateId,out var row) ||
@@ -38,6 +42,31 @@ public sealed class HeroAttributes(AssetCatalog catalog)
             foreach (var pair in gift.Additions ?? []) Add((int)pair[0],pair[1]);
         }
 
+        List<int>? active=null;
+        if (row.UnionIds is { } ids && hero.Slot!=null)
+        {
+            if (rules.Unions==null || deployed==null || hero.Slot is <1 or >6) return null;
+            active=[];
+            // HeroAttrInfo._calculateUnionAttr adds ordinary arm effects first,
+            // preserving reader order within each group and repeated affixes.
+            foreach (bool equipment in new[]{true,false})
+            foreach (int id in ids)
+            {
+                if (!rules.Unions.TryGetValue(id,out var link)) return null;
+                if ((link.Type==2)!=equipment) continue;
+                var enabled=link.Type switch
+                {
+                    1=>link.Members.All(deployed.Contains),
+                    2=>hero.Arms.Any(a=>a.Position is >=1 and <=4 && link.Members.Contains(a.TemplateId)),
+                    4=>link.GroupUserId is int group && deployed.Contains(group) &&
+                        link.Members.Count(deployed.Contains)>=link.ConditionNum,
+                    _=>false
+                };
+                if (!enabled) continue;
+                active.Add(id);
+                foreach (var pair in link.Additions) Add((int)pair[0],pair[1]);
+            }
+        }
         var arms=new Dictionary<int,double>();
         var hasStrengthGifts=false;
         var hasRefinement=false;
@@ -114,6 +143,7 @@ public sealed class HeroAttributes(AssetCatalog catalog)
         var scope=hasRefinement ? "hero_and_refined_arm" : hasStrengthGifts ? "hero_arm_and_strength_gifts"
             : arms.Count>0 ? "hero_and_arm_base" : "hero_base";
         return new(revision,hero.OwnerRevision.ToString(System.Globalization.CultureInfo.InvariantCulture),scope,raw,
-            row.Display.Concat(rules.Tri).Select(Display).ToArray(),rule?.RuleId,rule==null ? null : evolution!.Revision);
+            row.Display.Concat(rules.Tri).Select(Display).ToArray(),rule?.RuleId,rule==null ? null : evolution!.Revision)
+            {ActiveUnionIds=active?.ToArray(),EvaluatedUnionIds=active==null ? null : row.UnionIds};
     }
 }

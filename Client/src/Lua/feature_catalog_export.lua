@@ -325,6 +325,7 @@ local function project(folder)
     traceBoxes(data,result)
     local attributes=require("scripts/hero_attributes")
     local hasAttributes,projection=pcall(attributes.interface)
+    local unionRows,unionLinks,observed={},{},{}
     local gear,arms = {},{}
     local reinforcement=require("scripts/equipment_detail")
     local prices={templateCurves={},curves={}}
@@ -378,7 +379,13 @@ local function project(folder)
             end
             if found and hasAttributes then
                 local ok,factors=pcall(attributes.project,row)
-                if ok then projection.heroes[tostring(tid)]=factors
+                if ok then
+                    projection.heroes[tostring(tid)]=factors
+                    local valid,links=pcall(attributes.unions,row,unionRows)
+                    if valid and links then
+                        unionLinks[tostring(tid)]=links
+                        for _,id in ipairs(links) do observed[tostring(id)]=unionRows[tostring(id)] end
+                    elseif not valid then result.unionSkipped=(result.unionSkipped or 0)+1 end
                 else result.attributeSkipped=(result.attributeSkipped or 0)+1 end
             end
             local valid,rows=false,nil
@@ -394,6 +401,7 @@ local function project(folder)
         result.evolution,result.evolutionSkipped=staged,skipped
     else result.evolutionUnavailable=true end
     if complete and hasAttributes and next(projection.heroes) then
+        if next(unionLinks) then result.unionObservations={heroes=unionLinks,unions=observed} end
         if hasGear and next(arms) then projection.arms=arms end
         result.attributes=projection
     else result.attributesUnavailable=true end

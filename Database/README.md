@@ -181,3 +181,11 @@ GET `inventory/bag` cung cấp revision và giá. POST `inventory/sell` chỉ nh
 Reader Dev xuất `oneClickObservations` từ cờ đầu `bag_type=2|1` và `current_config.open_num_limit`. Quan sát không kích hoạt giao dịch. Sau khi đối chiếu, nhập `oneClickBoxes` gồm `limit` nguyên dương và `templateIds` duy nhất cùng nhóm `directUse`. Chỉ nhận fixedUnrestricted có limitUse=false, không có ngày chờ hoặc giới hạn ngày. Cả hai nhóm dùng chung revision. Catalog cũ dạng mảng vẫn đọc được và giữ nguyên hash. Nhập lại directUse riêng sẽ tắt mở nhanh.
 
 Trong bản Dev, GET `inventory/bag` trả các chồng thường có thể dùng hết theo thứ tự ID của túi, tối đa limit loại. POST `inventory/open-boxes` nhận `stacks` theo đúng thứ tự vừa xem, `revision`, `configRevision` và `requestId`. Server kiểm lại trong transaction rồi dùng quy tắc thưởng hiện có. Mỗi loại có một dòng cấp thưởng riêng dưới một biên nhận chung. Kiểm sức chứa khi cấp và hoàn tác cả nhóm nếu thất bại. Số lượng, thứ tự và phần thưởng máy chủ gốc chưa được xác nhận. Không áp dụng cho lô, hộp chọn hoặc rương ngẫu nhiên.
+
+### Duyên tướng trong catalog chỉ số
+
+Đối chiếu `unionObservations` của reader Dev trước khi nhập. `attributes.heroes[templateId].unionIds` giữ thứ tự liên kết của tướng. `attributes.unions[id]` dùng chung cho các tướng, chứa `type`, `members` và `additions` là danh sách cặp ID chỉ số và giá trị. Không tự tải từ ID. Khi nhập lại phải giữ đủ các liên kết đã xác minh. Không thêm trường vào bản cũ khi không dùng duyên.
+
+Loại 1 cần toàn bộ use_ids. Loại 4 cần groupUserId ra trận và đủ conditionNum trong members lấy từ condition_ids. Đội chính đưa cả templateId và prototypeId vào tập đối chiếu. Loại 2 dùng ít nhất một trang bị thường trong use_ids trên chính tướng. Thứ tự cộng theo HeroAttrInfo là trang bị trước rồi đến tướng. Chưa hỗ trợ thần binh, trợ chiến hoặc ô bạn đồng hành.
+
+API roster và formation/snapshot trả `evaluatedUnionIds` và `activeUnionIds` trong attributes. ID ngoài tập đã đánh giá chưa có kết luận. Các giá trị thuộc thành phần chỉ số đã xác minh, chưa đại diện toàn bộ lực chiến.

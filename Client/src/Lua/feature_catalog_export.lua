@@ -234,8 +234,8 @@ local function selected(folder,nonce,name,data)
     marker:close()
     local key,ids=text:match("^([a-f0-9]+)\n([%d,]+)$")
     if key~=nonce or #text>3072 then return end
-    local ok,value=pcall(function() return require("scripts/dev/"..name)(data,ids) end)
-    if ok then return value end
+    local ok,value,extra=pcall(function() return require("scripts/dev/"..name)(data,ids) end)
+    if ok then return value,nil,extra end
     return nil,true
 end
 
@@ -253,7 +253,9 @@ local function project(folder)
     local data = require("scripts/client_data")
     local result = {version=require("scripts/version").script}
     assert(result.version == "1.4.4199")
-    local skillJson,missing=selected(folder,nonce,"battle_skills",data)
+    local skillJson,missing,damage=selected(folder,nonce,"battle_skills",data)
+    if damage==false then result.battleDamageUnavailable=true
+    elseif damage then result.battleDamage=damage end
     result.battleSkillsUnavailable=missing
     result.campaignOpponents,result.campaignOpponentsUnavailable=selected(folder,nonce,"campaign_opponents",data)
     -- The larger stage projection needs a separate opt-in for the same request.

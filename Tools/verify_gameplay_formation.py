@@ -428,6 +428,13 @@ def verify(apk, assets, skill_fixture=None):
         for direct in numeric["battleSkills"]:
             direct["target"]=dict(id=101,type=1,area=1,removeCaster=0,special=0,range=[])
         assert json.loads(runtime.globals().directFixture)==numeric
+        numeric["battleSkills"][0]["attack"]=dict(damageType=0,skipDodge=0,skipCrit=1,skipParry=0,special=1,replaceBase=0)
+        numeric["battleSkills"][1].update(channel=1,attack=dict(damageType=2,skipDodge=1,skipCrit=0,skipParry=0,special=0,replaceBase=0))
+        assert json.loads(runtime.globals().attackFixture)==numeric
+        damage={k:list(v.values()) if hasattr(v,"values") else v for k,v in runtime.globals().damageFixture.items()}
+        assert damage==dict(critical=[103,104,102,9100,7300,7200],hit=[101,102,100,9700,7500,7100],
+            parry=[105,106,200,9500],physical=[2,3],spell=[4,5],commonTeam=[7100,4600,2300],
+            rageTeam=[10000,6200,3100],floatingDamage=400,environmentLimit=700,shatterDefense=2300,dodgeReduction=3700)
         trigger=json.loads(runtime.globals().triggerFixture)["battleSkills"][0]
         assert trigger["trigger"].pop("target")==dict(id=101,type=1,area=1,removeCaster=0,special=0,range=[])
         assert trigger["type"]==3 and trigger["trigger"]==dict(condition=9,damageType=1,revive=0,motion=1,roundLimit=0)

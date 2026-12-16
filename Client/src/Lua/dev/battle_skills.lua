@@ -77,7 +77,75 @@ local function numericTrigger(data,row,handlers)
         event,damage,revive,motion,limit..override,ok and target or "")
 end
 
+-- UnitCalculator compares skip fields with 1. Lua tests the other two
+-- fields for truthiness, so numeric zero still enables them.
+local function attackRule(row,handlers,kind)
+    local function numeric(key)
+        assert(handlers[key]=="" or handlers[key]=="0")
+        if row[key]~="" then return integer(row[key],0) end
+    end
+    local function skip(key)
+        local n=numeric(key) or 0
+        assert(n<=1)
+        return n
+    end
+    local channel=numeric("channel")
+    assert(channel and channel>=1 and channel<=6)
+    if kind==1 then integer(row.rage_cost,0) end
+    local fields=string.format(',"attack":{"damageType":%d,"skipDodge":%d,"skipCrit":%d,"skipParry":%d,"special":%d,"replaceBase":%d}',
+        numeric("damage_type") or 0,skip("skip_dodge"),skip("skip_crit"),skip("skip_parry"),
+        numeric("is_special_atk") and 1 or 0,numeric("is_replace_baseNum") and 1 or 0)
+    return (kind==2 and ',"channel":'..channel or "")..fields
+end
+
+-- The optional group is atomic. Ignore unfamiliar conversion handlers.
+local function damageRules(data)
+    local handlers={}
+    local row=data.row("fightBaseData","battle_config",1,handlers)
+    assert(integer(row.id,1)==1)
+    local function decimal(raw)
+        assert(type(raw)=="string" and raw:match("^%-?%d+%.?%d*$"))
+        local n=tonumber(raw)
+        assert(n and math.abs(n)<math.huge)
+        return n
+    end
+    local function scalar(key)
+        assert(handlers[key]=="" or handlers[key]=="0")
+        return decimal(row[key])
+    end
+    local function team(key)
+        assert(handlers[key]=="array")
+        local parts=list(data,row[key])
+        assert(#parts>0)
+        for i,v in ipairs(parts) do parts[i]=decimal(v) end
+        return parts
+    end
+    local function rates(pos,neg,low,high,positive,negative)
+        local v={scalar(pos),scalar(neg),scalar(low),scalar(high)}
+        assert(v[1]>0 and v[2]>0 and v[3]<=v[4])
+        if positive then
+            v[5],v[6]=scalar(positive),scalar(negative)
+            assert(v[5]>=0 and v[6]>=0)
+        end
+        return v
+    end
+    local limit=scalar("PVPEfloat")
+    assert(limit>=0 and scalar("floating_damage")>=0)
+    return {
+        critical=rates("critical_arg2","anticritical_arg2","crtical_min","crtical_max",
+            "max_absolute_critical","max_absolute_anticritical"),
+        hit=rates("hit_arg2","dodge_arg2","hit_min","hit_max","max_absolute_hit","max_absolute_dodge"),
+        parry=rates("parry_arg2","antiparry_arg2","parry_min","parry_max"),
+        physical={scalar("force_melee_arg"),scalar("lead_melee_arg")},
+        spell={scalar("intellect_magic_arg"),scalar("lead_magic_arg")},
+        commonTeam=team("Absolute_Damage_pugong"),rageTeam=team("Absolute_Damage_nugong"),
+        floatingDamage=integer(row.floating_damage,0),environmentLimit=limit,
+        shatterDefense=scalar("shatter_defense"),dodgeReduction=scalar("dodge_reduction_factor")
+    }
+end
+
 return function(data,requested)
+    local hasAttack=false
     local queue,seen,records={},{},{}
     local function enqueue(id)
         if not seen[id] then
@@ -127,7 +195,11 @@ return function(data,requested)
         if (kind==1 or kind==2) and row.target_id and row.target_id~="" then
             -- A direct attack has no trigger-range fallback. Omit unsupported selectors.
             local ok,rule=pcall(function() return targetRule(data,integer(row.target_id,1)) end)
-            if ok then direct=rule end
+            if ok then
+                local supported,attack=pcall(attackRule,row,handlers,kind)
+                if supported then hasAttack=true end
+                direct=rule..(supported and attack or "")
+            end
         end
         records[id]='{"id":'..id..',"type":'..kind..limit..trigger..rage..direct..
             ',"before":'..ids(row.pre_add_buffers)..',"after":'..ids(row.final_add_buffers)..
@@ -136,5 +208,10 @@ return function(data,requested)
     end
     table.sort(queue)
     for i,id in ipairs(queue) do queue[i]=assert(records[id]) end
+    if hasAttack then
+        local ok,rules=pcall(damageRules,data)
+        if ok then return array(queue),rules end
+        return array(queue),false
+    end
     return array(queue)
 end

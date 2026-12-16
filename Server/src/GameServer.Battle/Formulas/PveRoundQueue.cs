@@ -19,6 +19,14 @@ namespace TranKyLoanThe.GameServer.Battle
         public double Power { get; private set; }
         public bool? Protagonist { get; }
         public LuaBattleMath.Attribute? Attributes { get; }
+        public AttackUnit? Unit { get; }
+
+        public RoundRole(int id,int position,bool enemy,SkillSetup skills,CombatRestrictions restrictions,
+            double power,double rageBase,int? rageLimit,AttackUnit unit)
+            :this(id,position,enemy,skills,restrictions,power,rageBase,rageLimit,unit.Protagonist,unit.Attr)
+        {
+            Unit=unit;
+        }
 
         public RoundRole(int id,int position,bool enemy,SkillSetup skills,CombatRestrictions restrictions,
             double power,double rageBase,int? rageLimit,bool? protagonist=null,LuaBattleMath.Attribute? attributes=null)

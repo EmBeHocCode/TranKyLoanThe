@@ -101,6 +101,7 @@ public sealed class OwnedAssetTests
             CREATE TABLE monster_tmpl(id INTEGER); INSERT INTO monster_tmpl VALUES(21),(22);
             """);
         Reference("fightBaseData","""
+            CREATE TABLE battle_config(id INTEGER); INSERT INTO battle_config VALUES(1);
             CREATE TABLE buffer(id INTEGER); INSERT INTO buffer VALUES(41),(42);
             CREATE TABLE target(id INTEGER); INSERT INTO target VALUES(101),(102);
             CREATE TABLE buff_condition(id INTEGER); INSERT INTO buff_condition VALUES(4),(163);
@@ -1369,6 +1370,46 @@ public sealed class OwnedAssetTests
         Assert.False(priorDodge.Active);
         Assert.Equal(0,applied.ForceDodge);
         Assert.Equal(1,applied.Trigger);
+
+        // Synthetic combat row. Keep the existing buff IDs when upgrading the catalog.
+        const string attack="""
+            "channel":1,"attack":{"damageType":2,"skipDodge":1,"skipCrit":0,"skipParry":0,"special":0,"replaceBase":0}
+            """;
+        const string damage="""
+            {"critical":[103,104,102,9100,7300,7200],"hit":[101,102,100,9700,7500,7100],
+             "parry":[105,106,200,9500],"physical":[2,3],"spell":[4,5],"commonTeam":[7100,4600,2300],
+             "rageTeam":[10000,6200,3100],"floatingDamage":400,"environmentLimit":700,
+             "shatterDefense":2300,"dodgeReduction":3700}
+            """;
+        var directRules=WithRage(firstSkill,rage+","+selector)+","+WithRage(childSkill,selector+","+attack);
+        var states=replace+","+peer.Replace("\"priority\":2","\"priority\":2,\"baseCount\":1");
+        var document="{\"version\":\"1.4.4199\",\"battleSkills\":["+directRules+
+            "],\"battleBuffs\":["+states+"],\"battleDamage\":"+damage+"}";
+        void ImportDamage(string json)
+        {
+            File.WriteAllText(input,json);
+            target.Initialize(directory,input);
+        }
+        ImportDamage(document);
+        var combat=target.BattleSkills()!.Value;
+        Assert.NotEqual(replaced.Revision,combat.Revision);
+        Assert.Equal(2,combat.Buffs.Count);
+        Assert.Equal(7100,combat.Damage!.CommonTeam[0]);
+        var basic=new SkillSetup(combat.Definitions,[new SkillInput{Id=12}]).Common!;
+        var unit=new AttackUnit(_=>0,1,false,false,10000,100,0);
+        var reaction=PveAttack.Determine(unit,unit,basic,combat.Damage,1,new BattleRandom([2],1),new CombatRestrictions());
+        Assert.True(reaction.Hit);
+        Assert.Equal(71,reaction.Damage);
+        foreach (var bad in new[]{ document.Replace("103,104","0,104"),document.Replace("7100,4600,2300",""),
+                 document.Replace("\"skipDodge\":1","\"skipDodge\":2"),document.Replace("400,\"environment","-1,\"environment"),
+                 document.Replace("\"channel\":1,",""),document.Replace(",\"battleDamage\":"+damage,""),
+                 document.Replace("\"hit\":","\"unknown\":"),document.Replace(directRules,direct) })
+        {
+            Assert.Throws<InvalidDataException>(()=>ImportDamage(bad));
+            Assert.Equal(combat.Revision,target.BattleSkills()!.Value.Revision);
+        }
+        ImportDamage(document.Replace("7100,4600","7200,4600"));
+        Assert.NotEqual(combat.Revision,target.BattleSkills()!.Value.Revision);
     }
 
     private void VerifyContentImport(string directory)

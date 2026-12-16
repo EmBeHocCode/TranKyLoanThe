@@ -223,7 +223,8 @@ def main():
                 row["milestone2_evidence"] = (
                     "Numeric catalog, direct children, buffer levels and attributes verified with 16 LuaJIT cases "
                     "on synthetic inputs. Numeric triggers checked across 11 events. Optional rage cost and channel "
-                    "and direct selectors checked in the Dev reader and SQLite. No live definitions, script evaluation or full execution.")
+                    "and direct selectors checked in the Dev reader and SQLite. Numeric attack flags and battle_config "
+                    "row 1 tested with synthetic data. No live definitions or script evaluation.")
             if row["id"] == "scope:shared/game/battle/fight":
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (
@@ -232,7 +233,8 @@ def main():
                     "and 72 cast and power changes. 158 HP traces and 42 server versus client phase cases. "
                     "128 two-round traces for energy effects 139/141. 48 ordinary waves with synthetic targets and "
                     "HP deltas. 46 further waves select targets from current HP, rage, mirrored grid and wave RNG. "
-                    "No full battle, substitutes or replay.")
+                    "36 further waves use UnitCalculator, getSkillData, endAttck and handleFinalBuffer to check "
+                    "ordered hits, ability bonuses, deaths, HP, drain, rage, result and RNG. No live teams or substitutes.")
             if row["id"] == "scope:shared/game/battle/buffs":
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (
@@ -257,7 +259,8 @@ def main():
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (
                     "SkillSetup and per-wave trigger range binding use role identity. Synthetic Dev projection tested "
-                    "through SQLite and C#. No full unit simulation or native verification.")
+                    "through SQLite and C#. 384 determineAttack reactions across six channels verified with synthetic "
+                    "LuaJIT inputs. No native verification.")
             if row["id"] == "operation:copy-pass":
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (

@@ -148,6 +148,16 @@ Hiện chỉ nhận bản chiếu số đã rà soát cho `effectTrigger=0`. Cá
 
 BuffImmunity nhận trạng thái miễn nhiễm có sẵn theo type, specialImmune, ID hiệu ứng, ID buff và danh sách bẩm sinh. Khi truyền null, bên gọi phải đã xét miễn nhiễm. Chưa xử lý tiêu hao lượt miễn nhiễm, biểu thức động, kích hoạt theo sự kiện, điều kiện xóa khác hoặc thay đổi thuộc tính. Không dùng dữ liệu thử để bật giao dịch thật.
 
+### Hệ số PvE cho kỹ năng trực tiếp
+
+Trong bản Dev có `-SkillReader`, yêu cầu đọc kỹ năng trực tiếp có thể trả thêm `attack` và nhóm `battleDamage` từ hàng 1 của `fightBaseData.battle_config`. Chỉ giữ nhóm này cùng `version`, `battleSkills` và `battleBuffs` tương ứng sau khi xác minh nguồn. Nếu có `battleDamageUnavailable`, không dùng giá trị mặc định. Giữ nguyên revision cũ.
+
+- `critical`, `parry`, `hit` theo thứ tự số chia dương, số chia đối kháng, ngưỡng dưới, ngưỡng trên. Bạo kích và trúng có thêm hai giới hạn tuyệt đối. `physical` và `spell` mỗi nhóm hai hệ số. `commonTeam` và `rageTeam` tra theo số đích bắt đầu từ 1.
+- `floatingDamage`, `environmentLimit`, `shatterDefense`, `dodgeReduction` giữ nguyên đơn vị trong bảng. Thiếu hệ số của đích đang xét sẽ chặn tính sát thương khi có cộng thêm từ đội.
+- `attack` giữ `damageType` cùng các cờ 0 hoặc 1 cho `skipDodge`, `skipCrit`, `skipParry`, `special`, `replaceBase`. Hai cờ cuối phản ánh điều kiện Lua, kể cả số 0 hiện diện trong dòng gốc. Không chạy biểu thức từ bảng.
+
+Catalog dùng cùng revision với kỹ năng và buff. Nhập lại thiếu nhóm đã có hoặc thiếu kỹ năng trực tiếp đã dùng sẽ hủy transaction. Dữ liệu kiểm thử tổng hợp chỉ dùng trong test. Chưa xác minh native hoặc dùng để trả thưởng.
+
 ### EXP chủ tướng sau thắng ải thường
 
 Trường `stage.normalPlayerReward` lấy từ `strongh.normal_player_reward`. Thiếu giá trị sẽ chặn quyết toán. Giá trị 0 tường minh cho phép thử lượt và thể lực không kèm EXP. Khi giá trị dương, đầu vào nội bộ phải gắn `LevelRevision` với bản `hero_exp` đang dùng. Dùng `levels.playerLevelLimit` từ `current_config.current_version_lv_limit`, tra đường EXP bằng template chủ tướng và `exp_id`. Chưa có quy tắc EXP tinh anh được xác minh.

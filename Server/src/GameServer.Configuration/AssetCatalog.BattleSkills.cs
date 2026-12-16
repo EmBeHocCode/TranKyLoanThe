@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.Data.Sqlite;
 using TranKyLoanThe.GameServer.Battle;
@@ -9,7 +10,8 @@ namespace TranKyLoanThe.GameServer.Configuration;
 
 public sealed partial class AssetCatalog
 {
-    private sealed record BattleRules(SkillDefinition[] Skills,BuffRule[] Buffs);
+    private sealed record BattleRules(SkillDefinition[] Skills,BuffRule[] Buffs,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] PveDamageRules? Damage=null);
 
     // Keep hashes of catalogs created before the optional numeric rage projection.
     private static readonly Lazy<JsonSerializerOptions> BattleJson = new(CreateBattleJson);
@@ -18,7 +20,7 @@ public sealed partial class AssetCatalog
         {
             if (info.Type!=typeof(SkillDefinition)) return;
             foreach (var p in info.Properties)
-                if (p.Name is "rageCost" or "channel" or "target") p.ShouldSerialize=(_,v)=>v!=null;
+                if (p.Name is "rageCost" or "channel" or "target" or "attack") p.ShouldSerialize=(_,v)=>v!=null;
         })
     };
 
@@ -62,6 +64,21 @@ public sealed partial class AssetCatalog
         }
         if (rows.Any(row=>row.Children.Any(id=>!included.Contains(id))))
             throw new InvalidDataException("Missing child skill.");
+        PveDamageRules? damage=null;
+        if (root.TryGetProperty("battleDamage",out var damageSection))
+        {
+            if (!Ids(combat,"SELECT id FROM battle_config WHERE id=1").Contains(1) ||
+                !rows.Any(row=>row.Attack!=null && row.Target!=null))
+                throw new InvalidDataException("Expected battle_config 1 and a direct skill with target.");
+            try
+            {
+                damage=damageSection.Deserialize<PveDamageRules>(ContentJson)
+                    ?? throw new InvalidDataException("Missing PvE damage configuration.");
+                damage.Validate();
+            }
+            catch (Exception error) when (error is JsonException or ArgumentException)
+            { throw new InvalidDataException("Invalid PvE damage configuration.",error); }
+        }
         BuffRule[] states=[];
         var stateIds=new HashSet<int>();
         if (root.TryGetProperty("battleBuffs",out var stateSection))
@@ -101,13 +118,16 @@ public sealed partial class AssetCatalog
         if (previous.ExecuteScalar() is string json)
         {
             var old=ReadBattleRules(json);
+            if (old.Damage!=null && (damage==null || old.Skills.Where(s=>s.Attack!=null && s.Target!=null)
+                .Any(s=>!rows.Any(r=>r.Id==s.Id && r.Attack!=null && r.Target!=null))))
+                throw new InvalidDataException("Incomplete direct attack replacement.");
             if (old.Skills.Any(row=>!included.Contains(row.Id)) || old.Buffs.Any(row=>!stateIds.Contains(row.Id)))
                 throw new InvalidDataException("Incomplete replacement skill catalog.");
         }
         // Only the outer lookup is unordered. Preserve duplicates and order within each definition.
         var ordered=rows.OrderBy(r=>r.Id).ToArray();
-        var bytes=states.Length==0 ? JsonSerializer.SerializeToUtf8Bytes(ordered,BattleJson.Value) :
-            JsonSerializer.SerializeToUtf8Bytes(new BattleRules(ordered,states.OrderBy(r=>r.Id).ToArray()),BattleJson.Value);
+        var bytes=states.Length==0 && damage==null ? JsonSerializer.SerializeToUtf8Bytes(ordered,BattleJson.Value) :
+            JsonSerializer.SerializeToUtf8Bytes(new BattleRules(ordered,states.OrderBy(r=>r.Id).ToArray(),damage),BattleJson.Value);
         var revision=Convert.ToHexStringLower(SHA256.HashData(bytes));
         Execute(db,tx,"""
             INSERT OR IGNORE INTO catalog_revisions VALUES($r,'1.4.4199','battle-skills');
@@ -117,7 +137,8 @@ public sealed partial class AssetCatalog
             """,("$r",revision),("$json",System.Text.Encoding.UTF8.GetString(bytes)));
     }
 
-    public (string Revision,IReadOnlyDictionary<int,SkillDefinition> Definitions,IReadOnlyDictionary<int,BuffRule> Buffs)? BattleSkills()
+    public (string Revision,IReadOnlyDictionary<int,SkillDefinition> Definitions,IReadOnlyDictionary<int,BuffRule> Buffs,
+        PveDamageRules? Damage)? BattleSkills()
     {
         using var db=catalog.Open();
         using var query=Command(db,null,"""
@@ -127,6 +148,6 @@ public sealed partial class AssetCatalog
         using var row=query.ExecuteReader();
         if (!row.Read()) return null;
         var values=ReadBattleRules(row.GetString(1));
-        return (row.GetString(0),values.Skills.ToDictionary(rule=>rule.Id),values.Buffs.ToDictionary(rule=>rule.Id));
+        return (row.GetString(0),values.Skills.ToDictionary(rule=>rule.Id),values.Buffs.ToDictionary(rule=>rule.Id),values.Damage);
     }
 }

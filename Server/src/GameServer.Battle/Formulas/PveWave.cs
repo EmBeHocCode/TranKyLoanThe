@@ -14,6 +14,8 @@ namespace TranKyLoanThe.GameServer.Battle
         private readonly double[] total=new double[2],health=new double[2];
         private PveRoundQueue queue;
         private readonly BattleRandom? random;
+        private readonly PveDamageRules? damage;
+        private readonly Dictionary<int,AttackUnit> units=new Dictionary<int,AttackUnit>();
         private readonly Dictionary<PreparedSkill,TargetRule> rules=new Dictionary<PreparedSkill,TargetRule>();
         public IReadOnlyList<int>? SelectedTargets { get; private set; }
         private (RoleHealth Actor,PreparedSkill Skill)? pending;
@@ -22,8 +24,9 @@ namespace TranKyLoanThe.GameServer.Battle
         public bool AwaitingCast=>pending.HasValue;
 
         public PveWave(IEnumerable<RoleHealth> roles,int attackTurn,int roundLimit,bool moreWaves,bool autoAttack,
-            BattleRandom? random=null)
+            BattleRandom? random=null,PveDamageRules? damage=null)
         {
+            this.damage=damage?.Snapshot();
             if (roundLimit<1) throw new ArgumentOutOfRangeException(nameof(roundLimit));
             this.attackTurn=attackTurn;
             limit=roundLimit;
@@ -40,6 +43,13 @@ namespace TranKyLoanThe.GameServer.Battle
                     member.Role.Skills.Ordered.Any(s=>s.Before.Length!=0 || s.After.Length!=0) ||
                     member.Role.Skills.Ordered.Count!=(member.Role.Skills.Angry==null ? 1 : 2))
                     throw new NotSupportedException("Expected active ordinary roles with direct skills only.");
+                if (damage!=null)
+                {
+                    if (random==null || member.Role.Unit is not {Reserve:false} unit ||
+                        member.Role.Skills.Ordered.Any(s=>s.Attack==null || s.Channel==4))
+                        throw new NotSupportedException("A calculated wave needs ordinary units, direct attacks and wave RNG. Revival is separate.");
+                    units.Add(member.Role.Id,unit);
+                }
                 foreach (var skill in member.Role.Skills.Ordered)
                 {
                     if (random==null && skill.Target==null) continue;
@@ -131,6 +141,66 @@ namespace TranKyLoanThe.GameServer.Battle
         // entire target list before charging rage or mutating any health.
         public (bool Fired,double PowerDelta,(int Id,double Reported,double Applied,bool Dead)[] Hits)
             Resolve(IEnumerable<(int Id,double? Delta)> reactions,int? reducedRageCost)
+        {
+            if (damage!=null) throw new InvalidOperationException("A calculated wave cannot accept external deltas.");
+            return Apply(reactions,reducedRageCost);
+        }
+
+        // One server-side cast. Calculate every reaction against the pre-hit
+        // roster, then apply HP, aggregate drain and finally rage in Lua order.
+        public (bool Fired,double CostDelta,double ActorGain,double Drain,
+            (int Id,AttackReaction Reaction,double Applied,double PowerDelta)[] Hits) ResolveDirect()
+        {
+            var (actor,skill)=pending??throw new InvalidOperationException("No wave action.");
+            if (damage==null || random==null || SelectedTargets==null)
+                throw new InvalidOperationException("No damage configuration bound to this wave.");
+            var ids=SelectedTargets;
+            var role=actor.Role;
+            var source=units[role.Id];
+            if (ids.Count==0 || !role.Restrictions.Allows(role.Skills,skill))
+            {
+                Apply(ids.Select(id=>(id,(double?)null)),null);
+                return (false,0,0,0,Array.Empty<(int,AttackReaction,double,double)>());
+            }
+            var hits=new (int Id,AttackReaction Reaction,double Applied,double PowerDelta)[ids.Count];
+            var changes=new (int Id,double? Delta)[ids.Count];
+            double drain=0,previous=0;
+            for (int i=0;i<ids.Count;i++)
+            {
+                int id=ids[i];
+                var r=PveAttack.Determine(source,units[id],skill,damage,ids.Count,random,roster[id].Role.Restrictions);
+                // Mental damage survives a dodge. Ordinary misses never reach changeHealth.
+                double? delta=r.Hit || skill.Channel==6 && r.Damage>0 ? r.Cure-r.Damage : null;
+                changes[i]=(id,delta);
+                hits[i]=(id,r,0,0);
+                drain+=r.Vampirism;
+                previous+=delta??0;
+            }
+            var cast=Apply(changes,null);
+            if (skill.Channel is 1 or 2) units[role.Id]=source.WithLastDamage(Math.Abs(previous));
+            double healing=0;
+            if (drain!=0 && !role.Dead)
+            {
+                healing=actor.Change(drain,null,false,false).Applied;
+                health[role.Enemy ? 1 : 0]+=healing;
+                if (actor.CheckDeath()) Result=Evaluate(false);
+            }
+            // handleFinalBuffer applies actor rage once, before triggerAttackOverEvents
+            // writes killPower into the report. Do not pay it a second time.
+            double gain=role.ChangePower(hits[0].Reaction.ActorPower,false);
+            int applied=0;
+            for (int i=0;i<hits.Length;i++)
+            {
+                var target=roster[ids[i]].Role;
+                if (changes[i].Delta.HasValue) hits[i].Applied=cast.Hits[applied++].Applied;
+                if (!target.Dead && (i==0 || skill.Attack!.Special==0))
+                    hits[i].PowerDelta=target.ChangePower(hits[i].Reaction.TargetPower,false);
+            }
+            return (cast.Fired,cast.PowerDelta,gain,healing,hits);
+        }
+
+        private (bool Fired,double PowerDelta,(int Id,double Reported,double Applied,bool Dead)[] Hits)
+            Apply(IEnumerable<(int Id,double? Delta)> reactions,int? reducedRageCost)
         {
             var (actor,skill)=pending??throw new InvalidOperationException("No wave action.");
             var targets=reactions.ToArray();

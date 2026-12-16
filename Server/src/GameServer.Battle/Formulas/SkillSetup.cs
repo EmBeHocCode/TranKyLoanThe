@@ -13,6 +13,7 @@ namespace TranKyLoanThe.GameServer.Battle
         public int? RageCost { get; set; }
         public int? Channel { get; set; }
         public TargetRule? Target { get; set; }
+        public DirectAttack? Attack { get; set; }
         public NumericTrigger? Trigger { get; set; }
         public int[] Phases { get; set; } = null!;
         public int[] Children { get; set; } = null!;
@@ -26,7 +27,11 @@ namespace TranKyLoanThe.GameServer.Battle
             Trigger?.Validate(Type);
             if (Target!=null && Type is not (1 or 2)) throw new ArgumentException("Expected a direct attack.");
             Target?.Validate();
-            if (RageCost.HasValue!=Channel.HasValue || RageCost<0 || Channel<0 || (RageCost.HasValue && Type!=1))
+            Attack?.Validate();
+            if (Attack!=null && (Type is not (1 or 2) || Channel is not (>=1 and <=6)))
+                throw new ArgumentException("Unsupported direct attack channel.");
+            if (Type==1 && RageCost.HasValue!=Channel.HasValue || RageCost<0 || Channel<0 ||
+                Type!=1 && (RageCost.HasValue || Channel.HasValue && Attack==null))
                 throw new ArgumentException("Incomplete or invalid rage rule.");
             bool Invalid(double[][] pairs) => pairs==null || pairs.Any(p=>p==null || p.Length!=2 ||
                 p[0]<1 || p[0]>30 || p[0]!=Math.Truncate(p[0]) || !double.IsFinite(p[1]));
@@ -58,6 +63,7 @@ namespace TranKyLoanThe.GameServer.Battle
         public int? RageCost { get; }
         public int? Channel { get; }
         public TargetRule? Target { get; }
+        public DirectAttack? Attack { get; }
         private readonly int[] phases;
         public TriggerState? Trigger { get; }
         public double[] Attributes { get; } = new double[31]; // Lua indices 1..30
@@ -75,6 +81,7 @@ namespace TranKyLoanThe.GameServer.Battle
             RageCost=definition.RageCost;
             Channel=definition.Channel;
             Target=definition.Target?.Copy();
+            Attack=definition.Attack?.Copy();
             phases=(int[])definition.Phases.Clone();
             if (definition.Trigger!=null) Trigger=new TriggerState(definition.Trigger,ExecuteCount);
             foreach (var pair in definition.Initial) Attributes[(int)pair[0]]=pair[1];

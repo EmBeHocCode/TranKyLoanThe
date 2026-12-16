@@ -1768,18 +1768,31 @@ do
         if db=="skill" then assert(kind=="skill"); return {11,12} end
         return oldIds(db,kind,...)
     end
-    local handler,commonTarget
+    local handler,commonTarget,attackHandler,damageRow,damageMethod
+    local damageReads=0
     data.row=function(db,kind,id,handlers)
         if db=="fightBaseData" then
+            if kind=="battle_config" then
+                damageReads=damageReads+1
+                assert(id==1 and damageRow)
+                for key in pairs(damageRow) do handlers[key]="0" end
+                handlers.Absolute_Damage_nugong,handlers.Absolute_Damage_pugong="array","array"
+                handlers.hit_arg2=damageMethod
+                return damageRow
+            end
             assert(kind=="target" and id==tonumber(targetRow.id))
             return targetRow
         end
         if db~="skill" then return oldRow(db,kind,id) end
         reads=reads+1
         handlers.is_oppose_debuff=handler
+        for _,key in ipairs({"channel","damage_type","skip_dodge","skip_crit","skip_parry","is_special_atk","is_replace_baseNum"}) do
+            handlers[key]=attackHandler
+        end
         assert(kind=="skill" and (id==11 or id==12))
         if id==11 then return row end
-        return {id="12",type="2",target_id=commonTarget,pre_add_buffers="",final_add_buffers="",child_skill_id="",
+        return {id="12",type="2",target_id=commonTarget,channel="1",skip_dodge="1",skip_crit="0",skip_parry="",
+            is_special_atk="",is_replace_baseNum="",damage_type="2",pre_add_buffers="",final_add_buffers="",child_skill_id="",
             phase_coef="",attribute_init="",attribute_grow="",execute_count=""}
     end
     cjson.encode=function(obj) encoded=obj; return '{"version":"1.4.4199"}' end
@@ -1799,6 +1812,38 @@ do
         row.target_id,commonTarget="101","101"
         project(nil,"fixture/")
         directFixture=written
+        attackHandler="0"
+        row.skip_crit,row.skip_parry,row.skip_dodge="1","0",""
+        row.damage_type,row.is_special_atk,row.is_replace_baseNum="","0",""
+        project(nil,"fixture/")
+        attackFixture=written
+        assert(damageReads==1 and encoded.battleDamageUnavailable and not encoded.battleDamage)
+        damageRow={id="1",hit_arg2="101",dodge_arg2="102",hit_min="100",hit_max="9700",
+            critical_arg2="103",anticritical_arg2="104",crtical_min="102",crtical_max="9100",
+            parry_arg2="105",antiparry_arg2="106",parry_min="200",parry_max="9500",
+            force_melee_arg="2",lead_melee_arg="3",intellect_magic_arg="4",lead_magic_arg="5",
+            max_absolute_hit="7500",max_absolute_dodge="7100",max_absolute_critical="7300",max_absolute_anticritical="7200",
+            floating_damage="400",shatter_defense="2300",PVPEfloat="700",dodge_reduction_factor="3700",
+            Absolute_Damage_nugong="10000\\~6200\\~3100",Absolute_Damage_pugong="7100,4600,2300",unrelated="omitted"}
+        damageMethod="0"
+        project(nil,"fixture/")
+        assert(encoded.battleDamage and not encoded.battleDamageUnavailable)
+        damageFixture=encoded.battleDamage
+        for _,invalid in ipairs({"", "1+1", "0", "nan"}) do
+            damageRow.hit_arg2=invalid
+            project(nil,"fixture/")
+            assert(encoded.battleDamageUnavailable and not encoded.battleDamage and written==attackFixture)
+        end
+        damageRow.hit_arg2,damageMethod="101","unknown"
+        project(nil,"fixture/")
+        assert(encoded.battleDamageUnavailable and not encoded.battleDamage)
+        local prior=damageReads
+        for _,unsafe in ipairs({"convert_lua","unknown"}) do
+            attackHandler=unsafe
+            project(nil,"fixture/")
+            assert(written==directFixture and prior==damageReads)
+        end
+        attackHandler=nil
         for _,bad in ipairs({"","0","1+1","999"}) do
             row.target_id,commonTarget=bad,bad
             project(nil,"fixture/")

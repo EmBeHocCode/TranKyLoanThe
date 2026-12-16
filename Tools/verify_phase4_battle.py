@@ -766,7 +766,7 @@ local function wrap(t) return setmetatable(t,{__index=_G}) end
 FightReportCreater.getReport=function() return {} end
 FightTeamAttrManager={getOwnTeamAllAttrByHero=function() return 0 end}
 g.fightConst={FST_DEATH=2,FTT_SELF=1}
-return function(turn,auto,limit,more,damage,special,seed)
+return function(turn,auto,limit,more,damage,special,seed,channel,count)
     local s=wrap({roleArray={},isReamDirty=true,round=0,round_limit=limit,skillIndex=0,attackRoundNum=0,
         teamArrayData={ret={atkTurn=turn},arrTeam2={[2]=more==1 and {} or nil}},currentEnemyID=1,
         fightConditionInfo={0,0},nomalSkillQueue={},angrySkillQueue={},autoAttack=auto==1,
@@ -780,11 +780,11 @@ return function(turn,auto,limit,more,damage,special,seed)
     FightTargetsSelecter={getTargets=function() return {selected} end}
     if special then
         fightRandomSeed:setSeed(seed)
-        local rule={id=102,base_target_area=3,special=special,number=1,is_remove_caster=0,range={},type=1}
+        local rule={id=102,base_target_area=3,special=special,number=count or 1,is_remove_caster=0,range={},type=1}
         g.databaseManager={targetReader={getInfoById=function(_,id) assert(id==102); return rule end}}
         FightTargetsSelecter.getTargets=function(_,hero,id,live,dead,skill)
             local found=getTargets(_G,hero,id,live,dead,skill)
-            assert(#found==1)
+            assert(#found>=1 and #found<=(count or 1))
             selected=found[1]
             return found
         end
@@ -807,6 +807,7 @@ return function(turn,auto,limit,more,damage,special,seed)
         end
         s.roleArray[id]=v
     end
+    if channel then prepareDirect(s,channel) end
     local trace={}
     s:fightRound()
     while not s:isBattleOver(false) do
@@ -823,11 +824,25 @@ return function(turn,auto,limit,more,damage,special,seed)
         if not v.isFireFail then
             v.isWaiting=false
             target=selected.hid
-            selected:changeHealth(-damage,false,false,v,nil,true,false,v.prepareSkill)
-            selected:isDeath()
+            if channel then
+                local skill=v.prepareSkill
+                s.skillNeedCompleteHurtCountTable[skill]=#skill.skillData.arrReaction
+                FightUtils:endAttck(s,skill,1)
+                local hits={}
+                for _,info in ipairs(skill.skillData.arrReaction) do
+                    hits[#hits+1]=table.concat({info.def,info.reType,info.hp},'~')
+                end
+                target=table.concat(hits,'+')
+            else
+                selected:changeHealth(-damage,false,false,v,nil,true,false,v.prepareSkill)
+                selected:isDeath()
+            end
         end
         trace[#trace+1]=table.concat({s.round,v.hid,v.prepareSkill.record.id,v.attackIndex,target,
             v.SkillPower,s.heroHealthPercentInfo[1][2],s.heroHealthPercentInfo[2][2]},':')
+        if channel then
+            for _,r in ipairs(s.all) do trace[#trace]=trace[#trace]..':'..r.health..':'..r.SkillPower end
+        end
         assert(#trace<50)
     end
     local result=s:isFightOver() and s:getFightResultData().fightReport.appraisal or 1
@@ -843,13 +858,149 @@ waves=[[turn,auto,limit,more,damage,wave_trace(turn,auto,limit,more,damage).deco
 direct_waves=[[turn,special,seed,wave_trace(turn,1,3,0,55,special,seed).decode('ascii')]
               for turn in (1,2) for special in (1,2,3,4,5,6,7,8,9,11,12,13,14,15,16,17,18,19,20,21)
               for seed in ((0,1,2147483647,4294967295) if special==7 else (7,))]
+# Execute the complete numeric UnitCalculator path on synthetic role attributes.
+# Preserve the sequence across channels, including a guaranteed-hit revive.
+attack_vm=LuaRuntime(encoding=None)
+attack_vm.execute(source[source.index(b'country_anti_map ='):source.index(b'function ins(')])
+attack_vm.execute(source[source.index(b'function determineAttack('):])
+attack_vm.execute(b'local next\n'+random_source[random_source.index(b'm = math.pow'):]+
+    b'\nfightRandomSeed={setSeed=setSeed,next=next,_doNext=_doNext}')
+attack_vm.execute(re.search(rb'^function getVauleInRange\(.*?^end\b',
+    (args.assets/'utils/MathUtil.lua').read_bytes(),re.M|re.S)[0])
+attack_vm.execute(slices('battle/fight/FightOperateLogic',['getSkillRateByTeamId']))
+combat_constants=b"""
+Scale=10000
+config={hit_arg2=100,dodge_arg2=100,hit_min=100,hit_max=9700,
+    critical_arg2=100,anticritical_arg2=100,crtical_min=100,crtical_max=9100,
+    parry_arg2=100,antiparry_arg2=100,parry_min=200,parry_max=9500,
+    force_melee_arg=2,lead_melee_arg=3,intellect_magic_arg=4,lead_magic_arg=5,
+    max_absolute_hit=7500,max_absolute_dodge=7100,max_absolute_critical=7300,max_absolute_anticritical=7200,
+    floating_damage=400,shatter_defense=2300,PVPEfloat=700,dodge_reduction_factor=3700,
+    Absolute_Damage_nugong={10000,6200,3100},Absolute_Damage_pugong={7100,4600,2300}}
+"""
+attack_trace=attack_vm.execute(combat_constants+b"""
+FightUtils={fightLog=function() end,fightTagLog=function() end}
+g={mathUtil={getVauleInRange=getVauleInRange}}
+local function unit(n,offset)
+    local base=n+offset
+    local v={teamId=1,numOfLastSkillDamage=n%2==0 and 910.25 or 0,
+        record={country=base%6,isProtagonist=base%5==0 and 1 or 0,is_reserve_hero=base%7==0 or nil}}
+    function v:getAttr(i)
+        if i>=216 then return (base*811+i*297)%11000 end
+        if i>=34 and i<=39 then return (base*13+i*17)%101 end
+        if i==109 and n%8==0 then return 0 end
+        if i==4 or i==5 then return (base*79+i*113)%2200 end
+        if i==9 or i==2 or i==3 then return (base*127+i*283)%1900 end
+        if i==7 or i==6 or i==8 then return (base*17+i*53)%400 end
+        return (base*307+i*733)%6500-500
+    end
+    return v
+end
+return function(n)
+    fightRandomSeed:setSeed(n*991)
+    _FIGHTLOGIC={getHeroByID=function() end,getSkillRateByTeamId=getSkillRateByTeamId,skillRate={["1"]=8200+n*11}}
+    FightTeamAttrManager={getOwnTeamAllAttrByHero=function() return n%3==0 and 170 or 0 end}
+    local a,t=unit(n,1),unit(n,4)
+    local out={}
+    for channel=1,6 do
+        local rec={type=n%2+1,channel=channel,damage_type=({0,1,2,3,4,101,102,103})[n%8+1],
+            skip_crit=n%5==0 and 1 or 0,skip_parry=n%7==0 and 1 or 0,
+            skip_dodge=n%4==0 and 1 or 0,is_replace_baseNum=n%11==0 or nil}
+        local skill={record=rec,getAttr=function(_,i)
+            if i>=7 and i<=9 then return n%13 end
+            return (n*113+i*283)%11000
+        end}
+        local r=determineAttack(_G,a,t,skill,false,n%3+1)
+        out[channel]=table.concat({(r.isHitTheTarget and 1 or 0)+(r.isParry and 2 or 0)+(r.isCrit and 4 or 0),
+            r.damage,r.cure_value,r.attackerPower,r.targetPower,r.killPower,r.vampirismNum},':')
+    end
+    for _,d in ipairs(fightRandomSeed.randomSeed_list) do out[#out+1]=d.des..':'..d.value end
+    return table.concat(out,',')
+end
+""")
+attacks=[[n,attack_trace(n).decode('ascii')] for n in range(1,65)]
+# Combine the original selector, calculator, report, HP and end-of-cast routines.
+# Isolate UI notifications, substitutes and buff callbacks absent from these teams.
+round_vm.execute(combat_constants)
+round_vm.execute(source[source.index(b'country_anti_map ='):source.index(b'function ins(')])
+round_vm.execute(source[source.index(b'function determineAttack('):])
+round_vm.execute(re.search(rb'^function getVauleInRange\(.*?^end\b',
+    (args.assets/'utils/MathUtil.lua').read_bytes(),re.M|re.S)[0])
+round_vm.execute(slices('battle/fight/FightOperateLogic',['getSkillData','addDamageFinalAttr','reduceDamageFinalAttr',
+    'getSkillRateByTeamId','heroBeAttcked']))
+round_vm.execute(slices('battle/fight/FightReportCreater',['createSkillData']))
+round_vm.execute(slices('battle/fight/FightUtils',['damageCalculate','heroBeAttckedComplete','endAttck']))
+round_vm.execute(slices('battle/fight/fightManager/FightSkillManager',['handleFinalBuffer','buffsEvents','triggerAttackOverEvents','addAngrySkill']))
+round_vm.execute(b"""
+local function noop() end
+andBit=bit.band
+LuaAssert=assert
+UnitCalculator=_G
+g.mathUtil={getVauleInRange=getVauleInRange}
+FightTeamAttrManager.checkAttrModifiedAndNotify=noop
+FightUtils.endAttck=endAttck
+FightUtils.damageCalculate=damageCalculate
+FightUtils.heroBeAttckedComplete=heroBeAttckedComplete
+FightReportCreater.createSkillData=createSkillData
+fightSkillManager.addAngrySkill=addAngrySkill
+fightSkillManager.getFireHero=getFireHero
+fightSkillManager.handleFinalBuffer=handleFinalBuffer
+fightSkillManager.buffsEvents=buffsEvents
+fightSkillManager.triggerAttackOverEvents=triggerAttackOverEvents
+fightSkillManager.addBuff=noop
+fightSkillManager.removeBuff=noop
+fightSkillManager.beforeBuffsEvents=noop
+function prepareDirect(s,channel)
+    s.getSkillData=getSkillData
+    s.isHasSubHero=noop
+    s.subHeroShowEnter=noop
+    s.checkCanSubstituteHero=noop
+    s.corpseArray={}
+    s.all={}
+    s.getHeroByID=function(self,id) return self.all[id] end
+    for id,v in ipairs(s.roleArray) do
+        s.all[id]=v
+        v.showDeclareCharacter=noop
+        v.updataNumOfKill=noop
+        v.showDeleteBleedAndPowerAction=noop
+        v.getChangeGildedEnergy=function() return 0 end
+        v.numOfCure=0
+        local changes={}
+        v.heroUnit={hid=id,teamId=v.teamId,record={country=id,isProtagonist=0},
+            getAbilityType=function() return id%2+1 end,
+            getAbilityAttrs=function() return {[51]=2700,[52]=900} end,
+            changeAttr=function(_,k,value) changes[k]=(changes[k] or 0)+value end,
+            setLastSkillDamage=function(self,n) self.numOfLastSkillDamage=n end,
+            getAttr=function(_,k)
+                local n=({[7]=id*20,[8]=100-id*20,[109]=27,[42]=5000,[40]=3300,
+                    [35]=30,[36]=33,[37]=25})[k] or 0
+                return n+(changes[k] or 0)
+            end}
+        for _,skill in ipairs({v.realCom_atk,v.realAngry_atk}) do
+            local r=skill.record
+            r.channel=channel
+            r.phase_coef={}
+            r.shock={}
+            r.damage_type=1
+            r.is_special_atk=id%2==0 or nil
+            r.is_replace_baseNum=channel==2 and r.type==2 or nil
+            local a={[1]=r.type==1 and 56 or 37,[10]=67,[11]=35,[13]=10000,[14]=15,
+                [16]=10000,[21]=2500,[22]=15000}
+            skill.getAttr=function(_,k) return a[k] or 0 end
+        end
+    end
+end
+""")
+calculated=[[turn,channel,count,seed,wave_trace(turn,1,3,0,None,7,seed,channel,count).decode('ascii')]
+            for turn in (1,2) for channel in (1,2,6) for count in (1,2) for seed in (0,39,991)]
 with args.output.open('x',encoding='utf8') as file:
     json.dump({'data_kind':'synthetic_inputs_original_luajit_outputs','cases':cases,
                'power':{'terms':terms,'expected':fc},'chapterStars':stars,'endings':endings,
                'playerProgress':progress,'skillSetup':skills,'triggerEvents':triggers,'targetSelection':targets,
                'randomStreams':streams,'buffStates':buffs,'buffTiming':timings,'buffStack':stacks,
                'pveRounds':turns,'rageChanges':powers,'healthChanges':health_cases,'phases':phase_cases,
-               'gildedEnergy':energy_cases,'pveWaves':waves,'directWaves':direct_waves},file,indent=2)
+               'gildedEnergy':energy_cases,'pveWaves':waves,'directWaves':direct_waves,
+               'pveAttacks':attacks,'calculatedWaves':calculated},file,indent=2)
     file.write('\n')
 print(f'{len(cases)+1} formula cases, {len(stars)} chapter transitions, {len(endings)} endings, {len(progress)} player EXP cases')
 print(f'{len(skills)} skill initialization cases with synthetic rows')
@@ -866,3 +1017,5 @@ print(f'{len(phase_cases)} server, simple and multi-phase client comparisons')
 print(f'{len(energy_cases)} two-round energy and bypass traces')
 print(f'{len(waves)} ordinary PvE waves with synthetic reactions')
 print(f'{len(direct_waves)} PvE waves using the Lua selector and random seed')
+print(f'{len(attacks)*6} UnitCalculator reactions across six channels')
+print(f'{len(calculated)} calculated waves with synthetic teams')

@@ -7,7 +7,7 @@ using static TranKyLoanThe.GameServer.Persistence.SqliteDatabase;
 
 namespace TranKyLoanThe.GameServer.Persistence;
 
-public sealed class SqliteRewardRepository(SqliteDatabase database)
+public sealed class SqliteRewardRepository(SqliteDatabase database, TimeProvider? clock=null)
 {
     public (long Id,int Level,long Revision,HashSet<int> Claimed,HashSet<int> Frames) GrowthState(string account)
     {
@@ -60,7 +60,7 @@ public sealed class SqliteRewardRepository(SqliteDatabase database)
             return false;
         }
 
-        Credit(db,tx,characterId,key,hash,balances,items);
+        Credit(db,tx,characterId,key,hash,balances,items,(clock??TimeProvider.System).GetUtcNow().ToUnixTimeSeconds());
 
         if (assets is { Count: > 0 })
         {
@@ -87,18 +87,18 @@ public sealed class SqliteRewardRepository(SqliteDatabase database)
                     ("$id",characterId), ("$key",request), ("$kind",asset.Kind), ("$tid",asset.TemplateId), ("$instance",instance));
             }
         }
-        if (condition!=null || assets is {Count:>0})
+        if (condition!=null || assets is {Count:>0} || items.Any(i=>i.TrackAcquisition || i.ExpireTime!=null))
             Execute(db,tx,"UPDATE characters SET revision=revision+1 WHERE id=$id", ("$id",characterId));
         tx.Commit();
         return true;
     }
 
     internal static void Credit(SqliteConnection db,SqliteTransaction tx,long characterId,
-        (string,object?)[] key,string hash,IReadOnlyList<CurrencyCredit> balances,IReadOnlyList<ItemStack> items)
+        (string,object?)[] key,string hash,IReadOnlyList<CurrencyCredit> balances,IReadOnlyList<ItemStack> items,long now)
     {
         Execute(db, tx, """
             INSERT INTO reward_grants VALUES($id,$kind,$key,$period,$hash,$now)
-            """, [..key, ("$hash", hash), ("$now", DateTimeOffset.UtcNow.ToUnixTimeSeconds())]);
+            """, [..key, ("$hash", hash), ("$now", now)]);
 
         try
         {
@@ -114,6 +114,17 @@ public sealed class SqliteRewardRepository(SqliteDatabase database)
 
             foreach (var item in items)
             {
+                if (item.TrackAcquisition || item.ExpireTime!=null)
+                {
+                    if (item.ExpireTime<now) throw new GameFault(409,"item_expired");
+                    Execute(db,tx,"""
+                        INSERT INTO inventory_lots(character_id,item_template_id,quantity,acquired_at,expires_at,
+                            source_kind,source_key,period_key) VALUES($id,$item,$quantity,$now,$end,$kind,$key,$period)
+                        """,[..key,("$item",item.TemplateId),("$quantity",item.Quantity),("$now",now),("$end",item.ExpireTime)]);
+                    // result_balance is scoped to the lot identified by the grant key.
+                    AppendLedger(db,tx,key,"item",item.TemplateId.ToString(CultureInfo.InvariantCulture),item.Quantity,item.Quantity);
+                    continue;
+                }
                 using var post = Command(db, tx, """
                     INSERT INTO inventory_stacks VALUES($id,$item,$quantity)
                     ON CONFLICT(character_id,item_template_id) DO UPDATE

@@ -3,7 +3,8 @@ using System.Text.Json.Serialization;
 namespace TranKyLoanThe.GameServer.Protocol;
 
 public sealed record GrowthPrize(int Type, [property:JsonRequired] int TemplateId, int Amount, int? PrototypeId = null,
-    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? InitialLevel=null);
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? InitialLevel=null,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] long? ExpireTime=null);
 public sealed record GrowthTier(int Id, [property:JsonRequired] int OpenLevel, int Level, GrowthPrize[] Reward, GrowthPrize[]? RewardAfter);
 public sealed record ActivityFrame(int Id, int FrameClass, GrowthPrize[]? Recycle);
 public sealed record GrowthRules(int NodeId, string Cutoff, GrowthTier[] Rows,

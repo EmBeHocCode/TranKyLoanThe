@@ -17,21 +17,42 @@ public sealed class ItemBag(SqliteInventoryReader reader,AssetCatalog? catalog=n
             if (ItemBagCatalog.TableFor(stack.TemplateId) is { } table)
             {
                 var rule=policy?.Rules.GetValueOrDefault(stack.TemplateId);
+                int used=inventory.DailyUses.GetValueOrDefault(stack.TemplateId);
+                var timing=rule?.TimeBlock(inventory.ServerTime,stack.AcquiredAt,stack.ExpireTime,used);
                 items.Add(new BagStack(stack.TemplateId,stack.Quantity,table,
-                    rule?.Limit(inventory.Level,stack.Quantity),rule==null ? null : rule.LimitUse==false && stack.Quantity>1,
+                    timing==null ? rule?.Limit(inventory.Level,stack.Quantity) : 0,rule==null ? null : rule.LimitUse==false && stack.Quantity>1,
                     rule?.Mode=="choice" ? rule.Rewards : null,rule?.UseBagIds,
-                    rule?.UseBagIds?.Select(b=>inventory.BagBlocks.GetValueOrDefault(b)).FirstOrDefault(s=>s!=null)));
+                    timing??rule?.UseBagIds?.Select(b=>inventory.BagBlocks.GetValueOrDefault(b)).FirstOrDefault(s=>s!=null),
+                    stack.LotId,stack.AcquiredAt,stack.ExpireTime,rule?.DailyLimit,
+                    rule?.DailyLimit is int limit ? Math.Max(0,limit-used) : null,rule?.DelayDays,rule?.UnlockAt(stack.AcquiredAt)));
             }
         }
-        return new ItemBagView(items, inventory.Items.Count - items.Count, ItemBagCatalog.Revision,inventory.Revision,policy?.Revision);
+        return new ItemBagView(items, inventory.Items.Count - items.Count, ItemBagCatalog.Revision,inventory.Revision,
+            policy?.Revision,inventory.ServerTime,inventory.Level);
     }
 }
 
 public sealed class AssetInventory(SqliteAssetRepository repository, AssetCatalog catalog, ConfigCatalog? unlocks=null)
 {
+    // A recipe yielding a delayed item must quote the acquisition policy too.
+    private (FragmentCatalog Recipes,HashSet<int> Delayed) Recipes()
+    {
+        var recipes=catalog.Read();
+        if (recipes.Revision==null || !recipes.Rules.Values.Any(r=>r.Kind=="item" &&
+            ItemBagCatalog.TableFor(r.TargetId)=="item_direct")) return (recipes,[]);
+        var policy=catalog.DirectUse();
+        if (policy==null) return (recipes,[]);
+        var delayed=recipes.Rules.Values.Where(r=>r.Kind=="item" &&
+            policy.Value.Rules.GetValueOrDefault(r.TargetId)?.DelayDays!=null).Select(r=>r.SourceId).ToHashSet();
+        if (delayed.Count==0) return (recipes,delayed);
+        var revision=Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes($"{recipes.Revision}/{policy.Value.Revision}")));
+        return (recipes with {Revision=revision},delayed);
+    }
+
     public DirectUseResult Use(string account,UseDirectItem request)
     {
-        if (ItemBagCatalog.TableFor(request.TemplateId)!="item_direct" || request.Count<1 ||
+        if (ItemBagCatalog.TableFor(request.TemplateId)!="item_direct" || request.Count<1 || request.LotId<=0 ||
             (request.ChoiceIndex==null && request.Count>DirectUseRule.Maximum) ||
             request.ConfigRevision?.Length!=64) throw new GameFault(400,"invalid_direct_use");
         var policy=catalog.DirectUse();
@@ -40,7 +61,7 @@ public sealed class AssetInventory(SqliteAssetRepository repository, AssetCatalo
 
     public OwnedAssets Read(string accountId)
     {
-        var current = catalog.Read();
+        var (current,_) = Recipes();
         var view = repository.Read(accountId,current.Revision,current.Rules,catalog.Bags());
         var gear = catalog.Equipment();
         var arms = catalog.Attributes()?.Rules.Arms;
@@ -67,7 +88,8 @@ public sealed class AssetInventory(SqliteAssetRepository repository, AssetCatalo
     {
         if (request.TemplateId <= 0 || request.Count is < 1 or > ComposeFragments.Maximum || request.ConfigRevision?.Length != 64)
             throw new GameFault(400,"invalid_composition");
-        var current = catalog.Read();
-        return repository.Compose(accountId,request,current.Revision,current.Rules.GetValueOrDefault(request.TemplateId));
+        var (current,delayed) = Recipes();
+        return repository.Compose(accountId,request,current.Revision,current.Rules.GetValueOrDefault(request.TemplateId),
+            delayed.Contains(request.TemplateId));
     }
 }

@@ -6,7 +6,7 @@ using static TranKyLoanThe.GameServer.Persistence.SqliteDatabase;
 
 namespace TranKyLoanThe.GameServer.Persistence;
 
-public sealed partial class SqliteAssetRepository(SqliteDatabase database)
+public sealed partial class SqliteAssetRepository(SqliteDatabase database,TimeProvider? clock=null)
 {
     private static (long Id, long Revision, int Level) Owner(SqliteConnection db, SqliteTransaction tx, string account)
     {
@@ -172,12 +172,13 @@ public sealed partial class SqliteAssetRepository(SqliteDatabase database)
             UPDATE characters SET revision=revision+1 WHERE id=$id;
             INSERT INTO asset_receipts VALUES($id,$key,$fingerprint,$operation,$config,$result,$time);
             """, ("$id",owner.Id), ("$key",key), ("$fingerprint",fingerprint), ("$operation",operation),
-            ("$config",config), ("$result",JsonSerializer.Serialize(result)), ("$time",DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+            ("$config",config), ("$result",JsonSerializer.Serialize(result)), ("$time",(clock??TimeProvider.System).GetUtcNow().ToUnixTimeSeconds()));
         tx.Commit();
         return result;
     }
 
-    public CompositionResult Compose(string account, ComposeFragments request, string? config, FragmentRule? rule) =>
+    public CompositionResult Compose(string account, ComposeFragments request, string? config, FragmentRule? rule,
+        bool trackAcquisition=false) =>
         Write<CompositionResult>(account,request.RequestId,request.Revision,"compose",JsonSerializer.Serialize(request),config,
             (db,tx,id,_) =>
             {
@@ -199,7 +200,24 @@ public sealed partial class SqliteAssetRepository(SqliteDatabase database)
                     ("$id",id), ("$tid",rule.SourceId), ("$spent",spent));
                 Change("item",rule.SourceId,0,-spent);
                 var instances = new List<long>();
-                if (rule.Kind == "item")
+                if (rule.Kind=="item" && trackAcquisition)
+                {
+                    var key=request.RequestId.ToString("N");
+                    var hash=Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+                        JsonSerializer.SerializeToUtf8Bytes(new {request,rule})));
+                    SqliteRewardRepository.Credit(db,tx,id,
+                        [("$id",id),("$kind","compose"),("$key",key),("$period","once")],
+                        hash,[],[new(rule.TargetId,request.Count,TrackAcquisition:true)],
+                        (clock??TimeProvider.System).GetUtcNow().ToUnixTimeSeconds());
+                    using var created=Command(db,tx,"""
+                        SELECT id FROM inventory_lots WHERE character_id=$id AND item_template_id=$item
+                            AND source_kind='compose' AND source_key=$key AND period_key='once'
+                        """,("$id",id),("$item",rule.TargetId),("$key",key));
+                    var lot=(long)created.ExecuteScalar()!;
+                    Change("item",rule.TargetId,lot,request.Count);
+                    instances.Add(lot);
+                }
+                else if (rule.Kind == "item")
                 {
                     using var credit = Command(db,tx,"""
                         INSERT INTO inventory_stacks VALUES($id,$tid,$n)

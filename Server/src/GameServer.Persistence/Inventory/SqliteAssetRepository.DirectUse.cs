@@ -23,21 +23,48 @@ public sealed partial class SqliteAssetRepository
                     prizes=[prizes[index]];
                 }
                 else if (request.ChoiceIndex!=null) throw new GameFault(400,"invalid_choice");
-                using var query=Command(db,tx,"SELECT quantity FROM inventory_stacks WHERE character_id=$id AND item_template_id=$item",
-                    ("$id",id),("$item",request.TemplateId));
-                var held=(long?)query.ExecuteScalar()??0;
+                long now=(clock??TimeProvider.System).GetUtcNow().ToUnixTimeSeconds();
+                long day=DirectUseRule.GameDay(now);
+                long held;
+                long? acquired=null,expires=null;
+                using (var query=Command(db,tx,request.LotId==null
+                    ? "SELECT quantity,NULL,NULL FROM inventory_stacks WHERE character_id=$id AND item_template_id=$item"
+                    : "SELECT quantity,acquired_at,expires_at FROM inventory_lots WHERE character_id=$id AND item_template_id=$item AND id=$lot",
+                    ("$id",id),("$item",request.TemplateId),("$lot",request.LotId)))
+                using (var row=query.ExecuteReader())
+                {
+                    if (!row.Read()) throw new GameFault(409,"item_limit");
+                    held=row.GetInt64(0);
+                    if (!row.IsDBNull(1)) acquired=row.GetInt64(1);
+                    if (!row.IsDBNull(2)) expires=row.GetInt64(2);
+                }
                 if (held<request.Count) throw new GameFault(409,"item_limit");
+                int used=0;
+                if (rule.DailyLimit!=null)
+                {
+                    using var daily=Command(db,tx,"""
+                        SELECT COUNT(*) FROM item_daily_uses WHERE character_id=$id AND game_day=$day AND item_template_id=$item
+                        """,("$id",id),("$day",day),("$item",request.TemplateId));
+                    used=Convert.ToInt32(daily.ExecuteScalar());
+                }
+                if (rule.TimeBlock(now,acquired,expires,used) is string error) throw new GameFault(409,error);
                 foreach (int bag in rule.UseBagIds??[])
                     RequireSpace(db,tx,id,DirectUseRule.Bag(bag),1);
                 if (request.Count<1 || request.Count>rule.Limit(level,held)) throw new GameFault(409,"direct_use_locked");
                 long remaining=held-request.Count;
-                Execute(db,tx,remaining==0
+                if (request.LotId!=null)
+                    Execute(db,tx,"UPDATE inventory_lots SET quantity=$left WHERE character_id=$id AND id=$lot",
+                        ("$id",id),("$lot",request.LotId),("$left",remaining));
+                else Execute(db,tx,remaining==0
                     ? "DELETE FROM inventory_stacks WHERE character_id=$id AND item_template_id=$item"
                     : "UPDATE inventory_stacks SET quantity=$left WHERE character_id=$id AND item_template_id=$item",
                     ("$id",id),("$item",request.TemplateId),("$left",remaining));
                 var key=request.RequestId.ToString("N");
-                Execute(db,tx,"INSERT INTO asset_changes VALUES($id,$key,'item',$item,0,$delta)",
-                    ("$id",id),("$key",key),("$item",request.TemplateId),("$delta",-request.Count));
+                if (rule.DailyLimit!=null)
+                    Execute(db,tx,"INSERT INTO item_daily_uses VALUES($id,$key,$item,$day)",
+                        ("$id",id),("$key",key),("$item",request.TemplateId),("$day",day));
+                Execute(db,tx,"INSERT INTO asset_changes VALUES($id,$key,'item',$item,$lot,$delta)",
+                    ("$id",id),("$key",key),("$item",request.TemplateId),("$lot",request.LotId??0),("$delta",-request.Count));
                 var credits=new List<CurrencyCredit>();
                 var items=new List<ItemStack>();
                 foreach (var p in prizes)
@@ -61,7 +88,7 @@ public sealed partial class SqliteAssetRepository
                 }
                 var hash=Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new {request,credits,items})));
                 SqliteRewardRepository.Credit(db,tx,id,
-                    [("$id",id),("$kind","direct_use"),("$key",key),("$period","once")],hash,credits,items);
+                    [("$id",id),("$kind","direct_use"),("$key",key),("$period","once")],hash,credits,items,now);
                 return new(request.Revision+1,request.TemplateId,request.Count,remaining);
             });
 }

@@ -295,6 +295,17 @@ public sealed class OwnedAssetTests
         withFrame[2]=withFrame[2] with { Reward=[new(35,10,1)] };
         Assert.Throws<InvalidDataException>(()=>Project(withFrame,[frame with {Id=10}]));
         Assert.Equal(reviewed.Revision,target.Growth()!.Value.Revision);
+        var timedTiers=reviewed.Catalog.Rules.Rows.ToArray();
+        timedTiers[0]=timedTiers[0] with {Reward=[new(4,10010,1,ExpireTime:100L)]};
+        Assert.Throws<InvalidDataException>(()=>Project(timedTiers,[frame]));
+        timedTiers[0]=timedTiers[0] with {Reward=[new(4,20001,1,ExpireTime:0L)]};
+        Assert.Throws<InvalidDataException>(()=>Project(timedTiers,[frame]));
+        timedTiers[0]=timedTiers[0] with {Reward=[new(4,20001,1,ExpireTime:2000000000L)]};
+        Project(timedTiers,[frame]);
+        var expiryPolicy=target.Growth()!.Value;
+        timedTiers[0]=timedTiers[0] with {Reward=[new(4,20001,1)]};
+        Assert.Throws<InvalidDataException>(()=>Project(timedTiers,[frame]));
+        Assert.Equal(expiryPolicy.Revision,target.Growth()!.Value.Revision);
         void ImportUse(params DirectUseRule[] directUse)
         {
             File.WriteAllText(input,System.Text.Json.JsonSerializer.Serialize(new {version="1.4.4199",directUse},
@@ -310,6 +321,10 @@ public sealed class OwnedAssetTests
         Assert.Throws<InvalidDataException>(()=>ImportUse(direct with {LimitUse=null}));
         Assert.Throws<InvalidDataException>(()=>ImportUse(direct with {Rewards=[new(4,20001,1)]}));
         Assert.Throws<InvalidDataException>(()=>ImportUse(direct with {MaximumLevelExclusive=1}));
+        Assert.Throws<InvalidDataException>(()=>ImportUse(direct with {DailyLimit=2}));
+        Assert.Throws<InvalidDataException>(()=>ImportUse(direct with {LimitUse=true,DailyLimit=0}));
+        Assert.Throws<InvalidDataException>(()=>ImportUse(direct with {DelayDays=-1}));
+        Assert.Throws<InvalidDataException>(()=>ImportUse(direct with {Rewards=[new(2,0,1,ExpireTime:123)]}));
         Assert.Equal(activeUse,target.DirectUse()!.Value.Revision);
         DirectUseRule choice=new(20001,1,10,null,"choice",
             [new(4,50001,5),new(4,113001,1,InitialLevel:3),new(5,500,1,500),new(2,0,7)],8,2);
@@ -329,6 +344,12 @@ public sealed class OwnedAssetTests
         Assert.Equal(offered.Revision,target.DirectUse()!.Value.Revision);
         ImportUse(choice with {Rewards=choice.Rewards.Reverse().ToArray()});
         Assert.NotEqual(offered.Revision,target.DirectUse()!.Value.Revision);
+        Assert.Throws<InvalidDataException>(()=>ImportUse(choice with {DailyLimit=1}));
+        ImportUse(direct with {LimitUse=true,DailyLimit=2,DelayDays=1});
+        var timed=target.DirectUse()!.Value;
+        Assert.Equal(2,timed.Rules[20001].DailyLimit);
+        Assert.Throws<InvalidDataException>(()=>ImportUse(direct));
+        Assert.Equal(timed.Revision,target.DirectUse()!.Value.Revision);
         void EvolveProjection(params EvolutionRule[] rules)
         {
             var data=new {version="1.4.4199",evolution=rules};
@@ -448,6 +469,119 @@ public sealed class OwnedAssetTests
         Assert.Equal(1,bag.Read(account).Items.Single(i=>i.TemplateId==20001).UseMax);
         Assert.Equal(roster,Inventory.Use(account,hero));
         Assert.Equal(3,profiles.ReadRoster(account).Heroes.Count);
+    }
+
+    private sealed class GameClock(long seconds) : TimeProvider
+    {
+        public long Now=seconds;
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.FromUnixTimeSeconds(Now);
+    }
+
+    [Fact]
+    public void CompositionBindsDelayedProductToAcquisitionAndRecipeRevision()
+    {
+        var clock=new GameClock(20000L*86400-28801);
+        var api=new AssetInventory(new SqliteAssetRepository(database,clock),catalog);
+        var bag=new ItemBag(new SqliteInventoryReader(database,clock),catalog);
+        DirectUseRule[] rules=[new(20001,1,null,false,"fixedUnrestricted",[new(2,0,3)],DelayDays:1)];
+        using (var db=new SqliteDatabase(path+".catalog.sqlite3").Open())
+        using (var tx=db.BeginTransaction())
+        {
+            Execute(db,tx,"""
+                UPDATE fragment_rules SET target_id=20001 WHERE source_id=10006;
+                INSERT INTO direct_use_rules VALUES($r,$rules);
+                INSERT INTO active_config VALUES('direct_use',$r);
+                """,("$r",Revision),("$rules",System.Text.Json.JsonSerializer.Serialize(rules)));
+            tx.Commit();
+        }
+        rewards.Grant(id,new("test","pieces","1"),new([], [new(10006,4)]));
+        var quote=api.Read(account);
+        Assert.NotEqual(Revision,quote.ConfigRevision);
+        ComposeFragments request=new(10006,2,quote.Revision,quote.ConfigRevision,Guid.NewGuid());
+        Reject("catalog_changed",()=>api.Compose(account,request with {ConfigRevision=Revision}));
+        var product=api.Compose(account,request);
+        long lot=Assert.Single(product.InstanceIds);
+        Assert.Equal(lot,Assert.Single(api.Compose(account,request).InstanceIds));
+        var held=Assert.Single(bag.Read(account).Items);
+        Assert.Equal(lot,held.LotId);
+        Assert.Equal(clock.Now,held.AcquiredAt);
+        Assert.Equal("item_delayed",held.UseBlock);
+        UseDirectItem use=new(20001,2,product.Revision,Revision,Guid.NewGuid(),LotId:lot);
+        Reject("item_delayed",()=>api.Use(account,use));
+        clock.Now++;
+        Assert.Equal(0,api.Use(account,use).Remaining);
+        Assert.Empty(bag.Read(account).Items);
+        Assert.Equal(6,profiles.Read(account)!.Gold);
+    }
+
+    [Fact]
+    public async Task TimedLotsShareDailyQuotaWithoutSharingOwnershipOrExpiry()
+    {
+        long midnight=20000L*86400-28800;
+        var clock=new GameClock(midnight-1);
+        var settlement=new RewardSettlement(new SqliteRewardRepository(database,clock));
+        var bag=new ItemBag(new SqliteInventoryReader(database,clock),catalog);
+        var api=new AssetInventory(new SqliteAssetRepository(database,clock),catalog);
+        DirectUseRule[] rules=[new(20001,1,null,true,"fixedUnrestricted",[new(2,0,2),new(4,10010,1)],
+            DailyLimit:1,DelayDays:1)];
+        using (var db=new SqliteDatabase(path+".catalog.sqlite3").Open())
+        using (var tx=db.BeginTransaction())
+        {
+            Execute(db,tx,"""
+                INSERT INTO direct_use_rules VALUES($r,$rules);
+                INSERT INTO active_config VALUES('direct_use',$r);
+                """,("$r",Revision),("$rules",System.Text.Json.JsonSerializer.Serialize(rules)));
+            tx.Commit();
+        }
+        RewardBundle expiring=new([], [new(20001,2,ExpireTime:midnight)]);
+        RewardOrigin origin=new("test","lot","1");
+        Assert.True(settlement.Grant(id,origin,expiring));
+        Assert.False(settlement.Grant(id,origin,expiring));
+        Assert.True(settlement.Grant(id,origin with {Period="2"},new([], [new(20001,1,TrackAcquisition:true)])));
+        Assert.Throws<ArgumentException>(()=>settlement.Grant(id,origin,new([], [new(20001,2,AcquiredAt:1)])));
+        Reject("item_expired",()=>settlement.Grant(id,origin with {Period="3"},
+            new([new("gold",15)], [new(20001,1,ExpireTime:midnight-2)])));
+        rewards.Grant(id,new("test","legacy","1"),new([], [new(20001,4)]));
+        var before=bag.Read(account);
+        var lots=before.Items.Where(i=>i.LotId!=null).ToArray();
+        Assert.Equal(2,lots.Length);
+        Assert.All(lots,i=>{Assert.Equal("item_delayed",i.UseBlock);Assert.Equal(midnight,i.UnlockAt);});
+        Assert.Equal("item_time_unverified",before.Items.Single(i=>i.LotId==null).UseBlock);
+        UseDirectItem use=new(20001,1,before.Revision,Revision,Guid.NewGuid(),LotId:lots[0].LotId);
+        Reject("item_time_unverified",()=>api.Use(account,use with {LotId=null}));
+        Reject("invalid_direct_use",()=>api.Use(account,use with {LotId=0}));
+        Reject("item_limit",()=>api.Use(other,use with {Revision=bag.Read(other).Revision}));
+        Reject("item_delayed",()=>api.Use(account,use));
+        clock.Now=midnight;
+        Assert.Equal(1,bag.Read(account).Items.Single(i=>i.LotId==use.LotId).UseMax);
+        Change("INSERT INTO inventory_stacks VALUES($id,10010,9223372036854775807)");
+        Reject("balance_limit",()=>api.Use(account,use));
+        Assert.Equal(0,profiles.Read(account)!.Gold);
+        Assert.Equal(1,bag.Read(account).Items.Single(i=>i.LotId==use.LotId).DailyRemaining);
+        Change("UPDATE inventory_stacks SET quantity=1 WHERE character_id=$id AND item_template_id=10010");
+        var attempts=await Task.WhenAll(Enumerable.Range(0,4).Select(_=>Task.Run(()=> {
+            var op=use with {RequestId=Guid.NewGuid()};
+            try { api.Use(account,op); return op; }
+            catch (GameFault e) when (e.Code=="stale_profile") { return null; }
+        })));
+        var accepted=Assert.Single(attempts,a=>a!=null)!;
+        var next=use with {Revision=use.Revision+1,LotId=lots[1].LotId};
+        Reject("item_daily_limit",()=>api.Use(account,next));
+        Assert.All(bag.Read(account).Items.Where(i=>i.LotId!=null),i=>Assert.Equal(0,i.DailyRemaining));
+        clock.Now++;
+        Reject("item_expired",()=>api.Use(account,next with {LotId=use.LotId}));
+        clock.Now=midnight+86400;
+        profiles.Initialize();
+        Assert.Equal(1,api.Use(account,accepted).Remaining);
+        Assert.Equal(0,api.Use(account,next).Remaining);
+        Assert.Equal(4,profiles.Read(account)!.Gold);
+        Assert.Single(bag.Read(account).Items,i=>i.LotId!=null);
+        Assert.Equal(4,bag.Read(account).Items.Single(i=>i.TemplateId==20001 && i.LotId==null).Quantity);
+        using var conn=database.Open();
+        using var check=Command(conn,null,"SELECT COUNT(DISTINCT game_day) FROM item_daily_uses");
+        Assert.Equal(2L,check.ExecuteScalar());
+        using var fk=Command(conn,null,"PRAGMA foreign_key_check");
+        Assert.Null(fk.ExecuteScalar());
     }
 
     [Fact]

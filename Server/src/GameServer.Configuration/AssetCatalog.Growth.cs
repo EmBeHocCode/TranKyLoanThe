@@ -17,7 +17,8 @@ public sealed partial class AssetCatalog
     {
         using var activity=Reference(directory,"activity.db");
         var ids=Ids(activity,"SELECT id FROM activity_grow_up WHERE id>0");
-        var rules=source.Deserialize<GrowthRules>(JsonSerializerOptions.Web);
+        var rules=source.Deserialize<GrowthRules>(new JsonSerializerOptions(JsonSerializerOptions.Web)
+            { AllowDuplicateProperties=false, UnmappedMemberHandling=System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow });
         if (rules is not { NodeId:>0, Cutoff:not null, Rows.Length:24 } ||
             ids.Count!=24 || !Ids(activity,"SELECT id FROM activity WHERE id=2").Contains(2) ||
             (rules.Cutoff!="" && !ValidTime(rules.Cutoff)))
@@ -43,6 +44,7 @@ public sealed partial class AssetCatalog
                     throw new InvalidDataException("Unknown, repeated or non-activity frame.");
                 if (frame.Recycle is not { } recycle) continue;
                 Validate(recycle);
+                if (recycle.Any(p=>p.ExpireTime!=null)) throw new InvalidDataException("Unverified timed recycle.");
                 if (recycle.Any(p=>p.Type switch {
                     1 or 2 or 14 => p.TemplateId!=0,
                     4 => arms.Contains(p.TemplateId) || (ItemBagCatalog.TableFor(p.TemplateId)==null && !links.ContainsKey(p.TemplateId)),
@@ -62,6 +64,9 @@ public sealed partial class AssetCatalog
                     !seen.Add((prize.Type,prize.TemplateId)) || (prize.Type!=5 && prize.PrototypeId!=null))
                     throw new InvalidDataException("Invalid growth grant.");
                 int id=prize.TemplateId;
+                if (prize.ExpireTime!=null && (prize.Type!=4 || ItemBagCatalog.TableFor(id)!="item_direct" ||
+                    prize.ExpireTime is <=0 or >253402300799))
+                    throw new InvalidDataException("An absolute expiry requires a direct item.");
                 if (prize.Type==35 && (id<=0 || prize.Amount!=1))
                     throw new InvalidDataException("A frame grant requires a single frame ID.");
                 if (prize.InitialLevel!=null && (prize.Type!=4 || !arms.Contains(id) || prize.InitialLevel<0))
@@ -103,9 +108,9 @@ public sealed partial class AssetCatalog
         static void CheckGrantLevels(GrowthPrize[]? previous, GrowthPrize[]? incoming)
         {
             foreach (var p in incoming ?? [])
-                if (p.InitialLevel==null && previous?.Any(old=>old.Type==p.Type &&
-                    old.TemplateId==p.TemplateId && old.InitialLevel!=null)==true)
-                    throw new InvalidDataException("Missing reviewed growth equipment level.");
+                if (previous?.Any(old=>old.Type==p.Type && old.TemplateId==p.TemplateId &&
+                    ((p.InitialLevel==null && old.InitialLevel!=null) || (p.ExpireTime==null && old.ExpireTime!=null)))==true)
+                    throw new InvalidDataException("Missing reviewed growth metadata.");
         }
         // Determine supported templates using the real index, not client tags.
         var supported=prizes.Concat((rules.ActivityFrames??[]).SelectMany(f=>f.Recycle??[]))

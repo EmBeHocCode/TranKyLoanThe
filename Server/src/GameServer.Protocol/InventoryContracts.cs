@@ -8,20 +8,42 @@ public sealed record InventoryView(IReadOnlyList<ItemStack> Items)
     [System.Text.Json.Serialization.JsonIgnore] public long Revision { get; init; }
     [System.Text.Json.Serialization.JsonIgnore] public int Level { get; init; }
     [JsonIgnore] public Dictionary<int,string> BagBlocks { get; init; } = [];
+    [JsonIgnore] public Dictionary<int,int> DailyUses { get; init; } = [];
+    [JsonIgnore] public long ServerTime { get; init; }
 }
-public sealed record ItemStack(int TemplateId, long Quantity);
+public sealed record ItemStack(int TemplateId, long Quantity,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] long? LotId=null,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] long? AcquiredAt=null,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] long? ExpireTime=null,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] bool TrackAcquisition=false);
 public sealed record BagStack(int TemplateId, long Quantity, string Table, int? UseMax=null, bool? Batch=null,
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] GrowthPrize[]? Choices=null,
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int[]? UseBagIds=null,
-    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? UseBlock=null);
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? UseBlock=null,
+    long? LotId=null,long? AcquiredAt=null,long? ExpireTime=null,int? DailyLimit=null,int? DailyRemaining=null,
+    int? DelayDays=null,long? UnlockAt=null);
 public sealed record ItemBagView(IReadOnlyList<BagStack> Items, int OtherStacks, string ConfigRevision,
-    long Revision, string? UseRevision);
+    long Revision, string? UseRevision,long ServerTime=0,int Level=0);
 public sealed record DirectUseRule(int TemplateId, int MinimumLevel, int? MaximumLevelExclusive,
     bool? LimitUse, string Mode, GrowthPrize[] Rewards,
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? BagInputLimit=null,
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? SelectMaxNum=null,
-    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int[]? UseBagIds=null)
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int[]? UseBagIds=null,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? DailyLimit=null,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? DelayDays=null)
 {
+    // Config.startSecondPerDay=0, BagData.fixedTimeRefreshNoDelay and BagItemCell.checkIsDelay.
+    public static long GameDay(long seconds) => (seconds+28800)/86400;
+    public long? UnlockAt(long? acquired) => acquired is long t && DelayDays is int days
+        ? (GameDay(t)+days)*86400-28800 : null;
+    public string? TimeBlock(long now,long? acquired,long? expires,int used)
+    {
+        if (expires<now) return "item_expired";
+        if (DelayDays!=null && acquired==null) return "item_time_unverified";
+        if (now<UnlockAt(acquired)) return "item_delayed";
+        if (used>=DailyLimit) return "item_daily_limit";
+        return null;
+    }
     public static string Bag(int id) => id switch { 1=>"hero",2=>"equipment",_=>throw new InvalidDataException("Unknown bag.") };
     // BagItemProxy.calcuUseMax applies this ceiling only to non-EXP items.
     public const int Maximum=99999;
@@ -35,5 +57,6 @@ public sealed record DirectUseRule(int TemplateId, int MinimumLevel, int? Maximu
     }
 }
 public sealed record UseDirectItem(int TemplateId,int Count,long Revision,string ConfigRevision,Guid RequestId,
-    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? ChoiceIndex=null);
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? ChoiceIndex=null,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] long? LotId=null);
 public sealed record DirectUseResult(long Revision,int TemplateId,int Count,long Remaining);

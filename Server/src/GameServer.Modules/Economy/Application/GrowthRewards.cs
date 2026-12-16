@@ -9,9 +9,9 @@ using TranKyLoanThe.GameServer.Protocol;
 namespace TranKyLoanThe.GameServer.Modules.Economy;
 
 public sealed class GrowthRewards(AssetCatalog assets, ConfigCatalog unlocks, SqliteRewardRepository repository,
-    RewardSettlement settlement, string? serverOpenTime)
+    RewardSettlement settlement, string? serverOpenTime, TimeProvider? clock=null)
 {
-    private (GrowthCatalog Catalog, int Gate, bool After, string Revision) Policy()
+    private (GrowthCatalog Catalog, int Gate, bool After, string Revision,HashSet<int> Delayed) Policy()
     {
         var (revision,catalog)=assets.Growth() ?? throw new GameFault(503,"growth_unverified");
         var gate=unlocks.FindUnlock(catalog.Rules.NodeId);
@@ -22,14 +22,19 @@ public sealed class GrowthRewards(AssetCatalog assets, ConfigCatalog unlocks, Sq
             throw new GameFault(503,"server_open_time_unverified");
         // UserData.checkActRewardIsChange compares YYMMDDhhmmss and uses strict >.
         bool after=cutoff!="" && string.CompareOrdinal(serverOpenTime![2..],cutoff[2..])>0;
+        var direct=assets.DirectUse();
+        var delayed=direct?.Rules.Values.Where(r=>r.DelayDays!=null && catalog.Items.ContainsKey(r.TemplateId))
+            .Select(r=>r.TemplateId).ToHashSet()??[];
+        string timing=delayed.Count==0 ? "" : "/"+direct?.Revision;
         var policy=Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
-            $"{revision}/{gate.Revision}/{after}")));
-        return (catalog,level,after,policy);
+            $"{revision}/{gate.Revision}/{after}{timing}")));
+        return (catalog,level,after,policy,delayed);
     }
 
     public GrowthView Read(string account)
     {
-        var (catalog,gate,after,revision)=Policy();
+        var (catalog,gate,after,revision,delayed)=Policy();
+        long now=(clock??TimeProvider.System).GetUtcNow().ToUnixTimeSeconds();
         var owner=repository.GrowthState(account);
         if (owner.Level<gate) throw new GameFault(409,"growth_locked");
         var entries=new List<GrowthEntry>();
@@ -39,7 +44,7 @@ public sealed class GrowthRewards(AssetCatalog assets, ConfigCatalog unlocks, Sq
             bool claimed=owner.Claimed.Contains(row.Level);
             var rewards=after ? row.RewardAfter! : row.Reward;
             var payout=Resolve(catalog,rewards,claimed ? [] : owner.Frames);
-            bool supported=payout!=null && Bundle(catalog,payout)!=null;
+            bool supported=payout!=null && !payout.Any(p=>p.ExpireTime<now) && Bundle(catalog,payout,delayed)!=null;
             entries.Add(new(row.Id,row.Level,claimed,!claimed && supported && owner.Level>=row.Level,supported,payout??rewards));
         }
         return new(owner.Revision,revision,catalog.Rules.Rows.All(r=>owner.Claimed.Contains(r.Level)),
@@ -50,7 +55,7 @@ public sealed class GrowthRewards(AssetCatalog assets, ConfigCatalog unlocks, Sq
     {
         if (request.Level<=0 || request.Revision<1 || request.ConfigRevision?.Length!=64)
             throw new GameFault(400,"invalid_growth_claim");
-        var (catalog,gate,after,revision)=Policy();
+        var (catalog,gate,after,revision,delayed)=Policy();
         if (request.ConfigRevision!=revision) throw new GameFault(409,"catalog_changed");
         var owner=repository.GrowthState(account);
         if (owner.Level<gate) throw new GameFault(409,"growth_locked");
@@ -63,7 +68,7 @@ public sealed class GrowthRewards(AssetCatalog assets, ConfigCatalog unlocks, Sq
         if (owner.Revision!=request.Revision) throw new GameFault(409,"stale_profile");
         var payout=Resolve(catalog,after ? rule.RewardAfter! : rule.Reward,owner.Frames)
             ?? throw new GameFault(409,"growth_reward_unsupported");
-        var bundle=Bundle(catalog,payout)
+        var bundle=Bundle(catalog,payout,delayed)
             ?? throw new GameFault(409,"growth_reward_unsupported");
         var origin=new RewardOrigin("grow_up",rule.Level.ToString(CultureInfo.InvariantCulture),"once");
         if (!settlement.Grant(owner.Id,origin,bundle,new(account,request.Revision,min)))
@@ -90,6 +95,7 @@ public sealed class GrowthRewards(AssetCatalog assets, ConfigCatalog unlocks, Sq
         foreach (var group in resolved.GroupBy(p=>(p.Type,p.TemplateId)))
         {
             long count=group.Sum(p=>(long)p.Amount);
+            if (group.Select(p=>p.ExpireTime).Distinct().Count()!=1) return null;
             if (count>int.MaxValue) return null;
             merged.Add(group.First() with {Amount=(int)count});
         }
@@ -97,7 +103,7 @@ public sealed class GrowthRewards(AssetCatalog assets, ConfigCatalog unlocks, Sq
     }
 
     // PriceTypeConst. Never grant a subset of a mixed unsupported reward.
-    private static RewardBundle? Bundle(GrowthCatalog catalog, GrowthPrize[] rewards)
+    private static RewardBundle? Bundle(GrowthCatalog catalog, GrowthPrize[] rewards,HashSet<int> delayed)
     {
         var money=new List<CurrencyCredit>();
         var stacks=new List<ItemStack>();
@@ -111,7 +117,8 @@ public sealed class GrowthRewards(AssetCatalog assets, ConfigCatalog unlocks, Sq
                     break;
                 case 4 when catalog.Items.TryGetValue(prize.TemplateId,out var kind):
                     if (kind=="equipment") owned.Add(new(kind,prize.TemplateId,prize.Amount,InitialLevel:prize.InitialLevel));
-                    else stacks.Add(new(prize.TemplateId,prize.Amount));
+                    else stacks.Add(new(prize.TemplateId,prize.Amount,ExpireTime:prize.ExpireTime,
+                        TrackAcquisition:delayed.Contains(prize.TemplateId)));
                     break;
                 case 5: owned.Add(new("hero",prize.TemplateId,prize.Amount,prize.PrototypeId)); break;
                 case 35: owned.Add(new("frame",prize.TemplateId,1)); break;

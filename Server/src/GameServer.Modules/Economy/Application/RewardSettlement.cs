@@ -25,7 +25,8 @@ public sealed class RewardSettlement(SqliteRewardRepository repository)
             || assets.Select(a => (a.Kind,a.TemplateId)).Distinct().Count() != assets.Length
             || balances.Any(x => x.Currency is not ("gold" or "copper" or "execution") || x.Amount <= 0)
             || balances.Select(x => x.Currency).Distinct(StringComparer.Ordinal).Count() != balances.Length
-            || items.Any(x => x.TemplateId <= 0 || x.Quantity <= 0)
+            || items.Any(x => x.TemplateId <= 0 || x.Quantity <= 0 || x.LotId!=null || x.AcquiredAt!=null ||
+                x.ExpireTime is <=0 or >253402300799)
             || items.Select(x => x.TemplateId).Distinct().Count() != items.Length)
             throw new ArgumentException("Invalid reward bundle.", nameof(reward));
 

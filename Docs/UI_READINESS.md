@@ -10,11 +10,11 @@
 
 ## Đọc FEATURE_MATRIX
 
-Client gameplay ngày 16/12/2026 đóng gói 49 module Lua nguyên vẹn trong môi trường riêng. Dùng các bảng sự kiện gốc, TabButtonList và thứ tự ô của HeroConst. Các callback đã nối dùng HTTP/JSON. Proxy mạng gốc không được khởi tạo. Những phương thức phụ thuộc backend chưa có trả thông báo chưa hỗ trợ.
+Client gameplay ngày 16/12/2026 đóng gói 56 module Lua nguyên vẹn trong môi trường riêng. Dùng các bảng sự kiện gốc, TabButtonList và thứ tự ô của HeroConst. Các callback đã nối dùng HTTP/JSON. Proxy mạng gốc không được khởi tạo. Những phương thức phụ thuộc backend chưa có trả thông báo chưa hỗ trợ.
 
-APK gameplay có 63 layout khớp byte. Chỉ mục tĩnh ghi 43 đã khớp phụ thuộc và 20 còn vướng. LuaJIT chạy widget mô phỏng và kiểm tên trên 36 layout. Nền Túi, Đội hình, Tướng, Trang bị, hiệu ứng nhân vật và atlas HUD vẫn cần thử Cocos. Xem [ma trận](../FEATURE_MATRIX.csv) và [checkpoint](../TASKS.md).
+APK gameplay có 69 layout khớp byte. Chỉ mục tĩnh ghi 49 đã khớp phụ thuộc và 20 còn vướng. LuaJIT chạy widget mô phỏng và kiểm tên trên 41 layout. Nền Túi, Đội hình, Tướng, Trang bị, hiệu ứng nhân vật và atlas HUD vẫn cần thử Cocos. Xem [ma trận](../FEATURE_MATRIX.csv) và [checkpoint](../TASKS.md).
 
-Bản gameplay `Build/LevelsV4/Gameplay-V4-levels-catalog-unsigned.apk` dùng menu nhóm 2 và callback ô quà tăng cấp. Hai tham chiếu cần kiểm ở Cocos gồm nền `big_bg_gongnengdi.jpg` bọc FE và ảnh `public_big_dengjilibao.png` chỉ có biến thể PVR.CCZ. Chưa kiểm hiển thị icon, tooltip hay chuyển tab trên máy. Chặn nhận khi thiếu bản chiếu đã duyệt hoặc thời điểm mở server.
+Bản gameplay `Build/ReinforcementV4/Gameplay-V4-reinforcement-gifts-unsigned.apk` dùng menu nhóm 2 và callback ô quà tăng cấp. Hai tham chiếu cần kiểm ở Cocos gồm nền `big_bg_gongnengdi.jpg` bọc FE và ảnh `public_big_dengjilibao.png` chỉ có biến thể PVR.CCZ. Chưa kiểm hiển thị icon, tooltip hay chuyển tab trên máy. Chặn nhận khi thiếu bản chiếu đã duyệt hoặc thời điểm mở server.
 
 Bộ chọn trang bị dùng CheckBox_12, các nhóm chưa mặc và đã mặc cùng callback chuyển của ArmSelectItem. Chưa kiểm thứ tự theo duyên. HeroLvUpItemIcon và BaseItemIcon hiển thị số lượng 4 vật phẩm theo exp_item, kiểm hero_provide_exp và giữ kích thước mặc định 80 khi không có ITEM_ICON_TYPE_77. Hai nút gốc của HeroLvUpUIAdapter gửi lệnh riêng sau khi LevelUpExpReader kiểm tổng EXP, cấp đích và số lượng vật phẩm theo định mức server. Chặn gửi lặp, định mức lệch và hồ sơ cũ. Chỉ thử bằng cấu hình tổng hợp. Còn hiệu ứng, hướng dẫn tìm nguyên liệu và kiểm Cocos.
 
@@ -25,6 +25,8 @@ Tab Thông tin dùng HeroAttrUIAdapter.pushBackItem và AttrItemAttr. Khi chưa 
 Hai túi dùng sự kiện của `SpendGoldPanel` trên `UI_current_buy`. Dấu ra trận theo template hoặc prototype của đội hình chính. `BagSoulFragmentCell` và `BagFragmentCell` điều khiển trạng thái nút và hiệu ứng `hechenganniuTX`. Đã so byte ba file hiệu ứng và thử lời gọi bằng widget mô phỏng, chưa xác nhận render hay trạng thái trợ trận và duyên.
 
 Menu Túi dùng nhóm 7 của `function_button`. Đã kiểm riêng callback ghép mảnh, chọn ô, xem tướng, kiểm EXP, mặc và tháo trang bị thường. Thử nghiệm dùng dữ liệu tổng hợp. Chưa kiểm chuyển trực tiếp từ Cocos sang server V4.
+
+Túi và Đội hình dùng chung ArmExtMainPanel, TabButtonList, ArmInfoUIAdapter và ArmStrengthUIAdapter. Tab thường đọc phí bằng EquipLvUpReader. Khi thiếu chính sách server, client chỉ cho xem phí cục bộ nếu đọc được và không gửi lệnh tăng cấp. Đã thử riêng widget và API với dữ liệu tổng hợp. Nền big_bg_gongnengdi.jpg, big_bg_zhuangbei.jpg và hiệu ứng sau cường hóa chưa nghiệm thu. Các tab nâng cao báo chưa hỗ trợ.
 
 Chỉ khi có tệp `gameplay_catalog.request` gồm đúng 32 ký tự hex thường trong thư mục ngoài riêng của ứng dụng Dev, Lua mới yêu cầu reader hiện có đọc danh mục số. Kết quả `gameplay-catalog-<mã>.json` nằm cùng thư mục, không tự nhập vào server. Chưa chạy reader này trên MSI. Dữ liệu cần kiểm tra gồm sức chứa và bậc giá VIP 0, định mức ghép, thuộc tính trang bị, vật phẩm và đường EXP. Đọc đường EXP theo chỉ mục hero dùng chung với thuộc tính và tiến cấp, độc lập với item_soul. Bỏ đường EXP đứt đoạn và ghi số tướng bị bỏ qua trong levelSkipped. Không thu thập hồ sơ hoặc phiên đăng nhập.
 
@@ -40,7 +42,7 @@ Kiểm lại danh sách 1.015 layout đang vướng cho thấy 753 lượt tham 
 `Build/Phase4Next/UI-Catalog-v2/layouts.csv` có kết quả từng layout. `Tools/project_ui_readiness.py` nối báo cáo này với FEATURE_MATRIX hiện có. Các nhóm ẩn, biến thể region, animation và popup phụ thuộc runtime vẫn giữ trạng thái riêng.
 
 ```powershell
-python Tools/project_ui_readiness.py Reports/FEATURE_MATRIX.csv Build/Phase4Next/UI-Catalog-v2/layouts.csv Build/next-full.csv --gameplay-apk Build/LevelsV4/Gameplay-V4-levels-catalog-unsigned.apk --summary Build/next-public.csv
+python Tools/project_ui_readiness.py Reports/FEATURE_MATRIX.csv Build/Phase4Next/UI-Catalog-v2/layouts.csv Build/next-full.csv --gameplay-apk Build/ReinforcementV4/Gameplay-V4-reinforcement-gifts-unsigned.apk --summary Build/next-public.csv
 ```
 
 Sau khi kiểm tra mã duy nhất, số dòng và kết quả test, cập nhật bản đầy đủ trong Reports và bản công khai tại root. Chỉ đưa bản công khai lên Git. `NOT_ASSESSED` trong cột milestone2_status chỉ ra mã chưa có kết luận riêng ở mốc này. Trạng thái nghiệm thu I–XIV theo TASKS.md.

@@ -84,7 +84,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | IX.2 | Tách Lua, Android, cấu hình bảo mật mạng, tooling và resource refs | COMPLETED | `Client/src`, `Client/Config`, `Client/Tooling`, manifest Resources. |
 | IX.3 | Địa chỉ server tập trung, localhost/LAN | COMPLETED | BuildClient đọc URL tập trung. Gameplay có loopback/LAN. Bản preview dùng package riêng và bỏ quyền INTERNET. |
 | IX.4 | HUD, menu, panel và màn hình đã có | COMPLETED | Cây Dev 03 được chuyển nguyên. APK baseline khớp payload và phần đổi tên giữ panel UI_head_changeName. |
-| IX.5 | Hoàn thiện toàn bộ giao diện client gốc được phép tái sử dụng | PARTIAL | APK gameplay giữ 62 module Lua và 71 layout khớp byte. LuaJIT kiểm widget trên 43 layout. Còn 20/71 vướng phụ thuộc tĩnh và 1.015/3.915 trong kho nền. Chưa kiểm native Cocos. |
+| IX.5 | Hoàn thiện toàn bộ giao diện client gốc được phép tái sử dụng | PARTIAL | APK gameplay giữ 64 module Lua và 73 layout khớp byte. LuaJIT kiểm widget trên 45 layout. Còn 20/73 vướng phụ thuộc tĩnh và 1.015/3.915 trong kho nền. Chưa kiểm native Cocos. |
 | X.1 | BuildServer và RunServer | COMPLETED | Release, host fixture và log tách. |
 | X.2 | StopServer | COMPLETED | Đã kiểm tra quyền sở hữu PID và thực thi thành công khi restart fixture. |
 | X.3 | RunTests | COMPLETED | 18 test và 20 ca LuaJIT chạy qua một lệnh. |
@@ -109,9 +109,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | ID | Yêu cầu con | Trạng thái | Bằng chứng hoặc phần còn lại |
 |---|---|---|---|
 | XII.1 | Character đầy đủ | PARTIAL | Đổi tên phí 0/100, cấp khung sự kiện loại 35, chọn, gỡ và đổi khung trùng qua recycle_item trên fixture. Chưa có nguồn thưởng thật, VIP, Top King, avatar cá nhân, giới tính, từ cấm và MSI. |
-| XII.2 | Economy và Inventory | PARTIAL | Ghép 3 nhóm mảnh, mua ô VIP 0 và nhận mốc hoạt động 2 trong transaction. Dùng đơn và hàng loạt vật phẩm trả thưởng cố định trên fixture, có ledger và replay. Chưa có giá và phần thưởng gốc. Còn vật phẩm chọn, giới hạn ngày, bán, rương và hạn dùng. |
-| XII.3 | Roster nhiều tướng | PARTIAL | Nhận tướng qua mốc tăng cấp, ghép, mở túi và đánh dấu ra trận theo template hoặc prototype trên fixture. Thiếu dữ liệu thật, duyên, animation và MSI. |
-| XII.4 | Formation nhiều vị trí | PARTIAL | 6 ô chính, đặt, thay, đổi vị trí, rút từ cấp 30, chuyển đồ giữa tướng và trả đồ cũ về túi. Còn kéo thả, ô phụ, duyên, hiệu ứng và MSI. |
+| XII.2 | Economy và Inventory | PARTIAL | Ghép 3 nhóm mảnh, mua ô VIP 0 và nhận mốc hoạt động 2 trong transaction. Dùng đơn, hàng loạt và chọn thưởng theo chỉ số đã đối chiếu, có kiểm sức chứa, ledger và replay trên fixture. Thiếu giá và danh sách thưởng gốc. Còn giới hạn ngày, bán, rương ngẫu nhiên và hạn dùng. |
+| XII.3 | Roster nhiều tướng | PARTIAL | Nhận tướng qua mốc tăng cấp, ghép và hộp chọn. Mở túi và đánh dấu ra trận theo template hoặc prototype trên fixture. Thiếu dữ liệu thật, duyên, animation và MSI. |
+| XII.4 | Formation nhiều vị trí | PARTIAL | 6 ô chính, đặt, thay, đổi vị trí, rút từ cấp 30, chuyển đồ giữa tướng và trả đồ cũ về túi. Đã thử đưa tướng từ hộp vào ô 2. Còn kéo thả, ô phụ, duyên, hiệu ứng và MSI. |
 | XII.5 | Attribute Calculator | PARTIAL | 7 chỉ số theo cấp, tiến cấp, thiên phú tướng, đồ thường và thiên phú cường hóa và tinh luyện khi mặc. LuaJIT kiểm trọng số thô và mốc thưởng. Thiếu hệ số thật, sao, duyên, bộ đồ, danh hiệu và nguồn nâng cao. |
 | XII.6 | Equipment | PARTIAL | Mặc, tháo, thay, chuyển, báo phí và cường hóa và tinh luyện theo cấu hình riêng. Túi và đội hình dùng chung controller. Thiếu cấp nhận, giá, quy tắc tăng cấp gốc, thanh toán và EXP dư, duyên, hiệu ứng và loại đặc biệt. |
 | XII.7 | Hero Progression | PARTIAL | Tăng một cấp và tự động với định mức khớp đúng EXP trên fixture. Tiến một bậc có kiểm chứng riêng. Thiếu giá thật, xử lý EXP dư, tự chọn vật phẩm, tướng dư và hiệu ứng. |
@@ -233,3 +233,10 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - Release 44/44 tại Build/Tests/20261216-081413588. HTTP hai tài khoản, chống nhận trùng, giữ khung đeo, chặn giao dịch thiếu quy đổi. Sau restart trừ 4 món qua 2 biên nhận, 4 dòng cộng thưởng và 17 vàng. Integrity và FK đạt trên DB thử. JVM LocalServer thử đăng nhập, nhận khung, dùng 3+1, replay, đội hình, mặc, cường hóa, tinh luyện và đăng nhập lại. Mọi phần thưởng và điều kiện cấp thử là dữ liệu tổng hợp.
 - 3.159 mục CRC, 51/71 layout khớp tĩnh. LuaJIT đối chiếu UserData.addActHeadFrameId và HeadFrameProxy.getIsCanUseFrame, kiểm callback BaseItemBatchUsePanel. Chưa kiểm Cocos, nhập số bằng bàn phím hay hiệu ứng trên MSI. Đã dừng 5107. Không thấy 5104 lắng nghe lúc kiểm, không tự bật hoặc triển khai.
 - Tiếp theo đối chiếu BagItemChoosePanel, choose và select_max_num, nguồn thưởng cho từng lựa chọn và điều kiện dùng. Giữ khóa khi thiếu dữ liệu. Còn chờ ký APK, backup mới, thử rollback cùng bộ build và quyền MSI.
+
+## Checkpoint IX.5 và XII.2–4 · 16/12/2026 · Hộp chọn thưởng
+
+- Server f962645, client f9c1cff. Build/ChoiceV4. SHA-256 rút gọn Host 9b2649113730, Modules fefc15dbcfef, Persistence f5fc7d7e8f4d, Protocol 5cd9035dd9cd, Configuration 8fac6056a4eb. Gameplay-V4-choice-audio-unsigned.apk c9e90e3f0a5d. Dùng lại V4 đến 011 và direct_use_rules. Revision thử direct_use 93346e865c1b, growth 55795736e68e, refinement dc85acb8e1ad, function_node 8f6463dda027.
+- Release 45/45 tại Build/Tests/20261216-083145726. HTTP hai tài khoản và JVM LocalServer thử hộp chọn trên fixture. Sau restart DB thử giữ 4 giao dịch trừ 6 hộp, 2 trang bị cấp 3, 16 vàng và tướng 501 ở ô 2. FK và integrity đạt cho cả DB người chơi và config. Host thử 5107 đã dừng.
+- 3.345 mục CRC. 53/73 layout khớp tĩnh. LuaJIT thử sự kiện chọn, bỏ chọn, nhập số, lỗi túi đầy và chặn khi lệch thứ tự. 182 âm UI khớp byte. Chưa kiểm hiển thị, bàn phím và âm thanh thật trên Cocos. Không thao tác MSI, chưa ký hoặc triển khai.
+- Tiếp theo đối chiếu nguồn cấp vật phẩm có daily_limit, thời điểm đặt lại và expire_time. Giữ chặn khi thiếu dữ liệu. Bản chiếu choiceCandidates chỉ dùng đối chiếu. Chưa có danh sách thưởng gốc hoặc quyền MSI, cần ký, backup mới và thử rollback trước triển khai.

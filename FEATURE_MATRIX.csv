@@ -395,7 +395,7 @@ panel:rebelAppearPanel,panel,base/rebel|shared/game/consts,NOT_ASSESSED,NONE,PRE
 panel:rebelCoinRewardPanel,panel,base/rebel|shared/game/consts,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0,
 panel:rebelFetchRewardPanel,panel,base/rebel|shared/game/consts,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0,
 panel:rebelAllRebelRewardPanel,panel,base/rebel|shared/game/consts,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0,
-panel:formationHeroChoose,panel,base/heroFormation|shared/game/consts,PARTIAL,ALL_LINKED,RUNTIME_UNVERIFIED,VERIFIED_API_SLICE,CLIENT_AND_API_TESTED_SEPARATELY,6,6,5,1,ATLAS_PNG_CHECKED
+panel:formationHeroChoose,panel,base/heroFormation|shared/game/consts,PARTIAL,ALL_LINKED,RUNTIME_UNVERIFIED,FIXTURE_VERIFIED_PARTIAL,CLIENT_AND_API_TESTED_SEPARATELY,6,6,5,1,ATLAS_PNG_CHECKED
 panel:formationHeroDetail,panel,base/heroFormation|shared/game/consts,PARTIAL,ALL_LINKED,RUNTIME_UNVERIFIED,FIXTURE_VERIFIED_PARTIAL,CLIENT_AND_API_TESTED_SEPARATELY,7,7,5,2,
 panel:formationDetailViewEquipPanel,panel,base/heroFormation|shared/game/consts,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0,
 panel:formationDetailViewTrainPanel,panel,base/heroFormation|shared/game/consts,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0,

@@ -27,15 +27,13 @@ local function project(hero,record,modules)
     local rows,groups={},{}
     local function add(id,arm)
         local row=data.row("hero_union","hero_union",id)
-        local kind=tonumber(row.type)
+        local parsed=attributes.unionCondition(row)
+        local kind=parsed.type
         assert((arm and kind==2) or (not arm and (kind==1 or kind==4)))
         assert(type(row.name)=="string" and row.name~="" and not rows[id])
-        local parsed={id=id,name=row.name,type=kind,des=row.des,des_name=row.des_name,
-            use_ids=numbers(row.use_ids),arrange_piority=tonumber(row.arrange_piority)}
+        parsed.id,parsed.name,parsed.des,parsed.des_name=id,row.name,row.des,row.des_name
+        parsed.arrange_piority=tonumber(row.arrange_piority)
         if kind==4 then
-            parsed.condition_ids=numbers(row.condition_ids)
-            parsed.condition_num=tonumber(row.condition_num)
-            parsed.group_user_id=tonumber(row.group_user_id)
             parsed.condition_name=row.condition_name
             parsed.condition_icon=data.fields((row.condition_icon or ""):gsub(",","|"),"|")
             parsed.icon_quality=numbers(row.icon_quality)

@@ -33,7 +33,7 @@ GAMEPLAY_FORMATION = {
     "operation:formation-read": "One SQLite snapshot for profile, six slots and roster. JVM verified a prototype and a conditional union on placement and restart using fixture rows.",
     "operation:formation-place": "Main slot, vacant slot and guarded replacement. JVM placed a chapter reward hero in slot 2 and equipped it. Restart preserved both links on fixture.",
     "operation:formation-swap": "Selector dispatches the swap; local HTTP and SQLite restart checks passed.",
-    "panel:formationHeroChoose": "Baseline panel and item layout, Lua callback fixture, authenticated API.",
+    "panel:formationHeroChoose": "LuaJIT HeroUtil membership and threshold ranking by projected slot, original detail info-only tabs, stale callbacks and double tap. Authenticated place and swap tested separately. Partners and native display pending.",
     "module:main/heroFormation": "Occupied town slot opens details and vacant slot opens selection. Template motion and display settings tested with LuaJIT widgets. Native animation and auxiliary positions pending.",
 }
 GROWTH_SLICES = {
@@ -175,7 +175,7 @@ def mapped_state(row, matches, names, packaged):
                    "panel:bagFragmentCompose", "panel:armSelect", "panel:armExtMain", "panel:spendGoldPanel",
                    "panel:bagSoulPanel", "panel:bagArmPanel", "scope:base/bag", "panel:bagItemPanel",
                    "panel:bagFragmentSellPanel", "panel:bagSellChoosePanel", "panel:bagItemOneClickTipsPanel", "panel:formationHeroUnion",
-                   "panel:heroConditionUnionPanel",
+                   "panel:heroConditionUnionPanel", "panel:formationHeroChoose",
                    "panel:baseItemBatchUsePanel", "panel:bagItemChoosePanel", "panel:changeHeadFramePanel", "operation:avatar-frame", "operation:item-use"}:
             logic = "FIXTURE_VERIFIED_PARTIAL"
         integrated = "CLIENT_AND_API_TESTED_SEPARATELY" if count else "SERVER_ONLY"

@@ -1202,6 +1202,73 @@ for i,id in ipairs({1,4,5,9,2,3,6}) do
     payload.roster.heroes[2].attributes.values[i]={key=id,current=138+i,growth=2.5,preview=142.25+i}
 end
 payload.ownedAssets.equipmentLevel=7
+do
+    local oldLang,read=lang,data.row
+    lang=function(key) return key=="heroFormation_7" and "Links +%s" or oldLang(key) end
+    local roster=payload.roster.heroes
+    roster[4]={id="9007199254740996",templateId=900,prototypeId=804,level=90,isMain=false}
+    local invalid=false
+    data.row=function(db,kind,id)
+        local row=read(db,kind,id)
+        if db=="hero" and id==900 then
+            row.init_quality="5"
+            if invalid then row.union_hero_id="23|23" end
+        end
+        return row
+    end
+    controls.open(3)
+    local selection=opened.UI_heroFormation_choose
+    local cells=selection:getUIByName("ListView_14").children[2].children
+    -- 795+800 ordinary and 795+804 threshold. Both count by prototype.
+    assert(cells[1].widgets.Label_name.text=="Hero 900" and cells[1].widgets.Label_bind.text=="Links +1")
+    assert(cells[2].widgets.Label_bind.text=="Links +1")
+    local cell=opened.UI_heroFormation_chooseItem
+    local before=#requests
+    cell.events.Image_frame()
+    local only=opened.UI_heroDetail_main
+    assert(only:getUIByName("Label_name").text=="Hero 800")
+    for _,key in ipairs({"Button_change","Button_takeOff","Button_levelUp","Button_evaluate","Button_jinJie"}) do
+        assert(not only:getUIByName(key).visible,key)
+    end
+    cell.events.Button_in()
+    selection.events.Panel_2()
+    assert(not selection.root.removed and not only.root.removed and #requests==before)
+    only.events.Button_back()
+    assert(only.root.removed and not selection.root.removed and #requests==before)
+    roster[4].prototypeId=899
+    controls.open(3)
+    cells=opened.UI_heroFormation_choose:getUIByName("ListView_14").children[2].children
+    assert(cells[1].widgets.Label_name.text=="Hero 800" and cells[2].widgets.Label_bind.text==" ")
+    cell.events.Button_in()
+    assert(#requests==before+2)
+    invalid=true
+    controls.open(3)
+    cells=opened.UI_heroFormation_choose:getUIByName("ListView_14").children[2].children
+    assert(cells[1].widgets.Label_name.text=="Hero 900" and notices[#notices]:find("Thiếu dữ liệu duyên",1,true))
+    invalid=false
+    controls.open(2)
+    cells=opened.UI_heroFormation_choose:getUIByName("ListView_14").children[2].children
+    assert(cells[2].widgets.Label_bind.text==" ") -- replaced owner no longer contributes
+    local submit,callbacks=host.request,{}
+    host.request=function(method,args,_,done,failed)
+        assert(method=="beginPlaceHero" and args[2]==second and args[4]==first)
+        callbacks[#callbacks+1]={done,failed}
+    end
+    local buttons=opened.UI_heroFormation_chooseItem.events
+    buttons.Button_in()
+    buttons.Button_in()
+    buttons.Image_frame()
+    assert(#callbacks==1 and opened.UI_heroDetail_main==only)
+    callbacks[1][2]()
+    buttons.Button_in()
+    callbacks[1][1]("ok")
+    buttons.Button_in()
+    assert(#callbacks==2)
+    callbacks[2][1]("formation_duplicate_prototype")
+    host.request=submit
+    controls.reset()
+    roster[4],lang,data.row=nil,oldLang,read
+end
 local arm=payload.ownedAssets.equipment[1]
 arm.revision,arm.equipType="3",2
 arm.level,arm.baseAttributes=3,{["1"]=12,["11"]=250}

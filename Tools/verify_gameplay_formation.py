@@ -461,7 +461,7 @@ def verify(apk, assets, skill_fixture=None):
             assert "assets/res/" + path in entries
             metadata = json.loads((assets / "exported/ui_layouts" / (path + ".json")).read_bytes())
             layout_names[name] = runtime.table_from({widget: True for widget in names(metadata["widgetTree"])})
-        lua_files = ["formation_controls", "formation_unions", "union_icons", "hero_view", "hero_portraits", "controller", "lobby_controls", "lobby_menu",
+        lua_files = ["formation_controls", "formation_candidates", "formation_unions", "union_icons", "hero_view", "hero_portraits", "controller", "lobby_controls", "lobby_menu",
                      "item_bag", "item_sales", "item_boxes", "item_choice", "reward_icon", "profile_frames", "ui/TabButtonList", "client_data",
                      "owned_assets", "feature_catalog_export", "version", "growth_rewards", "hud_status",
                      "game/dbReader/LevelUpExpReader", "hero_evolution", "hero_attributes", "equipment_detail",

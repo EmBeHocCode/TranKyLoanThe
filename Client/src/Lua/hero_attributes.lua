@@ -55,6 +55,22 @@ local function ids(text)
     return list
 end
 
+-- HeroChoosePanel needs only the membership data, never the attribute effects.
+function attributes.heroLinks(record)
+    assert(type(record.union_hero_id)=="string")
+    return record.union_hero_id=="" and {} or ids(record.union_hero_id)
+end
+
+function attributes.unionCondition(source)
+    local kind=key(source.type)
+    assert(kind==1 or kind==2 or kind==4)
+    if kind~=4 then return {type=kind,use_ids=ids(source.use_ids)} end
+    local members=ids(source.condition_ids)
+    local threshold=key(source.condition_num)
+    assert(threshold<=#members)
+    return {type=kind,group_user_id=key(source.group_user_id),condition_num=threshold,condition_ids=members}
+end
+
 -- Opt-in observations. Do not infer attributes or activate an unknown bond.
 function attributes.unions(row,cache)
     local links,seen={},{}
@@ -63,15 +79,10 @@ function attributes.unions(row,cache)
         local rule=cache[tostring(id)]
         if not rule then
             local source=data.row("hero_union","hero_union",id)
-            local kind=key(source.type)
-            assert(kind==1 or kind==2 or kind==4)
-            rule={type=kind,additions=assert(pairsOf(source.attributes))}
-            if kind==4 then
-                rule.groupUserId=key(source.group_user_id)
-                rule.conditionNum=key(source.condition_num)
-                rule.members=ids(source.condition_ids)
-                assert(rule.conditionNum<=#rule.members)
-            else rule.members=ids(source.use_ids) end
+            local condition=attributes.unionCondition(source)
+            rule={type=condition.type,additions=assert(pairsOf(source.attributes)),
+                groupUserId=condition.group_user_id,conditionNum=condition.condition_num,
+                members=condition.condition_ids or condition.use_ids}
             for _,pair in ipairs(rule.additions) do key(pair[1]) end
         end
         assert((rule.type==2)==equipment)

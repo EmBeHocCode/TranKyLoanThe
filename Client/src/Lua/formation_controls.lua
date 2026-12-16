@@ -85,45 +85,22 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         return heroes
     end
 
-    local function selectCandidates(heroes, target, canReplace)
-        local idle, deployed = {}, {}
-        local prototypes = {}
-        for _, entry in pairs(heroes) do
-            if entry.slot and entry.prototype then prototypes[entry.prototype] = true end
-        end
-        local occupant = heroes[target.heroId]
-        for _, entry in pairs(heroes) do
-            if not entry.isMain and entry.id ~= target.heroId then
-                if not entry.slot and (not occupant or canReplace) and
-                    (not entry.prototype or not prototypes[entry.prototype]
-                        or (occupant and occupant.prototype == entry.prototype)) then
-                    idle[#idle + 1] = entry
-                elseif occupant and entry.slot and entry.slot > 1
-                    and (not entry.prototype or entry.prototype ~= occupant.prototype) then
-                    deployed[#deployed + 1] = entry
-                end
-            end
-        end
-        -- HeroUtil.sortHeroInfo compares union count first. This client has no
-        -- verified union projection, so only apply the available sort keys.
-        local function compare(a, b)
-            if (a.quality or 0) ~= (b.quality or 0) then return (a.quality or 0) > (b.quality or 0) end
-            if (a.evolve or 0) ~= (b.evolve or 0) then return (a.evolve or 0) > (b.evolve or 0) end
-            if a.level ~= b.level then return a.level > b.level end
-            if #a.id ~= #b.id then return #a.id > #b.id end
-            return a.id > b.id
-        end
-        table.sort(idle, compare)
-        table.sort(deployed, compare)
-        return idle, deployed
-    end
-
+    local selectCandidates=require("scripts/formation_candidates")
+    local detail
     local load, render
     local function chooseHero(snapshot, slot, hero)
         local current = board
         local activeChooser = chooser
+        local request={}
+        activeChooser.pending=request
+        local function accept()
+            if board~=current or chooser~=activeChooser or activeChooser.pending~=request then return false end
+            activeChooser.pending=nil
+            return true
+        end
+        local function failed() if accept() then readFailed() end end
         local function finished(status)
-            if board ~= current or chooser ~= activeChooser then return end
+            if not accept() then return end
             local refresh = status == "ok" or status == "stale_profile" or status == "formation_changed"
             if status ~= "ok" then changeFailed(status) end
             if refresh then dismiss(); load(slot.slot, false) end
@@ -131,12 +108,12 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         local proxy = {
             transHeroPos = function(_, target, source)
                 host.request("beginSwapHeroes", {target, source, slot.heroId, hero.id, snapshot.revision},
-                    "(IILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z", finished, readFailed)
+                    "(IILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z", finished, failed)
             end,
             sendSetHero2PositionRequest = function(_, target, id)
                 local expected = type(slot.heroId) == "string" and slot.heroId or ""
                 host.request("beginPlaceHero", {target, id, snapshot.revision, expected},
-                    "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z", finished, readFailed)
+                    "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z", finished, failed)
             end,
         }
         choice.onItemButtonTouch({type = choice.TYPE_ON_FORMATION, pos = slot.slot, proxy = proxy},
@@ -149,10 +126,13 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         chooser = panel
         panel.root:setTouchEnabled(true)
         panel:getUIByName("Label_title"):setText("Chọn võ tướng")
-        panel:addEvent({Panel_2 = dismiss})
+        local function active() return chooser==panel and not sourceGuide and not panel.pending end
+        panel:addEvent({Panel_2 = function() if active() then dismiss() end end})
         board.root:addChild(panel.root, 10)
 
         local list = panel:getUIByName("ListView_14")
+        local idle,deployed,scores,complete=selectCandidates(heroes,slot,snapshot.canReplace==true)
+        if not complete then message("Thiếu dữ liệu duyên. Đang xếp theo phẩm chất, tiến cấp và cấp tướng.") end
         local function group(title, entries)
             local heading = layout("UI_heroFormation_armChooseItem_title")
             heading:getUIByName("Label_title"):setText(title)
@@ -171,8 +151,12 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                 cell.root:setPosition(ccp(column * 465, 0))
                 cell:getUIByName("Label_name"):setText(entry.evolve and entry.evolve > 0
                     and (entry.name .. " +" .. entry.evolve) or entry.name)
-                cell:getUIByName("Label_level"):setText("Lv." .. entry.level)
-                for _, name in ipairs({"Label_bind", "Label_aura", "Label_upgrade_level"}) do
+                cell:getUIByName("Label_level"):setText("LV." .. entry.level)
+                local count=scores[entry]
+                local hint=cell:getUIByName("Label_bind")
+                hint:setVisible(true)
+                hint:setText(count and count>0 and string.format(lang("heroFormation_7"),count) or " ")
+                for _, name in ipairs({"Label_aura", "Label_upgrade_level"}) do
                     cell:getUIByName(name):setVisible(false)
                 end
                 local frame = cell:getUIByName("Image_frame")
@@ -183,12 +167,14 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                 local title = entry.slot and "Đổi ô" or (type(slot.heroId) == "string" and "Thay tướng" or "Ra trận")
                 cell:getUIByName("Button_in"):setTitleText(title)
                 cell:addEvent(item.createEventTable({
-                    onButtonCallback = function() chooseHero(snapshot, slot, entry) end, onTouchIcon = unavailable}))
+                    onButtonCallback = function() if active() then chooseHero(snapshot,slot,entry) end end,
+                    onTouchIcon = function()
+                        if active() then detail(panel,entry,snapshot,nil,heroes,nil,true) end
+                    end}))
                 cell:addTouchBeginSoundMap(item.createTabSound())
                 row:addChild(cell.root)
             end
         end
-        local idle, deployed = selectCandidates(heroes, slot, snapshot.canReplace == true)
         if #idle > 0 then group("Chưa ra trận", idle) end
         if #deployed > 0 then group("Đã ra trận", deployed) end
         if #idle + #deployed == 0 then
@@ -196,8 +182,8 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         end
     end
 
-    local function detail(parent, hero, snapshot, slot, heroes, refreshRoster)
-        dismiss()
+    detail=function(parent, hero, snapshot, slot, heroes, refreshRoster, infoOnly)
+        if not infoOnly then dismiss() end
         local tabs = require("scripts/ui/TabButtonList")
         local data = require("scripts/client_data")
         local ok, record = pcall(data.row,"hero","hero",hero.templateId)
@@ -222,7 +208,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         local bound,attributes=pcall(require("scripts/hero_attributes").bind,hero,record,modules,environment,layout)
         if not bound then attributes=nil end
         local panel = layout("UI_heroDetail_main")
-        chooser = panel
+        if infoOnly then sourceGuide=panel else chooser=panel end
         panel.root:setTouchEnabled(true)
         parent.root:addChild(panel.root,10)
         local function field(key) return panel:getUIByName(key) end
@@ -447,13 +433,17 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             end,readFailed)
         end
         local state = {panel=panel, type=slot and base.TYPE_FORMATION or base.TYPE_DEFAULT,
+            is_show_only_page_info=infoOnly,
             button_evaluate=field("Button_evaluate"),setTabBtnListVisible=base.setTabBtnListVisible,
             heroInfo={isProtagonist=hero.isMain,quality=tonumber(record.init_quality) or 0,
                 record={hero_destiny_ids=record.hero_destiny_ids~="" and record.hero_destiny_ids or nil},
                 isCanProgress=function() return type(record.progress_id)=="string" and record.progress_id~="" end}}
         local progressPage,infoPage
         function state:_tabBtnsHandler(page)
-            closeGuide()
+            if infoOnly then
+                if sourceGuide~=panel or page~=base.PAGE_INFO then return end
+            elseif chooser~=panel then return
+            else closeGuide() end
             sources,levelIds={},{}
             levelRequest=levelRequest+1
             levelQuote=nil
@@ -496,7 +486,11 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         for key in pairs(actions) do
             if key ~= "Button_change" and key ~= "Button_takeOff" then actions[key] = unavailable end
         end
-        actions.Button_back = dismiss
+        actions.Button_back = function()
+            if infoOnly then
+                if sourceGuide==panel then closeGuide() end
+            elseif chooser==panel then dismiss() end
+        end
         panel:addEvent(actions)
         panel:addTouchBeginSoundMap(base.createTabSound())
         base.initTabButtons(state,base.PAGE_INFO)

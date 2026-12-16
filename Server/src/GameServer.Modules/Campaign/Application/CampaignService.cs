@@ -219,6 +219,7 @@ public sealed partial class CampaignService(SqliteCampaignReader reader, AssetCa
         }
         if (knownScores!=state.Best.Count || result.Sum(c=>c.Stages.Count(s=>s.Remaining.HasValue))!=state.Attempts.Count)
             return Unknown("progress_mismatch");
-        return new(state.Revision,source.Revision,"ok",state.Level,completed,milestone,result.ToArray());
+        return new(state.Revision,source.Revision,"ok",state.Level,completed,milestone,result.ToArray())
+            {SweepRevision=rules.SweepRevision};
     }
 }

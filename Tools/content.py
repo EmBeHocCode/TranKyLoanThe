@@ -89,8 +89,15 @@ def release_rules(path, expected_hash):
         grid=doc["battleGrid"]
         require(isinstance(grid,list) and len(grid)==6 and all(type(p) is int and 0<=p<=24 for p in grid)
                 and len(set(grid))==6, "invalid battleGrid positions")
-    return {"sha256":digest, "origin":doc["origin"], "groups":sorted(groups),
-            "heads":sorted(RULE_HEADS[key] for key in groups if key in RULE_HEADS)}
+    heads={RULE_HEADS[key] for key in groups if key in RULE_HEADS}
+    if "campaign" in groups:
+        campaign=doc["campaign"]
+        require(isinstance(campaign,dict),"invalid campaign")
+        for key,value in campaign.items():
+            if key.casefold()=="sweepitemid" and value is not None:
+                require(type(value) is int and 0<value<=2147483647,"invalid sweepItemId")
+        heads.add("campaign_sweep")
+    return {"sha256":digest, "origin":doc["origin"], "groups":sorted(groups),"heads":sorted(heads)}
 
 
 def read_source(path):

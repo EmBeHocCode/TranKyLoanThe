@@ -580,3 +580,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - Build/Tests/20261216-192216880 qua 103/103, 0 lỗi và cảnh báo .NET. Kiểm nhập ID vé, quyền sở hữu, lô có hạn, lượt hết hạn. 9 cặp điều kiện chạy cùng fixture với LuaJIT gốc. HTTP thử 5147 trả 401/404/200, còn nguyên vé và lịch sử, hai DB đạt integrity và FK. Đã dừng host.
 - StageSweep-unsigned.apk qua 6.009 CRC, 127 module, 96 layout và 72 hợp đồng widget, 23 layout chờ. Ma trận cập nhật bằng chứng copyInfo, giữ trạng thái 3.538 ID. Còn cảnh báo Java 8, ba atlas chưa đọc và bốn mục chờ. Chưa kiểm native.
 - Tiếp theo kiểm cách đồng bộ thay đổi catalog phụ bản với tiến độ đã lưu, tránh làm mất quyền xem lịch sử khi bổ sung cấu hình.
+
+## XII.10, A3–A5 · 17/12/2026 · Phiên bản vé độc lập với tiến độ
+
+- PARTIAL. Import campaign kiểm mẫu vé kể cả item trong content pack, lưu campaign_sweep riêng, phục hồi cấu hình cũ khi nhập lại cùng tài liệu. Lỗi nhập đội quái làm rollback cả nhóm. Đổi luật chương vẫn chặn sai revision. Không thay schema người chơi.
+- Build/Tests/20261216-193122293 qua 103/103 .NET, 0 lỗi và cảnh báo. 15/15 kiểm thử content.py đạt. Trên DB thử, bốn lần mở và dừng host 5148 với vé chưa biết → 10010 → 10012 → chưa biết đều giữ 1 ải đã qua, 2 lượt, revision chương 333e219c và đội quái d89d97ef. FK và integrity đạt ở từng lần. Phần kiểm sao dùng dữ liệu tổng hợp.
+- Đã cập nhật bằng chứng copy-pass. Giữ trạng thái công khai của 3.538 ID. Dùng lại StageSweep vì client không đổi. Chưa ký, chạy MSI hay thay host chính. Tiếp theo kiểm quy tắc nạp lượt có thời hạn cho ải đã mở trên DB thử, tránh tự cấp lại lượt khi thiếu nguồn.

@@ -1228,6 +1228,46 @@ public sealed partial class OwnedAssetTests
         Save(second,first);
         Assert.Equal(displayed.OpponentRevision,service.Opponents(account,102).OpponentRevision);
         Assert.Throws<InvalidDataException>(()=>Save(first));
+        // The same progress and team must survive ticket changes, a failed import
+        // and a rollback to the original campaign document.
+        var owner=profiles.Read(other)!;
+        Change($"""
+            UPDATE campaign_state SET catalog_revision='{revision}' WHERE character_id={owner.Uid};
+            INSERT INTO campaign_chapters VALUES({owner.Uid},1000,1),({owner.Uid},1001,0);
+            INSERT INTO campaign_attempts VALUES({owner.Uid},1000,102,0,1,4102444800);
+            """);
+        var before=service.Read(other);
+        Assert.NotNull(before.SweepRevision);
+        var state=new SqliteCampaignReader(database).Read(other);
+        state.Best[102]=new(1000,3,0,revision);
+        string WithTicket(int? ticket,bool reject=false)
+        {
+            var doc=new {version="1.4.4199",campaign=campaign with {SweepItemId=ticket},
+                campaignOpponents=reject ? new[]{first} : new[]{first,second}};
+            File.WriteAllText(input,System.Text.Json.JsonSerializer.Serialize(doc,System.Text.Json.JsonSerializerOptions.Web));
+            if (reject) Assert.Throws<InvalidDataException>(()=>target.Initialize(directory,input));
+            else target.Initialize(directory,input);
+            var current=service.Read(other);
+            Assert.Equal("ok",current.Status);
+            Assert.Equal(revision,current.ConfigRevision);
+            Assert.Equal(before.Revision,current.Revision);
+            Assert.Equal(1,current.Chapters[0].Passed);
+            Assert.Equal(2,current.Chapters[0].Stages[0].Remaining);
+            Assert.Equal(3,CampaignService.Evaluate(state,target.Campaign()).Chapters[0].Stages[0].Stars);
+            Assert.Equal(displayed.OpponentRevision,service.Opponents(other,102).OpponentRevision);
+            Assert.NotNull(current.SweepRevision);
+            return current.SweepRevision;
+        }
+        var firstTicket=WithTicket(10010);
+        Assert.NotEqual(before.SweepRevision,firstTicket);
+        Assert.Equal(firstTicket,WithTicket(10012,reject:true));
+        Assert.Equal(10010,target.Campaign()!.Value.Rules.SweepItemId);
+        var replacement=WithTicket(10012);
+        Assert.NotEqual(firstTicket,replacement);
+        Assert.Equal(10012,target.Campaign()!.Value.Rules.SweepItemId);
+        Assert.Equal(firstTicket,WithTicket(10010));
+        Assert.Equal(before.SweepRevision,WithTicket(null));
+        Assert.Null(target.Campaign()!.Value.Rules.SweepItemId);
         foreach (var bad in new[]{first,second with {StageId=999},second with {TeamId=999},second with {TeamId=51},
             second with {Members=[]},second with {Members=[a,a]},second with {Members=[a with {Position=1}]},
             second with {Members=[a with {MonsterId=999}]},second with {Members=[a with {PrototypeId=999}]},
@@ -1241,10 +1281,12 @@ public sealed partial class OwnedAssetTests
         File.WriteAllText(input,System.Text.Json.JsonSerializer.Serialize(new {version="1.4.4199",campaign=changed}));
         target.Initialize(directory,input);
         Assert.Null(target.Opponents(102,revision));
+        Assert.Equal("catalog_changed",service.Read(other).Status);
         Assert.Null(target.Opponents(102,target.Campaign()!.Value.Revision));
         File.WriteAllText(input,System.Text.Json.JsonSerializer.Serialize(new {version="1.4.4199",campaign}));
         target.Initialize(directory,input);
         Assert.Equal(displayed.OpponentRevision,service.Opponents(account,102).OpponentRevision);
+        Assert.Equal(before.SweepRevision,service.Read(other).SweepRevision);
     }
 
     private void VerifyBattleImport(AssetCatalog target,string directory,string input)
@@ -1661,10 +1703,26 @@ public sealed partial class OwnedAssetTests
         Assert.Equal(64,revision!.Length);
         Assert.Equal(2,assets.Equipment().Types[179999]);
         Assert.Equal(3,assets.DirectUse()!.Value.Rules[20001].Rewards.Length);
+        var stages=new CampaignRules([
+            new(1000,1,1,null,null,[new(101,1)]),new(1001,1,1,null,null,[new(102,3)]),
+            new(2001,2,1,null,null,[new(104,3)])],null,19999);
+        void Ticket(CampaignRules campaign)
+        {
+            File.WriteAllText(rules,System.Text.Json.JsonSerializer.Serialize(new {version="1.4.4199",campaign}));
+            assets.Initialize(directory,rules,testing:true);
+        }
+        Ticket(stages);
+        var ticketPolicy=assets.Campaign()!.Value;
+        Assert.Equal(19999,ticketPolicy.Rules.SweepItemId);
+        Assert.Throws<InvalidDataException>(()=>Ticket(stages with {SweepItemId=179999}));
+        Assert.Throws<InvalidDataException>(()=>Ticket(stages with {SweepItemId=19998}));
+        File.WriteAllText(rules,prizes);
         Assert.Throws<InvalidDataException>(()=>new AssetCatalog(db).Initialize(null));
         var restarted=new AssetCatalog(db);
         restarted.Initialize(null,testing:true);
         Assert.Equal(revision,restarted.ContentRevision);
+        Assert.Equal(ticketPolicy.Rules.SweepRevision,restarted.Campaign()!.Value.Rules.SweepRevision);
+        Assert.Equal(19999,restarted.Campaign()!.Value.Rules.SweepItemId);
         foreach (var invalid in new[]{config.Replace("roster","unknown"),config.Replace("0.9","0"),
             config.Replace("hero_1","../hero"),config.Replace("motionSha256\":\"a","motionSha256\":\""),
             config.Replace("detail","bag"),config.Replace("\"scale\":1.1","\"crop\":[1,2,3,4]"),

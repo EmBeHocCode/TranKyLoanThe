@@ -95,7 +95,7 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                 if (root.TryGetProperty("bags",out var bagRules))
                     ImportBags(db,tx,directory,bagRules);
                 if (root.TryGetProperty("campaign",out var campaign))
-                    ImportCampaign(db,tx,directory,campaign,normal,item);
+                    ImportCampaign(db,tx,directory,campaign,normal,item,extraItems);
                 if (root.TryGetProperty("campaignOpponents",out var opponents))
                     ImportOpponents(db,tx,directory,opponents);
                 if (root.TryGetProperty("battleSkills",out var skills))

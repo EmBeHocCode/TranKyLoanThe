@@ -13,7 +13,10 @@ public sealed record ChapterRule(int Id, int Kind, [property:JsonRequired] int L
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int[]? Scores=null);
 public sealed record CampaignMilestone(int Chapters, int ItemId, int Icon);
 public sealed record CampaignRules(ChapterRule[] Chapters, CampaignMilestone[]? Milestones,
-    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? SweepItemId=null);
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? SweepItemId=null)
+{
+    [JsonIgnore] public string? SweepRevision { get; init; }
+}
 public sealed record OpponentSlot(int Position,int MonsterId,int PrototypeId,int CommonSkill,int AngrySkill);
 public sealed record StageOpponents(int StageId,int TeamId,OpponentSlot[] Members);
 public sealed record OpponentView(string CampaignRevision,string OpponentRevision,StageOpponents Team);
@@ -48,7 +51,11 @@ public sealed record CampaignProgress(int Index, int Chapters, int ItemId, int I
 public sealed record ClaimCampaign(int Chapters, long Revision, string ClaimRevision, Guid RequestId);
 public sealed record CampaignReceipt(long Revision, int Chapters, int ItemId);
 public sealed record CampaignView(long Revision, string? ConfigRevision, string Status, int Level,
-    int? Completed, CampaignProgress? Milestone, CampaignChapter[] Chapters);
+    int? Completed, CampaignProgress? Milestone, CampaignChapter[] Chapters)
+{
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public string? SweepRevision { get; init; }
+}
 
 // Local playback data. The server retains its RNG, stats and catalog inputs.
 public sealed record ReplayState(int Id,double Hp,double Power,bool Dead);

@@ -176,7 +176,11 @@ Trường `stage.normalPlayerReward` lấy từ `strongh.normal_player_reward`. 
 
 ### Kiểm điều kiện càn quét
 
-Reader xuất `campaign.sweepItemId` từ `current_config.sweep_item` khi có ID hợp lệ. Import đối chiếu mẫu vật phẩm. Bỏ trường giữ nguyên cách tính revision cũ. Thêm ID làm thay đổi revision của campaign, cần đối chiếu tiến độ và các liên kết đội quái trước khi đổi catalog. Thiếu ID chưa đủ căn cứ để cho càn quét miễn vé.
+Reader xuất `campaign.sweepItemId` từ `current_config.sweep_item` khi có ID hợp lệ. Import đối chiếu mẫu vật phẩm gốc hoặc item đã kiểm trong content pack. Thiếu ID chưa đủ căn cứ để cho càn quét miễn vé.
+
+Importer tách `sweepItemId` trước khi băm dữ liệu chương. `campaign_sweep_rules` gắn revision vé với revision chương và ID vé có thể null. Mỗi lần nhập campaign chuyển cả hai revision trong cùng transaction. Khi bỏ trường vé, importer chọn lại chính sách chưa biết ID. Bản ghi cũ có ID nhúng tiếp tục được đọc khi chưa có khóa `campaign_sweep`. Không tự chuyển tiến độ của bản cũ từng băm chung cả ID vé. Cần thử trên bản sao trước khi thay catalog.
+
+GET campaign trả `configRevision` và `sweepRevision` riêng. Liên kết sai hoặc hash vé lệch sẽ bỏ thông tin vé. Để quay lại, nhập lại tài liệu đã duyệt và đối chiếu hai khóa trong revisions.json cùng `campaign_opponents`. Khi quy tắc chương thực sự thay đổi, vẫn chặn tiến độ lệch phiên bản.
 
 GET campaign đọc vé, thể lực, sao và lượt của cùng nhân vật trong một transaction. `quote.sweepLabel` là số ghi trên nút. `quote.sweep` kiểm nút 46 rồi 45, thể lực, ba sao và vé cho lần gửi đầu. `quote.quickSweep` dành cho ải thường có hạn mức 99, kiểm nút 288, ba sao rồi thể lực. Chỉ áp dụng ngưỡng cấp trong lịch mở đã kiểm revision. Chỉ có vé theo lô thì trả `ticket_unverified`. Chưa xác minh bảng rơi, sức chứa túi theo từng vật phẩm và cách trả thưởng nên dừng ở `drops_unverified`. Không có thao tác trừ vé hay cấp thưởng trong các kiểm tra này.
 

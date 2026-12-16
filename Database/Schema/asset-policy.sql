@@ -66,6 +66,11 @@ CREATE TABLE IF NOT EXISTS campaign_rules (
     revision_id TEXT PRIMARY KEY REFERENCES catalog_revisions(id),
     rules_json TEXT NOT NULL CHECK(json_valid(rules_json))
 ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS campaign_sweep_rules (
+    revision_id TEXT PRIMARY KEY REFERENCES catalog_revisions(id),
+    campaign_revision TEXT NOT NULL REFERENCES campaign_rules(revision_id),
+    ticket_id INTEGER CHECK(ticket_id>0)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS battle_skill_rules (
     revision_id TEXT PRIMARY KEY REFERENCES catalog_revisions(id),
     rules_json TEXT NOT NULL CHECK(json_valid(rules_json))

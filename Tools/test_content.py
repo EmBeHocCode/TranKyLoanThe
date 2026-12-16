@@ -25,6 +25,12 @@ class GameplayInputTests(unittest.TestCase):
             sample='{"version":"1.4.4199","origin":"authored","directUse":[],"oneClickBoxes":{},"itemSales":{}}'
             result=review(sample)
             self.assertEqual(["direct_use","item_sales"],result["heads"])
+            campaign='{"version":"1.4.4199","origin":"authored","campaign":{"sweepItemId":10010}}'
+            for value in ("10010","null"):
+                self.assertEqual(["campaign","campaign_sweep"],review(campaign.replace("10010",value))["heads"])
+            for value in ("0","-1","2147483648","true","1.5",'"10010"'):
+                with self.subTest(value=value), self.assertRaises(ValueError):
+                    review(campaign.replace("10010",value))
             self.assertEqual("baseline",review(sample.replace("authored","baseline"))["origin"])
             mapped='{"version":"1.4.4199","origin":"authored","battleSkills":[],"battleDamage":{},"battleGrid":[6,0,24,8,11,17]}'
             self.assertEqual(["battle_skills"],review(mapped)["heads"])

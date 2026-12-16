@@ -318,7 +318,8 @@ def main():
                     "recomputed using its historical skill catalog and read by the owner over HTTP. Saved formation cells "
                     "and gates checked before charging. Deployment reads progress, balance, worn gear and formation "
                     "together and pins both schedules. Missing entry fee or level blocks dispatch and simulated wins. "
-                    "Historical positions survive lineup and grid changes in fixtures. "
+                    "Historical positions survive lineup and grid changes in fixtures. Ticket changes and rollback "
+                    "preserved campaign progress, attempts and opponent revisions across HTTP restarts. "
                     "No verified baseline grid, live wave inputs, "
                     "client verdict endpoint, native playback, drops or loss settlement.")
             matches = [layout for key in sorted(names) for layout in by_name[key]]

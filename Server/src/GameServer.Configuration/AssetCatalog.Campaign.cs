@@ -9,12 +9,13 @@ namespace TranKyLoanThe.GameServer.Configuration;
 public sealed partial class AssetCatalog
 {
     private static void ImportCampaign(SqliteConnection db, SqliteTransaction tx, string directory,
-        JsonElement section, SqliteConnection normal, SqliteConnection item)
+        JsonElement section, SqliteConnection normal, SqliteConnection item,IReadOnlySet<int> extraItems)
     {
         var rules=section.Deserialize<CampaignRules>(JsonSerializerOptions.Web);
         if (rules?.Chapters is not {Length:>0}) throw new InvalidDataException("Missing chapters.");
         if (rules.SweepItemId is int ticket && (ticket<=0 || ItemBagCatalog.TableFor(ticket)==null ||
-            !ContainsItem(normal,item,ticket))) throw new InvalidDataException("Invalid campaign sweep item.");
+            !extraItems.Contains(ticket) && !ContainsItem(normal,item,ticket)))
+            throw new InvalidDataException("Invalid campaign sweep item.");
         using var copy=Reference(directory,"copy.db");
         using var elite=Reference(directory,"copy_small.db");
         var ordinary=Ids(copy,"SELECT id FROM copy WHERE id>0 AND copy_type='1'");
@@ -73,24 +74,49 @@ public sealed partial class AssetCatalog
         }
         // Never sort stage lists. Their ordinal is the meaning of pass_strongh.
         Array.Sort(rules.Chapters,(a,b)=>a.Id.CompareTo(b.Id));
-        var json=JsonSerializer.SerializeToUtf8Bytes(rules);
+        // Ticket changes must not invalidate pass_strongh, historical scores or teams.
+        var json=JsonSerializer.SerializeToUtf8Bytes(rules with {SweepItemId=null});
         var revision=Convert.ToHexStringLower(SHA256.HashData(json));
+        var sweep=SweepRevision(revision,rules.SweepItemId);
         Execute(db,tx,"""
             INSERT OR IGNORE INTO catalog_revisions VALUES($r,'1.4.4199','campaign');
             INSERT OR IGNORE INTO campaign_rules VALUES($r,$json);
             INSERT INTO active_config VALUES('campaign',$r)
                 ON CONFLICT(feature) DO UPDATE SET revision_id=excluded.revision_id;
-            """,("$r",revision),("$json",System.Text.Encoding.UTF8.GetString(json)));
+            INSERT OR IGNORE INTO catalog_revisions VALUES($s,'1.4.4199','campaign-sweep');
+            INSERT OR IGNORE INTO campaign_sweep_rules VALUES($s,$r,$ticket);
+            INSERT INTO active_config VALUES('campaign_sweep',$s)
+                ON CONFLICT(feature) DO UPDATE SET revision_id=excluded.revision_id;
+            """,("$r",revision),("$json",System.Text.Encoding.UTF8.GetString(json)),
+                ("$s",sweep),("$ticket",(object?)rules.SweepItemId??DBNull.Value));
+        using var check=Command(db,tx,"""
+            SELECT 1 FROM campaign_sweep_rules WHERE revision_id=$s AND campaign_revision=$r AND ticket_id IS $ticket
+            """,("$s",sweep),("$r",revision),("$ticket",(object?)rules.SweepItemId??DBNull.Value));
+        if (check.ExecuteScalar()==null) throw new InvalidDataException("Conflicting sweep revision.");
     }
+
+    private static string SweepRevision(string campaign,int? sweepItemId)=>
+        Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new {campaign,sweepItemId})));
 
     public (string Revision, CampaignRules Rules)? Campaign()
     {
         using var db=catalog.Open();
         using var query=Command(db,null,"""
-            SELECT revision_id,rules_json FROM campaign_rules
-            WHERE revision_id=(SELECT revision_id FROM active_config WHERE feature='campaign')
+            SELECT c.revision_id,c.rules_json,h.revision_id,s.ticket_id,s.campaign_revision
+            FROM campaign_rules c
+            LEFT JOIN active_config h ON h.feature='campaign_sweep'
+            LEFT JOIN campaign_sweep_rules s ON s.revision_id=h.revision_id
+            WHERE c.revision_id=(SELECT revision_id FROM active_config WHERE feature='campaign')
             """);
         using var row=query.ExecuteReader();
-        return row.Read() ? (row.GetString(0),JsonSerializer.Deserialize<CampaignRules>(row.GetString(1))!) : null;
+        if (!row.Read()) return null;
+        var revision=row.GetString(0);
+        var rules=JsonSerializer.Deserialize<CampaignRules>(row.GetString(1))!;
+        if (row.IsDBNull(2)) return (revision,rules); // Previous single-document catalogs.
+        int? ticket=row.IsDBNull(3) ? null : row.GetInt32(3);
+        var sweep=row.GetString(2);
+        if (row.IsDBNull(4) || row.GetString(4)!=revision || sweep!=SweepRevision(revision,ticket))
+            return (revision,rules with {SweepItemId=null});
+        return (revision,rules with {SweepItemId=ticket,SweepRevision=sweep});
     }
 }

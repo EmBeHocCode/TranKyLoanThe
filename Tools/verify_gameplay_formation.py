@@ -10,6 +10,7 @@ from lupa.luajit21 import LuaRuntime
 
 
 LAYOUTS = (
+    "UI_cuplicate_choose", "UI_cuplicate_chooseBg", "UI_cuplicate_chooseItem", "UI_cuplicate_fresherReward",
     "UI_heroFormation_main", "UI_heroFormation_mainItem", "UI_heroFormation_choose",
     "UI_heroFormation_chooseItem", "UI_heroFormation_armChooseItem_title", "UI_heroFormation_unionLock",
     "UI_Bag_ItemPanel", "UI_Bag_ItemCell", "UI_Bag_ItemPanel_quality", "UI_Bag_ArmFragmentCell", "UI_Bag_ItemUsePanel",
@@ -183,6 +184,87 @@ def verify_attribute_math(assets):
     """)
 
 
+def verify_campaign(assets, path):
+    """Compare sanitized loopback responses against the local 1.4.4199 readers."""
+    root = assets / "assets/scripts/game"
+    fixture = json.loads(path.read_bytes())
+    assert fixture["cases"]
+    vm = LuaRuntime()
+    for source, methods in (
+        ("gamedata/CopyData", """
+            parseCopyInfo checkCopyChapterHasOpen checkCopyChapterIsFinished checkCopyChapterLevelLimit
+            checkCopyChapterFcLimit checkCopyHasOpen getPassCopyNum getCopyInfoDto getChapterInfoDtoById
+            _caleAllNextCopy caleNextCopyByCopyId _checkOpenNextChapter openChapter _getOrCreateChapterInfo"""),
+        ("modules/copy/copyPanel/CopyInfoDataController", "_initChapterData"),
+        ("modules/copy/copySelectPanel/CopySelectPanel", "addData2RewardImg"),
+    ):
+        text = (root / (source + ".lua")).read_text(encoding="utf-8-sig")
+        for method in methods.split():
+            code = re.search(r"^function " + method + r"\s*\(.*?^end\b", text, re.S | re.M)
+            assert code, method
+            vm.execute(code[0])
+    check = vm.execute("""
+        CopyConst={COPY_TYPE_1=1,COPY_TYPE_2=2}
+        CopyChapterInfoDto={new=function() return {copyIds={},copyIdMap={}} end}
+        CopyInfoDto={new=function() return {} end}
+        BitArray={new=function() return {setDecimal2BitArray=function() end} end}
+        return function(rules,case)
+            local chapters,stages,rewards={},{},{}
+            for _,c in ipairs(rules.chapters) do
+                local ids={}
+                for i,s in ipairs(c.stages) do
+                    ids[i]=s.id
+                    stages[s.id]={chapterId=c.id,id=s.id,openCopyIds=s.opens or {},chanllengeTimesLimit=s.limit}
+                end
+                chapters[c.id]={copyType=c.kind,copyIds=ids,level_limit=c.level,fc_require=c.peakForce,
+                    requireChapters=c.requires,openChapters=c.opens or {}}
+            end
+            for i,m in ipairs(rules.milestones or {}) do rewards[i]={m.chapters,m.itemId,m.icon} end
+            local v=case.response
+            assert(v.status=="ok" and #v.chapters==#rules.chapters)
+            local data=setmetatable({},{__index=_G})
+            g={mainData={copyData=data,userdata={level=v.level,fight_force_max=case.force}},
+                databaseManager={
+                    copyChapterReader={getCopyChapterInfoById=function(_,id) return assert(chapters[id]) end},
+                    copyReader={getCopyInfoById=function(_,id) return assert(stages[id]) end},
+                    currentConfigReader={getRowById=function() return {copy_fresher_reward=rewards} end}},
+                resPathConst={GameImage=""}}
+            for kind=1,2 do
+                local rows={}
+                for id,n in pairs(case.passed) do
+                    if chapters[tonumber(id)].copyType==kind then
+                        rows[id]={star=0,prize=0,box_reward_num=0,pass_strongh=n}
+                    end
+                end
+                data:parseCopyInfo({copyData=rows,fresherRewardIndex=case.claimed or 0},kind)
+            end
+            assert(data:getPassCopyNum()==v.completed,"completed")
+            for _,c in ipairs(v.chapters) do
+                assert(data:checkCopyChapterHasOpen(c.id)==c.open,"chapter "..c.id)
+                local info=data:getChapterInfoDtoById(c.id)
+                assert((info and info.passStronghNum or 0)==c.passed,"passed "..c.id)
+                if info then _initChapterData({_chapterIdMap={}},{va_copy=case.counters},c.id) end
+                for _,s in ipairs(c.stages) do
+                    assert(data:checkCopyHasOpen(s.id)==s.open,"stage "..s.id)
+                    local left
+                    if case.counters[tostring(s.id)] then left=data:getCopyInfoDto(s.id).canDefeatNum end
+                    assert(left==s.remaining,"counter "..s.id)
+                end
+            end
+            local noop=function() end
+            local widget={setVisible=noop,loadTextureNormal=noop,setPercent=noop,
+                setText=function(self,value) self.progress=value end}
+            addData2RewardImg({_boxBtn=widget,_jinduLab=widget,_jinduProg=widget,_fresherRewardBgImg=widget,
+                fresherRewardUpArm=widget,fresherRewardDownArm=widget})
+            local m=v.milestone
+            assert(widget.progress==(m and (m.current.."/"..m.total) or nil),"milestone")
+        end
+    """)
+    for case in fixture["cases"]:
+        check(vm.table_from(fixture["rules"], recursive=True), vm.table_from(case, recursive=True))
+    print(json.dumps({"campaign_lua_matches": len(fixture["cases"])}))
+
+
 def verify(apk, assets):
     verify_attribute_math(assets)
     runtime = LuaRuntime()
@@ -203,7 +285,8 @@ def verify(apk, assets):
         for path in packaged_layouts:
             assert archive.read(path) == (assets / path).read_bytes(), path
         for relative in ("database/activity.db", "database/level_limit.db", "database/priceicon.db", "database/hero_progress.db",
-                         "database/equip_lv_up.db",
+                         "database/equip_lv_up.db","jsonUI/uiSourcePkg/UI_cuplicate.plist",
+                         "jsonUI/uiSourcePkg/UI_cuplicate.pvr.ccz",
                          "database/affix.db", "database/hero_interface.db", "database/herogift.db",
                          "jsonUI/publicSource/big/public_big_dengjilibao.pvr.ccz",
                          "jsonUI/uiSourcePkg/UI_activity.plist", "jsonUI/uiSourcePkg/UI_activity.pvr.ccz",
@@ -232,7 +315,7 @@ def verify(apk, assets):
                      "item_bag", "item_choice", "reward_icon", "profile_frames", "ui/TabButtonList", "client_data",
                      "owned_assets", "feature_catalog_export", "version", "growth_rewards", "hud_status",
                      "game/dbReader/LevelUpExpReader", "hero_evolution", "hero_attributes", "equipment_detail",
-                     "equipment_refinement", "material_guide"]
+                     "equipment_refinement", "material_guide", "campaign", "ui/UIEffectUtil"]
         for db in ("link_config", "copy", "copy_small", "heroLegend", "shop"):
             path = f"res/database/{db}.db"
             original = assets / "exported" / path
@@ -276,5 +359,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk", type=Path)
     parser.add_argument("assets", type=Path)
+    parser.add_argument("--campaign-cases", type=Path, help="Sanitized test inputs and HTTP responses")
     args = parser.parse_args()
+    if args.campaign_cases:
+        verify_campaign(args.assets, args.campaign_cases)
     verify(args.apk, args.assets)

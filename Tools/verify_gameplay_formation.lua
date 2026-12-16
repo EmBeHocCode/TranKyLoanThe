@@ -30,6 +30,10 @@ local function widget()
     function node:jumpToTop() end
     function node:setItemsMargin() end
     function node:removeAllItems() self.children = {} end
+    function node:addEventListenerScrollView(cb) self.scroll=cb end
+    function node:jumpToPercentHorizontal(f) self.percent=f end
+    function node:getInnerContainerSize() return {width=341*#self.children} end
+    function node:getInnerContainer() return self end
     function node:runAction(action) action() end
     function node:stopAllActions() self.stopped=true end
     function node:addNode(child) self:addChild(child) end
@@ -57,7 +61,7 @@ CCSizeMake = function(w, h) return {width = w, height = h} end
 CCSpriteFrameCache = {sharedSpriteFrameCache = function()
     return {addSpriteFramesWithFile = function(_, path)
         assert(path:find("heroFormation.plist",1,true) or path:find("UI_activity.plist",1,true) or
-            path:find("bigvip.plist",1,true))
+            path:find("bigvip.plist",1,true) or path:find("VIP.plist",1,true) or path:find("UI_cuplicate.plist",1,true))
     end}
 end}
 cjson = {decode = function(value) return value end}
@@ -928,16 +932,26 @@ do
     assert(not rows[7].widgets.Image_go.visible and not rows[7].widgets.Image_lock.visible)
     assert(rows[8].widgets.Label_title.text=="Chapter 11 -- Stage 8")
     press(rows[2]);press(rows[3]);press(rows[4]);press(rows[5]);press(rows[6]);press(rows[8])
-    assert(#requests==before and not guide.root.removed)
+    assert(#requests==before+1 and requests[#requests][1]=="beginCampaignRead" and not guide.root.removed)
     assert(lobby.close() and guide.root.removed and not detail.root.removed)
+    payload.campaignProgress={status="ok",level=1,revision="42",configRevision=string.rep("a",64),
+        chapters={{id=11,kind=1,stages={{id=2,open=false,limit=3,remaining=0}}},
+            {id=12,kind=2,stages={{id=6,open=true,limit=3,remaining=2}}}}}
     levels.events.Image_exp1()
     press(rows[1])
-    assert(#requests==before and opened.UI_guide_panel:getUIByName("Label_ownNum").text=="0")
+    assert(#requests==before+2 and opened.UI_guide_panel:getUIByName("Label_ownNum").text=="0")
+    local refreshed=opened.UI_guide_panel:getUIByName("ListView_show").children
+    assert(refreshed[6].widgets.Label_battleName.text=="Tinh anh  2/3" and not refreshed[6].widgets.Image_go.visible)
+    assert(refreshed[7].widgets.Label_battleName.text=="Thường  0/3" and refreshed[7].widgets.Image_lock.visible)
+    press(refreshed[6]); press(refreshed[7])
+    assert(#requests==before+2)
+    payload.campaignProgress=nil
     press(opened.UI_guide_panel.root)
     assert(opened.UI_guide_panel.root.removed)
 end
+local beforeBlockedLevel=#requests
 levels.events.Button_levelUp()
-assert(requests[#requests][1]=="beginLevelCheck")
+assert(#requests==beforeBlockedLevel and requests[#requests][1]=="beginCampaignRead")
 assert(notices[#notices]:find("định mức",1,true))
 do
     local quote=payload.levelCheck
@@ -1128,6 +1142,122 @@ assert(not opened.UI_activity_levelGiftCell:getUIByName("Button_get").visible)
 assert(not opened.UI_activity_activityCell:getUIByName("Image_red").visible)
 opened.UI_activity_commonMenu.events.Button_exit()
 assert(opened.UI_activity_commonMenu.root.removed)
+
+-- Synthetic campaign state, compared to original controller callbacks and layouts.
+do
+    local oldRow,oldIds,previousArmature,oldLang=data.row,data.ids,CCArmature.create,lang
+    lang=function(key) return ({shen_61="Finish %s",shen_60="Level %d"})[key] or oldLang(key) end
+    local order="1001|1002|2001"
+    local gates={[21]=32,[27]=22,[126]=105,[130]=120,[136]=130,[154]=145,[200]=1}
+    local expected={ [1000]=101,[1001]=102,[1002]=103,[2001]=104 }
+    CCMoveBy=CCScaleTo
+    data.ids=function(db,kind)
+        if kind=="copy" then return {1000,1001,1002} end
+        assert(kind=="copy_elite")
+        return {2001}
+    end
+    local bad=false
+    data.row=function(db,kind,id)
+        if kind=="function_node" then return {require_lv=gates[id],require_strongh_id=id==62 and "100206" or ""} end
+        if kind=="current_config" then return {current_version_copy=order,copy_fresher_reward="4|10010|1"} end
+        if kind=="item_normal" and id==10010 then return {name="Chapter box",quality="3"} end
+        if kind=="strongh" then return {at_copy_id=bad and 0 or id==104 and 2001 or id+899,default_limit="3"} end
+        assert(kind=="copy" or kind=="copy_elite")
+        return {copy_type=id==2001 and 2 or 1,chapter="Chapter "..id,name="Name "..id,icon="building_hulaoguan",
+            is_show=id==1000 and "0" or "1",image_name_word="1001",icon_offset="4|8",
+            strongh_number=1,strongh_1=expected[id],level_require="1",next_copy=id==1001 and 1002 or nil,
+            open_copy_id=id==1001 and "1002" or "",require_copy_id=id==1002 and "1001" or ""}
+    end
+    CCArmature.create=function(_,key)
+        local obj=widget()
+        function obj:getAnimation() return {play=function(_,name) assert(name==key) end} end
+        return obj
+    end
+    local m=require("scripts/campaign")
+    local projection=m.project()
+    assert(#projection.chapters==4 and projection.chapters[2].opens[1]==1002)
+    assert(projection.chapters[3].requires[1]==1001 and projection.chapters[4].stages[1].limit==3)
+    bad=true
+    assert(not pcall(m.project))
+    bad=false
+    local view={status="ok",revision="100",level=100,completed=3,configRevision=string.rep("c",64),
+        chapters={{id=1000,kind=1,open=true},{id=1001,kind=1,open=true},
+            {id=1002,kind=1,open=false},{id=2001,kind=2,open=true}},
+        milestone={index=1,chapters=4,current=1,total=2,itemId=10010,icon=1}}
+    local current
+    local function enter(v)
+        payload.campaignProgress=v
+        m.open(host,layout,function(name) current=layout(name); return current end,
+            function() current.root:removeFromParentAndCleanup(true) end,
+            function(p) return p==current and not p.root.removed end,profile,notify,
+            function() notices[#notices+1]="unsupported" end)
+        return current
+    end
+    local n=#requests
+    local oldLog=host.log
+    local diagnostic
+    host.log=function(text) diagnostic=text end
+    local p=enter(view)
+    assert(p:getUIByName("Image_boxBg").visible and p:getUIByName("Label_jindu").text=="1/2")
+    assert(p:getUIByName("ProgressBar_jindu").percent==50 and p:getUIByName("Button_pillCopy").visible)
+    assert(not p:getUIByName("Button_statueCopy").visible)
+    local page=assert(opened.UI_cuplicate_chooseBg,diagnostic)
+    local cells=page:getUIByName("ListView_cell")
+    assert(#cells.children==2 and #page:getUIByName("ListView_bg").children==2,diagnostic)
+    assert(cells.children[1].children[1].position.x==170 and cells.children[2].children[1].position.y==397)
+    assert(opened.UI_cuplicate_chooseItem:getUIByName("Image_condition").visible)
+    cells.scroll()
+    press(p:getUIByName("Button_elite"))
+    assert(page.root.removed and not p:getUIByName("Image_boxBg").visible and not p.root.removed)
+    press(p:getUIByName("Button_normal"))
+    assert(p:getUIByName("Image_boxBg").visible)
+    p.events.Image_boxBg()
+    assert(notices[#notices]=="unsupported")
+    view.chapters[2].stages={{id=100206,open=true}}
+    view.chapters[2].passed=0
+    p.events.Image_boxBg()
+    assert(notices[#notices]:find("vượt ải",1,true) and not opened.UI_cuplicate_fresherReward)
+    view.chapters[2].passed=1
+    p.events.Image_boxBg()
+    local reward=assert(opened.UI_cuplicate_fresherReward,diagnostic)
+    assert(reward:getUIByName("Label_itemName").text=="Chapter box" and reward:getUIByName("Label_jindu").text=="1/2",diagnostic)
+    assert(reward:getUIByName("Panel_intro2").visible and not reward:getUIByName("Label_intro1").visible)
+    press(reward:getUIByName("Button_item"))
+    assert(notices[#notices]=="unsupported" and #requests==n+1)
+    press(reward.root)
+    assert(reward.root.removed and not p.root.removed)
+    view.completed,view.milestone.current=4,2
+    p.events.Image_boxBg()
+    reward=opened.UI_cuplicate_fresherReward
+    assert(reward:getUIByName("Label_intro1").visible and not reward:getUIByName("Panel_intro2").visible)
+    press(reward:getUIByName("Button_item"))
+    assert(#requests==n+1 and p.dismissReward() and not p.dismissReward())
+    p.events.Button_back()
+    assert(p.root.removed and #requests==n+1)
+    view.level=1
+    view.completed=3
+    view.milestone.current=2
+    p=enter(view)
+    assert(not p:getUIByName("Image_boxBg").visible and not p:getUIByName("Button_pillCopy").visible)
+    press(p:getUIByName("Button_elite"))
+    assert(notices[#notices]:find("32",1,true) and not p:getUIByName("Button_normal").touch)
+    p=enter({status="progress_unavailable"})
+    assert(not p:getUIByName("Image_boxBg").visible and p:getUIByName("Label_jindu").text==nil)
+    assert(#requests==n+3)
+    view.chapters[2].passed=0
+    p=enter(view)
+    assert(opened.UI_cuplicate_chooseItem:getUIByName("Label_condition").text=="Finish Name 1001",diagnostic)
+    view.chapters[3].open=true
+    view.chapters[2].passed=1
+    p=enter(view)
+    assert(opened.UI_cuplicate_chooseItem:getUIByName("Label_chapter").text=="Chapter 1002",diagnostic)
+    order="1001|2001"
+    diagnostic=nil
+    p=enter(view)
+    assert(diagnostic and diagnostic:find("Missing chapter priority",1,true),diagnostic)
+    lang=oldLang
+    data.row,data.ids,CCArmature.create,host.log=oldRow,oldIds,previousArmature,oldLog
+end
 
 -- In-memory Dev projection. No device, player records or real output files.
 local project=require("scripts/feature_catalog_export")

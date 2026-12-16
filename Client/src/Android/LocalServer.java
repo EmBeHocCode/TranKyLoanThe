@@ -40,6 +40,7 @@ final class LocalServer {
     private static final String REFINEMENT="/api/local-dev/v1/equipment/refinement";
     private static final String REINFORCEMENT="/api/local-dev/v1/equipment/reinforcement";
     private String growth;
+    private String campaign;
 
     synchronized boolean authenticate(String username, String password, boolean register) {
         return begin(() -> {
@@ -223,6 +224,19 @@ final class LocalServer {
             .put("revision",Long.parseLong(revision)).put("configRevision",config)));
     }
     synchronized String growthResult() { return growth; }
+    synchronized String campaignProgress() { return campaign; }
+    synchronized boolean readCampaign() {
+        String session=bearer;
+        if (session==null) return false;
+        campaign=null;
+        return begin(() -> {
+            JSONObject view=request("GET","/api/local-dev/v1/campaign",session,null);
+            view.put("revision",Long.toString(view.getLong("revision")));
+            Result result=new Result("ok",null,null);
+            result.campaign=view.toString();
+            return result;
+        });
+    }
     synchronized boolean readGrowth() {
         String session=bearer;
         if (session==null) return false;
@@ -447,6 +461,7 @@ final class LocalServer {
                 assets = null;
                 level = null;
                 growth = null;
+                campaign = null;
                 evolution = null;
                 reinforcement = null;
                 refinement = null;
@@ -459,6 +474,7 @@ final class LocalServer {
             if (result.assets != null) assets = result.assets;
             if (result.level != null) level = result.level;
             if (result.growth != null) growth = result.growth;
+            if (result.campaign != null) campaign = result.campaign;
             if (result.evolution != null) evolution = result.evolution;
             if (result.reinforcement != null) reinforcement = result.reinforcement;
             if (result.refinement != null) refinement = result.refinement;
@@ -483,6 +499,7 @@ final class LocalServer {
         assets = null;
         level = null;
         growth = null;
+        campaign = null;
         evolution = null;
         reinforcement = null;
         refinement = null;
@@ -606,6 +623,7 @@ final class LocalServer {
         final String assets;
         String level;
         String growth;
+        String campaign;
         String evolution;
         String reinforcement;
         String refinement;

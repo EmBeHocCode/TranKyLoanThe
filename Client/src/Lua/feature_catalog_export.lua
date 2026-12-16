@@ -188,6 +188,16 @@ local function project(folder)
     local data = require("scripts/client_data")
     local result = {version=require("scripts/version").script}
     assert(result.version == "1.4.4199")
+    -- The larger stage projection needs a separate opt-in for the same request.
+    local opt=io.open(folder.."campaign_catalog.request","rb")
+    if opt then
+        local match=opt:read(33)==nonce
+        opt:close()
+        if match then
+            local ok,rules=pcall(require("scripts/campaign").project)
+            if ok then result.campaign=rules else result.campaignUnavailable=true end
+        end
+    end
     local hasBags, bagRules = pcall(bags,data)
     if hasBags then result.bags=bagRules else result.bagsUnavailable=true end
     local hasGrowth, tiers=pcall(growth,data)
@@ -313,7 +323,7 @@ local function project(folder)
         if hasGear and next(arms) then projection.arms=arms end
         result.attributes=projection
     else result.attributesUnavailable=true end
-    if not (result.fragments or result.bags or result.equipment or result.levels or result.growth or result.evolution or result.attributes) then
+    if not (result.campaign or result.fragments or result.bags or result.equipment or result.levels or result.growth or result.evolution or result.attributes) then
         result.error="no_verified_numeric_groups"
     end
     local payload = (cjson or require("cjson")).encode(result)

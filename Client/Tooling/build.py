@@ -72,6 +72,7 @@ ATLAS_FOLDERS = {
     "UI_main": ("main", ".pvr.ccz"),
     "heroFormation": ("heroFormation", ".png"),
     "UI_activity": ("activity", ".pvr.ccz"),
+    "UI_cuplicate": ("cuplicate", ".pvr.ccz"),
 }
 RUNTIME_RESOURCES = {
     "jsonUI/publicSource/big/big_bg_createUser.jpg",
@@ -109,6 +110,10 @@ for loading_effect in ("shuaxindaiji", "chuchangyunTX", "loadingjindutiaoTX", "l
     RUNTIME_RESOURCES.update(f"ArmatureRes/common/{loading_effect}.{ext}" for ext in ("pvr.ccz", "plistb", "xmlb"))
 RUNTIME_RESOURCES.update(f"ArmatureRes/main/tianmingqiuTX.{ext}" for ext in ("pvr.ccz", "plistb", "xmlb"))
 RUNTIME_RESOURCES.update(f"ArmatureRes/bag/hechenganniuTX.{ext}" for ext in ("pvr.ccz", "plistb", "xmlb"))
+RUNTIME_RESOURCES.update(f"gameImage/copyRoad/road_bg{i}.jpg" for i in range(1,6))
+for name in ("fubensuipianTX_1", "fubensuipianTX_2",
+             *(p.stem for p in (RES_RAW / "ArmatureRes/copy").glob("fubenjianzhu_*.xmlb"))):
+    RUNTIME_RESOURCES.update(f"ArmatureRes/copy/{name}.{ext}" for ext in ("pvr.ccz","plistb","xmlb"))
 for effect in ("jiemianTX_yinbi", "jiemianTX_yuanbao"):
     RUNTIME_RESOURCES.update(f"ArmatureRes/main/{effect}.{ext}" for ext in ("pvr.ccz", "plistb", "xmlb"))
 for pattern in ("*touxiangkuang*.pvr.ccz", "*TX_touxiang*.pvr.ccz"):
@@ -209,6 +214,17 @@ CONTROLLERS = (
     "game.modules.bag.components.bagGuide.BagGuideCell",
     "ui.BaseGuideCell",
     "game.struct.link.LinkDto",
+    "game.modules.copy.CopyConsts",
+    "game.modules.copy.CopyProxy",
+    "game.dbReader.CurrentConfigReader",
+    "game.modules.copy.CopyFresherRewardPanel",
+    "game.struct.item.TemplateItem",
+    "game.modules.copy.copySelectPanel.CopySelectPanel",
+    "game.modules.copy.copySelectPanel.NormalCopySelectSprite",
+    "game.modules.copy.copySelectPanel.NormalCopySelectListItem",
+    "game.modules.copy.copySelectPanel.NormalCopySelectListItem_bg",
+    "game.modules.copy.copySelectPanel.NormalCopySelectListItem_line",
+    "game.struct.ListViewUnfixedWidthDto",
     "game.consts.LinkGuideConst",
     "game.consts.LinkTargetTypeConst",
     "game.modules.bag.bagItem.BagItemFragmentCell",
@@ -306,6 +322,10 @@ def asset_files(layouts=LAYOUTS):
         "database/function_node.db",
         "database/copy.db",
         "database/copy_small.db",
+        "jsonUI/publicSource/bg/public_bg_copyName.png",
+        "jsonUI/publicSource/word/public_word_title_putongfuben.png",
+        "jsonUI/publicSource/word/public_word_title_jingyingfuben.png",
+        "jsonUI/publicSource/word/public_word_title_richangfuben.png",
         "database/link_config.db",
         "database/heroLegend.db",
         "database/shop.db",
@@ -359,6 +379,10 @@ def stage_assets(archive, probe_rules=False):
         archive.writestr(f"assets/{name}", main.read_bytes())
     archive.writestr("assets/scripts/login_sounds.lua", sound_script())
     staged_files = dict(asset_files(stage_controllers(archive)))
+    for folder in ("gameImage/copyBuilding","gameImage/copyRoad","gameImage/fresherReward","jsonUI/publicSource/copy_word"):
+        for image in sorted((RES_OUTPUT / folder).glob("*.png")):
+            if re.fullmatch(r"[A-Za-z0-9_.-]+",image.stem) and image.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
+                staged_files[f"res/{folder}/{image.name}"]=image
     for icon in sorted(path for folder in ("item", "ArmSmall", "EquipSmall", "activity", "lead", "shop", "heroLegend")
                        for path in (RES_OUTPUT / "gameImage/icon" / folder).glob("*.png")):
         if not re.fullmatch(r"[A-Za-z0-9_.-]+", icon.stem):

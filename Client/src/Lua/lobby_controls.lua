@@ -31,6 +31,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         if assets then assets.dismiss() end
         if formation then formation.reset() end
         if openPanel then
+            if openPanel.dismissReward then openPanel.dismissReward() end
             openPanel.root:removeFromParentAndCleanup(true)
             openPanel = nil
         end
@@ -168,17 +169,8 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
     local equipment = assets.equipment
 
     local function campaign()
-        local panel = open("UI_cuplicate_choose")
-        local chapter = data.row("copy", "copy", 1001)
-        text(panel, "Label_name", chapter.name or "Phó bản")
-        text(panel, "Label_jindu", "0/10")
-        panel:getUIByName("ProgressBar_jindu"):setPercent(0)
-        panel:addEvent({Button_back = close, Button_normal = function()
-            notify(chapter.name or "Phó bản thường", "Chưa nối logic trận và phần thưởng cho chương này.")
-        end, Button_elite = unavailable, Button_daily = unavailable, Button_relax = unavailable,
-            Button_pillCopy = unavailable, Button_jointSkillCopy = unavailable, Button_darkGoldCopy = unavailable,
-            Button_statueCopy = unavailable, Button_danmu = unavailable})
-        host.log("Original campaign selector opened using chapter 1001")
+        require("scripts/campaign").open(host,layout,open,close,function(panel) return openPanel==panel end,
+            profile,notify,unavailable)
     end
 
     local function mail()
@@ -252,15 +244,10 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
 
     local profileMenu = require("scripts/profile_controls")(host, layer, layout, profile, profileOptions)
 
-    local function transition(openFeature)
-        return function()
-            host.loading.switch(openFeature, function() notify("Tải giao diện", "Chưa thể mở màn hình này.") end)
-        end
-    end
     local items = require("scripts/item_bag")(host, open, layout, close, notify, unavailable, profileOptions.config, assets,
         function(panel) return panel==openPanel end,sync)
     feature = {beibao = items, zhenrong = formation.open, wujiang = heroes, zhuangbeibeibao = equipment,
-        fuben = transition(campaign), youjian = mail}
+        fuben = campaign, youjian = mail}
     feature.huodong = require("scripts/growth_rewards")(host,open,layout,close,
         function(panel) return panel==openPanel end,sync,notify,profile)
     local function entries(group)
@@ -428,6 +415,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
     layer:addWidget(timedGift.root)
 
     return {close = function()
+            if openPanel and openPanel.dismissReward and openPanel.dismissReward() then return true end
             if assets.dismiss() then return true end
             if profileMenu.close() then return true end
             if formation.dismiss() then return true end

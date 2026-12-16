@@ -241,7 +241,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             if route~="bagGuidePanel" or not stock or args.type~=stock.kind then unavailable(); return end
             local current
             local function active() return chooser==panel and current~=nil and sourceGuide==current end
-            local ok,view=pcall(require("scripts/material_guide"),host,layout,modules,profile,args,stock,
+            local ok,view,refreshGuide=pcall(require("scripts/material_guide"),host,layout,modules,profile,args,stock,
                 active,closeGuide,jump,message,unavailable)
             if not ok then
                 host.log("Material guide: "..tostring(view))
@@ -250,6 +250,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             end
             current,sourceGuide=view,view
             panel.root:addChild(view.root,100)
+            refreshGuide()
         end}
         local levelQuote,levelPending
         local function refreshDetail()

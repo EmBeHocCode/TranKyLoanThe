@@ -1,0 +1,387 @@
+-- Read-only bridge. No CNetwork proxy, battle result, claim or sweep is synthesized.
+local data=require("scripts/client_data")
+local campaign={}
+local function ids(raw)
+    if not raw or raw=="" or raw=="0" then return end
+    local result=data.fields((raw:gsub(",","|")),"|")
+    for i,value in ipairs(result) do
+        assert(value:match("^%d+$") and tonumber(value)>0)
+        result[i]=tonumber(value)
+    end
+    return result
+end
+
+local function milestones()
+    local raw=data.row("current_config","current_config",1).copy_fresher_reward
+    if not raw or raw=="" then return end
+    local result={}
+    for _,tuple in ipairs(data.fields(raw,",")) do
+        local row=ids(tuple)
+        assert(#row==3 and row[1]>2)
+        result[#result+1]={chapters=row[1],itemId=row[2],icon=row[3]}
+    end
+    return result
+end
+
+-- Called only by the explicit local catalog export. Follow referenced stages
+-- in ordinal order and cross-check the reverse mapping before emitting numbers.
+function campaign.project()
+    local chapters={}
+    for kind,path in ipairs({{"copy","copy"},{"copy_small","copy_elite"}}) do
+        for _,id in ipairs(data.ids(path[1],path[2])) do
+            local row=data.row(path[1],path[2],id)
+            local count=assert(tonumber(row.strongh_number))
+            assert(count>0 and count<=999 and count==math.floor(count) and tonumber(row.copy_type)==kind)
+            local chapter={id=id,kind=kind,level=assert(tonumber(row.level_require)),
+                peakForce=tonumber(row.fc_require),requires=ids(row.require_copy_id),
+                opens=ids(row.open_copy_id),stages={}}
+            for i=1,count do
+                local sid=assert(tonumber(row["strongh_"..i]))
+                local stage=data.row("copy","strongh",sid)
+                assert(tonumber(stage.at_copy_id)==id and tonumber(stage.default_limit)>0)
+                chapter.stages[i]={id=sid,limit=tonumber(stage.default_limit),opens=ids(stage.open_strongh_id)}
+            end
+            chapters[#chapters+1]=chapter
+        end
+    end
+    return {chapters=chapters,milestones=milestones()}
+end
+
+function campaign.read(host,done)
+    host.request("beginCampaignRead",{},"()Z",function(status)
+        if status~="ok" then done(nil); return end
+        local ok,view=pcall((cjson or require("cjson")).decode,host.bridge("campaignProgress",{},"()Ljava/lang/String;"))
+        if ok and type(view)=="table" and view.status=="ok" and type(view.revision)=="string"
+            and type(view.configRevision)=="string" and type(view.level)=="number" and type(view.chapters)=="table" then
+            done(view)
+        else done(nil) end
+    end,function() done(nil) end)
+end
+
+local function chapterData(view,kind)
+    local order=ids(data.row("current_config","current_config",1).current_version_copy)
+    local db,tableName=kind==1 and "copy" or "copy_small",kind==1 and "copy" or "copy_elite"
+    local chapters,opened,records,complete={},{},{},{}
+    for _,chapter in ipairs(view.chapters) do
+        if type(chapter.stages)=="table" and #chapter.stages>0 then
+            complete[chapter.id]=chapter.passed==#chapter.stages
+        end
+        if chapter.kind==kind then chapters[chapter.id]=chapter end
+    end
+    local function load(id)
+        if records[id] then return records[id] end
+        assert(chapters[id])
+        local row=data.row(db,tableName,id)
+        assert(tonumber(row.copy_type)==kind)
+        local offset=data.fields(((row.icon_offset or ""):gsub(",","|")),"|")
+        local nextId=tonumber(row.next_copy)
+        records[id]={id=id,chapterName=row.chapter,nameWordImage=row.image_name_word,copyType=kind,
+            nextChapterId=chapters[nextId] and nextId or nil,icon=row.icon,iconOffset={tonumber(offset[1]),tonumber(offset[2])},
+            name=row.name,isShow=tonumber(row.is_show),level_limit=tonumber(row.level_require),
+            requireChapters=ids(row.require_copy_id),fc_require=tonumber(row.fc_require)}
+        return records[id]
+    end
+    -- Only the selector's two read methods see this environment. Its top-level
+    -- imports cannot instantiate story, combat or network services.
+    local detached={ins=function() return nil end}
+    local config={current_version_copy=assert(order)}
+    local reader={getConfig=function() return config end}
+    local snapshot={normalChapterList=kind==1 and chapters or {},eliteChapterList=kind==2 and chapters or {},
+        checkCopyChapterHasOpen=function(_,id) return chapters[id] and chapters[id].open==true end}
+    local scope={mainData={copyData=snapshot},databaseManager={currentConfigReader=reader,
+        copyChapterReader={getCopyChapterInfoById=function(_,id) return load(id) end}}}
+    local read=require("scripts/controller")({
+        ["game.modules.story.EnStoryProxy"]=detached,["game.modules.dialog.EnDialogProxy"]=detached,
+        ["game.battle.fight.FightProxy"]=detached,["game.modules.copy.CopyFightProxy"]=detached,
+        ["game.modules.rebel.EnRebelProxy"]=detached,
+    },{g=scope,Logger={showFatal=function() error("Missing chapter priority") end}})
+    reader.getNormalCopyChapterPriority=read("CurrentConfigReader").getNormalCopyChapterPriority
+    local source=read("CopyProxy")
+    local visible,last=source.getChapterIds({_caleAllOpenChapters=source._caleAllOpenChapters},kind,true)
+    local seen={}
+    for _,id in ipairs(visible) do
+        assert(not seen[id],"Cyclic chapter order")
+        seen[id]=true
+        local record=load(id)
+        assert(record.icon:match("^[%w_%-]+$") and record.nameWordImage:match("^[%w_%-]+$"))
+        opened[id]=chapters[id].open==true
+    end
+    return visible,last,records,opened,complete
+end
+
+local function bindReward(host,layout,modules,env,proxy,panel,active,view,unavailable)
+    local popup
+    local function close()
+        if not popup then return false end
+        popup.root:removeFromParentAndCleanup(true)
+        popup=nil
+        return true
+    end
+    panel.dismissReward=close
+    proxy.fetchFresherReward=unavailable
+    env.panelNameConst.copyFresherRewardPanel="copyFresherRewardPanel"
+    env.moduleManager.open=function(key)
+        if not active() or popup then return end
+        if key~="copyFresherRewardPanel" or not panel:getUIByName("Image_boxBg"):isVisible() then
+            unavailable(); return
+        end
+        local function render()
+            local id=view.milestone.itemId
+            local kind=assert(data.itemTable(id))
+            local row=data.row(kind=="item_normal" and kind or "item",kind,id)
+            row.quality=assert(tonumber(row.quality))
+            assert(row.name and row.name~="")
+            env.itemFactory={getRecord=function(_,tid) assert(id==tid); return row end}
+            env.resPathConst.Icon="gameImage/icon/"
+            env.qualityColourConst=modules("QualityColourConst")
+            local item=modules("TemplateItem")
+            function item:new()
+                return setmetatable({getDBTable=function(self) return env.itemFactory:getRecord(self.templateId) end},{__index=self})
+            end
+            local frame=layout("UI_cuplicate_fresherReward")
+            local function field(key) return frame:getUIByName(key) end
+            local reward=modules("CopyFresherRewardPanel")
+            local model=setmetatable({intro1Lab=field("Label_intro1"),intro2Pnl=field("Panel_intro2"),
+                intro22Lab=field("Label_intro22"),itemBtn=field("Button_item"),itemNameLab=field("Label_itemName"),
+                jinduLab=field("Label_jindu"),jinduProg=field("ProgressBar_jindu"),close=close},{__index=reward})
+            model.copyNumImg={setText=function(_,number)
+                local digits=Layout:create()
+                digits:setPosition(ccp(0,4))
+                digits:setScale(1.4)
+                require("scripts/hud_status").numberSprites(digits,"VIP",number,0,-2)
+                model.intro2Pnl:addChild(digits)
+            end}
+            -- Preserve the baseline renderer without starting CS_COPY_FETCH_FRESHER_REWARD
+            -- or CS_SHOP_USE. The unverified tooltip and claim cannot send anything.
+            local button=model.itemBtn
+            -- Never attach the original network/tooltip listener to the native
+            -- widget. Some runtime builds retain more than one listener.
+            model.itemBtn={
+                loadTextureNormal=function(_,path) button:loadTextureNormal(path) end,
+                addTouchEventListener=function() end,
+            }
+            model:onFetchFresherReward()
+            model.itemBtn=button
+            button:addTouchEventListener(function(_,event)
+                if popup~=frame or not active() then return end
+                if event==TOUCH_EVENT_BEGAN then host.playEffect(2)
+                elseif event==TOUCH_EVENT_ENDED then unavailable() end
+            end)
+            frame.root:setTouchEnabled(true)
+            frame.root:addTouchEventListener(function(_,event)
+                if popup==frame and event==TOUCH_EVENT_ENDED then close() end
+            end)
+            local effect=require("scripts/ui/UIEffectUtil")
+            effect:playFloat(model.itemBtn,ccp(0,8),ccp(0,-8),1)
+            panel.root:addChild(frame.root,100)
+            popup=frame
+        end
+        local ok,problem=pcall(render)
+        if not ok then host.log("Campaign reward: "..tostring(problem)); unavailable() end
+    end
+end
+
+local function showMap(host,layout,modules,env,proxy,parent,view,kind,message,active)
+    local visible,last,records,opened,complete=chapterData(view,kind)
+    if not last then return false end
+    local page=layout("UI_cuplicate_chooseBg")
+    env.databaseManager.copyChapterReader={getCopyChapterInfoById=function(_,id) return records[id] end}
+    env.mainData.copyData.checkCopyChapterHasOpen=function(_,id) return opened[id]==true end
+    env.mainData.copyData.checkCopyChapterIsFinished=function(_,id)
+        assert(complete[id]~=nil,"Unknown chapter completion")
+        return complete[id]
+    end
+    proxy.getChapterIds=function() return visible,last end
+    local dto=modules("ListViewUnfixedWidthDto")
+    function dto:new() return setmetatable({},{__index=self}) end
+    local function renderCell(root,entry,index)
+        local module=modules("NormalCopySelectListItem")
+        local cell=layout("UI_cuplicate_chooseItem")
+        local container=Layout:create()
+        root:addChild(container)
+        container:addChild(cell.root)
+        local model=setmetatable({_container=container,_buildingImg=ImageView:create()},{__index=module})
+        for key,name in pairs({_chapterLbl="Label_chapter",_chapterBgImg="Image_chapterBg",_nameImg="Image_name_word",
+            _nameBgImg="Image_nameBg",_buildingPanel="Panel_building",_conditionLbl="Label_condition",
+            _conditionBgImg="Image_condition"}) do model[key]=cell:getUIByName(name) end
+        model._buildingPanel:addChild(model._buildingImg)
+        model._buildingImg:setAnchorPoint(ccp(0,0))
+        -- Star totals, box state and bonds are separate server facts.
+        for _,key in ipairs({"Image_starBg","Image_complete","Image_prompt","Panel_function","Panel_jiban","Image_jiban"}) do
+            cell:getUIByName(key):setVisible(false)
+        end
+        function model:_updateJiBanLayer() end
+        function model:_changeHandler()
+            local locked=not opened[self._chapterId]
+            self._conditionBgImg:setVisible(locked)
+            local label=""
+            if locked then
+                local ok,hint=pcall(self.groupNoOpenTips,self,self._chapterId)
+                label=ok and hint and hint~="" and hint or "Chưa mở"
+            end
+            self._conditionLbl:setText(label)
+            self._buildingImg:setBright(not locked)
+            if self._buildingArmature then self._buildingArmature:setVisible(not locked) end
+        end
+        function model:_initBuildingArmature(name)
+            if not name then return end
+            local key="copy/fubenjianzhu_"..name
+            local file="ArmatureRes/"..key..".xmlb"
+            if CCFileUtils:sharedFileUtils():fullPathForFilename(file)==file then return end
+            local ok=pcall(function() host.armature(key); module._initBuildingArmature(self,name) end)
+            if not ok then host.log("Unavailable chapter animation "..key) end
+        end
+        function model:_openChapter()
+            if active() then message(opened[self._chapterId] and "Chưa hỗ trợ vào trận." or "Chương chưa mở.") end
+        end
+        model:setData(entry,index)
+        model:_addEvents()
+    end
+    local function list(name,suffix)
+        local widget=page:getUIByName(name)
+        return {
+            resetData=function(_,entries)
+                for i,entry in ipairs(entries) do
+                    local root=Layout:create()
+                    root:setSize(CCSizeMake(341,suffix=="_line" and 640 or 768))
+                    if not suffix then renderCell(root,entry,i)
+                    else
+                        local cell=setmetatable({addChild=function(_,node) root:addChild(node) end},
+                            {__index=modules("NormalCopySelectListItem"..suffix)})
+                        cell:ctor()
+                        cell:setData(entry,i)
+                    end
+                    widget:pushBackCustomItem(root)
+                end
+            end,
+            selectedIndex=function(_,i)
+                local width=#visible*341-widget:getSize().width
+                if width>0 then widget:jumpToPercentHorizontal(math.min(100,(i-1)*341/width*100)) end
+            end,
+            getCurrentScrollPercent=function()
+                local width=widget:getInnerContainerSize().width-widget:getSize().width
+                return width<=0 and 0 or math.max(0,math.min(100,-widget:getInnerContainer():getPositionX()*100/width))
+            end,
+            jumpToPercent=function(_,v) widget:jumpToPercentHorizontal(v) end,
+        }
+    end
+    local scene=setmetatable({_listView=list("ListView_cell"),_listView_bg=list("ListView_bg","_bg"),
+        _listView_line=list("ListView_line","_line")},{__index=modules("NormalCopySelectSprite")})
+    scene:setData({type=kind})
+    page:getUIByName("ListView_cell"):addEventListenerScrollView(function() if active() then scene:_scrollHandler() end end)
+    parent:addChild(page.root)
+    return page
+end
+
+function campaign.open(host,layout,open,close,current,profile,notify,unavailable)
+    local function message(text) notify("Phó bản",text) end
+    campaign.read(host,function(view)
+        host.loading.switch(function()
+            CCSpriteFrameCache:sharedSpriteFrameCache():addSpriteFramesWithFile("jsonUI/uiSourcePkg/UI_cuplicate.plist")
+            local panel=open("UI_cuplicate_choose")
+            local function active() return current(panel) end
+            local function field(name) return panel:getUIByName(name) end
+            local function gate(_,id)
+                local ok,row=pcall(data.row,"function_node","function_node",id)
+                local level=ok and tonumber(row.require_lv)
+                if ok and view and not level and not tonumber(row.vip) and tonumber(row.require_strongh_id) then
+                    -- OpenSwitchReader.getAllDataIdsByCopyId is triggered by a clear,
+                    -- not by the visibility of the next unpassed stage.
+                    local required=tonumber(row.require_strongh_id)
+                    for _,chapter in ipairs(view.chapters) do
+                        for i,stage in ipairs(chapter.stages or {}) do
+                            if stage.id==required then
+                                if i<=chapter.passed then return true end
+                                message("Cần vượt ải yêu cầu trước."); return false
+                            end
+                        end
+                    end
+                end
+                if level and (view and view.level or profile.level)<level then message("Mở ở cấp "..level.."."); return false end
+                if not level or tonumber(row.require_strongh_id) or tonumber(row.vip) then unavailable(); return false end
+                return true
+            end
+            local proxy={ins=function(self) return self end}
+            local nodes={}
+            for _,id in ipairs({21,27,62,126,130,136,154,200}) do nodes["NODE_"..id]=id end
+            local env={mainData={userdata={level=view and view.level or profile.level},openSwitchData={isAlreadyOpen=gate},
+                    copyData={getPassCopyNum=function() return view.completed end}},
+                openSwitchConst=nodes,moduleManager={open=unavailable},panelNameConst={},linkTargetManager={linkById=unavailable},
+                soundConst=setmetatable({SOUND_CLICK_BUILD=77},{__index=g.soundConst}),
+                databaseManager={openSwitchReader={getRowById=function(_,id)
+                    return {require_lv=assert(tonumber(data.row("function_node","function_node",id).require_lv))}
+                end}},util={split=function(_,s,sep) return data.fields(s,sep) end,
+                    shader=function(_,node,mode) node:setBright(mode==0) end},
+                resPathConst={GameImage="gameImage/",PublicSource="jsonUI/publicSource/",
+                    UI_COPY="jsonUI/uiSource/cuplicate/",PublicWordSource="jsonUI/publicSource/word/"}}
+            local modules=require("scripts/controller")({["game.modules.copy.CopyProxy"]=proxy,
+                ["ui.BaseListViewCell"]={ctor=function() end,setData=function() end}},
+                {g=env,CCSize=CCSizeMake,AudioEngine={playEffectByID=host.playEffect}})
+            local original=modules("CopySelectPanel")
+            local const=modules("CopyConsts")
+            bindReward(host,layout,modules,env,proxy,panel,active,view,unavailable)
+            local state=setmetatable({close=close,_fresherRewardBgImg=field("Image_boxBg"),_boxBtn=field("Button_box"),
+                _jinduLab=field("Label_jindu"),_jinduProg=field("ProgressBar_jindu"),pillCopyBtn=field("Button_pillCopy"),
+                darkGoldCopyBtn=field("Button_darkGoldCopy"),jointSkillCopyBtn=field("Button_jointSkillCopy"),
+                Button_statueCopy=field("Button_statueCopy")},{__index=original})
+            for _,key in ipairs({"Image_redPoint","Image_darkGoldCopyRedP","Image_jointSkillCopyRP","Image_statueCopyRedP"}) do
+                field(key):setVisible(false)
+            end
+            local function reward()
+                local m=view and view.milestone
+                if type(m)~="table" then return end
+                local rows=milestones()
+                local row=rows[m.index]
+                assert(row.chapters==m.chapters and row.itemId==m.itemId and row.icon==m.icon)
+                assert(m.total==row.chapters-2 and m.current==math.max(0,math.min(view.completed,row.chapters)-2))
+                local rewards={}
+                for i,r in ipairs(rows) do rewards[i]={r.chapters,r.itemId,r.icon} end
+                env.mainData.copyData.fresherRewardIndex=m.index
+                env.databaseManager.currentConfigReader={getRowById=function() return {copy_fresher_reward=rewards} end}
+                if not state.fresherRewardUpArm then
+                    host.armature("copy/fubensuipianTX_1"); host.armature("copy/fubensuipianTX_2")
+                    state:addFresherRewardTX()
+                end
+                state:addData2RewardImg()
+                state._fresherRewardBgImg:setVisible(true)
+            end
+            local tabs=setmetatable({_playTouchBeginSound=function() host.playEffect(2) end},
+                {__index=require("scripts/ui/TabButtonList")})
+            local page,selected
+            local function selectKind(kind,button)
+                if not active() then return end
+                if panel.dismissReward then panel.dismissReward() end
+                if kind==2 and not gate(nil,21) or kind==3 and not gate(nil,27) then
+                    tabs:setDefaultSelect(selected); return
+                end
+                if kind==3 then tabs:setDefaultSelect(selected); unavailable(); return end
+                if page then page.root:removeFromParentAndCleanup(true); page=nil end
+                selected=button
+                tabs:setDefaultSelect(button)
+                local key=kind==1 and const.COPY_KIND_NORMAL or const.COPY_KIND_ELITE
+                for _,fn in ipairs({"refreshPillCopyEntry","refreshDarkGoldCopyEntry","refreshJointSkillCopyEntry","refreshStatueCopyEntry"}) do
+                    if not pcall(original[fn],state,key) then host.log("Unknown campaign gate "..fn) end
+                end
+                field("Image_titleWord"):loadTexture(env.resPathConst.PublicWordSource..
+                    (kind==1 and "public_word_title_putongfuben.png" or "public_word_title_jingyingfuben.png"))
+                state._fresherRewardBgImg:setVisible(false)
+                if not view then message("Chưa có dữ liệu tiến độ hoặc cấu hình phụ bản đã xác minh."); return end
+                if kind==1 and not pcall(reward) then message("Mốc thưởng chưa khớp với cấu hình máy chủ.") end
+                local ok,result=pcall(showMap,host,layout,modules,env,proxy,field("Panel_bg"),view,kind,message,active)
+                if ok and result then page=result
+                else
+                    if not ok then host.log("Campaign map: "..tostring(result)) end
+                    message("Chưa đủ dữ liệu để hiển thị bản đồ chương.")
+                end
+            end
+            local normal,elite,daily=field("Button_normal"),field("Button_elite"),field("Button_daily")
+            tabs:setButtons({[normal]=function() selectKind(1,normal) end,[elite]=function() selectKind(2,elite) end,
+                [daily]=function() selectKind(3,daily) end})
+            panel:addEvent(state:_createEventTab())
+            panel:addTouchBeginSoundMap(state:_createSoundTab())
+            selectKind(1,normal)
+        end,function() close(); message("Không tải được giao diện phụ bản.") end)
+    end)
+end
+
+return campaign

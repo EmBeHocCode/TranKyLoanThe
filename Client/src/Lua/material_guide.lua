@@ -94,6 +94,7 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
     -- Defer network-only proxies. Read chapter names without requesting battle state.
     local offline={ins=function(self) return self end}
     local localController=controllers({
+        ["game.modules.copy.CopyProxy"]=offline,
         ["game.modules.copy.copyPanel.CopyInfoDataController"]=offline,
         ["game.modules.heroLegend.copy.HeroLegendCopyProxy"]=offline,
         ["game.modules.shop.EnShopProxy"]=offline,["game.modules.pillCopy.PillCopyProxy"]=offline,
@@ -101,6 +102,7 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
     },{g=env,CCSize=CCSizeMake,AudioEngine={playEffectByID=host.playEffect},
         sendNotification=function(note) if note=="close" and routed and active() then close() end end})
     local dto=localController("LinkDto")
+    local campaignStages={}
     local function loadLink(node)
         if node.linkType==const.LINK_TYPE1 then
             local source=data.row("link_config","link_config",node.id)
@@ -133,6 +135,17 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
                 pageInfo={id=chapter,name=assert(page.name),copyType=tonumber(page.copy_type)},
                 max=tonumber(copy.default_limit)}
             node.unknown=true
+            local entry=not legend and campaignStages[node.id]
+            if entry and entry.chapter==chapter and entry.kind==tonumber(page.copy_type)
+                and entry.stage.limit==tonumber(copy.default_limit) then
+                local stage=entry.stage
+                node.unknown=type(stage.open)~="boolean"
+                node.isOpen=stage.open==true
+                if type(stage.remaining)=="number" then
+                    node.copyData.current=stage.remaining
+                    node.hasCopyNum=stage.remaining
+                end
+            end
         end
     end
     function dto:new(options)
@@ -155,17 +168,24 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
         local obj=setmetatable({addChild=function() end,setSize=function() end},{__index=cell})
         function obj:selected(sender,event)
             if not active() or event~=TOUCH_EVENT_ENDED then return end
+            if node.copyData then
+                if node.unknown then unsupported()
+                elseif not node.isOpen then message("Ải chưa mở.")
+                else message("Chưa hỗ trợ vào trận từ nguồn nguyên liệu.") end
+                return
+            end
             if node.unknown or (node.isOpen and node.linkDb.link_type==const.LINK_FUNCTION and not node.route) then
                 unsupported(); return
             end
             base.selected(self,sender,event)
         end
         function obj:setCopy()
-            -- No server attempt counters yet. Never display invented current/max.
             local c=node.copyData
             self.lb_title:setText(c.pageInfo.name.." -- "..c.copyInfo.name)
             local kind=c.pageInfo.copyType==2 and "Tinh anh" or "Thường"
-            self.lb_copyName:setText(kind..(c.max and c.max>0 and ("  ?/"..c.max) or "  Chưa rõ lượt"))
+            self.lb_copyName:setText(kind..(c.max and c.max>0 and ("  "..(c.current or "?").."/"..c.max) or "  Chưa rõ lượt"))
+            self.img_lock:setVisible(not node.unknown and not node.isOpen)
+            self.img_go:setVisible(false)
         end
         function obj:setIcon()
             local source=node.copyData or node.copyHeroLegendData
@@ -242,7 +262,24 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
     panel:addTouchBeginSoundMap(state:createTabSound())
     panel.root:setTouchEnabled(true)
     panel.root:addTouchEventListener(function(_,event) if active() and event==TOUCH_EVENT_ENDED then close() end end)
-    return panel
+    local function refresh()
+        if #info.strongh_link==0 or not active() then return end
+        require("scripts/campaign").read(host,function(view)
+            if not view or not active() then return end
+            local ok,problem=pcall(function()
+                for _,chapter in ipairs(view.chapters) do
+                    for _,stage in ipairs(chapter.stages) do
+                        campaignStages[stage.id]={chapter=chapter.id,kind=chapter.kind,stage=stage}
+                    end
+                end
+                local rows=state:checkStronghLink(info)
+                list:removeAllItems()
+                state._listViewAdapter:resetData(rows)
+            end)
+            if not ok then host.log("Campaign links: "..tostring(problem)) end
+        end)
+    end
+    return panel,refresh
 end
 
 return guide

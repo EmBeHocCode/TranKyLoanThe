@@ -36,7 +36,7 @@ return function(host, controller, layout, open, close, notify, unavailable, curr
             local view
             local function active() return view~=nil and popup==view and current(panel) end
             local function message(text) notify("Nguồn mảnh",text) end
-            local ok,result=pcall(require("scripts/material_guide"),host,layout,controller,profile,args,
+            local ok,result,refreshGuide=pcall(require("scripts/material_guide"),host,layout,controller,profile,args,
                 {owned=stack.quantity,table=stack.sourceTable},active,dismiss,jump,message,unavailable)
             if not ok then
                 host.log("Fragment guide: "..tostring(result))
@@ -45,6 +45,7 @@ return function(host, controller, layout, open, close, notify, unavailable, curr
             end
             view,popup=result,result
             panel.root:addChild(view.root,100)
+            refreshGuide()
         end},
     }})
     local function showSource(panel,kind,stack)

@@ -507,13 +507,13 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
     -- Only the ordinary arm types have a local inventory and a checked gate.
     local function showPosition(parent, snapshot, slot, heroes, slots)
         local hero = heroes[slot.heroId]
-        if not hero then return end
+        if not slot.unlocked then return end
         if parent.position then parent.position.root:removeFromParentAndCleanup(true) end
         local view = layout("UI_heroFormation_hero3")
         parent.position = view
         parent.root:addChild(view.root,1)
         for i=1,6 do slots:getUIByName("Image_select"..i):setVisible(i==slot.slot) end
-        view:getUIByName("Label_heroName"):setText(hero.name)
+        view:getUIByName("Label_heroName"):setText(hero and hero.name or "")
         local function active() return board==parent and parent.position==view end
         local function submit(item,equip,source,previous)
             local dialog = chooser
@@ -543,8 +543,12 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             return true
         end
         local env = {openSwitchConst={NODE_3=3},mainData={openSwitchData={isAlreadyOpen=allowed},
-            heroFormationData={position={[slot.slot]=hero.id}}}}
-        local modules = controllers(nil,{g=setmetatable(env,{__index=g})})
+            heroFormationData={position={[slot.slot]=hero and hero.id}}}}
+        local effects=setmetatable({}, {__index=function(_,key)
+            return require("scripts/ui/UIEffectUtil")[key]
+        end})
+        local modules = controllers({["ui.UIEffectUtil"]=effects},{
+            g=setmetatable(env,{__index=g}),AudioEngine={playEffectByID=host.playEffect}})
         local group = modules("HeroArmSlotGroup")
         local original = modules("FormationDetailView")
         local function metadata(row)
@@ -634,14 +638,56 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         end
         local actions = original.createEventTable({})
         for key in pairs(actions) do actions[key]=unavailable end
-        actions.Panel_touch=function() if active() and not chooser then detail(parent,hero,snapshot,slot,heroes) end end
+        actions.Panel_touch=function()
+            if not active() or chooser then return end
+            if hero then detail(parent,hero,snapshot,slot,heroes)
+            else showChooser(snapshot,slot,heroes) end
+        end
         local touch=view:getUIByName("Panel_touch")
         touch:setTouchEnabled(true)
-        local ok,record=pcall(require("scripts/client_data").row,"hero","hero",hero.templateId)
-        local model=ok and models.create(host,record,hero.isMain and hero.templateId)
+        local model
+        if hero then
+            local ok,record=pcall(require("scripts/client_data").row,"hero","hero",hero.templateId)
+            model=ok and models.create(host,record,hero.isMain and hero.templateId)
+            if model then models.place(model,record,"formation",160,-80,1.38) end
+        else
+            -- The baseline empty-slot sketch is a packed frame, not a loose PNG.
+            model=CCSprite:createWithSpriteFrameName("heroFormation_sketch.png")
+            if model then
+                model:setAnchorPoint(ccp(0,0))
+                model:setPosition(ccp(-35,-80))
+            end
+        end
         if model then
-            models.place(model,record,"formation",160,-80,1.38)
             touch:addNode(model)
+            -- The original gesture reads the armature position and snaps back
+            -- before navigating. Never send a formation mutation on swipe.
+            local scene={listView=parent:getUIByName("ListView_hero"),
+                moveListView=modules("FormationScene").moveListView}
+            local proxy={}
+            function proxy:isbattleNumOpen(index)
+                local target=snapshot.slots[index]
+                return active() and not chooser and target and target.unlocked and (index~=1 or heroes[target.heroId]~=nil)
+            end
+            function scene:setIndex(index)
+                showPosition(parent,snapshot,snapshot.slots[index],heroes,slots)
+            end
+            local gesture=setmetatable({panel_hero=touch,armature=model,armature_x=model:getPositionX(),
+                currentPosition=slot.slot,proxy=proxy,formationScene=scene,ui=view,
+                onTouchPanelHero=actions.Panel_touch}, {__index=original})
+            function gesture:moveEndPlayUIEffect()
+                -- setIndex replaces this view, so animate the new widgets only.
+                local nextView=parent.position
+                if board~=parent or not nextView or nextView==view or not nextView.gesture then return end
+                local target=nextView.gesture
+                local animation=setmetatable({}, {__index=modules("FormationDetailViewUIEffectUtil")})
+                animation:regUI(nextView)
+                target.formationDetailViewUIEffectUtil=animation
+                original.moveEndPlayUIEffect(target)
+            end
+            view.gesture=gesture
+            actions.Panel_touch=nil
+            original.addEventPanelHero(gesture)
         end
         for i=1,9 do
             local key="Image_slot"..i
@@ -649,7 +695,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             view:getUIByName("Image_slot_red"..i):setVisible(false)
             actions[key]=function()
                 if active() and not chooser then
-                    if i>4 then unavailable(); return end
+                    if not hero or i>4 then unavailable(); return end
                     group.onTouchSlot({currentPosition=slot.slot,showArmView=selectArm},i)
                 end
             end
@@ -657,7 +703,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         view:addEvent(actions)
         view:addTouchBeginSoundMap(original.createTabSound())
         inventory=snapshot.inventory
-        if inventory then
+        if hero and inventory then
             for _, item in ipairs(inventory.equipment) do
                 if item.heroId==hero.id and group.arm2Slot[item.position] then
                     local record=metadata(item)

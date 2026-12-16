@@ -49,7 +49,7 @@ local function widget()
     function node:getSize() return {width = 100, height = 100} end
     function node:setPosition(point) self.position = point end
     function node:setPositionY(y) self.y = y end
-    function node:setPositionX(x) self.x = x end
+    function node:setPositionX(x) self.x = x; if self.position then self.position.x=x end end
     function node:getPositionX() return self.position and self.position.x or 0 end
     function node:getPositionY() return self.position and self.position.y or self.y or 0 end
     function node:loadTextures(path) self.path = path end
@@ -331,6 +331,102 @@ assert(controls.dismiss())
 payload.formationBoard = slots(false, "1", "99")
 controls.open()
 assert(notices[#notices]:find("Không đọc được", 1, true))
+
+-- Drive the packaged FormationDetailView gesture and effect controllers. The
+-- Cocos action scheduler is simulated. No gesture may issue a server mutation.
+do
+    local oldRow,oldLayer,oldArmature,oldSprite,oldTolua=data.row,CCLayer,CCArmature,CCSprite,tolua
+    local oldEffects=package.loaded["scripts/ui/UIEffectUtil"]
+    local oldSound,oldLoad=host.playEffect,host.armature
+    local taps,transitions,release=0,0,nil
+    local function animate() transitions=transitions+1 end
+    package.loaded["scripts/ui/UIEffectUtil"]={playMoveToThenBack=animate,playFadeIn=animate,
+        playFadeInAndMoveTo=animate,playMoveTo=animate,
+        delayDoCallback=function(_,_,frames,fn) assert(frames==55); release=fn end}
+    TOUCH_EVENT_BEGAN,TOUCH_EVENT_MOVED,TOUCH_EVENT_ENDED=0,1,2
+    tolua={cast=function(v) return v end}
+    CCLayer={create=function()
+        local n=widget()
+        function n:ignoreAnchorPointForPosition() end
+        function n:setContentSize(s) self.size=s end
+        return n
+    end}
+    CCArmature={create=function()
+        local n=widget()
+        function n:getAnimation() return {play=function(_,name) assert(name=="STAND") end} end
+        return n
+    end}
+    CCSprite={createWithSpriteFrameName=function(_,name)
+        assert(name=="heroFormation_sketch.png")
+        return widget()
+    end}
+    host.playEffect=function(id) assert(id==58); taps=taps+1 end
+    host.armature=function(name) assert(name=="hero/nanzhu") end
+    data.row=function(db,_,id)
+        if db=="fashion" then return {model="nanzhu,nvzhu"} end
+        return {name="Swipe"..id,motion_id="nanzhu"}
+    end
+    payload.formationBoard=slots(false,"1",first)
+    controls.open(2,true)
+    local calls=#requests
+    local function current() return opened.UI_heroFormation_hero3 end
+    local function swipe(dx)
+        local panel=current():getUIByName("Panel_touch")
+        local start=current()
+        local model=start.gesture.armature
+        local x=model:getPositionX()
+        local pos=0
+        function panel:getTouchMovePos() return ccp(pos,0) end
+        panel.click(panel,0)
+        panel.click(panel,1)
+        pos=dx
+        panel.click(panel,1)
+        assert(model:getPositionX()==x+math.max(-150,math.min(150,dx)))
+        panel.click(panel,2)
+        assert(model:getPositionX()==x and #requests==calls)
+    end
+    local original=current()
+    swipe(-130)
+    assert(current()==original and not release)
+    swipe(-190)
+    assert(original.root.removed and current().gesture.currentPosition==3 and transitions==14)
+    local emptyView=current()
+    local touch=emptyView:getUIByName("Panel_touch")
+    touch.click(touch,0)
+    assert(taps==2 and emptyView.gesture.can_touch_panle_hero==false)
+    release()
+    swipe(-160)
+    assert(current()==emptyView and not controls.dismiss())
+    swipe(9)
+    assert(controls.dismiss() and #requests==calls)
+    swipe(131)
+    assert(current().gesture.currentPosition==2 and transitions==28)
+    release()
+    swipe(150)
+    assert(current().gesture.currentPosition==1)
+    release()
+    swipe(151)
+    assert(current().gesture.currentPosition==1 and #requests==calls)
+    local list=opened.UI_heroFormation_main:getUIByName("ListView_hero")
+    local scroll={}
+    function list:jumpToBottom() scroll[#scroll+1]="bottom" end
+    function list:jumpToTop() scroll[#scroll+1]="top" end
+    for i=4,6 do payload.formationBoard.slots[i].unlocked=true end
+    for i=2,6 do
+        swipe(-131)
+        assert(current().gesture.currentPosition==i)
+        assert(scroll[i-1]==(i<5 and "top" or "bottom"))
+        release()
+    end
+    swipe(-151)
+    assert(#scroll==5 and current().gesture.currentPosition==6)
+    swipe(10)
+    assert(not controls.dismiss() and #requests==calls)
+    controls.reset()
+    package.loaded["scripts/ui/UIEffectUtil"]=oldEffects
+    host.playEffect,host.armature=oldSound,oldLoad
+    data.row,CCLayer,CCArmature,CCSprite,tolua=oldRow,oldLayer,oldArmature,oldSprite,oldTolua
+end
 
 -- Actual controller bodies must not publish module symbols or resolve SDK proxies.
 local controllers = require("scripts/controller")

@@ -2165,7 +2165,7 @@ scene:arenaCsCheckScene,scene,base/arenaCs|shared/game/consts,NOT_ASSESSED,NONE,
 scene:copyScene,scene,base/copy|shared/game/consts,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0,
 scene:townScene,scene,shared/game/consts,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0,
 scene:cityScene,scene,shared/game/consts,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0,
-scene:formationScene,scene,base/heroFormation|shared/game/consts,NOT_ASSESSED,ALL_LINKED,DEPENDENCY_PENDING,NOT_VERIFIED,NOT_VERIFIED,1,1,0,1,
+scene:formationScene,scene,base/heroFormation|shared/game/consts,PARTIAL,ALL_LINKED,RUNTIME_UNVERIFIED,FIXTURE_VERIFIED_PARTIAL,CLIENT_AND_API_TESTED_SEPARATELY,8,8,5,3,ATLAS_PNG_CHECKED
 scene:formationSceneOther,scene,base/heroFormationOther|shared/game/consts,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0,
 scene:createUserScene,scene,base/createUser|shared/game/consts,NOT_ASSESSED,ALL_LINKED,DEPENDENCY_PENDING,NOT_VERIFIED,NOT_VERIFIED,1,1,0,1,ATLAS_OPAQUE_DEPENDENCY
 scene:fightPrepareScene,scene,shared/game/consts,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0,

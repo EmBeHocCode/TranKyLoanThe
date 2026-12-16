@@ -27,6 +27,7 @@ FORMATION_LAYOUTS = (
     "UI_heroFormation_chooseItem", "UI_heroFormation_armChooseItem_title", "UI_heroFormation_unionLock",
 )
 GAMEPLAY_FORMATION = {
+    "scene:formationScene": "FormationScene list scrolling and FormationDetailView gesture handlers tested with LuaJIT. Empty slot uses the packed sketch. Verified 14 effect calls and frame 55 touch gate with a test scheduler. No team mutation on swipe. Native playback pending.",
     "operation:formation-read": "One SQLite snapshot for profile, six slots and roster plus formation policy revision.",
     "operation:formation-place": "Main slot, vacant slot and guarded replacement. JVM placed a chapter reward hero in slot 2 and equipped it. Restart preserved both links on fixture.",
     "operation:formation-swap": "Selector dispatches the swap; local HTTP and SQLite restart checks passed.",
@@ -77,6 +78,7 @@ GAMEPLAY_SLICES = {
 ARM_DETAIL = ("UI_armAndTreasure_main", "UI_armAndTreasure_mainItem", "UI_Tips_ArmStrengthCell",
               "UI_Tips_ArmDesCell", "UI_armAndTreasure_strength", "UI_armAtt_cell", "UI_armAndTreasure_strength_0")
 LINKS = {
+    "scene:formationScene": ("UI_heroFormation_hero3","UI_heroDetail_main"),
     "scene:mainScene": ("UI_main_name2", "UI_main_head", "UI_main_resource", "UI_main_bottom", "UI_main_flex", "UI_main_more"),
     "module:main/copy": CAMPAIGN_MAP + CAMPAIGN_REWARD,
     "scope:base/copy": CAMPAIGN_MAP + CAMPAIGN_REWARD,
@@ -154,7 +156,7 @@ def mapped_state(row, matches, names, packaged):
     if key in GAMEPLAY_SLICES:
         ui = "RUNTIME_UNVERIFIED"
         logic = "VERIFIED_API_SLICE"
-        if key in GROWTH_SLICES or key in CAMPAIGN_SLICES or key in {"scene:mainScene", "operation:hero-level", "operation:hero-evolve",
+        if key in GROWTH_SLICES or key in CAMPAIGN_SLICES or key in {"scene:mainScene", "scene:formationScene", "operation:hero-level", "operation:hero-evolve",
                    "panel:formationHeroDetail", "panel:bagGuidePanel", "operation:item-craft", "operation:equipment", "module:main/arm",
                    "panel:bagFragmentCompose", "panel:armSelect", "panel:armExtMain", "panel:spendGoldPanel",
                    "panel:bagSoulPanel", "panel:bagArmPanel", "scope:base/bag", "panel:bagItemPanel",

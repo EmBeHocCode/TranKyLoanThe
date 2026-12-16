@@ -157,6 +157,8 @@ CONTROLLERS = (
     "game.modules.heroFormation.component.attr.AttrItemAttr",
     "game.dbReader.AffixReader",
     "game.modules.heroFormation.FormationDetailView",
+    "game.modules.heroFormation.FormationScene",
+    "game.modules.heroFormation.FormationDetailViewUIEffectUtil",
     "game.modules.heroFormation.component.HeroArmSlotGroup",
     "game.consts.HeroConst",
     "game.modules.arm.ArmSelectPanel",

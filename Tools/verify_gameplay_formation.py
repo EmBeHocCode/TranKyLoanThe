@@ -442,6 +442,9 @@ def verify(apk, assets, skill_fixture=None):
             assert archive.read(icon) == (assets / "exported" / icon[len("assets/"):]).read_bytes()
         lua_files.extend(["content_manifest","content_assets","hero_models","hero_visuals","town_formation"])
         links=json.loads(archive.read("assets/layout-frames.json"))
+        import plistlib
+        atlas=plistlib.loads(archive.read("assets/res/jsonUI/uiSourcePkg/heroFormation.plist"))
+        assert "heroFormation_sketch.png" in atlas["frames"]
         for name in ("UI_main_bottom","UI_main_head","UI_main_resource"):
             refs=links["jsonUI/"+name+".pb"]
             assert len(refs)==3 and all(v["plist"]=="jsonUI/uiSourcePkg/UI_main.plist" for v in refs.values())

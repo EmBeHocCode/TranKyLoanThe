@@ -24,13 +24,19 @@ public sealed partial class SqliteAssetRepository(SqliteDatabase database,TimePr
         return query.ExecuteScalar() is long n ? checked((int)n) : null;
     }
 
-    internal static void RequireSpace(SqliteConnection db, SqliteTransaction tx, long id, string kind, int count)
+    private static int? FreeSlots(SqliteConnection db, SqliteTransaction tx, long id, string kind, int? limit)
     {
-        var limit = Capacity(db,tx,id,kind) ?? throw new GameFault(409,"capacity_unverified");
+        if (!limit.HasValue) return null;
         using var query = Command(db, tx, kind == "hero"
             ? "SELECT count(*) FROM hero_instances WHERE character_id=$id"
             : "SELECT count(*) FROM equipment_instances WHERE character_id=$id AND hero_id IS NULL", ("$id",id));
-        if ((long)query.ExecuteScalar()! + count > limit) throw new GameFault(409,"bag_full");
+        return (int)Math.Max(0,limit.Value - (long)query.ExecuteScalar()!);
+    }
+
+    internal static void RequireSpace(SqliteConnection db, SqliteTransaction tx, long id, string kind, int count)
+    {
+        var free = FreeSlots(db,tx,id,kind,Capacity(db,tx,id,kind)) ?? throw new GameFault(409,"capacity_unverified");
+        if (count > free) throw new GameFault(409,"bag_full");
     }
 
     public LevelInputs ReadLevelInputs(string account, long heroId)
@@ -117,6 +123,8 @@ public sealed partial class SqliteAssetRepository(SqliteDatabase database,TimePr
         var owner = Owner(db,tx,account);
         var heroes = Capacity(db,tx,owner.Id,"hero");
         var equipment = Capacity(db,tx,owner.Id,"equipment");
+        var heroSpace = FreeSlots(db,tx,owner.Id,"hero",heroes);
+        var equipmentSpace = FreeSlots(db,tx,owner.Id,"equipment",equipment);
         // HeroFragment.getFormationPos looks up the product in HeroFormationData.htidMap_pos.
         // Keep the marker and quantities on the same snapshot, including after a replacement.
         var deployed = new HashSet<int>();
@@ -146,7 +154,10 @@ public sealed partial class SqliteAssetRepository(SqliteDatabase database,TimePr
                     _ => false
                 };
                 fragments.Add(new(r.SourceId,rows.GetInt64(1),r.Kind,r.TargetId,r.Required,ready)
-                    { OnFormation=r.Kind=="hero" && deployed.Contains(r.TargetId) });
+                    {
+                        OnFormation=r.Kind=="hero" && deployed.Contains(r.TargetId),
+                        FreeSlots=r.Kind switch { "hero"=>heroSpace, "equipment"=>equipmentSpace, _=>null }
+                    });
             }
         var gear = new List<EquipmentEntry>();
         using (var query = Command(db,tx,"""

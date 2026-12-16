@@ -1058,6 +1058,38 @@ public sealed class OwnedAssetTests
     }
 
     [Fact]
+    public void FragmentPreviewKeepsExactSetsAndOwnerSpaceSeparateFromTheWrite()
+    {
+        Change("""
+            INSERT INTO inventory_stacks VALUES($id,50001,16),($id,50002,1),
+                ($id,3113001,6),($id,10006,9223372036854775807);
+            """);
+        var before=Inventory.Read(account);
+        Assert.Empty(Inventory.Read(other).Fragments);
+        Assert.Null(before.Fragments.Single(x=>x.TemplateId==50001).FreeSlots);
+        Assert.Null(before.Fragments.Single(x=>x.TemplateId==50002).Sets);
+        var item=before.Fragments.Single(x=>x.TemplateId==10006);
+        Assert.Null(item.FreeSlots);
+        Assert.Equal(long.MaxValue/2,item.Sets);
+        var json=System.Text.Json.JsonSerializer.SerializeToElement(item,System.Text.Json.JsonSerializerOptions.Web);
+        Assert.Equal("4611686018427387903",json.GetProperty("sets").GetString());
+        Limits();
+        var view=Inventory.Read(account);
+        var soul=view.Fragments.Single(x=>x.TemplateId==50001);
+        Assert.Equal(3L,soul.Sets);
+        Assert.Equal(2,soul.FreeSlots);
+        Assert.Equal(1,view.Fragments.Single(x=>x.Kind=="equipment").FreeSlots);
+        var request=new ComposeFragments(50001,2,view.Revision,Revision,Guid.NewGuid());
+        Inventory.Compose(account,request);
+        var full=Inventory.Read(account);
+        Assert.Equal(0,full.Fragments.Single(x=>x.TemplateId==50001).FreeSlots);
+        Assert.Equal(1L,full.Fragments.Single(x=>x.TemplateId==50001).Sets);
+        Reject("bag_full",()=>Inventory.Compose(account,new(50001,1,full.Revision,Revision,Guid.NewGuid())));
+        Assert.Equal(6,Inventory.Read(account).Fragments.Single(x=>x.TemplateId==50001).Quantity);
+        Assert.Equal(full.Revision,Inventory.Read(account).Revision);
+    }
+
+    [Fact]
     public void BatchLimitMatchesTheQuantitySelector()
     {
         rewards.Grant(id,new("fixture","batch","1"),new([], [new(10006,199998)]));

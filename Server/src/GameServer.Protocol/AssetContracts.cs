@@ -7,6 +7,11 @@ public sealed record FragmentRule(int SourceId, string Kind, int TargetId, int? 
 public sealed record FragmentStack(int TemplateId, long Quantity, string Kind, int TargetId, int? Required, bool Ready)
 {
     public bool OnFormation { get; init; }
+    // The baseline displays the full quotient but caps the quantity selector.
+    // A string keeps large inventories exact through Android JSON and LuaJIT.
+    [JsonNumberHandling(JsonNumberHandling.WriteAsString)]
+    public long? Sets => Required is > 0 ? Quantity / Required.Value : null;
+    public int? FreeSlots { get; init; }
 }
 public sealed record EquipmentEntry(long Id, int TemplateId, int? Level, long? HeroId, int? Position, long Revision)
 {

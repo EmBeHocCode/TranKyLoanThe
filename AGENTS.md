@@ -21,3 +21,23 @@
 - Tự thực hiện các thay đổi có thể khôi phục trong dự án. Được tổ chức, di chuyển và sửa source, tài nguyên được phép, config, schema, migration, seed và tooling cần thiết. Được dùng PowerShell, Python, .NET, WSL, cài dependency tin cậy cục bộ, build, test, sửa lỗi, chạy và dừng tiến trình thử riêng, tạo tài khoản và DB thử, backup, checkpoint, commit và push hợp lệ lên repo chính thức.
 - Không chờ phê duyệt thao tác thông thường. Gặp blocker thì ghi nguyên nhân và tiếp tục phần độc lập. Hỏi trước khi ảnh hưởng dữ liệu thật, hệ thống bên ngoài, bảo mật, chi phí hoặc có hậu quả khó khôi phục.
 - Giữ nguyên C:/GameAssets, DB người chơi, backup, dữ liệu cá nhân, ứng dụng và dự án khác. Không thay OS, registry, firewall, phân vùng, cấu hình bảo mật toàn máy, vượt bảo vệ, công khai dữ liệu riêng, force push, xóa lịch sử hoặc làm thao tác không thể khôi phục. Chưa được mở MSI hay triển khai host chính khi chưa có phép mới.
+
+## Tạm hoãn công việc và thực thi không gián đoạn
+
+- Không dừng toàn bộ Goal vì một task cần người dùng cấp quyền, xác nhận hoặc thao tác thủ công. Hoàn thiện phần khả thi, lưu checkpoint và chuyển sang task độc lập tiếp theo.
+- Duy trì `PENDING_USER_ACTIONS.md` tại root repository làm danh sách tập trung các công việc cần người dùng can thiệp.
+- Mỗi mục phải có Action ID, Task ID, module, mức ưu tiên, trạng thái, nguyên nhân, phần đã hoàn thành, quyền cần cấp, hướng dẫn thao tác, kết quả mong đợi, dependency, checkpoint và cách tiếp tục.
+- Sử dụng `DEFERRED` cho công việc tạm hoãn, `WAITING_USER` cho công việc cần người dùng và `BLOCKED` cho trở ngại kỹ thuật hoặc dữ liệu. Không đánh dấu `COMPLETED` khi chưa nghiệm thu.
+- Đồng bộ trạng thái với `TASKS.md` và `FEATURE_MATRIX.csv`. Không tạo báo cáo trùng lặp hoặc ghi thông tin nhạy cảm vào danh sách chờ.
+- Sau mỗi checkpoint, kiểm tra các blocker có điều kiện đã thay đổi. Chủ động tiếp tục task được giải phóng mà không audit lại hoặc kiểm tra lặp lại không cần thiết.
+- Khi người dùng yêu cầu xử lý danh sách chờ, hướng dẫn từng bước cấp quyền, thao tác, kiểm chứng kết quả và rollback nếu cần.
+- Trong thời gian chờ ký APK, quyền MSI, dữ liệu config, migration DB thật hoặc triển khai host chính, tiếp tục phát triển source, gameplay, assets, catalog, database thử nghiệm và các module không phụ thuộc.
+- Không coi việc tạm hoãn là lý do bỏ qua vĩnh viễn yêu cầu. Không tự vượt giới hạn quyền hoặc cơ chế bảo vệ để giải quyết blocker.
+- Chỉ kết thúc hoặc tạm dừng toàn bộ Goal khi đạt mục tiêu, chạm giới hạn thực thi hoặc không còn công việc độc lập, hữu ích và an toàn nào có thể thực hiện.
+
+
+## Duy trì tiến độ dài hạn
+
+- Đọc lại AGENTS.md, checkpoint cuối TASKS.md và PENDING_USER_ACTIONS.md khi bắt đầu lượt mới hoặc sau khi context được compact; không đọc lại toàn bộ lịch sử nếu không cần thiết.
+- Ưu tiên hoàn thiện nghiệp vụ theo chiều sâu và giải quyết dependency dùng chung. Không kéo dài Goal bằng các thay đổi nhỏ không mang lại giá trị thực tế.
+- Tập hợp những yêu cầu cần người dùng vào danh sách chờ để xử lý theo nhóm. Không gửi yêu cầu phê duyệt riêng lẻ nếu công việc có thể tạm hoãn an toàn.

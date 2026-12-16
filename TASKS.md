@@ -304,7 +304,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | A3.3 | PARTIAL | Nhập thử battleSkills, battleDamage và battleBuffs cùng revision, kiểm buffer, buff_condition và target. campaignOpponents gắn với revision campaign, kiểm liên kết monster và skill. Chưa có bản ghi thật. Catalog effect, NPC, campaign, dungeon, recruitment, reward, drop, shop, mission, achievement, activity và VIP theo mức xác minh từng module trong XII. |
 | A4.1 | PARTIAL | Import JSON, CSV, SQL giới hạn theo schema, export từng module. Kiểm ID, kiểu, liên kết và resource. Đồng bộ revision giữa server và APK. Kiểm hash đầu vào gameplay trước build và trước transaction nhập. |
 | A4.2 | PARTIAL | Ví dụ item, tướng, trang bị tự tạo dùng resource thử hợp lệ, kiểm seed, migration, backup và rollback. |
-| A5 | PARTIAL | Release sạch 3babcb3 đã chạy V4-016, kiểm 60 checksum và phục hồi hồ sơ qua HTTP. Chưa ký APK hoặc thử native. Không dùng DB người chơi hiện tại hoặc file nghiên cứu tạm. |
+| A5 | PARTIAL | Release sạch 3b04e8d đã chạy V4-016, kiểm 60 checksum và phục hồi hồ sơ qua HTTP. Chưa ký APK hoặc thử native. Không dùng DB người chơi hiện tại hoặc file nghiên cứu tạm. |
 | A6 | PARTIAL | Đã đối chiếu hồ sơ, ví, revision, integrity và FK sau khôi phục V4-016 trên DB thử. Đã chặn sai nội dung catalog dù revision vẫn đúng. Còn kiểm native và migration thật. Không nghiệm thu chỉ bằng cấu trúc thư mục. |
 | A7 | IN_PROGRESS | Duy trì AGENTS, TASKS, ma trận và commit theo nhóm. Không mở MSI, triển khai thật, chạm bản gốc hoặc đẩy dữ liệu riêng. |
 
@@ -599,3 +599,8 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - PARTIAL. Git archive 3babcb3 dựng gói độc lập trên 5150. Đã kiểm 60 checksum, 6.009 CRC, khởi tạo DB mới, tạo nhân vật, lưu chủ tướng, sao lưu, khôi phục và đăng nhập lại. So HTTP sau phục hồi trùng UID, revision, ví, tướng và 6 ô. Chưa có catalog campaign thật nên không cấp lịch lượt. Hai host thử đã dừng.
 - Bổ sung dấu SHA-256 cấu trúc và phiên bản account, player, asset cho build, sao lưu, khôi phục và host Standalone. Cùng V4 vẫn từ chối thay đổi DDL. Python kiểm 4 sai lệch với checksum tệp hợp lệ và từ chối ghi đè Runtime. Build/Tests/20261216-194930835 qua 106/106 .NET, không lỗi hoặc cảnh báo, đã dừng 5152. Cập nhật bằng chứng formation-read, không đổi mức nghiệm thu công khai.
 - Tiếp theo xác nhận chéo bản build mới có dấu cấu trúc, thử chặn trước migration và phục hồi gói riêng. Chưa ký APK, chưa chạy MSI hay host chính.
+
+## A5–A6 · 17/12/2026 · Xác nhận phục hồi Standalone
+
+- PARTIAL. Release/Local-3b04e8d từ Git archive sạch trên loopback 5153. 60 checksum và 6.009 CRC đạt. Build/Tests/clean-3b04e8d/roundtrip-0231ff28 lưu ca khởi tạo và phục hồi ở hai runtime tách biệt. Sau đăng nhập lại khớp UID, ví, roster và sáu ô. Bản sao V4 thêm bảng bị từ chối trước migration, hash DB giữ nguyên và backup không phát hành manifest.
+- Đã dừng host thử. 3.538 ID giữ trạng thái công khai. Còn 23 layout chờ, 3 atlas chưa đọc, cảnh báo Java 8, APK chưa ký và chưa thử native. Không thay host chính. Tiếp theo kiểm quyết toán EXP tướng và tương thích revision khi đổi catalog.

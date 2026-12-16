@@ -258,7 +258,7 @@ do
     TOUCH_EVENT_ENDED=2
     local initial=payload.itemBag
     local direct={templateId=20001,quantity="14",table="item_direct",useMax=14,batch=true}
-    payload.itemBag={revision="77",useRevision=string.rep("a",64),items={direct}}
+    payload.itemBag={revision="77",level=3,useRevision=string.rep("a",64),items={direct}}
     local synced=0
     local show=require("scripts/item_bag")(host,layout,layout,function() end,notify,error,
         {bag_quality_type="All|0"},nil,function(p) return p==opened.UI_Bag_ItemPanel end,
@@ -377,6 +377,37 @@ do
     opened.UI_Bag_ItemChoose.events.Button_confirm()
     assert(#requests==before and synced==3)
     data.row,host.playEffect=previous,oldEffect
+    local savedTolua,savedTime=tolua,os.time
+    tolua={type=function() return "Label" end,isnull=function() return false end}
+    os.time=function() return 99 end
+    data.row=function(db,kind,id)
+        local r=previous(db,kind,id)
+        if id==20001 then r.daily_limit,r.limit_use="1","1" end
+        return r
+    end
+    direct.choices,direct.useBagIds,direct.useMax,direct.dailyLimit=nil,nil,1,1
+    direct.dailyRemaining=1
+    direct.lotId,direct.acquiredAt,direct.expireTime="9007199254740993",88,101
+    payload.itemBag.serverTime=99
+    direct.useBlock="item_daily_limit"
+    show()
+    selectDirect()
+    assert(notices[#notices]:find("hôm nay",1,true) and synced==3)
+    direct.useBlock=nil
+    show()
+    local beforeRefresh=payload.itemBag.daily_use
+    selectDirect()
+    local timed=requests[#requests-1]
+    assert(timed[1]=="beginUseLot" and timed[2][3]==-1 and timed[2][6]==direct.lotId and synced==4)
+    local itemCell=opened.UI_Bag_ItemCell
+    assert(itemCell:getUIByName("Label_time").visible and itemCell:getUIByName("Label_time_num").text=="道具已过期")
+    assert(beforeRefresh[20001]==1 and beforeRefresh~=payload.itemBag.daily_use)
+    direct.expireTime=98
+    show()
+    before=#requests
+    selectDirect()
+    assert(#requests==before and synced==4)
+    data.row,tolua,os.time=previous,savedTolua,savedTime
     CCEditBox,CCScale9Sprite=nil,nil
     payload.itemBag=initial
 end
@@ -995,7 +1026,7 @@ data.row=function(_,kind,id)
     if kind=="avatar_box" then return {avatar_box_class=id==11 and "1" or "3",private_field="excluded",
         recycle_item=id==9 and "2|0|4,4|50001|2" or "35|10|1"} end
     if kind=="item_direct" then return {choose=id==20001 and "4|50001|5,5|500|1" or "4|bad|2",
-        level="2",select_max_num="3",private_field="excluded"} end
+        level="2",select_max_num="3",daily_limit="2",delay_day="1",time="30",private_field="excluded"} end
     if kind=="activity_grow_up" then return {lv=tostring(id),open_lv="1",reward="1|0|8,35|9|1,35|10|1,35|11|1,4|20001|1",reward_after="5|500|1,4|50001|6,4|20002|1"} end
     if kind=="level_limit" then assert(id==1); return {hero_lv_factor="12500|1|30",item_enhance_lv_factor="15000|1|10",
         item_progress_lv_factor="5000|1|12",red_arm_progress_lv="0|1,35|2,45|5"} end
@@ -1036,6 +1067,9 @@ assert(not encoded.attributes.heroes["500"].private_field and not encoded.attrib
 assert(encoded.evolution[1].item.count==2 and encoded.evolution[1].hero.templateId==500)
 assert(#encoded.growth.rows==24 and encoded.growth.rows[1].rewardAfter[1].prototypeId==501)
 assert(#encoded.choiceCandidates==1 and encoded.choiceSkipped==1 and not encoded.directUse)
+assert(#encoded.directObservations==2 and encoded.directObservations[1].gates.daily_limit==2)
+assert(encoded.directObservations[2].gates.delay_day==1 and encoded.directObservations[2].gates.time==30)
+assert(not encoded.directObservations[1].gates.private_field)
 local choice=encoded.choiceCandidates[1]
 assert(choice.templateId==20001 and choice.gates.select_max_num==3 and choice.bagInputLimit==5)
 assert(choice.rewards[2].prototypeId==501 and not choice.private_field)

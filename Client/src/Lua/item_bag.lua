@@ -2,6 +2,13 @@ local data = require("scripts/client_data")
 local controllers = require("scripts/controller")
 local tabMethods = require("scripts/ui/TabButtonList")
 
+local timingErrors={item_expired="Vật phẩm đã hết hạn.",item_daily_limit="Đã hết lượt dùng hôm nay.",
+    item_delayed="Chưa đến ngày sử dụng.",item_time_unverified="Chưa xác minh ngày nhận vật phẩm."}
+
+local function positive(value)
+    if type(value)=="number" and value>0 then return value end
+end
+
 local function groups(encoded)
     local result = {}
     for _, group in ipairs(data.fields(encoded or "", ",")) do
@@ -25,11 +32,15 @@ local function item(stack, types, colours)
     assert(category >= 1 and category <= 6 and category % 1 == 0 and colours.colourTable[record.quality])
     assert(record.name and record.name ~= "")
     record.link_target_id = tonumber(record.link_target_id)
+    record.time = positive(tonumber(record.time))
     if record.use_icon_text == "" then record.use_icon_text = nil end
     record.function_des = record.function_des or ""
     return {templateId = stack.templateId, dbItem = record, quantity = stack.quantity,useMax=stack.useMax,batch=stack.batch,
         choices=stack.choices,useBagIds=stack.useBagIds,useBlock=stack.useBlock,
-        tempItemType = routes[stack.table], text = {}}
+        lotId=type(stack.lotId)=="string" and stack.lotId or nil,
+        acquired=positive(stack.acquiredAt),dailyLimit=positive(stack.dailyLimit),delayDays=positive(stack.delayDays),
+        dailyRemaining=stack.dailyRemaining,
+        tempItemType = routes[stack.table], text = {expire_time=positive(stack.expireTime)}}
 end
 
 local function icon(widget, record)
@@ -65,6 +76,24 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
     current.qualityColourConst, current.itemConsts = colours, types
     local bag, cell, quality = controller("BagItemPanel"), controller("BagItemCell"), controller("BagItemQualityCell")
     local motion, constants = controller("MotionManager"), controller("BagConsts")
+    local started=os.time()
+    current.timeManager={getServerTime=function() return snapshot.serverTime+math.max(0,os.time()-started) end}
+    current.timeUtil=controller("TimeUtil")
+    -- Attach each countdown to its own label. Cocos removes the action with the cell.
+    current.timerManager={
+        addTimer=function(_,interval,tick,done,count,target)
+            local timer={}
+            local function step()
+                if timer.cancelled or not target._lbl or tolua.isnull(target._lbl) then return end
+                tick(target)
+                count=count-1
+                if count<=0 then done(target) else current.util:performWithDelay(target._lbl,step,interval) end
+            end
+            current.util:performWithDelay(target._lbl,step,interval)
+            return timer
+        end,
+        removeTimer=function(_,timer) if type(timer)=="table" then timer.cancelled=true end end,
+    }
     local items, missing = {}, 0
     for _, stack in ipairs(snapshot.items) do
         local ok, row = pcall(item, stack, types, colours)
@@ -72,6 +101,37 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
     end
     local panel = open("UI_Bag_ItemPanel")
     local popup,pending
+    -- Let the original selected() own single/batch/choice dispatch. Bind only
+    -- the local routes and the HTTP command, never initialise the RPC proxy.
+    local proxyMethods=controller("BagItemProxy")
+    current.mainData.userdata={level=snapshot.level}
+    current.bagConsts=constants
+    current.alertSuspend={showAlert=function(_,message) notify("Túi",message) end}
+    current.panelNameConst={baseItemBatchUsePanel="UI_Bag_ItemUsePanel",bagItemChoosePanel="UI_Bag_ItemChoose"}
+    snapshot.daily_use={}
+    local function dispatch(entry,gates,choice,submit,dismiss)
+        local record=entry.dbItem
+        local selected,params
+        current.moduleManager={open=function(name,value) selected,params=name,value end,
+            close=function(name) if name==current.panelNameConst.baseItemBatchUsePanel then dismiss() end end}
+        local dbItem={choose=choice and record.choose or "",use_bag_ids=gates,
+            level=positive(tonumber(record.level)),user_level_max=positive(tonumber(record.user_level_max)),
+            daily_limit=entry.dailyLimit,delay_day=entry.delayDays,limit_use=positive(tonumber(record.limit_use))}
+        if entry.dailyLimit then
+            if type(entry.dailyRemaining)~="number" or not dbItem.limit_use then unsupported(); return end
+            snapshot.daily_use[entry.templateId]=entry.dailyLimit-entry.dailyRemaining
+        end
+        if (dbItem.level or dbItem.user_level_max) and type(snapshot.level)~="number" then unsupported(); return end
+        if not choice and (tonumber(entry.quantity)>1 and not dbItem.limit_use)~=entry.batch then unsupported(); return end
+        snapshot.bagIsFullByBagTb=function() return entry.useBlock=="bag_full" or entry.useBlock=="capacity_unverified" end
+        local proxy={checkIsExpire=proxyMethods.checkIsExpire,calcuUseMax=function() return entry.useMax end,
+            useGoods=function(_,_,n,_,_,callback) submit(n,nil,callback) end}
+        local route=setmetatable({proxy=proxy,_data={dbItem=dbItem,id=entry.lotId or entry.templateId,
+            num=tonumber(entry.quantity),time=entry.acquired,text=entry.text,
+            templateId=entry.templateId,tempItemType=entry.tempItemType}},{__index=cell})
+        route:selected()
+        return selected,params
+    end
     local function use(entry)
         if pending or popup then return end
         local record,max=entry.dbItem,entry.useMax
@@ -89,7 +149,17 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
         if blocked and not choice then unsupported(); return end
         if entry.useBlock=="bag_full" then notify("Túi","Túi không đủ chỗ."); return end
         if entry.useBlock=="capacity_unverified" then notify("Túi","Chưa xác minh sức chứa túi."); return end
-        for _,key in ipairs({"link_target_id","daily_limit","delay_day","new_year_id",
+        if timingErrors[entry.useBlock] then
+            notify("Túi",timingErrors[entry.useBlock])
+            if entry.useBlock=="item_delayed" or entry.useBlock=="item_daily_limit" then refresh() end
+            return
+        end
+        if positive(tonumber(record.daily_limit))~=entry.dailyLimit or positive(tonumber(record.delay_day))~=entry.delayDays
+            or (entry.dailyLimit and (entry.batch or choice or max>1))
+            or ((entry.delayDays or entry.text.expire_time or entry.acquired) and
+                (not entry.lotId or not entry.acquired or type(snapshot.serverTime)~="number"))
+            or (record.time and not entry.text.expire_time) then unsupported(); return end
+        for _,key in ipairs({"link_target_id","new_year_id",
             "use_max_type","require_ids"}) do
             local value=record[key]
             if value and value~="" and value~="0" and value~=0 then unsupported(); return end
@@ -100,7 +170,7 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
             if input then input:unregisterScriptEditBoxHandler(); input=nil end
             if popup then popup.root:removeFromParentAndCleanup(true); popup=nil end
         end
-        local function submit(count,index)
+        local function submit(count,index,accepted)
             if pending or not active(panel) or count<1 or count>max or count%1~=0 then return end
             if choice and (blocked or type(index)~="number" or index%1~=0 or index<0 or index>=#entry.choices) then return end
             pending=true
@@ -110,26 +180,35 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
             end
             local args={entry.templateId,count,snapshot.revision,snapshot.useRevision}
             if choice then table.insert(args,3,index) end
-            host.request(choice and "beginUseChoice" or "beginUseDirect",args,
-                choice and "(IIILjava/lang/String;Ljava/lang/String;)Z" or "(IILjava/lang/String;Ljava/lang/String;)Z",function(status)
+            local method=choice and "beginUseChoice" or "beginUseDirect"
+            local signature=choice and "(IIILjava/lang/String;Ljava/lang/String;)Z" or "(IILjava/lang/String;Ljava/lang/String;)Z"
+            if entry.lotId then
+                if not choice then table.insert(args,3,-1) end
+                args[#args+1]=entry.lotId
+                method,signature="beginUseLot","(IIILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z"
+            end
+            host.request(method,args,signature,function(status)
                     pending=false
                     if status=="ok" and not sync() then failed(); return end
                     if not active(panel) then return end
+                    if status=="ok" and accepted then accepted() end
                     if status~="ok" then
                         local errors={item_limit="Không đủ vật phẩm.",direct_use_locked="Chưa đủ điều kiện sử dụng.",
                             bag_full="Túi không đủ chỗ.",capacity_unverified="Chưa xác minh sức chứa túi.",
                             invalid_choice="Lựa chọn không hợp lệ.",
                             stale_profile="Túi đã thay đổi.",catalog_changed="Cấu hình vật phẩm đã thay đổi.",
                             balance_limit="Số dư sau khi dùng vượt giới hạn.",direct_use_unverified="Chưa xác minh phần thưởng."}
-                        notify("Túi",errors[status] or "Máy chủ chưa xác nhận giao dịch.")
-                        if status~="stale_profile" and status~="catalog_changed" and status~="item_limit" then return end
+                        notify("Túi",timingErrors[status] or errors[status] or "Máy chủ chưa xác nhận giao dịch.")
+                        if not timingErrors[status] and status~="stale_profile" and status~="catalog_changed" and status~="item_limit" then return end
                     end
                     dismiss()
                     refresh()
                 end,failed)
         end
-        if not choice and not entry.batch then submit(1); return end
-        local dialog=layout(choice and "UI_Bag_ItemChoose" or "UI_Bag_ItemUsePanel")
+        local route,params=dispatch(entry,gates,choice,submit,dismiss)
+        if not route then return end
+        if route~=(choice and "UI_Bag_ItemChoose" or "UI_Bag_ItemUsePanel") then unsupported(); return end
+        local dialog=layout(route)
         local model,limit
         if choice then
             local ok
@@ -137,9 +216,9 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
                 function(n,index) if popup==dialog then submit(n,index) end end,notify,blocked)
             if not ok then notify("Túi","Chưa đọc được cấu hình chọn thưởng."); return end
         else
-            limit=max
-            model=setmetatable({_max_num=max,use_max=max,
-                _callBack=function(n) if popup==dialog then submit(n) end end},{__index=controller("BaseItemBatchUsePanel")})
+            limit=params.calcuUseMax()
+            model=setmetatable({_max_num=limit,use_max=limit,
+                _callBack=function(n) if popup==dialog then params.cb(n) end end},{__index=controller("BaseItemBatchUsePanel")})
             local name=dialog:getUIByName("Label_name")
             name:setText(record.name)
             name:setColor(ccc3(colours.getColourByQualityId(record.quality)))
@@ -253,7 +332,18 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
                 local adapter = {lb_name = name, lb_info = field("Label_describe"), bt = field("Button_use"),
                     lb_time = field("Label_time"), lb_time_num = field("Label_time_num"), selected = function() use(entry) end,
                     addItemIcon = function() name:setText(record.name .. " ×" .. entry.quantity) end}
+                if entry.text.expire_time then
+                    local timer=setmetatable({},{__index=controller("LessTimeLabelAdapter")})
+                    timer:ctor()
+                    timer:regInfo(adapter.lb_time_num,cell._lessTimerChangeFunc1,adapter,cell._lessTimerComplete1,adapter)
+                    adapter.time_LblAdapter=timer
+                end
                 cell.setData(adapter, entry, index)
+                -- The second, duration-only branch hides both absolute-expiry labels.
+                if entry.text.expire_time then
+                    adapter.lb_time:setVisible(true)
+                    adapter.lb_time_num:setVisible(true)
+                end
                 view:addEvent(cell.createTabEvent(adapter))
                 view:addTouchBeginSoundMap(cell.createTabSound())
             end

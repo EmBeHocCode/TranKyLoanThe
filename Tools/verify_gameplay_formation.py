@@ -41,8 +41,13 @@ def verify_attribute_math(assets):
     vm.execute("module=function() end")
     vm.execute((root / "consts/AttrConst.lua").read_text(encoding="utf-8-sig"))
     vm.execute("AttrConst=_G")
-    for file, functions in (("modules/heroFormation/AttrCalculateUtil", ("_getAttr", "getFc")),
-                            ("struct/hero/HeroInfo", ("_getValue", "getAttr_newHero")),
+    for file, functions in (("modules/bag/bagItem/BagItemCell", ("checkIsDelay",)),
+                            ("modules/bag/bagItem/BagItemProxy", ("checkIsExpire",)),
+                            ("gamedata/BagData", ("fixedTimeRefreshNoDelay",)),
+                            ("modules/heroFormation/AttrCalculateUtil", ("_getAttr", "getFc")),
+                            ("struct/hero/HeroInfo", ("_getValue", "getAttr_newHero", "isHaveStrength", "isHaveStar",
+                                                      "isHaveProgress", "isHaveWash", "isProgressCost")),
+                            ("gamedata/HerosData", ("getProgressHeroNum",)),
                             ("struct/item/ArmItem", ("_calculateAttrBase","_calculateGiftAttr","_clearAttrMap",
                                                     "getProgressMax","getProgressExp","getProgressAdd")),
                             ("struct/hero/ArmInfo", ("_calculateArmsAttr","_addAttr")),
@@ -57,6 +62,30 @@ def verify_attribute_math(assets):
         if "getFc" in functions:
             vm.execute(re.search(r"^key_list = .*", source, re.M)[0])
     vm.execute("""
+        local midnight=20000*86400-28800
+        local now=midnight-1
+        g={timeManager={getServerTime=function() return now end},alertSuspend={showAlert=function() end}}
+        local lot={time=now,dbItem={delay_day=1},text={expire_time=midnight}}
+        local cell={getDelayStr=function() return "fixture" end}
+        assert(checkIsDelay(cell,lot) and not checkIsExpire({},lot))
+        now=midnight
+        assert(not checkIsDelay(cell,lot) and not checkIsExpire({},lot))
+        now=midnight+1
+        assert(checkIsExpire({},lot))
+        local daily={daily_use={[20001]=1}}
+        fixedTimeRefreshNoDelay(daily)
+        assert(not next(daily.daily_use))
+        local material=setmetatable({level=1,exp=0,star_pos=0,star_level=0,evolve_level=0,
+            va_use_wash={},htid=500},{__index=_G})
+        local roster={heroInfoMap={[1]=material,[2]={htid=501}}}
+        assert(getProgressHeroNum(roster,500)==1)
+        for key,value in pairs({level=2,exp=1,star_pos=1,star_level=1,evolve_level=1,
+                formationPos=1,partnerPos=1,buddyPos=1,va_use_wash={1}}) do
+            local old=material[key]
+            material[key]=value
+            assert(getProgressHeroNum(roster,500)==0,key)
+            material[key]=old
+        end
         local converted
         local user={vip=0}
         local frame={id=9,avatar_box_class=3,avatar_box_name="fixture",recycle_item={{2,0,4},{4,50001,2}}}

@@ -122,6 +122,7 @@ final class LocalServer {
             for (int index = 0; index < items.length(); index++) {
                 JSONObject item = items.getJSONObject(index);
                 item.put("quantity", Long.toString(item.getLong("quantity")));
+                if (!item.isNull("lotId")) item.put("lotId", Long.toString(item.getLong("lotId")));
             }
             return new Result("ok", null, null, null, null, result.toString());
         });
@@ -280,19 +281,24 @@ final class LocalServer {
     }
 
     synchronized boolean useDirect(int template, int count, String revision, String config) {
+        return useLot(template,count,-1,revision,config,null);
+    }
+
+    synchronized boolean useLot(int template, int count, int index, String revision, String config, String lot) {
         String session=bearer;
-        if (session==null || template<=20000 || template>30000 || count<1 || count>99999) return false;
-        return begin(() -> mutate(session,"/api/local-dev/v1/inventory/use",new JSONObject()
-                .put("templateId",template).put("count",count).put("revision",Long.parseLong(revision))
-                .put("configRevision",config)));
+        if (session==null || template<=20000 || template>30000 || count<1 || index< -1 ||
+                (index<0 && count>99999) || (lot!=null && !lot.matches("[1-9][0-9]{0,18}"))) return false;
+        return begin(() -> {
+            JSONObject body=new JSONObject().put("templateId",template).put("count",count);
+            if (index>=0) body.put("choiceIndex",index);
+            if (lot!=null) body.put("lotId",Long.parseLong(lot));
+            body.put("revision",Long.parseLong(revision)).put("configRevision",config);
+            return mutate(session,"/api/local-dev/v1/inventory/use",body);
+        });
     }
 
     synchronized boolean useChoice(int template, int count, int index, String revision, String config) {
-        String session=bearer;
-        if (session==null || template<=20000 || template>30000 || count<1 || index<0) return false;
-        return begin(() -> mutate(session,"/api/local-dev/v1/inventory/use",new JSONObject()
-                .put("templateId",template).put("count",count).put("choiceIndex",index)
-                .put("revision",Long.parseLong(revision)).put("configRevision",config)));
+        return index>=0 && useLot(template,count,index,revision,config,null);
     }
 
     synchronized boolean compose(int template, int count, String revision, String config) {

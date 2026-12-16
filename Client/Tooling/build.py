@@ -204,6 +204,7 @@ CONTROLLERS = (
     "game.modules.uiModule.spendGold.SpendGoldPanel",
     "game.modules.bag.bagItem.BagItemPanel",
     "game.modules.bag.bagItem.BagItemCell",
+    "game.modules.bag.bagItem.BagItemProxy",
     "game.modules.bag.bagItem.BagItemFragmentCell",
     "game.modules.bag.bagItem.BagItemQualityCell",
     "game.modules.bag.components.bagEmpty.BagEmptyPanel",
@@ -220,6 +221,8 @@ CONTROLLERS = (
     "game.consts.QualityColourConst",
     "game.consts.ItemConsts",
     "game.manager.MotionManager",
+    "utils.TimeUtil",
+    "ui.LessTimeLabelAdapter",
 )
 
 

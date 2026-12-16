@@ -161,6 +161,9 @@ def mapped_state(row, matches, names, packaged):
     if key in {"operation:copy-pass", "scope:shared/game/battle/skill"}:
         logic = "FIXTURE_VERIFIED_PARTIAL"
         integrated = "SERVER_ONLY"
+    if key == "scope:shared/game/dbReader":
+        logic = "FIXTURE_VERIFIED_PARTIAL"
+        integrated = "NOT_VERIFIED"
 
     return {
         "UI_PACKAGED": membership, "UI_READY": ui, "LOGIC_READY": logic, "INTEGRATED": integrated,
@@ -208,6 +211,11 @@ def main():
             if row["id"] in GAMEPLAY_SLICES:
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = GAMEPLAY_SLICES[row["id"]]
+            if row["id"] == "scope:shared/game/dbReader":
+                row["milestone2_status"] = "PARTIAL"
+                row["milestone2_evidence"] = (
+                    "Opt-in Dev numeric skill projection tested on LuaJIT with synthetic native rows. "
+                    "Verified JSON arrays and failure isolation. Native reader and actual rows not verified.")
             if row["id"] == "scope:shared/game/battle/skill":
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (

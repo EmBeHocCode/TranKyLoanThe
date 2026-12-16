@@ -100,6 +100,10 @@ Mảng tùy chọn `battleSkills` chứa các bản ghi số theo ID. Mỗi dòn
 
 Game Config DB lưu `battle_skill_rules` theo SHA-256 sau khi sắp xếp dòng theo ID. Kiểm ID qua chỉ mục skill và buffer, yêu cầu đủ kỹ năng con và toàn bộ ID của revision đang hoạt động trước khi thay thế. Không truyền biểu thức hay mã thực thi. Chưa có bộ định nghĩa thật được duyệt. Dữ liệu này chỉ dùng để khởi tạo kỹ năng.
 
+Trong bản Dev build với `-SkillReader`, tệp `battle_skills.request` đặt cạnh `gameplay_catalog.request` cần cùng mã hex thường 32 ký tự, một LF rồi các ID thập phân cách nhau bằng dấu phẩy, không có LF cuối. Giới hạn 3.072 byte và 256 ID sau khi thêm con. Mã phải mới cho mỗi lần xuất. Bản mặc định không mang bảng skill hay module đọc bổ sung.
+
+Chỉ dùng các bản ghi đã được cấp quyền. Đầu ra chung `gameplay-catalog-<mã>.json` giữ mảng rỗng và số lặp. Nếu sai cấu trúc một dòng, bỏ cả nhóm và ghi `battleSkillsUnavailable`. Mã không khớp sẽ bỏ qua yêu cầu. Trước khi nhập riêng, kiểm nguồn rồi lấy đúng hai trường `version` và `battleSkills`. Chưa xác minh reader native. Không dùng bản chiếu số để suy luận điều kiện Lua.
+
 ### EXP chủ tướng sau thắng ải thường
 
 Trường `stage.normalPlayerReward` lấy từ `strongh.normal_player_reward`. Thiếu giá trị sẽ chặn quyết toán. Giá trị 0 tường minh cho phép thử lượt và thể lực không kèm EXP. Khi giá trị dương, đầu vào nội bộ phải gắn `LevelRevision` với bản `hero_exp` đang dùng. Dùng `levels.playerLevelLimit` từ `current_config.current_version_lv_limit`, tra đường EXP bằng template chủ tướng và `exp_id`. Chưa có quy tắc EXP tinh anh được xác minh.

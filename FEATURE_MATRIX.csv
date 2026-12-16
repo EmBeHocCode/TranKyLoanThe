@@ -3379,7 +3379,7 @@ scope:shared/game/battle/test,source_scope,shared/game/battle/test,NOT_ASSESSED,
 scope:shared/game/battle/unit,source_scope,shared/game/battle/unit,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
 scope:shared/game/consts,source_scope,shared/game/consts,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
 scope:shared/game/csvReader,source_scope,shared/game/csvReader,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
-scope:shared/game/dbReader,source_scope,shared/game/dbReader,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
+scope:shared/game/dbReader,source_scope,shared/game/dbReader,PARTIAL,NO_LINK,NO_STATIC_LAYOUT_LINKED,FIXTURE_VERIFIED_PARTIAL,NOT_VERIFIED,0,0,0,0
 scope:shared/game/dbReader/serverCsvLuaReader,source_scope,shared/game/dbReader/serverCsvLuaReader,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
 scope:shared/game/game_TM,source_scope,shared/game/game_TM,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
 scope:shared/game/game_TM/TM,source_scope,shared/game/game_TM/TM,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0

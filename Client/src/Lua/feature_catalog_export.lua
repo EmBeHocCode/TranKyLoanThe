@@ -241,6 +241,17 @@ local function project(folder)
     local data = require("scripts/client_data")
     local result = {version=require("scripts/version").script}
     assert(result.version == "1.4.4199")
+    local skillJson
+    local marker=io.open(folder.."battle_skills.request","rb")
+    if marker then
+        local requestText=marker:read(3073) or ""
+        marker:close()
+        local key,ids=requestText:match("^([a-f0-9]+)\n([%d,]+)$")
+        if key==nonce and #requestText<=3072 then
+            local ok,value=pcall(function() return require("scripts/dev/battle_skills")(data,ids) end)
+            if ok then skillJson=value else result.battleSkillsUnavailable=true end
+        end
+    end
     -- The larger stage projection needs a separate opt-in for the same request.
     local opt=io.open(folder.."campaign_catalog.request","rb")
     if opt then
@@ -376,10 +387,14 @@ local function project(folder)
         if hasGear and next(arms) then projection.arms=arms end
         result.attributes=projection
     else result.attributesUnavailable=true end
-    if not (result.campaign or result.fragments or result.bags or result.equipment or result.levels or result.growth or result.evolution or result.attributes) then
+    if not (skillJson or result.campaign or result.fragments or result.bags or result.equipment or result.levels or result.growth or result.evolution or result.attributes) then
         result.error="no_verified_numeric_groups"
     end
     local payload = (cjson or require("cjson")).encode(result)
+    if skillJson then
+        assert(payload:sub(1,1)=="{" and payload:sub(-1)=="}")
+        payload=payload:sub(1,-2)..',"battleSkills":'..skillJson..'}'
+    end
     local output = assert(io.open(target .. ".tmp","wb"))
     assert(output:write(payload))
     assert(output:close())

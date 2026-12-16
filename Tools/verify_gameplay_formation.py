@@ -370,6 +370,11 @@ def verify(apk, assets):
         for icon in guide_icons:
             assert archive.read(icon) == (assets / "exported" / icon[len("assets/"):]).read_bytes()
         lua_files.extend(["content_manifest","content_assets"])
+        reader = "assets/scripts/dev/battle_skills.lua" in entries
+        assert reader == ("assets/res/database/skill.db" in entries)
+        if reader:
+            assert archive.read("assets/res/database/skill.db") == (assets / "assets/res/database/skill.db").read_bytes()
+            lua_files.append("dev/battle_skills")
         lua_files.extend(path[len("assets/scripts/"):-4] for path in entries
                          if path.startswith("assets/scripts/controllers/") and path.endswith(".lua"))
         sources = {name: archive.read(f"assets/scripts/{name}.lua").decode("utf-8") for name in lua_files}
@@ -391,10 +396,16 @@ def verify(apk, assets):
     for name, source in sources.items():
         runtime.execute(f'package.preload["scripts/{name}"] = assert(loadstring(...))', source)
     runtime.execute((Path(__file__).with_name("verify_gameplay_formation.lua")).read_text(encoding="utf-8"))
+    if reader:
+        assert json.loads(runtime.globals().skillFixture) == {"version": "1.4.4199", "battleSkills": [
+            dict(id=11,type=1,before=[41,41],after=[42],phases=[4000,6000],children=[12,12],
+                 initial=[[2,9],[2,-1.5]],growth=[[2,3]],executeCount=0),
+            dict(id=12,type=2,before=[],after=[],phases=[],children=[],initial=[],growth=[])]}
     print(json.dumps({"layout_byte_matches": len(packaged_layouts), "widget_contracts": len(LAYOUTS),
                       "portrait_png_signatures": len(portraits), "equipment_png_signatures": len(gear),
                       "complete_modules": len(list(modules.keys())), "item_png_signatures": len(icons),
                       "ui_audio_byte_matches": len(ui_audio), "guide_icon_byte_matches": len(guide_icons),
+                      "skill_reader_fixture": reader,
                       "lua_implementation": runtime.lua_implementation, "apk_entries_with_crc": len(entries)}))
 
 

@@ -342,3 +342,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - PARTIAL. C# nạp định nghĩa số theo revision, giữ thứ tự gốc và con trực tiếp, cấp buffer, tăng trưởng và thứ tự điều chỉnh. Kiểm ID, liên kết và rollback khi nhập sai. Không đổi DB người chơi.
 - 59/59 tại Build/Tests/20261216-121209058. Đối chiếu với LuaJIT trên 16 đầu vào tổng hợp, chưa có dữ liệu kỹ năng thật. Ma trận chỉ đổi scope:shared/game/battle/skill. Bản độc lập 2e87589 chưa chứa thay đổi này.
 - Tiếp theo kiểm hợp đồng reader cho bản chiếu số có giới hạn và điều kiện kích hoạt kỹ năng. CONFIG-01 và MSI-01 vẫn áp dụng.
+
+## A3.3 · 16/12/2026 · Reader Dev tùy chọn
+
+- PARTIAL. Sau 5cee714, thêm -SkillReader cho cùng client Dev. Lấy danh sách ID tường minh, đóng tập kỹ năng con, kiểm dạng số, giữ thứ tự và mảng rỗng. Không sao chép trường script. Không tự nhập kết quả.
+- Build/CampaignXP/Gameplay-main-unsigned.apk (0a16107bf787) có 3.860 mục. Gameplay-skills-unsigned.apk (cbe883a053d4) có 3.862 mục. Cả hai qua CRC, 78 layout khớp byte, 85 module và 53 hợp đồng widget. LuaJIT với dữ liệu thử đã kiểm JSON và nhánh từ chối. Chỉ cập nhật dòng scope:shared/game/dbReader. Chưa chạy reader native.
+- Tiếp tục đối chiếu điều kiện và hạn mức kích hoạt kỹ năng. Giữ CONFIG-01, APK-01 và MSI-01.

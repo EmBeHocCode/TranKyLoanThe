@@ -1469,9 +1469,12 @@ end
 -- In-memory Dev projection. No device, player records or real output files.
 local project=require("scripts/feature_catalog_export")
 local token=string.rep("a",32)
-local marker, campaignMarker, encoded, written, renamed
+local marker, campaignMarker, encoded, written, renamed, skillMarker
 local originalOpen, originalRename=io.open,os.rename
 io.open=function(path,mode)
+    if path=="fixture/battle_skills.request" and skillMarker then
+        return {read=function(_,n) return skillMarker:sub(1,n) end,close=function() end}
+    end
     if path=="fixture/campaign_catalog.request" and campaignMarker then
         return {read=function() return campaignMarker end,close=function() end}
     end
@@ -1655,5 +1658,46 @@ do
     assert(encoded.randomObservations[2].incomplete and not encoded.randomObservations[2].requirements)
     for _,id in ipairs({20003,20004,20005,30001,30002}) do assert(counts[id]==1) end
     campaign.project=originalProject
+end
+do
+    local oldIds,oldRow=data.ids,data.row
+    local reads=0
+    local row={id="11",type="1",pre_add_buffers="41,41",final_add_buffers="42",child_skill_id="12,12",
+        phase_coef="4000\\~6000",attribute_init="2|9,2|-1.5",attribute_grow="2|3",execute_count="0",
+        trigger_condition_lua="error('must not run')",private_field="omitted"}
+    data.ids=function(db,kind,...)
+        if db=="skill" then assert(kind=="skill"); return {11,12} end
+        return oldIds(db,kind,...)
+    end
+    data.row=function(db,kind,id)
+        if db~="skill" then return oldRow(db,kind,id) end
+        reads=reads+1
+        assert(kind=="skill" and (id==11 or id==12))
+        if id==11 then return row end
+        return {id="12",type="2",pre_add_buffers="",final_add_buffers="",child_skill_id="",
+            phase_coef="",attribute_init="",attribute_grow="",execute_count=""}
+    end
+    cjson.encode=function(obj) encoded=obj; return '{"version":"1.4.4199"}' end
+    for _,wrong in ipairs({string.rep("b",32).."\n11",token.."\n11\n",token.."\n11;"}) do
+        skillMarker=wrong
+        project(nil,"fixture/")
+        assert(reads==0 and not encoded.battleSkillsUnavailable and not written:find("battleSkills"))
+    end
+    skillMarker=token.."\n11,11"
+    project(nil,"fixture/")
+    if package.preload["scripts/dev/battle_skills"] then
+        assert(reads==2 and not encoded.battleSkillsUnavailable)
+        skillFixture=written
+        for key,invalid in pairs({id="12",type="4",phase_coef="9999",child_skill_id="99",
+            pre_add_buffers="1,,2",attribute_init="31|4",attribute_grow="2|1+2",execute_count="-1"}) do
+            local value=row[key]
+            row[key]=invalid
+            project(nil,"fixture/")
+            assert(encoded.battleSkillsUnavailable and not written:find("battleSkills") and encoded.bags,key)
+            row[key]=value
+        end
+    else
+        assert(encoded.battleSkillsUnavailable and reads==0)
+    end
 end
 io.open,os.rename=originalOpen,originalRename

@@ -5,6 +5,7 @@ param(
     [string]$ContentPack,
     [string]$UiPreviewReport,
     [switch]$Unsigned,
+    [switch]$SkillReader,
     [ValidateSet('arm64-v8a','armeabi-v7a')][string]$Abi = 'arm64-v8a'
 )
 . "$PSScriptRoot/Common.ps1"
@@ -16,5 +17,6 @@ if ($ServerCa) { $buildArgs += @('--server-ca',(Get-GamePath $ServerCa)) }
 if ($ContentPack) { $buildArgs += @('--content-pack',(Get-GamePath $ContentPack)) }
 if ($UiPreviewReport) { $buildArgs += @('--ui-preview-report',(Get-GamePath $UiPreviewReport)) }
 if ($Unsigned) { $buildArgs += '--unsigned' }
+if ($SkillReader) { $buildArgs += '--skill-reader' }
 & python @buildArgs
 if ($LASTEXITCODE -ne 0) { throw "Android build returned exit code $LASTEXITCODE." }

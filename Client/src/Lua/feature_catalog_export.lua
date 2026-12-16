@@ -137,19 +137,49 @@ local function growth(data)
     return result
 end
 
--- Only visit boxes actually referenced by the two growth variants. Candidates
--- are evidence for review, never auto-imported as authoritative directUse.
-local function growthChoices(data,tiers)
-    local seen,rows,skipped,observed={},{},0,{}
-    local function candidate(id)
-        local record=data.row("item","item_direct",id)
+-- Follow only referenced boxes. Retain each source even when multiple routes
+-- reach the same template. Evidence cannot enable directUse or a random drop.
+local function traceBoxes(data,result)
+    local queue,seen,rows,observed,random,unreadable={},{},{},{},{},{}
+    local function link(id,origin)
+        local kind=data.itemTable(id)
+        if kind~="item_direct" and kind~="item_randgift" then return end
+        if not seen[id] then
+            seen[id]={templateId=id,kind=kind,sources={}}
+            queue[#queue+1]=seen[id]
+        end
+        local sources=seen[id].sources
+        sources[#sources+1]=origin
+    end
+    local function candidate(node)
+        local id=node.templateId
+        local record=data.row("item",node.kind,id)
         local gates={}
-        for _,key in ipairs({"level","user_level_max","select_max_num","daily_limit","delay_day","link_target_id",
+        for _,key in ipairs({"level","user_level_max","use_level_min","use_level_max","select_max_num","daily_limit","delay_day","link_target_id",
             "limit_use","use_max_type","new_year_id","use_bag_ids","require_ids","time"}) do
-            if record[key] and record[key]~="" then gates[key]=tonumber(record[key]) or true end
+            local value=record[key]
+            if value and value~="" then
+                local n=tonumber(value)
+                gates[key]=n and n>=0 and n<=2147483647 and n==math.floor(n) and n or true
+            end
+        end
+        node.gates=gates
+        if node.kind=="item_randgift" then
+            random[#random+1]=node
+            if gates.require_ids and gates.require_ids~=0 then
+                local requirements={}
+                for _,pair in ipairs(data.fields(record.require_ids,",")) do
+                    local values=data.fields(pair,"|")
+                    assert(#values==2)
+                    requirements[#requirements+1]={templateId=number(values[1]),amount=number(values[2])}
+                end
+                node.requirements=requirements
+            end
+            return
         end
         local choice=record.choose and record.choose~="" and record.choose~="0" or false
-        observed[#observed+1]={templateId=id,gates=gates,choice=choice}
+        node.choice=choice
+        observed[#observed+1]=node
         if not choice then return end
         local row={templateId=id,bagInputLimit=number(data.row("current_config","current_config",1).bag_inputLimit),
             rewards={},gates=gates}
@@ -159,19 +189,39 @@ local function growthChoices(data,tiers)
             row.rewards[#row.rewards+1]=reward
         end
         rows[#rows+1]=row
+        for index,p in ipairs(row.rewards) do
+            if p.type==4 then link(p.templateId,{kind="choice",id=id,index=index-1}) end
+        end
     end
-    for _,tier in ipairs(tiers.rows) do
-        for _,bundle in ipairs({tier.reward,tier.rewardAfter}) do
+    for _,tier in ipairs(result.growth and result.growth.rows or {}) do
+        for variant,bundle in ipairs({tier.reward,tier.rewardAfter}) do
             for _,p in ipairs(bundle) do
-                local id=p.templateId
-                if p.type==4 and id>20000 and id<=30000 and not seen[id] then
-                    seen[id]=true
-                    if not pcall(candidate,id) then skipped=skipped+1 end
-                end
+                if p.type==4 then link(p.templateId,{kind="growth",id=tier.id,after=variant==2}) end
             end
         end
     end
-    return #rows>0 and rows or nil,skipped,#observed>0 and observed or nil
+    for _,m in ipairs(result.campaign and result.campaign.milestones or {}) do
+        link(m.itemId,{kind="campaign",id=m.chapters})
+    end
+    for _,recipe in ipairs(result.fragments or {}) do
+        if recipe.kind=="item" then link(recipe.targetId,{kind="fragment",id=recipe.sourceId}) end
+    end
+    -- Iterative walk handles cycles without recursion. Each ID is read once.
+    local cursor,skipped=1,0
+    while cursor<=#queue do
+        local node=queue[cursor]
+        if not pcall(candidate,node) then
+            if node.kind=="item_direct" then skipped=skipped+1 end
+            node.incomplete=true
+            unreadable[#unreadable+1]={templateId=node.templateId,sources=node.sources}
+        end
+        cursor=cursor+1
+    end
+    if #rows>0 then result.choiceCandidates=rows end
+    if #observed>0 then result.directObservations=observed end
+    if #random>0 then result.randomObservations=random end
+    if #unreadable>0 then result.incompleteBoxes=unreadable end
+    result.choiceSkipped=skipped
 end
 
 local function project(folder)
@@ -202,7 +252,6 @@ local function project(folder)
     if hasBags then result.bags=bagRules else result.bagsUnavailable=true end
     local hasGrowth, tiers=pcall(growth,data)
     if hasGrowth then result.growth=tiers else result.growthUnavailable=true end
-    if hasGrowth then result.choiceCandidates,result.choiceSkipped,result.directObservations=growthChoices(data,tiers) end
     local heroes, targets = {}, {}
     local linked = pcall(function()
         local ids = data.ids("item","item_soul")
@@ -249,6 +298,7 @@ local function project(folder)
     end)
     if #groups>0 then result.fragments,result.fragmentGroups=fragments,groups
     else result.fragmentsUnavailable=true end
+    traceBoxes(data,result)
     local attributes=require("scripts/hero_attributes")
     local hasAttributes,projection=pcall(attributes.interface)
     local gear,arms = {},{}

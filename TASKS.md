@@ -267,3 +267,8 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - Release 0 lỗi và 0 cảnh báo. 50/50 test tại Build/Tests/20261216-102354946. Kiểm JVM → HTTP → SQLite. 7 ca HTTP dùng cấu hình tổng hợp khớp CopyData, CopyInfoDataController và CopySelectPanel qua LuaJIT. Đã sửa trường hợp chỉ có chương 1000. GET không phát thưởng.
 - Build/CampaignV4/Gameplay-V4-chapters-r4-unsigned.apk có 3.849 mục CRC. SHA-256 bắt đầu bằng 8891b67b74fcd15b, GameServer.Host.dll 841e6a97e9941989, GameServer.Modules.dll 3b2aebe1167da996, revision campaign thử e8a6c09cacb73f32. 3.538 dòng ma trận giữ thứ tự.
 - Tiếp theo xác minh nguồn hộp thưởng và điều kiện dùng qua reader. Chưa có config thật, lượt và chiến báo hợp lệ. Chưa ký, chưa thao tác MSI hay triển khai. Cần quyền MSI, backup mới, thử rollback và đối chiếu revision trước khi đổi host.
+
+### XII.2–3 · Nguồn hộp và tướng
+
+- APK mới nhất trong Build/CampaignV4 là Gameplay-V4-sources-unsigned.apk, SHA-256 9e591f5b285398c5f9c25a40c8197b9e1a864d59ea3b46437aa74c086907fb40. Chỉ thay feature_catalog_export.lua so với r4. Giữ server b8eac57 và schema 013 thử. 3.849 mục CRC, 84 module, 78 layout và 51 nhóm widget mô phỏng đạt.
+- Bộ đọc lần theo hộp từ quà tăng cấp, mốc phụ bản, ghép mảnh và lựa chọn lồng nhau. Fixture kiểm hộp lặp, thiếu dòng, sai điều kiện, tách nguồn và prototype tướng. Không ghi quyền sở hữu. Còn đối chiếu catalog thực qua reader được phép, xác minh phần thưởng cố định và quy tắc ngẫu nhiên trước khi nối nhận và dùng.

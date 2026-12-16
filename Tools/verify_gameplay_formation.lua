@@ -1262,9 +1262,12 @@ end
 -- In-memory Dev projection. No device, player records or real output files.
 local project=require("scripts/feature_catalog_export")
 local token=string.rep("a",32)
-local marker, encoded, written, renamed
+local marker, campaignMarker, encoded, written, renamed
 local originalOpen, originalRename=io.open,os.rename
 io.open=function(path,mode)
+    if path=="fixture/campaign_catalog.request" and campaignMarker then
+        return {read=function() return campaignMarker end,close=function() end}
+    end
     if path=="fixture/gameplay_catalog.request" and marker then
         return {read=function() return marker end,close=function() end}
     end
@@ -1402,4 +1405,47 @@ data.row=function(db,kind,id)
 end
 project(nil,"fixture/")
 assert(encoded.bags and encoded.equipment and encoded.fragmentsUnavailable and not encoded.fragments)
+-- Campaign and recipe boxes remain traceable without growth. A broken drop,
+-- repeated ID or cyclic choice must never create an executable reward rule.
+do
+    local campaign=require("scripts/campaign")
+    local originalProject=campaign.project
+    local counts={}
+    campaign.project=function()
+        return {milestones={{chapters=3,itemId=20003,icon=1},{chapters=4,itemId=30001,icon=2}}}
+    end
+    data.row=function(db,kind,id)
+        if kind=="activity" then error("growth unavailable") end
+        if kind=="item_direct" or kind=="item_randgift" then
+            counts[id]=(counts[id] or 0)+1
+            if id==20003 then return {choose="4|20004|1,4|30001|2,5|500|1"} end
+            if id==20004 then return {choose="4|20003|1,4|30002|1,4|20005|1"} end
+            if id==30001 then return {use_level_min="1",use_level_max="60",require_ids="10010|2,10012|1",
+                private_field="omitted"} end
+            if id==30002 then return {require_ids="invalid"} end
+            error("missing row")
+        end
+        local row=originalRow(db,kind,id)
+        if kind=="item_normal" and id==1 then row.composite_after="20003" end
+        return row
+    end
+    campaignMarker=string.rep("b",32)
+    project(nil,"fixture/")
+    assert(not encoded.campaign and not encoded.growth and encoded.directObservations[1].sources[1].kind=="fragment")
+    counts={}
+    campaignMarker=token
+    project(nil,"fixture/")
+    assert(encoded.campaign and encoded.growthUnavailable and not encoded.directUse and not encoded.randomDrops)
+    assert(#encoded.choiceCandidates==2 and #encoded.randomObservations==2 and #encoded.incompleteBoxes==2)
+    local origins=encoded.directObservations[1].sources
+    assert(#origins==3 and origins[1].kind=="campaign" and origins[1].id==3 and origins[2].kind=="fragment")
+    assert(origins[3].kind=="choice" and origins[3].id==20004 and origins[3].index==0)
+    assert(encoded.choiceCandidates[1].rewards[3].prototypeId==501 and encoded.choiceSkipped==1)
+    local random=encoded.randomObservations[1]
+    assert(#random.sources==2 and random.gates.use_level_max==60 and random.requirements[1].amount==2)
+    assert(random.requirements[2].templateId==10012 and not random.private_field and not random.gates.private_field)
+    assert(encoded.randomObservations[2].incomplete and not encoded.randomObservations[2].requirements)
+    for _,id in ipairs({20003,20004,20005,30001,30002}) do assert(counts[id]==1) end
+    campaign.project=originalProject
+end
 io.open,os.rename=originalOpen,originalRename

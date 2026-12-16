@@ -53,7 +53,7 @@ GAMEPLAY_SLICES = {
     "panel:bagItemPanel": "Fixed, batch, choice, timer and fragment guide callbacks tested. Stale fragment revision refreshes the bag. Sale and native UI pending.",
     "panel:baseItemBatchUsePanel": "Original batch callbacks and edit box wired. Cancel, bounds, replay, overflow and restart tested with synthetic rules. Native keyboard pending.",
     "panel:bagItemChoosePanel": "Original panel and cell selection, quantity input and zero-based callback tested in LuaJIT. Mismatched options are view only. Real choices and native render pending.",
-    "operation:item-use": "Fixture JVM and HTTP checks cover ordered rewards, lot ownership, delay, expiry, daily single use, receipt replay and restart. Daily batch semantics unknown.",
+    "operation:item-use": "Fixture JVM and HTTP checks cover ordered rewards, lot ownership, delay, expiry, daily single use, receipt replay and restart. Lua traces referenced growth, chapter, recipe and nested boxes without granting them. Daily batch and random drops unknown.",
     "panel:bagSoulPanel": "Formation marker, soul source guide, bag space and expansion. JVM verified one hero from fragments and receipt replay on fixtures.",
     "scope:base/bag": "Three recipe families, VIP 0 expansion, single, batch, choice and timed lots tested with fixtures. Actual prices, quantities and drops unavailable.",
     "panel:bagArmPanel": "Equipment, fragment guide, expansion and shared arm detail. Read-only source without a server recipe. Native render pending.",

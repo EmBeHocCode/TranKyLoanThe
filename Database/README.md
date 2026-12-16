@@ -54,10 +54,16 @@ Bản chiếu reader chỉ cung cấp số liệu. Cần chính sách `manualIte
 
 Trong growth, type 35 dùng một khung sự kiện có ID trong avatar_box và frameClass 3. Type 995 dùng cho hiển thị. UserData.addActHeadFrameId đổi khung trùng qua recycle_item. Chỉ tính tiền hoặc stack được hỗ trợ. Thiếu quy đổi thì chặn cả mốc. Đọc khung và revision cùng snapshot, xác minh lại revision dưới khóa ghi. Không suy ra quyền VIP hay Top King từ ID.
 
-GET `/api/local-dev/v1/inventory/bag` trả revision, useRevision, useMax và batch. POST `/api/local-dev/v1/inventory/use` nhận templateId, count, revision, configRevision bằng useRevision và requestId. Bảng config direct_use_rules dùng nhóm directUse đã duyệt. Chế độ fixedUnrestricted chỉ dành cho vật phẩm cố định không có điều kiện khác ngoài minimumLevel, maximumLevelExclusive, limitUse và useBagIds. BagItemProxy.calcuUseMax đặt trần 99.999 cho nhánh thường. Không tự cấp quy tắc từ ID. Chưa có danh sách phần thưởng thật.
+GET `/api/local-dev/v1/inventory/bag` trả revision, useRevision, useMax và batch. POST `/api/local-dev/v1/inventory/use` nhận templateId, count, revision, configRevision bằng useRevision và requestId. Bảng config direct_use_rules dùng nhóm directUse đã duyệt. Chế độ fixedUnrestricted chỉ dành cho vật phẩm cố định có điều kiện cấp, limitUse, useBagIds và các giới hạn thời gian đã kiểm chứng. BagItemProxy.calcuUseMax đặt trần 99.999 cho nhánh thường. Không tự cấp quy tắc từ ID. Chưa có danh sách phần thưởng thật.
 
-Tận dụng bảng V4 hiện có. Trừ kho trong asset_changes, ghi biên nhận asset_receipts và cộng tiền hoặc vật phẩm thường qua reward_grants và economy_entries cùng transaction. Không thêm bảng người chơi. Chưa hỗ trợ EXP, quà ngẫu nhiên, thời hạn hay hạn mức ngày.
+Tận dụng bảng V4 hiện có. Trừ kho trong asset_changes, ghi biên nhận asset_receipts và cộng tiền hoặc vật phẩm thường qua reward_grants và economy_entries cùng transaction. Chưa hỗ trợ EXP và quà ngẫu nhiên.
 
 Với mode `choice`, rewards là danh sách có thứ tự. BagItemPanel chuyển ô đầu thành choiceIndex 0. Giới hạn số hộp bằng giá trị nhỏ nhất của số lượng sở hữu, bagInputLimit và selectMaxNum nếu có. useBagIds 1 và 2 tương ứng túi tướng và trang bị. Kiểm khi đọc và kiểm lại dưới khóa ghi. Tướng và trang bị ghi từng instance trong asset_changes. Chỉ dùng prototype hoặc cấp trang bị do cấu hình cung cấp. Gửi lại cùng requestId với lựa chọn khác bị từ chối. Các tham số tùy chọn được bỏ khi null để giữ tương thích với biên nhận cũ.
 
 Reader chỉ chiếu các hộp được tham chiếu trong hai biến thể quà tăng cấp, không duyệt toàn bộ item_direct. choiceCandidates không kích hoạt phát quà. Chưa có quy tắc thật được duyệt. Cấu hình thử chỉ dùng trong Build/ChoiceV4.
+
+### V4 · 012-inventory-timing.sql
+
+- inventory_lots giữ chủ sở hữu, mẫu, số lượng, thời điểm nhận và hạn tuyệt đối theo giây Unix, liên kết reward_grants. Lô hết số lượng vẫn giữ lịch sử. Nguồn cấp hiện có gồm quà tăng cấp và sản phẩm ghép cần delayDays. Không gộp với inventory_stacks hay tự đặt ngày cho stack cũ.
+- GET inventory/bag trả level, serverTime, lotId, acquiredAt, expireTime, unlockAt, dailyLimit, dailyRemaining và useBlock. POST inventory/use chọn đúng lotId nếu có. SQLite ghi trừ đúng lô, asset_changes, biên nhận và thưởng cùng transaction. Giờ lấy từ server. Chặn khi expireTime nhỏ hơn giờ hiện tại. Không suy ra hạn từ trường time hiển thị.
+- item_daily_uses tính một lượt mỗi biên nhận dùng đơn với dailyLimit và limitUse=true, cộng theo nhân vật và mẫu, đổi ngày lúc 00 giờ UTC+8. Chưa xác minh cách tính cho batch hoặc choice nên từ chối hai kết hợp đó khi nạp config. Không xóa lượt ngày cũ. Các trường mới không có giá trị được bỏ khỏi dấu nhận diện yêu cầu cũ.

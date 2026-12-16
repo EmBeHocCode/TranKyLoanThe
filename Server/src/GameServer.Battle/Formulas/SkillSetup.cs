@@ -45,6 +45,7 @@ namespace TranKyLoanThe.GameServer.Battle
     public sealed class PreparedSkill
     {
         public int Id { get; }
+        public int Type { get; }
         public int Level { get; }
         public int ExecuteCount { get; }
         public TriggerState? Trigger { get; }
@@ -56,6 +57,7 @@ namespace TranKyLoanThe.GameServer.Battle
         {
             definition.Validate();
             Id=definition.Id;
+            Type=definition.Type;
             Level=input.Level;
             if (Level<1 || input.Id!=Id) throw new ArgumentException("Invalid skill identity or level.");
             ExecuteCount=definition.ExecuteCount??9999;

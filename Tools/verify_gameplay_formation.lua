@@ -73,6 +73,32 @@ cjson = {decode = function(value) return value end}
 local data = require("scripts/client_data")
 local nativeRow=data.row
 do
+    local oldManager,oldTolua=CConfigurationManager,tolua
+    local function array(...)
+        local values={...}
+        return {count=function() return #values end,objectAtIndex=function(_,i)
+            return {getCString=function() return assert(values[i+1]) end}
+        end}
+    end
+    local header="is_oppose_debuff,phase_coef\\~0,array"
+    local tbl={getColumnName=function() return array("id","type","babeltime") end,
+        getRowById=function(_,id)
+            if id=="0" then return array("0","",header) end
+            return array("11","3","0,4000\\~6000")
+        end}
+    tolua={cast=function(value) return value end}
+    CConfigurationManager={sharedConfigurationManager=function() return {getTable=function() return tbl end} end}
+    local handlers={}
+    local row=nativeRow("skill","skill",11,handlers)
+    assert(row.phase_coef=="4000,6000" and row.is_oppose_debuff=="0" and handlers.is_oppose_debuff=="0")
+    assert(handlers.type=="" and handlers.phase_coef=="array" and not row.handlers)
+    header="is_oppose_debuff,phase_coef\\~0"
+    handlers={}
+    nativeRow("skill","skill",11,handlers)
+    assert(not handlers.is_oppose_debuff)
+    CConfigurationManager,tolua=oldManager,oldTolua
+end
+do
     local manifest=require("scripts/content_manifest")
     local assets=require("scripts/content_assets")
     local node=widget()
@@ -1671,13 +1697,15 @@ do
         if db=="skill" then assert(kind=="skill"); return {11,12} end
         return oldIds(db,kind,...)
     end
-    data.row=function(db,kind,id)
+    local handler
+    data.row=function(db,kind,id,handlers)
         if db=="fightBaseData" then
             assert(kind=="target" and id==tonumber(targetRow.id))
             return targetRow
         end
         if db~="skill" then return oldRow(db,kind,id) end
         reads=reads+1
+        handlers.is_oppose_debuff=handler
         assert(kind=="skill" and (id==11 or id==12))
         if id==11 then return row end
         return {id="12",type="2",pre_add_buffers="",final_add_buffers="",child_skill_id="",
@@ -1712,6 +1740,16 @@ do
         targetRow.range=string.rep("0,",40).."1"..string.rep(",0",40)
         project(nil,"fixture/")
         targetFixture=written
+        handler="0"
+        row.is_oppose_debuff=""
+        project(nil,"fixture/")
+        assert(written:find('"opposeDebuff":0'))
+        row.is_oppose_debuff="0"
+        project(nil,"fixture/")
+        assert(written:find('"opposeDebuff":1'))
+        handler="script"
+        project(nil,"fixture/")
+        assert(not written:find('"opposeDebuff"'))
         for key,bad in pairs({range="1,2",special="25",number="-1",base_target_area="6",type="3"}) do
             local previous=targetRow[key]
             targetRow[key]=bad

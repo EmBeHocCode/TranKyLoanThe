@@ -108,6 +108,8 @@ Với kỹ năng loại 3, chỉ thêm `trigger` khi cả `trigger_condition_lua
 
 Khối `trigger.target` theo bảng target của fightBaseData gồm `id`, `type` 1 hoặc 2, `area` 1–4 hoặc 7–10, `removeCaster` 0 hoặc 1, `special` 0–21, `number` tùy chọn và `range` rỗng hoặc 81 số nhị phân. Chỉ dùng ID 101 mặc định nếu trường phạm vi có mặt và rỗng. Một ID phải có cùng định nghĩa trong toàn bộ lần nhập. Không tự suy ra quy tắc từ ID. Bản Dev -SkillReader kèm cả skill.db và fightBaseData.db. Bản mặc định không đóng gói hai bảng này.
 
+`trigger.opposeDebuff` là kết quả kiểm điều kiện Lua. Khi reader xác nhận dùng bộ chuyển đổi mặc định, ô rỗng thành nil nên xuất 0, giá trị số kể cả 0 đều cho kết quả 1. Nếu thiếu bằng chứng, bỏ trường này. Khi đang bị cấm kích hoạt mà thiếu dữ liệu, server dừng trước khi lấy số ngẫu nhiên. Số lượt né bắt buộc chỉ nhận đầu vào đã xác minh. Không lấy giá trị chưa đọc được làm số lượt vô hạn.
+
 Chỉ dùng trạng thái từng trận. Không ghi bộ đếm vào Player DB. BindRanges chọn một lần theo thứ tự đầu đợt và giữ đúng đối tượng vai trò. Thiếu phạm vi sẽ chặn bước này. Hệ thống gọi phải cung cấp thứ tự chủ sở hữu, dữ liệu đội đối thủ, trạng thái buff và RNG. Kiểm thử dùng đội tổng hợp. Chưa tự tạo các đầu vào này từ trận thật.
 
 ### EXP chủ tướng sau thắng ải thường

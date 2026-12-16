@@ -178,7 +178,7 @@ public sealed class OwnedAssetTests
         }
         Assert.Equal(committed,target.Read().Revision);
         const string trigger="""
-            "type":3,"trigger":{"condition":9,"damageType":1,"roundLimit":1,"revive":0,"motion":0,"target":{"id":101,"type":1,"area":1,"removeCaster":0,"range":[]}}
+            "type":3,"trigger":{"condition":9,"damageType":1,"roundLimit":1,"revive":0,"motion":0,"opposeDebuff":0,"target":{"id":101,"type":1,"area":1,"removeCaster":0,"range":[]}}
             """;
         var numeric=firstSkill.Replace("\"type\":1",trigger)+","+childSkill;
         ImportSkills(numeric);
@@ -191,6 +191,7 @@ public sealed class OwnedAssetTests
             numeric.Replace("\"roundLimit\":1","\"roundLimit\":-1"),numeric.Replace("\"motion\":0","\"motion\":2"),
             numeric.Replace("\"motion\":0","\"script\":1"),numeric.Replace("\"damageType\":1,",""),
             numeric.Replace("\"id\":101","\"id\":103"),numeric.Replace("\"range\":[]","\"range\":[1]"),
+            numeric.Replace("\"opposeDebuff\":0","\"opposeDebuff\":2"),
             numeric.Replace("\"area\":1","\"area\":5"),numeric.Replace("\"type\":2",trigger.Replace("\"area\":1","\"area\":2"))})
         {
             Assert.Throws<InvalidDataException>(()=>ImportSkills(invalid));

@@ -34,8 +34,6 @@ local function attributes(data,raw)
     return array(pairs)
 end
 
--- Do not approximate a scripted condition with the default success chance.
--- Missing script columns are also insufficient evidence for a numeric rule.
 local function targetRule(data,row)
     local id=row.trigger_target_range=="" and 101 or integer(row.trigger_target_range,1)
     local rule=data.row("fightBaseData","target",id)
@@ -56,7 +54,9 @@ local function targetRule(data,row)
         id,kind,area,remove,special,count,array(mask))
 end
 
-local function numericTrigger(data,row)
+-- Do not approximate a scripted condition with the default success chance.
+-- Missing script columns are also insufficient evidence for a numeric rule.
+local function numericTrigger(data,row,handlers)
     if row.trigger_condition_lua~="" or row.act_success_lua~="" then return "" end
     local event=integer(row.trigger_condition,1)
     local damage=row.damage_type=="" and 0 or integer(row.damage_type,0)
@@ -64,9 +64,16 @@ local function numericTrigger(data,row)
     assert(revive<=1)
     local motion=row.motion_id=="" and 0 or (integer(row.motion_id,0) and 1)
     local limit=row.round_execute=="" and "" or ',"roundLimit":'..integer(row.round_execute,0)
+    local override=""
+    local handler=handlers.is_oppose_debuff
+    if handler=="" or handler=="0" then
+        -- BaseDBReader.convert maps empty to nil. Numeric zero is truthy in Lua.
+        if row.is_oppose_debuff=="" then override=',"opposeDebuff":0'
+        elseif tonumber(row.is_oppose_debuff) then override=',"opposeDebuff":1' end
+    end
     local ok,target=pcall(targetRule,data,row)
     return string.format(',"trigger":{"condition":%d,"damageType":%d,"revive":%d,"motion":%d%s%s}',
-        event,damage,revive,motion,limit,ok and target or "")
+        event,damage,revive,motion,limit..override,ok and target or "")
 end
 
 return function(data,requested)
@@ -83,7 +90,8 @@ return function(data,requested)
     for _,id in ipairs(data.ids("skill","skill")) do known[id]=true end
     for _,id in ipairs(queue) do
         assert(known[id])
-        local row=data.row("skill","skill",id)
+        local handlers={}
+        local row=data.row("skill","skill",id,handlers)
         assert(integer(row.id,1)==id)
         local kind=integer(row.type,1)
         assert(kind==1 or kind==2 or kind==3 or kind==5)
@@ -107,7 +115,7 @@ return function(data,requested)
         if row.execute_count~="" then limit=',"executeCount":'..integer(row.execute_count,0) end
         local trigger=""
         if kind==3 then
-            local supported,numeric=pcall(numericTrigger,data,row)
+            local supported,numeric=pcall(numericTrigger,data,row,handlers)
             if supported then trigger=numeric end
         end
         records[id]='{"id":'..id..',"type":'..kind..limit..trigger..

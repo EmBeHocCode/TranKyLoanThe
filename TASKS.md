@@ -65,7 +65,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | VII.1 | Tổ chức khu vực Battle và Formulas | COMPLETED | LuaBattleMath trong Formulas, prototype trong phạm vi riêng. |
 | VII.2 | Models/Attributes/Skills/Buffs/Targets/Effects/TurnSystem/Random/Simulation/Reports/Replay | PARTIAL | Công thức có bằng chứng đã giữ. Các nhóm mô phỏng đầy đủ chờ dữ kiện theo XII. |
 | VII.2a | Models/Attributes/Formulas | PARTIAL | Mô hình thử cô lập, các hàm đã xác minh ở Formulas. Hợp nhất toàn bộ thuộc tính và snapshot chờ catalog. |
-| VII.2b | Skills/Buffs/Targets/Effects | PARTIAL | Đã thử khởi tạo, kích hoạt và chọn mục tiêu bằng dữ liệu tổng hợp. Chưa có đủ config thật, thứ tự buff và ca xác minh từng nguồn hiệu ứng. |
+| VII.2b | Skills/Buffs/Targets/Effects | PARTIAL | Đã thử khởi tạo, kích hoạt, chọn mục tiêu, cấm đánh và né bắt buộc bằng dữ liệu tổng hợp. Chưa có đủ config thật, thứ tự buff và ca xác minh từng nguồn hiệu ứng. |
 | VII.2c | TurnSystem/Random/Simulation | PARTIAL | Đối chiếu 7.168 lần sinh số với lib.RandomSeed. RNG dùng chung khi chọn mục tiêu, xét kích hoạt và đánh trúng. Chưa có trace toàn trận để đối chiếu. |
 | VII.2d | Reports/Replay | PARTIAL | Lưu mã trận, SHA-256, sao và chi phí cho kết quả thắng do server cấp. API chỉ đọc lịch sử của chủ sở hữu. Chưa có nguồn chiến báo thật, xác thực hoặc phát lại. |
 | VII.3 | Bảo toàn thứ tự tính, làm tròn, RNG và chạy lại 20 ca LuaJIT | COMPLETED | Script `RunTests.ps1 -LuaParity` tái tạo JSON và chạy BattleTests đạt. |
@@ -366,3 +366,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - PARTIAL. Sau 9787261, BattleRandom nhận seed 32 bit không dấu theo chỉ số đội địch từ 1. Đối chiếu SHA-256 chuỗi thứ tự, trạng thái, cận, nhãn và giá trị của 7 × 1.024 lần lấy số với lib.RandomSeed trong LuaJIT. Kiểm độ dài và sai khác khi chạy lại. Chưa có nguồn arrSeed của trận thật.
 - Ca tổng hợp dùng chung một luồng cho R_2, R_5 và R_7. Build/Tests/20261216-123352883 đạt 65/65, host thử 5107 đã dừng. Ma trận chỉ đổi scope:shared/lib. Không dùng RNG chiến đấu để phát thưởng hoặc xác thực kết quả.
 - Tiếp theo kiểm điều kiện buff có thể chặn hàng đợi, nối phần đủ bằng chứng với SkillTriggers. Chưa đủ điều kiện xác minh trận hoàn chỉnh hoặc triển khai thật.
+
+## VII.2b và XII.9 · 16/12/2026 · Cấm đánh và né bắt buộc
+
+- PARTIAL. Sau d3408de, đối chiếu 21 bước với LuaJIT trên hiệu ứng tổng hợp. Kiểm cộng dồn, kích hoạt lại, gỡ, ưu tiên lớp né, bỏ qua né và giới hạn lượt. Đã nối với xét đánh trúng và hàng đợi kích hoạt. Reader chỉ chiếu cờ bỏ qua cấm khi biết cách chuyển kiểu.
+- Build/Tests/20261216-123933773 đạt 67/67, host thử 5107 đã dừng. Gameplay-gate-unsigned.apk (35f8a7f3f566) và Gameplay-buffs-unsigned.apk (fb44f1e96a2c) qua CRC, 78 layout và 53 hợp đồng widget. Chỉ đổi trạng thái công khai scope:shared/game/battle/buffs. Chưa ký, mở MSI hay thay host chính.
+- Tiếp theo nối dữ liệu buff với catalog theo ID, điều kiện và vòng đời đã xác minh. CONFIG-01 vẫn thiếu định mức thật, thứ tự hiệu ứng và chiến báo. Bản độc lập 2e87589 chưa có các thay đổi kỹ năng.

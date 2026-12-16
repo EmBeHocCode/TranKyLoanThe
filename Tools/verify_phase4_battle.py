@@ -364,14 +364,76 @@ streams=[]
 for seed in (0,1,100000,123456789,2147483647,2147483648,4294967295):
     encoded=random_trace(seed,1024)
     streams.append([seed,1024,hashlib.sha256(encoded).hexdigest()])
+buff_vm=LuaRuntime(encoding=None)
+def slices(path,methods):
+    src=(args.assets/'game'/(path+'.lua')).read_bytes()
+    return b'\n'.join(re.search(rb'^(?:local )?function '+name.encode()+rb'\(.*?^end\b',src,re.M|re.S)[0]
+                      for name in methods)
+buff_vm.execute(slices('battle/fight/FightRole',['initBuffStates','checkBuffStates']))
+buff_vm.execute(b'roleCheck=checkBuffStates')
+buff_vm.execute(slices('battle/fight/FightOperateLogic',['checkBuffStates']))
+buff_vm.execute(slices('battle/buffs/manualBuffs/BasicBuff',['changeState','runBuff','removeBuff','removeAndCleanup']))
+buff_vm.execute(b'super={runBuff=runBuff,removeBuff=removeBuff}')
+buff_vm.execute(b'local BUFF_STATE_KEY="is_force_dodge"\n'+
+    slices('battle/buffs/manualBuffs/BuffForceDodge',['runBuff','removeBuff','onForceDodgeTriggered']))
+buff_vm.execute(slices('manager/BuffManager',['_removeBuffFromHero','removeBuffByID']))
+buff_vm.execute(slices('battle/unit/UnitCalculator',['isHitTheTarget']))
+state_step=buff_vm.execute(b"""
+IS_SERVER=true
+local function noop() end
+FightUtils={fightLog=noop,fightTagLog=noop}
+removeBuffFromVisibleQue=noop
+releaseBuffCount=noop
+g={buffManager={removeBuffByID=removeBuffByID}}
+local hero={hid=1,checkBuffStates=roleCheck,changeBuffStateByProto=noop,realCom_atk={},realAngry_atk={}}
+initBuffStates(hero)
+_FIGHTLOGIC={getHeroByID=function() return hero end}
+config={max_absolute_hit=10000}
+Scale=10000
+local rolls=0
+fightRandomSeed={next=function(_,lo,hi,tag) assert(tag=='R_11') rolls=rolls+1 return 0 end}
+local function gate(skill) return checkBuffStates({},hero,skill) and 1 or 0 end
+return function(op,key,value)
+    local hit=-1
+    if op=='add' or op=='dodge' then
+        local dodge=op=='dodge'
+        local data={id=key,effect_state=dodge and 163 or 1}
+        if dodge and value>=0 then data.effect_data=value end
+        local state=dodge and {is_force_dodge=1} or {is_ban_com_atk=1,is_ban_rage_atk=value,is_ban_trig_atk=1}
+        local buff={RunNum=0,key_id=key,buffData=data,hero=hero,_effectStateConfig=state,
+            changeAttribute=noop,changeState=changeState,getEffectData=function() return value end,
+            runBuff=dodge and runBuff or super.runBuff,removeBuff=dodge and removeBuff or super.removeBuff,
+            removeAndCleanup=removeAndCleanup,onForceDodgeTriggered=dodge and onForceDodgeTriggered or nil}
+        hero.buffsArray[key]=buff
+        table.insert(hero.buffsList,buff)
+        buff:runBuff()
+    elseif op=='repeat' then hero.buffsArray[key]:runBuff()
+    elseif op=='remove' then removeBuffByID(hero,key)
+    else
+        local attacker={getAttr=function(_,k) return k==216 and 10000 or 0 end}
+        local target={hid=1,getAttr=function() return 0 end}
+        hit=isHitTheTarget({},attacker,target,{record={skip_dodge=value}}) and 1 or 0
+    end
+    local states=hero.buffStates
+    return states.is_ban_com_atk,states.is_ban_rage_atk,states.is_ban_trig_atk,states.is_force_dodge,
+        #hero.buffsList,gate(hero.realCom_atk),gate(hero.realAngry_atk),gate({record={type=3}}),
+        gate({record={type=3,is_oppose_debuff=0}}),hit,rolls
+end
+""")
+actions=[('add',1,2),('repeat',1,0),('add',2,0),('remove',1,0),('remove',2,0),('remove',2,0),
+         ('dodge',3,2),('dodge',4,1),('hit',0,1),('hit',0,0),('repeat',3,0),('hit',0,0),
+         ('hit',0,0),('hit',0,0),('dodge',5,-1),('hit',0,0),('hit',0,0),('remove',5,0),
+         ('dodge',6,0),('hit',0,0),('hit',0,0)]
+buffs=[[op,key,value,*state_step(op.encode(),key,value)] for op,key,value in actions]
 with args.output.open('x',encoding='utf8') as file:
     json.dump({'data_kind':'synthetic_inputs_original_luajit_outputs','cases':cases,
                'power':{'terms':terms,'expected':fc},'chapterStars':stars,'endings':endings,
                'playerProgress':progress,'skillSetup':skills,'triggerEvents':triggers,'targetSelection':targets,
-               'randomStreams':streams},file,indent=2)
+               'randomStreams':streams,'buffStates':buffs},file,indent=2)
     file.write('\n')
 print(f'{len(cases)+1} formula cases, {len(stars)} chapter transitions, {len(endings)} endings, {len(progress)} player EXP cases')
 print(f'{len(skills)} skill initialization cases with synthetic rows')
 print(f'{len(triggers)} consecutive trigger events with synthetic teams')
 print(f'{len(targets)} target selection cases with synthetic roles')
 print(f'{len(streams)} streams of 1024 original LuaJIT draws')
+print(f'{len(buffs)} buff transitions with synthetic effect data')

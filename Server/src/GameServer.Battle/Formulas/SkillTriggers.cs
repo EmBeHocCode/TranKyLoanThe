@@ -12,13 +12,14 @@ namespace TranKyLoanThe.GameServer.Battle
         public int? RoundLimit { get; set; }
         public int? Revive { get; set; }
         public int? Motion { get; set; }
+        public int? OpposeDebuff { get; set; }
         public TargetRule? Target { get; set; }
 
         internal void Validate(int type)
         {
             Target?.Validate();
             if (type!=3 || Condition<=0 || DamageType is null or <0 || RoundLimit<0 ||
-                Revive is not (0 or 1) || Motion is not (0 or 1))
+                Revive is not (0 or 1) || Motion is not (0 or 1) || OpposeDebuff is <0 or >1)
                 throw new ArgumentException("Incomplete numeric trigger.");
         }
     }
@@ -28,6 +29,7 @@ namespace TranKyLoanThe.GameServer.Battle
         internal readonly int Condition, DamageType, RoundLimit;
         internal readonly bool Revive, Motion;
         internal readonly TargetRule? Target;
+        internal readonly int? OpposeDebuff;
         public int Remaining { get; internal set; }
         public int? LastRound { get; internal set; }
         public int RoundUses { get; internal set; }
@@ -41,6 +43,7 @@ namespace TranKyLoanThe.GameServer.Battle
             Revive=rule.Revive==1;
             Motion=rule.Motion==1;
             Target=rule.Target;
+            OpposeDebuff=rule.OpposeDebuff;
             Remaining=count;
         }
     }
@@ -50,6 +53,7 @@ namespace TranKyLoanThe.GameServer.Battle
     public sealed class TriggerOwner
     {
         public SkillSetup Skills { get; }
+        public CombatRestrictions Restrictions { get; } = new CombatRestrictions();
         public int Position { get; }
         public IReadOnlyDictionary<int,int> OpponentSuppression { get; }
         public IReadOnlyDictionary<int,int> Resistance { get; }
@@ -99,7 +103,8 @@ namespace TranKyLoanThe.GameServer.Battle
             Check causerInRange,Check buffsAllow,LuaBattleMath.BattleRoll roll)
         {
             // A scripted/unknown trigger anywhere must not consume RNG or change earlier owners.
-            if (owners.Any(o=>o.Skills.Triggers.Any(s=>s.Trigger==null)))
+            if (owners.Any(o=>o.Skills.Triggers.Any(s=>s.Trigger==null ||
+                o.Restrictions.Trigger>0 && s.Trigger.OpposeDebuff==null)))
                 throw new NotSupportedException("Missing verified numeric trigger.");
             var selected=new List<(TriggerOwner Owner,List<PreparedSkill> Skills)>();
             foreach (var owner in owners)
@@ -128,7 +133,8 @@ namespace TranKyLoanThe.GameServer.Battle
                         state.AttackRound=0;
                     }
                     if (previousSkillType is 6 or 7 && !state.Revive) break;
-                    if (state.RoundUses>=state.RoundLimit || !buffsAllow(owner,skill)) continue;
+                    if (state.RoundUses>=state.RoundLimit || !owner.Restrictions.Allows(owner.Skills,skill)
+                        || !buffsAllow(owner,skill)) continue;
                     state.LastRound=round;
                     state.AttackRound=attackRound;
                     state.RoundUses++;

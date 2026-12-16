@@ -29,7 +29,7 @@ local function ids(database, tableName, condition)
     return result
 end
 
-local function row(database, tableName, id)
+local function row(database, tableName, id, handlers)
     local custom=require("scripts/content_assets").row(database,tableName,id)
     if custom then return custom end
     local source = configTable(database, tableName)
@@ -38,15 +38,21 @@ local function row(database, tableName, id)
     local values = assert(tolua.cast(source:getRowById(id), "CCArray"), tableName .. "/" .. tostring(id))
     local result = {}
     for index = 0, columns:count() - 2 do
-        result[field(columns, index)] = field(values, index)
+        local name=field(columns,index)
+        result[name] = field(values, index)
+        if handlers and index>0 then handlers[name]=field(header,index) end
     end
     -- The native configuration table stores the remaining column names and
     -- row values in the final string, as read by BaseDBReader_client.
-    local extra = field(header, header:count() - 1):match("^(.-)\\~")
+    local metadata=field(header,header:count()-1)
+    local extra = metadata:match("^(.-)\\~")
     if extra then
+        local names=fields(extra,",")
+        local methods=handlers and fields(metadata:match("^.-\\~(.*)$"),",")
         local additionalValues = fields(field(values, values:count() - 1), ",")
-        for index, name in ipairs(fields(extra, ",")) do
+        for index, name in ipairs(names) do
             result[name] = additionalValues[index] and additionalValues[index]:gsub("\\~", ",")
+            if methods and #methods==#names then handlers[name]=methods[index] end
         end
     end
     return result

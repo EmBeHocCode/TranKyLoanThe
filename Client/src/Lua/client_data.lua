@@ -30,6 +30,8 @@ local function ids(database, tableName, condition)
 end
 
 local function row(database, tableName, id)
+    local custom=require("scripts/content_assets").row(database,tableName,id)
+    if custom then return custom end
     local source = configTable(database, tableName)
     local columns = tolua.cast(source:getColumnName(), "CCArray")
     local header = tolua.cast(source:getRowById("0"), "CCArray")

@@ -331,7 +331,10 @@ return function(host, controller, layout, open, close, notify, unavailable, curr
                     refinement:setVisible(lv>0)
                     if lv>0 then refinement:setText(string.format(lang("bag_advance"),lv)) end
                     cell:getUIByName("Panel_attribute"):setVisible(false)
-                    icon(cell:getUIByName("Image_icon"),record.small_pic)
+                    local image=cell:getUIByName("Image_icon")
+                    if not require("scripts/content_assets").load(image,record.resourceKey,"bag") then
+                        icon(image,record.small_pic)
+                    end
                     cell:addEvent({Panel_87=function()
                         if popup or not current(panel) then return end
                         local info=layout("UI_armAndTreasure_main")

@@ -6,6 +6,7 @@ param(
     [string]$PlayerDatabase,
     [string]$CatalogDatabase,
     [string]$CatalogRevision,
+    [string]$ContentPack,
     [switch]$ImportBaseline,
     [string]$ArtifactsPath = 'Build/Server'
 )
@@ -37,14 +38,23 @@ $runArgs = @($serverDll,'--SettingsFile',$settings,'--environment',$Environment,
 if ($PlayerDatabase) { $runArgs += @('--Storage:Path',(Get-GamePath $PlayerDatabase)) }
 if ($CatalogDatabase) { $runArgs += @('--Catalog:Path',(Get-GamePath $CatalogDatabase)) }
 if ($CatalogRevision) { $runArgs += @('--Catalog:Revision',$CatalogRevision) }
+if ($ContentPack) {
+    if (-not $ImportBaseline) { throw 'New content needs -ImportBaseline to check reference IDs.' }
+    $packPath=Get-GamePath $ContentPack
+    & python (Get-GamePath 'Tools/content.py') validate $packPath
+    if ($LASTEXITCODE) { throw 'Content verification failed.' }
+    $runArgs += @('--Catalog:ContentPath',$packPath)
+}
 if ($LanIp) {
     $runArgs += @('--LocalDev:AllowLan','true','--Kestrel:Certificates:Default:Path',(Get-GamePath $CertificatePath))
 }
 if ($ImportBaseline) {
     $sources = Get-Content -LiteralPath (Get-GamePath 'Resources/sources.json') -Raw | ConvertFrom-Json
-    $assetRoot = if ($env:TRANKY_ASSET_ROOT) { $env:TRANKY_ASSET_ROOT } else { $sources.assetRoot }
+    $assetRoot = if ($env:TRANKY_ASSET_ROOT) { $env:TRANKY_ASSET_ROOT }
+        elseif (Test-Path -LiteralPath (Get-GamePath 'Resources/Baseline')) { Get-GamePath 'Resources/Baseline' }
+        else { $sources.assetRoot }
     $runArgs += @('--Catalog:RuntimeConfig',(Join-Path $assetRoot $sources.runtimeUnlockExport))
-    $runArgs += @('--Catalog:AssetDatabaseDirectory',(Join-Path $assetRoot 'assets/res/database'))
+    $runArgs += @('--Catalog:AssetDatabaseDirectory',(Join-Path $assetRoot "$($sources.referenceResources)/database"))
 }
 $logs = Get-GamePath 'Logs'
 New-Item -ItemType Directory -Path $logs -Force | Out-Null

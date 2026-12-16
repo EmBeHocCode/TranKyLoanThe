@@ -1,0 +1,15 @@
+{
+  "version":"1.4.4199",
+  "origin":"fixture",
+  "templates":[
+    {"kind":"item","templateId":19999,"name":"Viên thử nghiệm","quality":2,"bagType":1,
+     "key":"fixture.item.19999","path":"gameImage/icon/item/chongwushengjindan.png",
+     "display":{"bag":{"scale":0.95}}},
+    {"kind":"hero","templateId":900001,"name":"Tướng thử nghiệm","quality":3,"prototypeId":900001,
+     "key":"fixture.hero.900001","path":"gameImage/icon/hero/ajsz_caocao.png",
+     "display":{"formation":{"scale":0.95,"offset":[0,1]},"lobby":{"scale":1},"battle":{"scale":1}}},
+    {"kind":"equipment","templateId":179999,"name":"Giáp thử nghiệm","quality":2,"equipType":2,
+     "key":"fixture.gear.179999","path":"gameImage/icon/EquipSmall/small_hujia_lv.png",
+     "display":{"bag":{"anchor":[0.5,0.5]},"formation":{"scale":1}}}
+  ]
+}

@@ -68,10 +68,10 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         local heroes = {}
         for _, hero in ipairs(roster.heroes) do
             if type(hero.id) ~= "string" or type(hero.templateId) ~= "number" or type(hero.level) ~= "number" then return end
-            local name, portrait, prototype, quality, qualification = describeHero(hero, profile, avatarPath)
+            local name, portrait, prototype, quality, qualification, resourceKey = describeHero(hero, profile, avatarPath)
             heroes[hero.id] = {id = hero.id, name = name, portrait = portrait, prototype = prototype,
                 level = hero.level, isMain = hero.isMain, quality = quality, evolve = hero.evolveStep,
-                qualification = qualification,templateId=hero.templateId,attributes=hero.attributes}
+                qualification = qualification,templateId=hero.templateId,attributes=hero.attributes,resourceKey=resourceKey}
         end
         for index, slot in ipairs(snapshot.slots) do
             if slot.slot ~= index or type(slot.unlocked) ~= "boolean" or type(slot.requiredLevel) ~= "number" then return end
@@ -175,7 +175,9 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                     cell:getUIByName(name):setVisible(false)
                 end
                 local frame = cell:getUIByName("Image_frame")
-                if entry.portrait then frame:loadTexture(entry.portrait) end
+                if entry.portrait and not require("scripts/content_assets").load(frame,entry.resourceKey,"formation") then
+                    frame:loadTexture(entry.portrait)
+                end
                 frame:setTouchEnabled(true)
                 local title = entry.slot and "Đổi ô" or (type(slot.heroId) == "string" and "Thay tướng" or "Ra trận")
                 cell:getUIByName("Button_in"):setTitleText(title)
@@ -639,11 +641,15 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         if inventory then
             for _, item in ipairs(inventory.equipment) do
                 if item.heroId==hero.id and group.arm2Slot[item.position] then
-                    local name=metadata(item).small_pic
+                    local record=metadata(item)
+                    local name=record.small_pic
                     if type(name)=="string" and name:match("^[%w_]+/[%w_.-]+$") then
                         local path="gameImage/icon/"..name..".png"
                         if CCFileUtils:sharedFileUtils():fullPathForFilename(path)~=path then
-                            view:getUIByName("Image_slot"..group.arm2Slot[item.position]):loadTexture(path)
+                            local widget=view:getUIByName("Image_slot"..group.arm2Slot[item.position])
+                            if not require("scripts/content_assets").load(widget,record.resourceKey,"formation") then
+                                widget:loadTexture(path)
+                            end
                         end
                     end
                 end
@@ -674,7 +680,9 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             icon:setTouchEnabled(true)
             local slot = snapshot.slots[index]
             local hero = slot and heroes[slot.heroId]
-            if hero and hero.portrait then icon:loadTexture(hero.portrait) end
+            if hero and hero.portrait and not require("scripts/content_assets").load(icon,hero.resourceKey,"formation") then
+                icon:loadTexture(hero.portrait)
+            end
             if slot and not slot.unlocked then
                 local lock = layout("UI_heroFormation_unionLock")
                 lock:getUIByName("Label_level"):setText("Mở Lv" .. slot.requiredLevel)

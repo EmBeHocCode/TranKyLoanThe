@@ -1,0 +1,293 @@
+"""Compile local content to a deterministic catalog. No SQL input is executed."""
+import argparse
+import csv
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import sqlite3
+import struct
+import zipfile
+import zlib
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCES = json.loads((ROOT / "Resources/sources.json").read_text(encoding="utf8"))
+SPECS = {
+    "item": ("item_normal", "item_normal", "bagType", 6, ("item",)),
+    "hero": ("hero", "hero", "prototypeId", 2147483647, ("hero",)),
+    "equipment": ("item", "item_arm", "equipType", 4, ("EquipSmall", "ArmSmall")),
+}
+COLUMNS = ["version", "origin", "kind", "templateId", "name", "quality", "key", "path",
+           "prototypeId", "bagType", "equipType", "display"]
+
+
+def root():
+    configured = os.environ.get("TRANKY_ASSET_ROOT")
+    local = ROOT / "Resources/Baseline"
+    return Path(configured or (local if local.is_dir() else SOURCES["assetRoot"])).resolve()
+
+
+def require(ok, text):
+    if not ok:
+        raise ValueError(text)
+
+
+def canonical(value):
+    return json.dumps(value, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":"))
+
+
+def unique(pairs):
+    result = dict(pairs)
+    require(len(pairs) == len(result), "duplicate JSON property")
+    return result
+
+
+def read_source(path):
+    raw = path.read_text(encoding="utf-8-sig")
+    if path.suffix == ".json":
+        return json.loads(raw, object_pairs_hook=unique)
+    if path.suffix == ".csv":
+        with path.open(encoding="utf-8-sig", newline="") as stream:
+            reader = csv.DictReader(stream)
+            require(reader.fieldnames == COLUMNS, "unexpected CSV columns")
+            rows = []
+            for line in reader:
+                require(None not in line and None not in line.values(), "malformed CSV")
+                rows.append({k: json.loads(v, object_pairs_hook=unique) if k in
+                    ("templateId","quality","prototypeId","bagType","equipType","display") else v
+                    for k,v in line.items() if v != ""})
+    else:
+        require(path.suffix == ".sql", "expected JSON, CSV or SQL")
+        rows = []
+        for line in raw.splitlines():
+            if not line.strip():
+                continue
+            m = re.fullmatch(r"INSERT INTO content_input\(payload\) VALUES\('((?:[^']|'')*)'\);", line)
+            require(m, "only literal content_input rows allowed")
+            rows.append(json.loads(m[1].replace("''","'"), object_pairs_hook=unique))
+    require(rows and len({(r["origin"],r["version"]) for r in rows}) == 1, "mixed revisions or origins")
+    return {"origin":rows[0]["origin"],"version":rows[0]["version"],
+            "templates":[{k:v for k,v in row.items() if k not in ("origin","version")} for row in rows]}
+
+
+def export(data, target, module=None):
+    rows = [{k:v for k,v in row.items() if k in COLUMNS} for row in data["templates"]
+            if not module or row["kind"] == module]
+    require(rows, "empty module")
+    require(target.suffix in (".csv",".sql",".json"), "unsupported export")
+    with target.open("x", encoding="utf8", newline="") as out:
+        if target.suffix == ".json":
+            out.write(canonical(dict(data,templates=rows))+"\n")
+            return
+        writer = csv.DictWriter(out, fieldnames=COLUMNS)
+        if target.suffix == ".csv":
+            writer.writeheader()
+        for row in rows:
+            row.update(version=data["version"],origin=data["origin"])
+            if target.suffix == ".sql":
+                out.write("INSERT INTO content_input(payload) VALUES('" + canonical(row).replace("'","''") + "');\n")
+            else:
+                if "display" in row:
+                    row["display"] = canonical(row["display"])
+                writer.writerow(row)
+
+
+def png(raw):
+    require(raw.startswith(b"\x89PNG\r\n\x1a\n"), "expected PNG")
+    offset, chunks = 8, []
+    while offset < len(raw):
+        size, kind = struct.unpack_from(">I4s", raw, offset)
+        stop = offset + 8 + size
+        require(stop+4 <= len(raw) and zlib.crc32(raw[offset+4:stop]) ==
+                struct.unpack_from(">I",raw,stop)[0], "invalid PNG CRC")
+        chunks.append((kind,raw[offset+8:stop]))
+        offset = stop + 4
+    require(chunks and chunks[0][0]==b"IHDR" and chunks[-1]==(b"IEND",b""), "invalid PNG structure")
+    w,h,bits,mode,codec,filters,interlace = struct.unpack(">IIBBBBB", chunks[0][1])
+    valid={0:(1,2,4,8,16),2:(8,16),3:(1,2,4,8),4:(8,16),6:(8,16)}
+    require(0<w<=4096 and 0<h<=4096 and not (codec or filters or interlace)
+            and bits in valid.get(mode,()), "unsupported icon encoding")
+    if mode == 3:
+        require(any(k==b"PLTE" for k,_ in chunks), "palette missing")
+    stride = 1 + (w * bits * {0:1,2:3,3:1,4:2,6:4}[mode]+7)//8
+    dec = zlib.decompressobj()
+    pixels = dec.decompress(b"".join(d for k,d in chunks if k==b"IDAT"), stride*h+1)
+    require(dec.eof and not dec.unused_data and len(pixels)==stride*h and
+            all(v<=4 for v in pixels[::stride]), "invalid PNG scanlines")
+    return w,h
+
+
+def image_path(relative):
+    for base in (ROOT/"Resources/Local",root()/SOURCES["processedResources"]):
+        path = (base/relative).resolve()
+        require(path.is_relative_to(base.resolve()), "outside resource root")
+        if path.is_file():
+            # Android resource lookup is case-sensitive even on Windows.
+            for part in reversed(Path(relative).parts):
+                require(part in os.listdir(path.parent), "case mismatch: "+relative)
+                path = path.parent
+            return base/relative
+    raise ValueError("missing resource: "+relative)
+
+
+def display_rules(views,w,h):
+    require(type(views) is dict and set(views)<= {"bag","formation","battle","lobby","reward"}, "unknown view")
+    for rule in views.values():
+        require(type(rule) is dict and set(rule)<= {"scale","offset","anchor","crop","size","aspect"}, "unknown transform")
+        require(rule.get("aspect","fit") in ("fit","fill","stretch"), "unknown aspect")
+        for key,count,low,high in (("scale",1,0.001,100),("offset",2,-8192,8192),
+                                   ("anchor",2,0,1),("size",2,1,8192),("crop",4,0,4096)):
+            if key not in rule:
+                continue
+            v = [rule[key]] if key=="scale" else rule[key]
+            require(type(v) is list and len(v)==count and all(type(x) in (float,int) and
+                    math.isfinite(x) and low<=x<=high for x in v), "invalid "+key)
+            if key=="crop":
+                x,y,a,b=v
+                require(a>0 and b>0 and x+a<=w and y+b<=h,"crop outside texture")
+
+
+def compile_pack(data, source, check_ids=True):
+    require(set(data)=={"version","origin","templates"} and data["version"]==SOURCES["baselineVersion"]
+            and data["origin"] in ("authored","fixture") and type(data["templates"]) is list
+            and 0<len(data["templates"])<=10000, "invalid catalog header")
+    seen, keys, compiled = set(), set(), []
+    for row in data["templates"]:
+        kind, tid = row["kind"], row["templateId"]
+        db,table,field,maximum,folders=SPECS[kind]
+        required={"kind","templateId","key","path","name","quality",field}
+        require(required<=set(row)<=required|{"display"}, "unexpected fields")
+        require(type(tid) is int and 0<tid<=2147483647 and (kind,tid) not in seen and
+                (kind!="item" or 10000<tid<=20000) and (kind!="equipment" or 100000<tid<=180000),
+                f"invalid or duplicate template {tid}")
+        require(type(row[field]) is int and 1<=row[field]<=maximum and type(row["quality"]) is int
+                and 1<=row["quality"]<=6 and isinstance(row["name"],str) and 0<len(row["name"].strip())<=80
+                and row["name"].isprintable() and row["name"][0] not in "=+-@", "invalid metadata")
+        require(re.fullmatch(r"[a-z][a-z0-9_.-]{0,95}",row["key"]) and row["key"] not in keys, "duplicate or invalid key")
+        relative=row["path"]
+        require(re.fullmatch(r"gameImage/icon/[A-Za-z]+/[A-Za-z0-9_-]+\.png",relative)
+                and relative.split("/")[2] in folders, "invalid icon path")
+        if check_ids:
+            path=source/SOURCES["referenceResources"]/"database"/(db+".db")
+            con=sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True)
+            try:
+                require(not con.execute(f"SELECT 1 FROM {table} WHERE id=?", (tid,)).fetchone(), "baseline ID collision")
+            finally:
+                con.close()
+        raw=image_path(relative).read_bytes()
+        w,h=png(raw)
+        display_rules(row.get("display",{}),w,h)
+        seen.add((kind,tid))
+        keys.add(row["key"])
+        compiled.append(dict(row,width=w,height=h,sha256=hashlib.sha256(raw).hexdigest()))
+    return dict(data,templates=sorted(compiled,key=lambda r:(r["kind"],r["templateId"])))
+
+
+def verified(path):
+    raw=path.read_bytes()
+    pack=json.loads(raw,object_pairs_hook=unique)
+    plain=[{k:v for k,v in row.items() if k not in ("sha256","height","width")} for row in pack["templates"]]
+    expected=compile_pack(dict(pack,templates=plain),root())
+    require(raw==canonical(expected).encode(),"noncanonical pack or changed resource")
+    return pack,hashlib.sha256(raw).hexdigest()
+
+
+def lua_manifest(pack,revision):
+    def literal(v):
+        if isinstance(v,dict):
+            return "{"+",".join("["+literal(k)+"]="+literal(x) for k,x in sorted(v.items()))+"}"
+        if isinstance(v,list):
+            return "{"+",".join(map(literal,v))+"}"
+        return canonical(v)
+    return "return "+literal({"revision":revision,"templates":(pack or {}).get("templates",[])})+"\n"
+
+
+def category(path):
+    for prefix,group in (
+        ("gameImage/icon/item/","Icons/Items"),("gameImage/icon/hero/","Icons/Heroes"),
+        ("gameImage/icon/ArmSmall/","Icons/Equipment"),("gameImage/icon/EquipSmall/","Icons/Equipment"),
+        ("gameImage/icon/","Icons/Other"),("ArmatureRes/hero/","Characters"),("spineRes/hero/","Characters"),
+        ("ArmatureRes/monster/","Monsters"),("spineRes/monster/","Monsters"),
+        ("gameImage/copy","Maps"),("gameImage/map/","Maps"),("ArmatureRes/main/","UI/HUD"),
+        ("jsonUI/UI_main_","UI/HUD"),("jsonUI/","UI/Layouts" if path.endswith(".pb") else "UI/Textures"),
+        ("ArmatureRes/","Effects"),("spineRes/","Animations"),("sound/","Audio"),
+        ("font","Fonts"),("database/","Config")):
+        if path.startswith(prefix):
+            return group
+    return "Other"
+
+
+def manifest(apk,target):
+    rows,hashes,issues=[],{},[]
+    with zipfile.ZipFile(apk) as z:
+        files=[p[len("assets/res/"):] for p in z.namelist() if p.startswith("assets/res/")]
+        names=set(files)
+        require(len(set(p.casefold() for p in files))==len(files),"duplicate APK resource path")
+        require(z.testzip() is None,"APK CRC mismatch")
+        raw=z.read("assets/content.json") if "assets/content.json" in z.namelist() else b""
+        templates=json.loads(raw)["templates"] if raw else []
+        for t in templates:
+            if t["path"] not in names or hashlib.sha256(z.read("assets/res/"+t["path"])).hexdigest()!=t["sha256"]:
+                issues.append([t["key"],"template resource missing or changed"])
+        for path in sorted(names):
+            data=z.read("assets/res/"+path)
+            digest=hashlib.sha256(data).hexdigest()
+            deps=[]
+            if path.endswith(".xmlb"):
+                deps=[path[:-5]+s for s in (".pvr.ccz",".plistb")]
+            if path.endswith(".atlas"):
+                # Opaque animation data cannot be validated as a text atlas.
+                if data.startswith(b"\xfe"*4):
+                    issues.append([path,"opaque atlas dependencies"])
+                else:
+                    deps=[path.rpartition("/")[0]+"/"+s.strip() for s in data.decode("utf8").splitlines()
+                          if s.strip().lower().endswith((".png",".pvr.ccz",".jpg"))]
+            missing=sorted(set(deps)-names)
+            if missing:
+                issues.append([path,"dependencies missing",missing])
+            if not data or "\\" in path or ".." in path.split("/"):
+                issues.append([path,"empty or unsafe path"])
+            status="opaque" if data.startswith(b"\xfe"*4) else "crc_only"
+            if path.endswith(".png"):
+                try:
+                    png(data)
+                    status="png_checked"
+                except (ValueError,zlib.error,struct.error) as error:
+                    issues.append([path,str(error)])
+                    status="png_unverified"
+            rows.append(dict(path=path,group=category(path),bytes=len(data),sha256=digest,
+                             duplicateOf=hashes.get(digest),dependencies=deps,status=status))
+            hashes.setdefault(digest,path)
+    with target.open("x",encoding="utf8") as out:
+        json.dump(dict(revision=hashlib.sha256(raw).hexdigest() if raw else None,
+                       templates=templates,resources=rows,issues=issues),out,ensure_ascii=False)
+    print(f"{len(rows)} resources, {len(rows)-len(hashes)} duplicate byte streams, {len(issues)} issues")
+
+
+def main():
+    cli=argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("action",choices=["import","export","validate","manifest"])
+    cli.add_argument("source",type=Path)
+    cli.add_argument("target",type=Path,nargs="?")
+    cli.add_argument("--module",choices=list(SPECS))
+    args=cli.parse_args()
+    if args.action=="validate":
+        print(verified(args.source)[1])
+        return
+    if not args.target:
+        cli.error("target required")
+    if args.action=="export":
+        export(verified(args.source)[0],args.target,args.module)
+    elif args.action=="manifest":
+        manifest(args.source,args.target)
+    else:
+        raw=canonical(compile_pack(read_source(args.source),root())).encode()
+        with args.target.open("xb") as out:
+            out.write(raw)
+        print(hashlib.sha256(raw).hexdigest())
+
+
+if __name__=="__main__":
+    main()

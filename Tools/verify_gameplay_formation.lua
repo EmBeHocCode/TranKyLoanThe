@@ -66,6 +66,43 @@ CCSpriteFrameCache = {sharedSpriteFrameCache = function()
 end}
 cjson = {decode = function(value) return value end}
 local data = require("scripts/client_data")
+do
+    local manifest=require("scripts/content_manifest")
+    local assets=require("scripts/content_assets")
+    local node=widget()
+    function node:getScaleX() return self.sx or 1 end
+    function node:getScaleY() return self.sy or 1 end
+    function node:setScaleX(v) self.sx=v end
+    function node:setScaleY(v) self.sy=v end
+    function node:getAnchorPoint() return self.anchor or ccp(0,0) end
+    function node:setAnchorPoint(v) self.anchor=v end
+    function node:setTextureRect(rect) self.rect=rect end
+    local oldRect=CCRectMake
+    CCRectMake=function(...) return {...} end
+    local display={crop={1,2,20,10},size={30,20},anchor={0.5,1},offset={4,5},scale=2}
+    for i=1,2 do
+        assert(assets.apply(node,display,120,120))
+        assert(node.position.x==4 and node.position.y==5 and node.rect[3]==20 and node.anchor.y==1)
+        assert(node.sx==3 and node.sy==3)
+    end
+    display.aspect="stretch"
+    assets.apply(node,display,120,120)
+    assert(node.sx==3 and node.sy==4)
+    CCRectMake=oldRect
+    for _,entry in ipairs(manifest.templates) do
+        local tableName=({item="item_normal",hero="hero",equipment="item_arm"})[entry.kind]
+        local db=entry.kind=="equipment" and "item" or tableName
+        local record=data.row(db,tableName,entry.templateId)
+        assert(record.resourceKey==entry.key and record.name==entry.name)
+        record.name="changed"
+        assert(data.row(db,tableName,entry.templateId).name==entry.name)
+        assert(assets.load(node,entry.key,"formation") and node.portrait==entry.path)
+        if entry.kind=="hero" then
+            local name,icon,prototype=require("scripts/hero_view")({templateId=entry.templateId})
+            assert(name==entry.name and icon==entry.path and prototype==entry.prototypeId)
+        end
+    end
+end
 data.row = function(_, _, id) return {name = "Fixture " .. id, init_quality = id} end
 g = {soundConst = {SOUND_UI_NORMAL_CLICK = 2}, util = {addLabelStroke = function() end}}
 lang = function(key) return key end

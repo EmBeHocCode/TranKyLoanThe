@@ -22,12 +22,17 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
         return db;
     }
 
-    public void Initialize(string? directory, string? verifiedRules = null)
+    public void Initialize(string? directory, string? verifiedRules = null, string? contentPath=null, bool testing=false)
     {
         using var db = catalog.Open();
         using var tx = db.BeginTransaction(deferred: false);
         Execute(db, tx, CatalogSql.Read("catalog.sql"));
         Execute(db, tx, CatalogSql.Read("asset-policy.sql"));
+        Execute(db, tx, CatalogSql.Read("content.sql"));
+        if (contentPath!=null && directory==null)
+            throw new InvalidDataException("New content requires the reference template indexes.");
+        var content=LoadContent(db,tx,contentPath,testing,out var contentRevision);
+        void Commit() { tx.Commit(); ContentRevision=contentRevision; }
         if (directory != null)
         {
             using var item = Reference(directory, "item.db");
@@ -39,6 +44,17 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
             var fragments = Ids(normal, "SELECT id FROM item_normal WHERE id>0 AND type='12'");
             ReadLinks("SELECT id,composit_hero_id FROM item_soul WHERE id>0", "hero", heroes);
             ReadLinks("SELECT id,composit_id FROM item_fragment WHERE id>0", "equipment", arms);
+            var extraItems=new HashSet<int>();
+            var prototypes=new Dictionary<int,int>();
+            var extraGear=new HashSet<int>();
+            foreach (var row in content)
+            {
+                int id=row.TemplateId;
+                if (row.Kind=="hero" && heroes.Add(id)) prototypes.Add(id,row.PrototypeId!.Value);
+                else if (row.Kind=="equipment" && arms.Add(id)) extraGear.Add(id);
+                else if (row.Kind=="item" && !ContainsItem(normal,item,id)) extraItems.Add(id);
+                else throw new InvalidDataException("Content collides with baseline.");
+            }
             if (rules.Count != 212 || rules.Values.Count(r => r.Kind == "hero") != 160)
                 throw new InvalidDataException("Unexpected 1.4.4199 fragment index.");
 
@@ -67,9 +83,9 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                 if (root.TryGetProperty("campaign",out var campaign))
                     ImportCampaign(db,tx,directory,campaign,normal,item);
                 if (root.TryGetProperty("directUse",out var useRules))
-                    ImportDirectUse(db,tx,normal,item,useRules,heroes,arms,rules);
+                    ImportDirectUse(db,tx,normal,item,useRules,heroes,arms,rules,extraItems,prototypes);
                 if (root.TryGetProperty("growth",out var growth))
-                    ImportGrowth(db,tx,directory,growth,normal,item,heroes,arms,rules);
+                    ImportGrowth(db,tx,directory,growth,normal,item,heroes,arms,rules,extraItems,prototypes);
                 if (root.TryGetProperty("evolution",out var evolution))
                     ImportEvolution(db,tx,directory,evolution,normal,item,heroes);
                 if (root.TryGetProperty("attributes",out var attributes))
@@ -79,7 +95,7 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                     var types = equipment.Deserialize<EquipmentRule[]>(JsonSerializerOptions.Web)
                         ?? throw new InvalidDataException("Missing equipment catalog.");
                     if (types.Length == 0 || types.Select(x=>x.TemplateId).Distinct().Count() != types.Length ||
-                        types.Any(x=>!arms.Contains(x.TemplateId) || x.Type is <1 or >4 ||
+                        types.Any(x=>!arms.Contains(x.TemplateId) || extraGear.Contains(x.TemplateId) || x.Type is <1 or >4 ||
                             x.IfExp is not (0 or 1) || x.IfNotEquip is not (0 or 1)))
                         throw new InvalidDataException("Invalid standard equipment rules.");
                     var key = Convert.ToHexStringLower(SHA256.HashData(
@@ -108,7 +124,7 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                 {
                     ImportLevels(db,tx,levels,heroes);
                     var items = levels.GetProperty("itemExp").EnumerateObject();
-                    if (items.Any(x => !int.TryParse(x.Name,out int tid) || !ContainsItem(normal,item,tid)))
+                    if (items.Any(x => !int.TryParse(x.Name,out int tid) || !extraItems.Contains(tid) && !ContainsItem(normal,item,tid)))
                         throw new InvalidDataException("Unknown EXP material.");
                 }
                 // Independent reviewed groups never replace a previously active fragment policy.
@@ -122,7 +138,7 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                     using var active = Command(db,tx,"SELECT 1 FROM active_config WHERE feature='fragments'");
                     if (active.ExecuteScalar()!=null)
                     {
-                        tx.Commit();
+                        Commit();
                         return;
                     }
                 }
@@ -191,7 +207,7 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                         }
                         if (verifiedRules != null) throw new InvalidDataException("Incomplete replacement recipe set.");
                         reader.Close();
-                        tx.Commit();
+                        Commit();
                         return;
                     }
                 }
@@ -225,7 +241,7 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
             }
         }
         else if (verifiedRules != null) throw new InvalidDataException("Missing reference database directory.");
-        tx.Commit();
+        Commit();
     }
 
     private static bool ContainsItem(SqliteConnection normal, SqliteConnection item, int template)
@@ -251,6 +267,9 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
         using var query = Command(db,null,"""
             SELECT revision_id,template_id,arm_type,equippable FROM equipment_rules
             WHERE revision_id=(SELECT revision_id FROM active_config WHERE feature='equipment')
+            UNION ALL
+            SELECT revision_id,template_id,json_extract(definition_json,'$.equipType'),1 FROM content_templates
+            WHERE kind='equipment' AND revision_id=(SELECT revision_id FROM active_config WHERE feature='content')
             """);
         using var rows = query.ExecuteReader();
         var types = new Dictionary<int,int>();
@@ -260,6 +279,8 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
             key ??= rows.GetString(0);
             if (rows.GetBoolean(3)) types.Add(rows.GetInt32(1),rows.GetInt32(2));
         }
+        if (ContentRevision!=null && key!=null)
+            key=Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key+"/"+ContentRevision)));
         return (key,types);
     }
 

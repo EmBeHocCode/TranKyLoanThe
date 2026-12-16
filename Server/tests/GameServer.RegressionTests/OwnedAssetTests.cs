@@ -128,6 +128,7 @@ public sealed class OwnedAssetTests
             INSERT INTO item_fragment SELECT i+3113000,'113001' FROM n;
             """);
         var target=new AssetCatalog(new SqliteDatabase(path+".reviewed.sqlite3"));
+        VerifyContentImport(directory);
         target.Initialize(directory);
         Assert.Equal(212,target.Read().Rules.Count);
         Assert.All(target.Read().Rules.Values,x=>Assert.Null(x.Required));
@@ -1116,6 +1117,54 @@ public sealed class OwnedAssetTests
         Assert.Null(fk.ExecuteScalar());
         using var changes = Command(db,null,"SELECT count(*) FROM asset_changes");
         Assert.Equal(8L,changes.ExecuteScalar());
+    }
+
+    private void VerifyContentImport(string directory)
+    {
+        var db=new SqliteDatabase(path+".content.sqlite3");
+        var assets=new AssetCatalog(db);
+        var pack=Path.Combine(directory,"fixture-content.json");
+        var rules=Path.Combine(directory,"fixture-reward.json");
+        string config="""
+            {"version":"1.4.4199","origin":"fixture","templates":[
+              {"kind":"hero","templateId":900001,"quality":2,"prototypeId":900001,"name":"Hero","key":"test.hero",
+               "path":"gameImage/icon/hero/hero.png","sha256":"HASH","height":80,"width":80},
+              {"kind":"equipment","templateId":179999,"quality":2,"equipType":2,"name":"Armor","key":"test.gear",
+               "path":"gameImage/icon/ArmSmall/gear.png","sha256":"HASH","height":80,"width":80},
+              {"kind":"item","templateId":19999,"quality":2,"bagType":1,"name":"Item","key":"test.item",
+               "path":"gameImage/icon/item/item.png","sha256":"HASH","height":80,"width":80}]}
+            """.Replace("HASH",new string('a',64));
+        const string prizes="""
+            {"version":"1.4.4199","directUse":[{"templateId":20001,"minimumLevel":1,"limitUse":true,
+             "mode":"fixedUnrestricted","rewards":[{"type":5,"templateId":900001,"amount":1,"prototypeId":900001},
+             {"type":4,"templateId":179999,"amount":1,"initialLevel":1},{"type":4,"templateId":19999,"amount":2}]}]}
+            """;
+        File.WriteAllText(pack,config);
+        File.WriteAllText(rules,prizes);
+        Assert.Throws<InvalidDataException>(()=>assets.Initialize(directory,rules,pack));
+        assets.Initialize(directory,rules,pack,true);
+        var revision=assets.ContentRevision;
+        Assert.Equal(64,revision!.Length);
+        Assert.Equal(2,assets.Equipment().Types[179999]);
+        Assert.Equal(3,assets.DirectUse()!.Value.Rules[20001].Rewards.Length);
+        Assert.Throws<InvalidDataException>(()=>new AssetCatalog(db).Initialize(null));
+        var restarted=new AssetCatalog(db);
+        restarted.Initialize(null,testing:true);
+        Assert.Equal(revision,restarted.ContentRevision);
+        foreach (var invalid in new[]{config.Replace("19999","10010"),config.Replace("test.item","test.gear"),
+            config.Replace("900001","500"),config.Replace("ArmSmall/gear","../gear"),config.Replace("179999","179998")})
+        {
+            File.WriteAllText(pack,invalid);
+            Assert.Throws<InvalidDataException>(()=>assets.Initialize(directory,rules,pack,true));
+        }
+        File.WriteAllText(pack,config.Replace("Armor","Other"));
+        File.WriteAllText(rules,prizes.Replace("\"prototypeId\":900001","\"prototypeId\":500"));
+        Assert.Throws<InvalidDataException>(()=>assets.Initialize(directory,rules,pack,true));
+        restarted.Initialize(null,testing:true);
+        Assert.Equal(revision,restarted.ContentRevision);
+        using var check=db.Open();
+        using var count=Command(check,null,"SELECT count(*) FROM content_templates");
+        Assert.Equal(3L,count.ExecuteScalar());
     }
 
     [Fact]

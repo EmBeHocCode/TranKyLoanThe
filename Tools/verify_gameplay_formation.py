@@ -369,6 +369,7 @@ def verify(apk, assets):
         assert guide_icons
         for icon in guide_icons:
             assert archive.read(icon) == (assets / "exported" / icon[len("assets/"):]).read_bytes()
+        lua_files.extend(["content_manifest","content_assets"])
         lua_files.extend(path[len("assets/scripts/"):-4] for path in entries
                          if path.startswith("assets/scripts/controllers/") and path.endswith(".lua"))
         sources = {name: archive.read(f"assets/scripts/{name}.lua").decode("utf-8") for name in lua_files}

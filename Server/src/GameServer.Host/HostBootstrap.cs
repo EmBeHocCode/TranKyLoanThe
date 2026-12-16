@@ -59,7 +59,8 @@ internal static class HostBootstrap
             formationPolicies.Initialize(rulesPath);
             var assets = new AssetCatalog(new SqliteDatabase(catalogPath));
             assets.Initialize(builder.Configuration["Catalog:AssetDatabaseDirectory"],
-                builder.Configuration["Catalog:VerifiedFragmentRules"]);
+                builder.Configuration["Catalog:VerifiedFragmentRules"],builder.Configuration["Catalog:ContentPath"],
+                builder.Environment.IsEnvironment("Testing"));
             builder.Services.AddSingleton(assets);
             builder.Services.AddSingleton<SqliteAssetRepository>();
             builder.Services.AddSingleton<AssetInventory>();

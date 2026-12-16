@@ -1,0 +1,233 @@
+{
+  "version": "1.4.4199",
+  "campaign": {
+    "chapters": [
+      {
+        "id": 1000,
+        "kind": 1,
+        "level": 0,
+        "stages": [
+          {
+            "id": 101,
+            "limit": 3
+          }
+        ]
+      },
+      {
+        "id": 1001,
+        "kind": 1,
+        "level": 1,
+        "stages": [
+          {
+            "id": 102,
+            "limit": 3
+          },
+          {
+            "id": 103,
+            "limit": 3
+          }
+        ],
+        "opens": [
+          1002
+        ]
+      },
+      {
+        "id": 1002,
+        "kind": 1,
+        "level": 5,
+        "requires": [
+          1001
+        ],
+        "peakForce": 100,
+        "stages": [
+          {
+            "id": 100206,
+            "limit": 3,
+            "maxStars": 3,
+            "winCost": 5
+          }
+        ],
+        "scores": [
+          1,
+          2,
+          3
+        ]
+      },
+      {
+        "id": 2001,
+        "kind": 2,
+        "level": 32,
+        "requires": [
+          1001
+        ],
+        "stages": [
+          {
+            "id": 105,
+            "limit": 2
+          }
+        ]
+      }
+    ],
+    "milestones": [
+      {
+        "chapters": 3,
+        "itemId": 20001,
+        "icon": 1
+      }
+    ]
+  },
+  "bags": {
+    "vipId": 1000,
+    "vipLevel": 0,
+    "rules": [
+      {
+        "id": 1,
+        "base": 6,
+        "step": 1,
+        "limit": 1,
+        "vipBonus": 0,
+        "prices": [
+          {
+            "until": 1,
+            "gold": 5
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "base": 6,
+        "step": 1,
+        "limit": 1,
+        "vipBonus": 0,
+        "prices": [
+          {
+            "until": 1,
+            "gold": 5
+          }
+        ]
+      }
+    ]
+  },
+  "equipment": [
+    {
+      "templateId": 113001,
+      "type": 2,
+      "ifExp": 0,
+      "ifNotEquip": 0
+    }
+  ],
+  "directUse": [
+    {
+      "templateId": 20001,
+      "minimumLevel": 1,
+      "limitUse": true,
+      "mode": "fixedUnrestricted",
+      "campaignChapters": [
+        3
+      ],
+      "dailyLimit": 1,
+      "rewards": [
+        {
+          "type": 5,
+          "templateId": 900001,
+          "amount": 1,
+          "prototypeId": 900001
+        },
+        {
+          "type": 4,
+          "templateId": 179999,
+          "amount": 1,
+          "initialLevel": 3
+        },
+        {
+          "type": 4,
+          "templateId": 50001,
+          "amount": 5
+        },
+        {
+          "type": 4,
+          "templateId": 20003,
+          "amount": 2
+        },
+        {
+          "type": 2,
+          "templateId": 0,
+          "amount": 7
+        },
+        {
+          "type": 4,
+          "templateId": 10010,
+          "amount": 18
+        },
+        {
+          "type": 4,
+          "templateId": 19999,
+          "amount": 3
+        }
+      ]
+    },
+    {
+      "templateId": 20003,
+      "minimumLevel": 1,
+      "limitUse": true,
+      "mode": "fixedUnrestricted",
+      "delayDays": 1,
+      "rewards": [
+        {
+          "type": 2,
+          "templateId": 0,
+          "amount": 3
+        }
+      ]
+    }
+  ],
+  "levels": {
+    "factor": [
+      10000,
+      1,
+      9
+    ],
+    "itemExp": {
+      "10010": 2,
+      "10012": 4,
+      "10014": 8,
+      "10015": 16
+    },
+    "heroCurves": {
+      "900001": 1
+    },
+    "curves": {
+      "1": [
+        0,
+        20,
+        16,
+        60
+      ]
+    },
+    "payments": [
+      {
+        "templateId": 900001,
+        "level": 1,
+        "currentExp": 0,
+        "mode": "single",
+        "targetLevel": 2,
+        "itemsOnly": true,
+        "itemCost": {
+          "10010": 11
+        },
+        "grantedExp": 22
+      },
+      {
+        "templateId": 900001,
+        "level": 2,
+        "currentExp": 2,
+        "mode": "single",
+        "targetLevel": 3,
+        "itemsOnly": true,
+        "itemCost": {
+          "10010": 7
+        }
+      }
+    ]
+  }
+}

@@ -13,7 +13,7 @@ public sealed partial class AssetCatalog
     // activity 2 data may enter this catalog, never a client-supplied bundle.
     private static void ImportGrowth(SqliteConnection db, SqliteTransaction tx, string directory,
         JsonElement source, SqliteConnection normal, SqliteConnection item, HashSet<int> heroes,
-        HashSet<int> arms, SortedDictionary<int,FragmentRule> links)
+        HashSet<int> arms, SortedDictionary<int,FragmentRule> links,HashSet<int> extraItems,Dictionary<int,int> prototypes)
     {
         using var activity=Reference(directory,"activity.db");
         var ids=Ids(activity,"SELECT id FROM activity_grow_up WHERE id>0");
@@ -71,7 +71,8 @@ public sealed partial class AssetCatalog
                     throw new InvalidDataException("A frame grant requires a single frame ID.");
                 if (prize.InitialLevel!=null && (prize.Type!=4 || !arms.Contains(id) || prize.InitialLevel<0))
                     throw new InvalidDataException("An initial equipment level requires a known arm reward.");
-                if (prize.Type==5 && (!heroes.Contains(id) || prize.PrototypeId is not >0 || prize.Amount>1000))
+                if (prize.Type==5 && (!heroes.Contains(id) || prize.PrototypeId is not >0 || prize.Amount>1000 ||
+                    prototypes.TryGetValue(id,out var expected) && expected!=prize.PrototypeId))
                     throw new InvalidDataException("Unverified hero grant.");
                 if (prize.Type==4)
                 {
@@ -79,7 +80,7 @@ public sealed partial class AssetCatalog
                     {
                         if (prize.Amount>1000) throw new InvalidDataException("Invalid arm quantity.");
                     }
-                    else if (ItemBagCatalog.TableFor(id)!=null && !ContainsItem(normal,item,id))
+                    else if (ItemBagCatalog.TableFor(id)!=null && !extraItems.Contains(id) && !ContainsItem(normal,item,id))
                         throw new InvalidDataException("Unknown stack reward.");
                     else if (id<=0) throw new InvalidDataException("Missing reward template.");
                 }

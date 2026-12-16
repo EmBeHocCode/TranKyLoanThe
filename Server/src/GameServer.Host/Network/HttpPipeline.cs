@@ -57,6 +57,7 @@ internal static class HttpPipeline
 
         if (useLocalDev)
         {
+            var revision=app.Services.GetRequiredService<Configuration.AssetCatalog>().ContentRevision;
             app.Use(async (context, next) =>
             {
                 string? path = context.Request.Path.Value;
@@ -68,6 +69,13 @@ internal static class HttpPipeline
                 }
 
                 context.Response.Headers.CacheControl = "no-store";
+                if (path!="/health" && context.Request.Headers["X-Content-Revision"].ToString()!=(revision??""))
+                {
+                    context.Response.StatusCode=StatusCodes.Status409Conflict;
+                    await context.Response.WriteAsJsonAsync(new {error="content_revision_mismatch"});
+                    return;
+                }
+                if (revision!=null) context.Response.Headers["X-Content-Revision"]=revision;
                 await next();
             });
 

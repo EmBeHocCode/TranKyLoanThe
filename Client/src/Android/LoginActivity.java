@@ -12,6 +12,7 @@ import java.util.zip.ZipFile;
 import org.cocos2dx.lib.Cocos2dxActivity;
 
 public final class LoginActivity extends Cocos2dxActivity {
+    static { LocalServer.contentRevision = DevEndpoint.CONTENT; }
     private static final LocalServer server = new LocalServer();
     private static String apkPath;
     private static String catalogDirectory;

@@ -1,4 +1,9 @@
 Build/
+/Runtime/
+/Release/
+/Resources/Local/
+/Resources/Baseline/
+/Resources/Manifests/*.local.*
 Logs/
 Data/
 Backups/

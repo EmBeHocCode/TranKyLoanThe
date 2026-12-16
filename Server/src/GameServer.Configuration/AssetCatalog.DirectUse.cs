@@ -11,7 +11,7 @@ public sealed partial class AssetCatalog
     // Only reviewed rewards. Never infer drops from item_direct membership.
     private static void ImportDirectUse(SqliteConnection db,SqliteTransaction tx,SqliteConnection normal,
         SqliteConnection item,JsonElement source,HashSet<int> heroes,HashSet<int> arms,
-        IReadOnlyDictionary<int,FragmentRule> fragments)
+        IReadOnlyDictionary<int,FragmentRule> fragments,HashSet<int> extraItems,Dictionary<int,int> prototypes)
     {
         var rules=source.Deserialize<DirectUseRule[]>(new JsonSerializerOptions(JsonSerializerOptions.Web)
             { AllowDuplicateProperties=false, UnmappedMemberHandling=System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow });
@@ -70,14 +70,15 @@ public sealed partial class AssetCatalog
         bool ValidPrize(GrowthPrize p)
         {
             if (p.Type==5)
-                return p.PrototypeId>0 && p.InitialLevel==null && heroes.Contains(p.TemplateId);
+                return p.PrototypeId>0 && p.InitialLevel==null && heroes.Contains(p.TemplateId) &&
+                    (!prototypes.TryGetValue(p.TemplateId,out var expected) || p.PrototypeId==expected);
             if (p.PrototypeId!=null) return false;
             if (p.Type==4 && p.TemplateId is >100000 and <=180000)
                 return arms.Contains(p.TemplateId) && p.InitialLevel is null or >=0;
             if (p.InitialLevel!=null) return false;
             if (p.Type is 1 or 2 or 14) return p.TemplateId==0;
             return p.Type==4 && (fragments.ContainsKey(p.TemplateId) || ItemBagCatalog.TableFor(p.TemplateId)=="item_direct" ||
-                ItemBagCatalog.TableFor(p.TemplateId)=="item_normal" && ContainsItem(normal,item,p.TemplateId));
+                ItemBagCatalog.TableFor(p.TemplateId)=="item_normal" && (extraItems.Contains(p.TemplateId) || ContainsItem(normal,item,p.TemplateId)));
         }
         // Preserve array order: the baseline submits the selected index minus one.
         Array.Sort(rules,(a,b)=>a.TemplateId.CompareTo(b.TemplateId));

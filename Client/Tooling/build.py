@@ -9,6 +9,7 @@ import re
 import shutil
 import ssl
 import subprocess
+import sys
 import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -18,7 +19,9 @@ from urllib.parse import urlsplit
 PROJECT = Path(__file__).resolve().parents[1]
 REBUILD = PROJECT.parent
 SOURCES = json.loads((REBUILD / "Resources/sources.json").read_text(encoding="utf-8"))
-WORKSPACE = Path(os.environ.get("TRANKY_ASSET_ROOT", SOURCES["assetRoot"])).resolve()
+sys.path.insert(0, str(REBUILD / "Tools"))
+import content
+WORKSPACE = content.root()
 DEVELOPMENT = json.loads((REBUILD / "Config/Development.json").read_text(encoding="utf-8"))
 DEFAULT_ENDPOINT = DEVELOPMENT["urls"]
 ANDROID = PROJECT / "src/Android"
@@ -374,7 +377,7 @@ def sound_script():
     return "return {" + ",".join(f'["{path}"]=true' for path in GAMEPLAY_SOUNDS) + "}\n"
 
 
-def stage_assets(archive, probe_rules=False):
+def stage_assets(archive, probe_rules=False, pack=None, revision=""):
     main = LUA / "entry.lua"
     for name in ("main.lua", "scripts/main.lua"):
         archive.writestr(f"assets/{name}", main.read_bytes())
@@ -405,6 +408,18 @@ def stage_assets(archive, probe_rules=False):
                 continue
         portraits["hero/" + original.stem] = path
         staged_files[name] = candidate
+    for row in (pack or {}).get("templates", []):
+        relative=row["path"]
+        path=content.image_path(relative)
+        entry="res/"+relative
+        if entry in staged_files and staged_files[entry].read_bytes()!=path.read_bytes():
+            raise ValueError("Refusing to replace a baseline resource: "+relative)
+        staged_files[entry]=path
+        if row["kind"]=="hero":
+            portraits[relative[len("gameImage/icon/"):-4]]=relative
+    archive.writestr("assets/scripts/content_manifest.lua",content.lua_manifest(pack,revision))
+    if pack:
+        archive.writestr("assets/content.json",content.canonical(pack))
     archive.writestr("assets/scripts/hero_portraits.lua", "return {\n" + "".join(
         f"    [{json.dumps(name)}] = {json.dumps(path)},\n" for name, path in sorted(portraits.items())
     ) + "}\n")
@@ -478,7 +493,10 @@ def checked_endpoint(value):
 
 
 def build(destination, abi, server_url=DEFAULT_ENDPOINT, server_ca=None, probe_rules=False,
-          ui_preview_report=None, unsigned_only=False):
+          ui_preview_report=None, unsigned_only=False, content_pack=None):
+    pack,revision=content.verified(content_pack) if content_pack else (None,"")
+    if pack and (ui_preview_report or (pack["origin"]=="fixture" and not unsigned_only)):
+        raise ValueError("Use the main client. Fixture builds must remain unsigned.")
     if destination.exists():
         raise FileExistsError(destination)
     if ui_preview_report and (server_ca or probe_rules):
@@ -502,7 +520,7 @@ def build(destination, abi, server_url=DEFAULT_ENDPOINT, server_ca=None, probe_r
         endpoint = work / "DevEndpoint.java"
         endpoint.write_text(
             "package vn.trankyloan.the.offline.nativeui;\n"
-            f"final class DevEndpoint {{ static final String URL = \"{server_url}\"; }}\n", encoding="utf-8")
+            f'final class DevEndpoint {{ static final String URL = "{server_url}", CONTENT = "{revision}"; }}\n', encoding="utf-8")
         classes = work / "classes"
         classes.mkdir()
         dex = work / "dex"
@@ -543,7 +561,7 @@ def build(destination, abi, server_url=DEFAULT_ENDPOINT, server_ca=None, probe_r
                 write_archive(apk, entries, files)
                 print(json.dumps(write_report(ui_preview_report, entries, files)))
             else:
-                stage_assets(apk, probe_rules)
+                stage_assets(apk, probe_rules, pack, revision)
         aligned = work / "aligned.apk"
         run(tools / "zipalign.exe", "4", unsigned, aligned)
         artifact = aligned
@@ -563,6 +581,7 @@ def build(destination, abi, server_url=DEFAULT_ENDPOINT, server_ca=None, probe_r
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
+    parser.add_argument("--content-pack",type=Path)
     parser.add_argument("--abi", choices=("arm64-v8a", "armeabi-v7a"), default="arm64-v8a")
     parser.add_argument("--server-url", default=DEFAULT_ENDPOINT)
     parser.add_argument("--server-ca", type=Path, help="Public CA PEM trusted only for this Dev LAN IP.")
@@ -571,4 +590,4 @@ if __name__ == "__main__":
     parser.add_argument("--unsigned", action="store_true", help="Package an aligned APK for inspection without a signing key.")
     arguments = parser.parse_args()
     build(arguments.destination.resolve(), arguments.abi, arguments.server_url, arguments.server_ca,
-          arguments.probe_rules, arguments.ui_preview_report, arguments.unsigned)
+          arguments.probe_rules, arguments.ui_preview_report, arguments.unsigned, arguments.content_pack)

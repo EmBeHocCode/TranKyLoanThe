@@ -44,6 +44,7 @@ local function item(stack, types, colours)
 end
 
 local function icon(widget, record)
+    if record.resourceKey and require("scripts/content_assets").load(widget,record.resourceKey,"bag") then return true end
     local key = record.small_pic or ""
     if key:match("^item/[%w_.-]+$") then
         local path = "gameImage/icon/" .. key .. ".png"

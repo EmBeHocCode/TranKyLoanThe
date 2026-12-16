@@ -19,6 +19,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 final class LocalServer {
+    static String contentRevision = "";
     private static final String PROFILE = "/api/local-dev/v1/profile";
     private static final String FORMATION = "/api/local-dev/v1/formation";
     private static final String ROSTER = "/api/local-dev/v1/roster";
@@ -575,6 +576,7 @@ final class LocalServer {
         connection.setReadTimeout(4500);
         connection.setRequestMethod(method);
         connection.setRequestProperty("Accept", "application/json");
+        if (!contentRevision.isEmpty()) connection.setRequestProperty("X-Content-Revision",contentRevision);
         if (session != null) connection.setRequestProperty("Authorization", "Bearer " + session);
         try {
             if (input != null) {

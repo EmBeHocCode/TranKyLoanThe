@@ -2,6 +2,7 @@ param(
     [Parameter(Mandatory)][string]$Destination,
     [string]$ServerUrl,
     [string]$ServerCa,
+    [string]$ContentPack,
     [string]$UiPreviewReport,
     [switch]$Unsigned,
     [ValidateSet('arm64-v8a','armeabi-v7a')][string]$Abi = 'arm64-v8a'
@@ -12,6 +13,7 @@ if (-not $ServerUrl) {
 }
 $buildArgs = @((Get-GamePath 'Client/Tooling/build.py'),(Get-GamePath $Destination),'--server-url',$ServerUrl,'--abi',$Abi)
 if ($ServerCa) { $buildArgs += @('--server-ca',(Get-GamePath $ServerCa)) }
+if ($ContentPack) { $buildArgs += @('--content-pack',(Get-GamePath $ContentPack)) }
 if ($UiPreviewReport) { $buildArgs += @('--ui-preview-report',(Get-GamePath $UiPreviewReport)) }
 if ($Unsigned) { $buildArgs += '--unsigned' }
 & python @buildArgs

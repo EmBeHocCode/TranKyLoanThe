@@ -3373,7 +3373,7 @@ scope:shared/core,source_scope,shared/core,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT
 scope:shared/game/battle/ballistic,source_scope,shared/game/battle/ballistic,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
 scope:shared/game/battle/battleGuide,source_scope,shared/game/battle/battleGuide,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
 scope:shared/game/battle/buffs,source_scope,shared/game/battle/buffs,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
-scope:shared/game/battle/fight,source_scope,shared/game/battle/fight,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0
+scope:shared/game/battle/fight,source_scope,shared/game/battle/fight,PARTIAL,NO_LINK,NO_STATIC_LAYOUT_LINKED,FIXTURE_VERIFIED_PARTIAL,SERVER_ONLY,0,0,0,0
 scope:shared/game/battle/skill,source_scope,shared/game/battle/skill,PARTIAL,NO_LINK,NO_STATIC_LAYOUT_LINKED,FIXTURE_VERIFIED_PARTIAL,SERVER_ONLY,0,0,0,0
 scope:shared/game/battle/test,source_scope,shared/game/battle/test,NOT_ASSESSED,NONE,PREVIEW_STAGED_RUNTIME_UNVERIFIED,NOT_VERIFIED,NOT_VERIFIED,0,1,1,0
 scope:shared/game/battle/unit,source_scope,shared/game/battle/unit,NOT_ASSESSED,NO_LINK,NO_STATIC_LAYOUT_LINKED,NOT_VERIFIED,NOT_VERIFIED,0,0,0,0

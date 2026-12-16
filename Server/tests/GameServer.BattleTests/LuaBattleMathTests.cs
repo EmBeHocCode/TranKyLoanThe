@@ -10,6 +10,51 @@ public class LuaBattleMathTests
     private static readonly RollRule Rule = new(100,100,0,10000,10000,10000);
 
     [Fact]
+    public void NumericTriggersMatchLuaRollOrderCountersAndQueuesAcrossRounds()
+    {
+        using var fixture=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory,"battle-luajit-4199.json")));
+        SkillDefinition Def(int id,int kind,int revive,int motion,int? limit,int? count)=>new() {
+            Id=id,Type=3,Initial=[],Growth=[],Before=[],After=[],Phases=[],Children=[],ExecuteCount=count,
+            Trigger=new NumericTrigger{Condition=9,DamageType=kind,Revive=revive,Motion=motion,RoundLimit=limit}
+        };
+        var definitions=new[]{Def(11,1,0,0,1,2),Def(12,101,1,1,null,3),Def(13,5,1,0,0,1),
+            Def(14,2,1,0,null,null)}.ToDictionary(d=>d.Id);
+        SkillSetup Setup(params int[] ids)=>new(definitions,ids.Select(i=>new SkillInput{Id=i}));
+        var a=new TriggerOwner(Setup(11,12,13),12,new Dictionary<int,int>{{5,3000}},new Dictionary<int,int>{{11,1000}});
+        var b=new TriggerOwner(Setup(14),6,new Dictionary<int,int>{{1,3500}},new Dictionary<int,int>{{14,6000}});
+        var events=fixture.RootElement.GetProperty("triggerEvents");
+        Assert.Equal(11,events.GetArrayLength());
+        foreach (var row in events.EnumerateArray())
+        {
+            var p=row.EnumerateArray().Take(7).Select(n=>n.GetInt32()).ToArray();
+            var trace=new List<string>();
+            int Roll(int min,int max,string tag)
+            {
+                Assert.Equal((0,10000),(min,max));
+                trace.Add(tag);
+                return p[4];
+            }
+            var result=SkillTriggers.Collect([a,b],p[0],p[1],p[2],p[3],
+                (_,s)=>s.Id!=p[6],(_,s)=>{trace.Add($"B{s.Id}"); return s.Id!=p[5];},Roll);
+            foreach (bool motion in new[]{false,true})
+            {
+                trace.Add("Q");
+                trace.AddRange(result.Where(x=>x.Motion==motion).Select(x=>x.Skill.Id.ToString()));
+            }
+            foreach (var skill in a.Skills.Triggers.Concat(b.Skills.Triggers))
+            {
+                var s=skill.Trigger!;
+                trace.Add($"{s.Remaining}/{s.LastRound??0}/{s.RoundUses}/{s.AttackRound}");
+            }
+            Assert.Equal(row[7].GetString(),string.Join(",",trace));
+        }
+        definitions[11].Trigger=null;
+        var unknown=new TriggerOwner(Setup(11),12,a.OpponentSuppression,a.Resistance);
+        Assert.Throws<NotSupportedException>(()=>SkillTriggers.Collect([b,unknown],9,5,12,null,
+            (_,_)=>true,(_,_)=>true,(_,_,_)=>throw new InvalidOperationException("RNG consumed")));
+    }
+
+    [Fact]
     public void SkillFactoryPreservesChildOrderLevelsAndBufferDefaults()
     {
         using var fixture=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory,"battle-luajit-4199.json")));

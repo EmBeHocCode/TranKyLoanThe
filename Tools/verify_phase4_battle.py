@@ -224,10 +224,68 @@ return function(kind,level)
 end
 """)
 skills=[[kind,level,*prepare(kind,level)] for kind in (1,2,3,5) for level in (1,2,7,30)]
+trigger_vm=LuaRuntime(encoding=None)
+for path,methods in [
+    ('skill/BaseSkill',['getSuccessPer']),
+    ('skill/SKillTrigger',['init','getTriggerSuccess','getSkillType','getIndexByPosition','getExtraPerBySkill','delExecuteCount']),
+    ('unit/BaseUnit',['checkTriggerSkills']),
+    ('fight/fightManager/FightSkillManager',['sendTriggerEvent'])]:
+    code=(args.assets/'game/battle'/(path+'.lua')).read_bytes()
+    if path=='skill/SKillTrigger':
+        trigger_vm.execute(re.search(rb'^TRIGGER_TYPE = \{.*?^\}',code,re.M|re.S)[0])
+    for method in methods:
+        trigger_vm.execute(re.search(rb'^function '+method.encode()+rb'\(.*?^end\b',code,re.M|re.S)[0])
+dispatch=trigger_vm.execute(b"""
+local function noop() end
+LuaAssert=assert
+super={init=noop}
+FightUtils={fightLog=noop,fightTagLog=noop}
+g={buffConst={},buffManager={fireBuff=noop}}
+function clone(t) local copy={} for k,v in pairs(t) do copy[k]=v end return copy end
+local a={position=12,teamId=1,getAttrs=noop}
+local b={position=6,teamId=2,getAttrs=noop}
+local function skill(id,kind,revive,motion,limit,count)
+    local s=setmetatable({id=id,record={id=id,trigger_condition=9,damage_type=kind,is_revive_skill=revive,
+        motion_id=motion,round_execute=limit,execute_count=count}},{__index=_G})
+    s:init()
+    return s
+end
+local all={skill(11,1,0,nil,1,2),skill(12,101,1,42,nil,3),skill(13,5,1,nil,0,1),skill(14,2,1,nil,nil,nil)}
+a.heroUnit={checkTriggerSkills=checkTriggerSkills,trigger_skills={all[1],all[2],all[3]},bingfu_skill_unPer={[11]=1000}}
+b.heroUnit={checkTriggerSkills=checkTriggerSkills,trigger_skills={all[4]},bingfu_skill_unPer={[14]=6000}}
+_FIGHTLOGIC={currentHeroID=1,teamArrayData={arrTeam1={{arrHero={a},arrBingFuPer={['1']=3500}}},
+    arrTeam2={{arrHero={b},arrBingFuPer={['5']=3000}}}}}
+return function(event,round,attack,previous,roll,blocked,outside)
+    local trace={}
+    fightRandomSeed={next=function(_,lo,hi,tag)
+        assert(lo==0 and hi==10000 and tag=="R_5")
+        table.insert(trace,tag)
+        return roll
+    end}
+    for _,s in ipairs(all) do s.trigger_target_range_map=s.id==outside and {} or {[a]=true} end
+    local f={round=round,attackRoundNum=attack,heroTable={a},enemyTable={b},triggerSkillConditionMap={[event]=true},
+        undataTeamHeroAndEnemy=noop,currentTriggerMotionSkill={},currentSkillAarray={},lastSkill={record={type=previous}},
+        checkBuffStates=function(_,owner,s) table.insert(trace,'B'..s.id) return s.id~=blocked end}
+    sendTriggerEvent({},f,event,a,nil,nil,false)
+    for _,q in ipairs({f.currentSkillAarray,f.currentTriggerMotionSkill}) do
+        table.insert(trace,'Q')
+        for _,info in ipairs(q) do table.insert(trace,info[2].id) end
+    end
+    for _,s in ipairs(all) do
+        table.insert(trace,table.concat({s.execute_count,s.triggerRound or 0,s.triggerExecutedNum or 0,s.triggerAttackRound or 0},'/'))
+    end
+    return table.concat(trace,',')
+end
+""")
+events=[(8,1,1,0,0,0,0),(9,1,2,0,8000,12,14),(9,1,3,6,7999,0,0),(9,1,4,7,7999,0,11),
+        (9,1,5,0,7999,0,0),(9,1,6,0,0,12,0),(9,2,7,0,10000,0,0),(9,2,8,0,0,11,0),
+        (9,2,9,0,7999,0,0),(9,3,10,0,0,0,0),(9,4,11,0,6999,0,0)]
+triggers=[[*event,dispatch(*event).decode('ascii')] for event in events]
 with args.output.open('x',encoding='utf8') as file:
     json.dump({'data_kind':'synthetic_inputs_original_luajit_outputs','cases':cases,
                'power':{'terms':terms,'expected':fc},'chapterStars':stars,'endings':endings,
-               'playerProgress':progress,'skillSetup':skills},file,indent=2)
+               'playerProgress':progress,'skillSetup':skills,'triggerEvents':triggers},file,indent=2)
     file.write('\n')
 print(f'{len(cases)+1} formula cases, {len(stars)} chapter transitions, {len(endings)} endings, {len(progress)} player EXP cases')
 print(f'{len(skills)} skill initialization cases with synthetic rows')
+print(f'{len(triggers)} consecutive trigger events with synthetic teams')

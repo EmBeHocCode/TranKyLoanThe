@@ -104,6 +104,10 @@ Trong bản Dev build với `-SkillReader`, tệp `battle_skills.request` đặt
 
 Chỉ dùng các bản ghi đã được cấp quyền. Đầu ra chung `gameplay-catalog-<mã>.json` giữ mảng rỗng và số lặp. Nếu sai cấu trúc một dòng, bỏ cả nhóm và ghi `battleSkillsUnavailable`. Mã không khớp sẽ bỏ qua yêu cầu. Trước khi nhập riêng, kiểm nguồn rồi lấy đúng hai trường `version` và `battleSkills`. Chưa xác minh reader native. Không dùng bản chiếu số để suy luận điều kiện Lua.
 
+Với kỹ năng loại 3, chỉ thêm `trigger` khi cả `trigger_condition_lua` và `act_success_lua` đều là chuỗi rỗng tường minh. Các trường số gồm `condition` dương, `damageType` không âm, `revive` và `motion` bằng 0 hoặc 1, `roundLimit` không âm nếu có (mặc định 100.000). Motion biểu thị có ID, gồm cả ID 0 theo Lua. Reader bỏ khối trigger nếu chưa đủ căn cứ. C# từ chối xử lý cả sự kiện trước khi lấy số ngẫu nhiên nếu trong nhóm có kỹ năng kích hoạt thiếu khối này.
+
+Chỉ dùng trạng thái từng trận. Không ghi bộ đếm vào Player DB. Hệ thống gọi phải cung cấp thứ tự chủ sở hữu, dữ liệu đội đối thủ, phạm vi, trạng thái buff và RNG. Kiểm thử dùng đội tổng hợp. Chưa tự tạo các đầu vào này từ trận thật.
+
 ### EXP chủ tướng sau thắng ải thường
 
 Trường `stage.normalPlayerReward` lấy từ `strongh.normal_player_reward`. Thiếu giá trị sẽ chặn quyết toán. Giá trị 0 tường minh cho phép thử lượt và thể lực không kèm EXP. Khi giá trị dương, đầu vào nội bộ phải gắn `LevelRevision` với bản `hero_exp` đang dùng. Dùng `levels.playerLevelLimit` từ `current_config.current_version_lv_limit`, tra đường EXP bằng template chủ tướng và `exp_id`. Chưa có quy tắc EXP tinh anh được xác minh.

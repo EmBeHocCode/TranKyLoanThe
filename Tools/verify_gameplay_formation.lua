@@ -1688,6 +1688,27 @@ do
     if package.preload["scripts/dev/battle_skills"] then
         assert(reads==2 and not encoded.battleSkillsUnavailable)
         skillFixture=written
+        row.type="3"
+        row.act_success_lua=""
+        row.trigger_condition="9"
+        row.damage_type="1"
+        row.round_execute="0"
+        row.is_revive_skill=""
+        row.motion_id="0"
+        project(nil,"fixture/")
+        assert(not written:find('"trigger"') and not written:find("must not run"))
+        row.trigger_condition_lua=""
+        project(nil,"fixture/")
+        triggerFixture=written
+        for _,raw in ipairs({"return 0","0"}) do
+            row.act_success_lua=raw
+            project(nil,"fixture/")
+            assert(not written:find('"trigger"'))
+        end
+        row.act_success_lua=nil
+        project(nil,"fixture/")
+        assert(not written:find('"trigger"'))
+        row.type="1"
         for key,invalid in pairs({id="12",type="4",phase_coef="9999",child_skill_id="99",
             pre_add_buffers="1,,2",attribute_init="31|4",attribute_grow="2|1+2",execute_count="-1"}) do
             local value=row[key]

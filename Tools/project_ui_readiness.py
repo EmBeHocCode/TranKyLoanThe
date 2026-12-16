@@ -158,7 +158,7 @@ def mapped_state(row, matches, names, packaged):
                    "panel:baseItemBatchUsePanel", "panel:bagItemChoosePanel", "panel:changeHeadFramePanel", "operation:avatar-frame", "operation:item-use"}:
             logic = "FIXTURE_VERIFIED_PARTIAL"
         integrated = "CLIENT_AND_API_TESTED_SEPARATELY" if count else "SERVER_ONLY"
-    if key in {"operation:copy-pass", "scope:shared/game/battle/skill"}:
+    if key in {"operation:copy-pass", "scope:shared/game/battle/skill", "scope:shared/game/battle/fight"}:
         logic = "FIXTURE_VERIFIED_PARTIAL"
         integrated = "SERVER_ONLY"
     if key == "scope:shared/game/dbReader":
@@ -220,7 +220,12 @@ def main():
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (
                     "Numeric catalog, direct children, buffer levels and attributes verified with 16 LuaJIT cases "
-                    "on synthetic inputs. No live definitions, targeting, triggers or execution.")
+                    "on synthetic inputs. Numeric triggers checked across 11 events. No live definitions, script evaluation or full execution.")
+            if row["id"] == "scope:shared/game/battle/fight":
+                row["milestone2_status"] = "PARTIAL"
+                row["milestone2_evidence"] = (
+                    "LuaJIT sendTriggerEvent on synthetic teams, 11 consecutive events. Roll and buff order, "
+                    "round limits, owner break and motion queues checked. Caller supplies range and buff checks. No complete battle.")
             if row["id"] == "operation:copy-pass":
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (

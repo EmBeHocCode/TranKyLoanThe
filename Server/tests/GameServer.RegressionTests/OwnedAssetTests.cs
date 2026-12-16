@@ -173,6 +173,23 @@ public sealed class OwnedAssetTests
             Assert.Equal(skillCatalog.Revision,target.BattleSkills()!.Value.Revision);
         }
         Assert.Equal(committed,target.Read().Revision);
+        const string trigger="""
+            "type":3,"trigger":{"condition":9,"damageType":1,"roundLimit":1,"revive":0,"motion":0}
+            """;
+        var numeric=firstSkill.Replace("\"type\":1",trigger)+","+childSkill;
+        ImportSkills(numeric);
+        var revisedSkills=target.BattleSkills()!.Value;
+        Assert.NotEqual(skillCatalog.Revision,revisedSkills.Revision);
+        var actor=new TranKyLoanThe.GameServer.Battle.SkillSetup(revisedSkills.Definitions,
+            [new TranKyLoanThe.GameServer.Battle.SkillInput{Id=11}]);
+        Assert.Equal(9999,Assert.Single(actor.Triggers).Trigger!.Remaining);
+        foreach (var invalid in new[]{numeric.Replace("\"type\":3","\"type\":2"),
+            numeric.Replace("\"roundLimit\":1","\"roundLimit\":-1"),numeric.Replace("\"motion\":0","\"motion\":2"),
+            numeric.Replace("\"motion\":0","\"script\":1"),numeric.Replace("\"damageType\":1,","")})
+        {
+            Assert.Throws<InvalidDataException>(()=>ImportSkills(invalid));
+            Assert.Equal(revisedSkills.Revision,target.BattleSkills()!.Value.Revision);
+        }
         var campaign=new CampaignRules([
             new(1000,1,0,null,null,[new(102,3,MaxStars:3,WinCost:6,NormalPlayerReward:7),new(101,4)],Scores:[1,4,5]),
             new(1001,1,1,0,[1000],[new(103,3)]),

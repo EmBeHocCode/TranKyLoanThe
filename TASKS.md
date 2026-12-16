@@ -116,7 +116,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | XII.6 | Equipment | PARTIAL | Mặc, tháo, thay, chuyển, báo phí và cường hóa và tinh luyện theo cấu hình riêng. Túi và đội hình dùng chung controller. Xem nguồn mảnh khi thiếu định mức. Đã thử cấp và mặc đồ từ hộp chương. Thiếu cấp nhận, giá, quy tắc tăng cấp gốc, thanh toán và EXP dư, duyên, hiệu ứng và loại đặc biệt. |
 | XII.7 | Hero Progression | PARTIAL | Tăng cấp đơn và tự động theo định mức. Thử cộng EXP dư dưới trần với grantedExp tường minh và tính lại phí cấp kế tiếp. Tiến một bậc, tra nguồn và lượt theo chủ sở hữu. Còn phí thật, EXP vượt trần, tự chọn vật phẩm, tướng dư và hiệu ứng. |
 | XII.8 | Recruitment | BLOCKED | Thiếu pool, trọng số, quota và quy tắc bảo đảm khi chiêu mộ. |
-| XII.9 | Battle Engine | PARTIAL | LuaJIT đối chiếu 20 ca công thức, 68 chuyển trạng thái sao, 70 tình huống cuối đợt và 16 ca khởi tạo kỹ năng tổng hợp. Chưa dựng lượt, thực thi kỹ năng hay kiểm replay. Xem VII.4. |
+| XII.9 | Battle Engine | PARTIAL | LuaJIT đối chiếu 20 ca công thức, 68 chuyển trạng thái sao, 70 tình huống cuối đợt, 16 ca khởi tạo kỹ năng và 11 sự kiện kích hoạt liên tiếp. Chưa dựng lượt, thực thi toàn bộ kỹ năng hay kiểm replay. Xem VII.4. |
 | XII.10 | Campaign và Dungeon | PARTIAL | Đối chiếu 7 ca đọc HTTP với Lua. Đã thử kết quả thắng nội bộ, kiểm đội hình, trừ lượt và thể lực, mở mốc 62 và dùng hộp. Đã kiểm EXP chủ tướng khi thắng ải thường trên fixture. Thiếu định mức thật, nguồn trận, thua, EXP tinh anh, rơi đồ, càn quét, reset, rương sao và phụ bản ngày. |
 | XII.11 | Mọi hệ thống khác theo FEATURE_MATRIX | PARTIAL | Đã nối menu hoạt động và nhận quà hoạt động 2 trên fixture. Theo dõi các phần còn lại theo FEATURE_MATRIX. |
 | XII.12 | Code mới trong cấu trúc mới, config hợp lệ và không đoán luật | PARTIAL | Đổi tên, đội hình và preview phát triển trong cấu trúc đã nghiệm thu. Nguồn phí, gate và luồng đổi chỗ theo Lua/reader có bằng chứng. |
@@ -348,3 +348,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - PARTIAL. Sau 5cee714, thêm -SkillReader cho cùng client Dev. Lấy danh sách ID tường minh, đóng tập kỹ năng con, kiểm dạng số, giữ thứ tự và mảng rỗng. Không sao chép trường script. Không tự nhập kết quả.
 - Build/CampaignXP/Gameplay-main-unsigned.apk (0a16107bf787) có 3.860 mục. Gameplay-skills-unsigned.apk (cbe883a053d4) có 3.862 mục. Cả hai qua CRC, 78 layout khớp byte, 85 module và 53 hợp đồng widget. LuaJIT với dữ liệu thử đã kiểm JSON và nhánh từ chối. Chỉ cập nhật dòng scope:shared/game/dbReader. Chưa chạy reader native.
 - Tiếp tục đối chiếu điều kiện và hạn mức kích hoạt kỹ năng. Giữ CONFIG-01, APK-01 và MSI-01.
+
+## XII.9 · 16/12/2026 · Kích hoạt kỹ năng loại 3
+
+- PARTIAL. Reader Dev chỉ phát quy tắc số khi xác nhận hai trường script rỗng. Đã kiểm C# với SKillTrigger, BaseUnit và FightSkillManager trên hai đội tổng hợp. 11 sự kiện liên tiếp khớp thứ tự RNG R_5, kháng theo ID, bộ đếm từng vòng, chặn theo chủ sở hữu và hai hàng đợi.
+- Build/Tests/20261216-122259194 đạt 60/60, host thử 5107 đã dừng. Gameplay-trigger-unsigned.apk (f2d823458213) qua 3.862 mục CRC, 78 layout khớp byte, 53 hợp đồng widget. Không đổi UI_READY. Chưa kiểm native và dữ liệu thật.
+- Tiếp theo kiểm cách tạo phạm vi mục tiêu từ trạng thái trận. Chưa chạy biểu thức động, tự xử lý buff, tạo RNG trận hay gửi kết quả vào campaign. Giữ CONFIG-01.

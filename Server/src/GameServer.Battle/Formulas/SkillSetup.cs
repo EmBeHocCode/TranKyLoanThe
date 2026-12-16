@@ -10,6 +10,7 @@ namespace TranKyLoanThe.GameServer.Battle
         public int Id { get; set; }
         public int Type { get; set; }
         public int? ExecuteCount { get; set; }
+        public NumericTrigger? Trigger { get; set; }
         public int[] Phases { get; set; } = null!;
         public int[] Children { get; set; } = null!;
         public int[] Before { get; set; } = null!;
@@ -19,6 +20,7 @@ namespace TranKyLoanThe.GameServer.Battle
 
         public void Validate()
         {
+            Trigger?.Validate(Type);
             bool Invalid(double[][] pairs) => pairs==null || pairs.Any(p=>p==null || p.Length!=2 ||
                 p[0]<1 || p[0]>30 || p[0]!=Math.Truncate(p[0]) || !double.IsFinite(p[1]));
             if (Id<=0 || Type is not (1 or 2 or 3 or 5) || ExecuteCount<0 ||
@@ -45,6 +47,7 @@ namespace TranKyLoanThe.GameServer.Battle
         public int Id { get; }
         public int Level { get; }
         public int ExecuteCount { get; }
+        public TriggerState? Trigger { get; }
         public double[] Attributes { get; } = new double[31]; // Lua indices 1..30
         public (int Id,int Level)[] Before { get; }
         public (int Id,int Level)[] After { get; }
@@ -56,6 +59,7 @@ namespace TranKyLoanThe.GameServer.Battle
             Level=input.Level;
             if (Level<1 || input.Id!=Id) throw new ArgumentException("Invalid skill identity or level.");
             ExecuteCount=definition.ExecuteCount??9999;
+            if (definition.Trigger!=null) Trigger=new TriggerState(definition.Trigger,ExecuteCount);
             foreach (var pair in definition.Initial) Attributes[(int)pair[0]]=pair[1];
             foreach (var pair in definition.Growth) Attributes[(int)pair[0]]+=pair[1]*(Level-1);
             void Apply(IReadOnlyDictionary<int,double>? adjustments)

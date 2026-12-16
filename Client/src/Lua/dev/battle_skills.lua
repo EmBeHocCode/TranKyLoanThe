@@ -34,6 +34,20 @@ local function attributes(data,raw)
     return array(pairs)
 end
 
+-- Do not approximate a scripted condition with the default success chance.
+-- Missing script columns are also insufficient evidence for a numeric rule.
+local function numericTrigger(row)
+    if row.trigger_condition_lua~="" or row.act_success_lua~="" then return "" end
+    local event=integer(row.trigger_condition,1)
+    local damage=row.damage_type=="" and 0 or integer(row.damage_type,0)
+    local revive=row.is_revive_skill=="" and 0 or integer(row.is_revive_skill,0)
+    assert(revive<=1)
+    local motion=row.motion_id=="" and 0 or (integer(row.motion_id,0) and 1)
+    local limit=row.round_execute=="" and "" or ',"roundLimit":'..integer(row.round_execute,0)
+    return string.format(',"trigger":{"condition":%d,"damageType":%d,"revive":%d,"motion":%d%s}',
+        event,damage,revive,motion,limit)
+end
+
 return function(data,requested)
     local queue,seen,records={},{},{}
     local function enqueue(id)
@@ -70,7 +84,12 @@ return function(data,requested)
         assert(#phases==0 or sum==10000)
         local limit=""
         if row.execute_count~="" then limit=',"executeCount":'..integer(row.execute_count,0) end
-        records[id]='{"id":'..id..',"type":'..kind..limit..
+        local trigger=""
+        if kind==3 then
+            local supported,numeric=pcall(numericTrigger,row)
+            if supported then trigger=numeric end
+        end
+        records[id]='{"id":'..id..',"type":'..kind..limit..trigger..
             ',"before":'..ids(row.pre_add_buffers)..',"after":'..ids(row.final_add_buffers)..
             ',"phases":'..array(phases)..',"children":'..ids(row.child_skill_id,true)..
             ',"initial":'..attributes(data,row.attribute_init)..',"growth":'..attributes(data,row.attribute_grow)..'}'

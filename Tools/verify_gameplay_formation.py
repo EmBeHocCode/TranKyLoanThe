@@ -401,6 +401,8 @@ def verify(apk, assets):
             dict(id=11,type=1,before=[41,41],after=[42],phases=[4000,6000],children=[12,12],
                  initial=[[2,9],[2,-1.5]],growth=[[2,3]],executeCount=0),
             dict(id=12,type=2,before=[],after=[],phases=[],children=[],initial=[],growth=[])]}
+        trigger=json.loads(runtime.globals().triggerFixture)["battleSkills"][0]
+        assert trigger["type"]==3 and trigger["trigger"]==dict(condition=9,damageType=1,revive=0,motion=1,roundLimit=0)
     print(json.dumps({"layout_byte_matches": len(packaged_layouts), "widget_contracts": len(LAYOUTS),
                       "portrait_png_signatures": len(portraits), "equipment_png_signatures": len(gear),
                       "complete_modules": len(list(modules.keys())), "item_png_signatures": len(icons),

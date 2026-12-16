@@ -106,7 +106,11 @@ Nhập sau hoặc cùng campaign. Gộp các đợt đọc theo stageId trước
 
 Mảng tùy chọn `battleSkills` chứa các bản ghi số theo ID. Mỗi dòng cần `id`, `type` (1, 2, 3 hoặc 5), danh sách ID `before`, `after`, `children`, hệ số `phases` và các cặp [chỉ số 1–30, giá trị] trong `initial`, `growth`. Giữ thứ tự và phần tử lặp trong các danh sách. Tổng hệ số phải bằng 10.000 nếu có. Thiếu `executeCount` dùng 9.999. Xem ca thử tổng hợp trong OwnedAssetTests.
 
-Game Config DB lưu `battle_skill_rules` theo SHA-256 sau khi sắp xếp dòng theo ID. Kiểm ID qua chỉ mục skill và buffer, yêu cầu đủ kỹ năng con và toàn bộ ID của revision đang hoạt động trước khi thay thế. Không truyền biểu thức hay mã thực thi. Chưa có bộ định nghĩa thật được duyệt. Dữ liệu này chỉ dùng để khởi tạo kỹ năng.
+Game Config DB lưu `battle_skill_rules` theo SHA-256 sau khi sắp xếp dòng theo ID. Kiểm ID qua chỉ mục skill và buffer, yêu cầu đủ kỹ năng con và toàn bộ ID của revision đang hoạt động trước khi thay thế. Không truyền biểu thức hay mã thực thi. Chưa có bộ định nghĩa thật được duyệt.
+
+Reader giữ `heroAttackObservations` riêng cho tướng có liên kết trong tập kỹ năng yêu cầu. Hàng thiếu kỹ năng liên quan hoặc sai loại được đếm trong `heroAttackSkipped`. Chỉ sau khi duyệt mới đưa vào nhóm `battleHeroes` cùng `battleSkills`. Mỗi hàng cần templateId, prototypeId, common loại 2 và angry loại 1, có thể có awakeCommon và awakeAngry cùng loại tương ứng. Khi thay revision phải giữ đủ tướng, prototype và liên kết thức tỉnh đã có. Kiểm prototype với template tự tạo, mảnh, thuộc tính và tiến bậc trước khi commit, kể cả khi các nhóm nhập riêng.
+
+Nếu nhóm này đang hoạt động, bước Bind cần trạng thái từng tướng từ server. Thiếu trạng thái thì dừng với `hero_skill_state_unverified`. C# xử lý quy tắc HeroInfo cấp kỹ năng 1 theo thứ tự thức tỉnh, thay thế, Tinh Hồn của chủ tướng và hợp kích. Đạt tối đa vàng hoặc ám kim bỏ nhánh thức tỉnh. Tối đa ám kim bỏ cả hợp kích. Kiểm lại kỹ năng trước khi trừ lượt. Chưa có nguồn trạng thái thật cho các nhánh này. Chọn đúng ID không đồng nghĩa engine hỗ trợ mọi hiệu ứng của kỹ năng.
 
 Trong bản Dev build với `-SkillReader`, tệp `battle_skills.request` đặt cạnh `gameplay_catalog.request` cần cùng mã hex thường 32 ký tự, một LF rồi các ID thập phân cách nhau bằng dấu phẩy, không có LF cuối. Giới hạn 3.072 byte và 256 ID sau khi thêm con. Mã phải mới cho mỗi lần xuất. Bản mặc định không mang bảng skill hay module đọc bổ sung.
 

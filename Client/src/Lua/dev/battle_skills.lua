@@ -147,6 +147,7 @@ end
 return function(data,requested)
     local hasAttack=false
     local queue,seen,records={},{},{}
+    local kinds={}
     local function enqueue(id)
         if not seen[id] then
             assert(#queue<256)
@@ -164,6 +165,7 @@ return function(data,requested)
         assert(integer(row.id,1)==id)
         local kind=integer(row.type,1)
         assert(kind==1 or kind==2 or kind==3 or kind==5)
+        kinds[id]=kind
         local function ids(raw,isChild)
             local values=list(data,raw)
             for i,value in ipairs(values) do
@@ -208,10 +210,26 @@ return function(data,requested)
     end
     table.sort(queue)
     for i,id in ipairs(queue) do queue[i]=assert(records[id]) end
+    -- Observe only templates linked to this explicit skill request. These
+    -- values are not a player's equipped skills or a verified combat state.
+    local function observe(tid,row)
+        local function skill(value,kind)
+            local id=integer(value,1)
+            assert(kinds[id]==kind)
+            return id
+        end
+        if not kinds[tonumber(row.com_atk)] and not kinds[tonumber(row.angry_atk)] then return end
+        assert(integer(row.id,1)==tid)
+        local result={templateId=tid,prototypeId=integer(row.prototype,1),
+            common=skill(row.com_atk,2),angry=skill(row.angry_atk,1)}
+        if row.awake_com_atk and row.awake_com_atk~="" then result.awakeCommon=skill(row.awake_com_atk,2) end
+        if row.awake_angry_atk and row.awake_angry_atk~="" then result.awakeAngry=skill(row.awake_angry_atk,1) end
+        return result
+    end
     if hasAttack then
         local ok,rules=pcall(damageRules,data)
-        if ok then return array(queue),rules end
-        return array(queue),false
+        if ok then return array(queue),rules,observe end
+        return array(queue),false,observe
     end
-    return array(queue)
+    return array(queue),nil,observe
 end

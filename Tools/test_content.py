@@ -28,6 +28,9 @@ class GameplayInputTests(unittest.TestCase):
             self.assertEqual("baseline",review(sample.replace("authored","baseline"))["origin"])
             mapped='{"version":"1.4.4199","origin":"authored","battleSkills":[],"battleDamage":{},"battleGrid":[6,0,24,8,11,17]}'
             self.assertEqual(["battle_skills"],review(mapped)["heads"])
+            self.assertEqual(["battle_skills"],review(mapped.replace('"battleDamage":{}','"battleHeroes":[],"battleDamage":{}'))["heads"])
+            with self.assertRaises(ValueError):
+                review(sample.replace('directUse','battleHeroes').replace('"oneClickBoxes":{},',''))
             for invalid in (mapped.replace('"battleDamage":{},',''),mapped.replace('"battleSkills":[],',''),
                             mapped.replace('0,24','0,25'),mapped.replace('6,0','6,6'),mapped.replace('6,0','6'),
                             mapped.replace('6,0','true,0'),mapped.replace('6,0','-1,0')):

@@ -247,8 +247,8 @@ local function selected(folder,nonce,name,data)
     marker:close()
     local key,ids=text:match("^([a-f0-9]+)\n([%d,]+)$")
     if key~=nonce or #text>3072 then return end
-    local ok,value,extra=pcall(function() return require("scripts/dev/"..name)(data,ids) end)
-    if ok then return value,nil,extra end
+    local ok,value,extra,observe=pcall(function() return require("scripts/dev/"..name)(data,ids) end)
+    if ok then return value,nil,extra,observe end
     return nil,true
 end
 
@@ -268,7 +268,7 @@ local function project(folder)
     assert(result.version == "1.4.4199")
     local found,fields=pcall(placement,data)
     if found then result.lineupObservation=fields else result.lineupUnavailable=true end
-    local skillJson,missing,damage=selected(folder,nonce,"battle_skills",data)
+    local skillJson,missing,damage,observe=selected(folder,nonce,"battle_skills",data)
     if damage==false then result.battleDamageUnavailable=true
     elseif damage then result.battleDamage=damage end
     result.battleSkillsUnavailable=missing
@@ -385,10 +385,15 @@ local function project(folder)
     -- hero walk with evolution and attributes, keeping only numeric EXP data.
     local hasLevels,rules=pcall(levels,data)
     local evolution=require("scripts/hero_evolution")
-    local staged,skipped={},0
+    local staged,skipped,attacks={},0,{}
     local complete=pcall(function()
         for _,tid in ipairs(data.ids("hero","hero")) do
             local found,row=pcall(function() return heroes[tid] or data.row("hero","hero",tid) end)
+            if observe and found then
+                local ok,entry=pcall(observe,tid,row)
+                if not ok then result.heroAttackSkipped=(result.heroAttackSkipped or 0)+1
+                elseif entry then attacks[#attacks+1]=entry end
+            end
             if hasLevels and (not found or not pcall(addCurve,data,rules,tid,row)) then
                 result.levelSkipped=(result.levelSkipped or 0)+1
             end
@@ -410,6 +415,7 @@ local function project(folder)
             else skipped=skipped+1 end
         end
     end)
+    if complete and #attacks>0 then result.heroAttackObservations=attacks end
     if complete and hasLevels and next(rules.heroCurves) then result.levels=rules
     else result.levelsUnavailable=true end
     if complete and #staged>0 then

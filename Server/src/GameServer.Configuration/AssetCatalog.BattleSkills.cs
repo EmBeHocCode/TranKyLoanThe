@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.Data.Sqlite;
 using TranKyLoanThe.GameServer.Battle;
+using TranKyLoanThe.GameServer.Protocol;
 using static TranKyLoanThe.GameServer.Persistence.SqliteDatabase;
 
 namespace TranKyLoanThe.GameServer.Configuration;
@@ -12,7 +13,8 @@ public sealed partial class AssetCatalog
 {
     private sealed record BattleRules(SkillDefinition[] Skills,BuffRule[] Buffs,
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] PveDamageRules? Damage=null,
-        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int[]? Grid=null);
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int[]? Grid=null,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] HeroAttackTemplate[]? Heroes=null);
 
     private static IReadOnlyDictionary<int,int> MapPositions(int[]? grid)
     {
@@ -42,7 +44,70 @@ public sealed partial class AssetCatalog
             : JsonSerializer.Deserialize<BattleRules>(json,ContentJson)!;
     }
 
-    private static void ImportBattleSkills(SqliteConnection db,SqliteTransaction tx,string directory,JsonElement section,JsonElement root)
+    // Groups may arrive in either order. Check the final heads in the same
+    // transaction even when the import did not replace the battle catalog.
+    private static void VerifyAttackPrototypes(SqliteConnection db,SqliteTransaction tx)
+    {
+        using var query=Command(db,tx,"""
+            SELECT rules_json FROM battle_skill_rules JOIN active_config USING(revision_id)
+            WHERE feature='battle_skills'
+            """);
+        if (query.ExecuteScalar() is not string json || ReadBattleRules(json).Heroes is not { } rows) return;
+        var mapped=rows.ToDictionary(r=>r.TemplateId,r=>r.PrototypeId);
+        void Check(int template,int prototype)
+        {
+            if (mapped.TryGetValue(template,out int known) && known!=prototype)
+                throw new InvalidDataException("Hero attack prototype disagrees with another active catalog.");
+        }
+        using var links=Command(db,tx,"""
+            SELECT target_id,prototype_id FROM fragment_rules JOIN active_config USING(revision_id)
+            WHERE feature='fragments' AND kind='hero' AND prototype_id IS NOT NULL
+            UNION ALL
+            SELECT template_id,json_extract(definition_json,'$.prototypeId') FROM content_templates
+            JOIN active_config USING(revision_id) WHERE feature='content' AND kind='hero'
+            """);
+        using (var reader=links.ExecuteReader())
+            while (reader.Read()) Check(reader.GetInt32(0),reader.GetInt32(1));
+        using var attrs=Command(db,tx,"""
+            SELECT rules_json FROM attribute_rules JOIN active_config USING(revision_id) WHERE feature='attributes'
+            """);
+        if (attrs.ExecuteScalar() is string attributes)
+            foreach (var (id,row) in JsonSerializer.Deserialize<AttributeRules>(attributes)!.Heroes)
+                Check(id,row.PrototypeId);
+        using var steps=Command(db,tx,"""
+            SELECT rules_json FROM evolution_rules JOIN active_config USING(revision_id) WHERE feature='evolution'
+            """);
+        if (steps.ExecuteScalar() is string evolution)
+            foreach (var row in JsonSerializer.Deserialize<EvolutionRule[]>(evolution)!)
+            {
+                Check(row.TemplateId,row.PrototypeId);
+                if (row.NewTemplateId is int next) Check(next,row.PrototypeId);
+            }
+    }
+
+    private static HeroAttackTemplate[] ReadHeroAttacks(JsonElement input,IReadOnlySet<int> heroes,
+        IReadOnlyDictionary<int,int> authored,SkillDefinition[] skills)
+    {
+        HeroAttackTemplate[]? rows;
+        try { rows=input.Deserialize<HeroAttackTemplate[]>(ContentJson); }
+        catch (JsonException error) { throw new InvalidDataException("Invalid hero attacks.",error); }
+        if (rows is not {Length:>0}) throw new InvalidDataException("Empty hero attack projection.");
+        var types=skills.ToDictionary(s=>s.Id,s=>s.Type);
+        var seen=new HashSet<int>();
+        foreach (var row in rows)
+        {
+            if (row==null || !heroes.Contains(row.TemplateId) || !seen.Add(row.TemplateId) || row.PrototypeId<1 ||
+                authored.TryGetValue(row.TemplateId,out int prototype) && prototype!=row.PrototypeId ||
+                types.GetValueOrDefault(row.Common)!=2 || types.GetValueOrDefault(row.Angry)!=1 ||
+                row.AwakeCommon is int common && types.GetValueOrDefault(common)!=2 ||
+                row.AwakeAngry is int angry && types.GetValueOrDefault(angry)!=1)
+                throw new InvalidDataException("Unknown hero, duplicate template, mismatched prototype or invalid attack type.");
+        }
+        return rows.OrderBy(r=>r.TemplateId).ToArray();
+    }
+
+    private static void ImportBattleSkills(SqliteConnection db,SqliteTransaction tx,string directory,JsonElement section,
+        JsonElement root,IReadOnlySet<int> heroes,IReadOnlyDictionary<int,int> authored)
     {
         SkillDefinition[]? rows;
         try { rows=section.Deserialize<SkillDefinition[]>(ContentJson); }
@@ -74,6 +139,7 @@ public sealed partial class AssetCatalog
         }
         if (rows.Any(row=>row.Children.Any(id=>!included.Contains(id))))
             throw new InvalidDataException("Missing child skill.");
+        var attacks=root.TryGetProperty("battleHeroes",out var bindings) ? ReadHeroAttacks(bindings,heroes,authored,rows) : null;
         PveDamageRules? damage=null;
         if (root.TryGetProperty("battleDamage",out var damageSection))
         {
@@ -137,6 +203,14 @@ public sealed partial class AssetCatalog
         {
             var old=ReadBattleRules(json);
             if (old.Grid!=null && grid==null) throw new InvalidDataException("Missing replacement battle grid.");
+            if (old.Heroes!=null)
+            {
+                var next=attacks?.ToDictionary(r=>r.TemplateId);
+                if (next==null || old.Heroes.Any(h=>!next.TryGetValue(h.TemplateId,out var n) ||
+                    n.PrototypeId!=h.PrototypeId || h.AwakeCommon!=null && n.AwakeCommon==null ||
+                    h.AwakeAngry!=null && n.AwakeAngry==null))
+                    throw new InvalidDataException("Incomplete replacement hero attacks.");
+            }
             if (old.Damage!=null && (damage==null || old.Skills.Where(s=>s.Attack!=null && s.Target!=null)
                 .Any(s=>!rows.Any(r=>r.Id==s.Id && r.Attack!=null && r.Target!=null))))
                 throw new InvalidDataException("Incomplete direct attack replacement.");
@@ -145,8 +219,8 @@ public sealed partial class AssetCatalog
         }
         // Only the outer lookup is unordered. Preserve duplicates and order within each definition.
         var ordered=rows.OrderBy(r=>r.Id).ToArray();
-        var bytes=states.Length==0 && damage==null ? JsonSerializer.SerializeToUtf8Bytes(ordered,BattleJson.Value) :
-            JsonSerializer.SerializeToUtf8Bytes(new BattleRules(ordered,states.OrderBy(r=>r.Id).ToArray(),damage,grid),BattleJson.Value);
+        var bytes=states.Length==0 && damage==null && attacks==null ? JsonSerializer.SerializeToUtf8Bytes(ordered,BattleJson.Value) :
+            JsonSerializer.SerializeToUtf8Bytes(new BattleRules(ordered,states.OrderBy(r=>r.Id).ToArray(),damage,grid,attacks),BattleJson.Value);
         var revision=Convert.ToHexStringLower(SHA256.HashData(bytes));
         Execute(db,tx,"""
             INSERT OR IGNORE INTO catalog_revisions VALUES($r,'1.4.4199','battle-skills');
@@ -157,7 +231,8 @@ public sealed partial class AssetCatalog
     }
 
     public (string Revision,IReadOnlyDictionary<int,SkillDefinition> Definitions,IReadOnlyDictionary<int,BuffRule> Buffs,
-        PveDamageRules? Damage,IReadOnlyDictionary<int,int>? Grid)? BattleSkills(string? revision=null)
+        PveDamageRules? Damage,IReadOnlyDictionary<int,int>? Grid,
+        IReadOnlyDictionary<int,HeroAttackTemplate>? Heroes)? BattleSkills(string? revision=null)
     {
         using var db=catalog.Open();
         using var query=Command(db,null,"""
@@ -171,6 +246,6 @@ public sealed partial class AssetCatalog
         if (actual!=row.GetString(0)) throw new InvalidDataException("Battle skill revision does not match stored rules.");
         var values=ReadBattleRules(row.GetString(1));
         return (actual,values.Skills.ToDictionary(rule=>rule.Id),values.Buffs.ToDictionary(rule=>rule.Id),values.Damage,
-            values.Grid==null ? null : MapPositions(values.Grid));
+            values.Grid==null ? null : MapPositions(values.Grid),values.Heroes?.ToDictionary(h=>h.TemplateId));
     }
 }

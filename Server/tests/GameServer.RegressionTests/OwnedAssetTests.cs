@@ -490,6 +490,7 @@ public sealed partial class OwnedAssetTests
         Assert.Empty(inventory.Read(other).Equipment);
         foreach (var invalid in new[]{attributePolicy with {Arms=null},attributePolicy with {Tri=[2,3,999]},
             attributePolicy with {Weights=new(){[99]=1}},attributePolicy with {Heroes=new(){[501]=factors}},
+            attributePolicy with {Heroes=new(){[500]=factors with {PrototypeId=501}}},
             attributePolicy with {Heroes=new(){[500]=factors with {Gifts=new(){[1]=new(123,[[1,5]])}}}}})
             Assert.Throws<InvalidDataException>(()=>Import(invalid));
         Assert.Equal(stamp,target.Attributes()!.Revision);
@@ -1467,8 +1468,29 @@ public sealed partial class OwnedAssetTests
         Assert.Null(target.BattleSkills(combat.Revision)!.Value.Grid);
         Assert.Throws<InvalidDataException>(()=>ImportDamage(document));
         Assert.Equal(mapped.Revision,target.BattleSkills()!.Value.Revision);
-        VerifyDirectReplay(target,mapped.Revision,()=>ImportDamage(
-            Grid("[0,6,24,8,11,17]").Replace("7100,4600","7200,4600")));
+        const string hero="""{"templateId":500,"prototypeId":500,"common":12,"angry":11,"awakeCommon":12}""";
+        string Bind(string body,string row)=>body[..^1]+",\"battleHeroes\":["+row+"]}";
+        foreach (var bad in new[]{"","null",hero+","+hero,hero.Replace("500","999"),hero.Replace("prototypeId\":500","prototypeId\":501"),
+            hero.Replace("12","11"),hero.Replace("11","12"),hero.Replace("Common\":12","Common\":11"),
+            hero.Replace("Common\":12","Common\":999"),hero.Replace("Common\":12","Angry\":12")})
+        {
+            Assert.Throws<InvalidDataException>(()=>ImportDamage(Bind(Grid(positions),bad)));
+            Assert.Equal(mapped.Revision,target.BattleSkills()!.Value.Revision);
+        }
+        ImportDamage(Bind(Grid(positions),hero));
+        var heroes=target.BattleSkills()!.Value;
+        Assert.Null(target.BattleSkills(mapped.Revision)!.Value.Heroes);
+        Assert.NotEqual(mapped.Revision,heroes.Revision);
+        Assert.Equal(500,heroes.Heroes![500].PrototypeId);
+        Assert.Equal((12,11,1),heroes.Heroes[500].Select(false,new(true,false,false,null,null,null,null)));
+        foreach (var rejected in new[]{Grid(positions),Bind(Grid(positions),hero.Replace("prototypeId\":500","prototypeId\":502")),
+            Bind(Grid(positions),hero.Replace(",\"awakeCommon\":12",""))})
+        {
+            Assert.Throws<InvalidDataException>(()=>ImportDamage(rejected));
+            Assert.Equal(heroes.Revision,target.BattleSkills()!.Value.Revision);
+        }
+        VerifyDirectReplay(target,heroes.Revision,()=>ImportDamage(
+            Bind(Grid("[0,6,24,8,11,17]").Replace("7100,4600","7200,4600"),hero)));
     }
 
     private void VerifyDirectReplay(AssetCatalog target,string revision,Action activateNext)

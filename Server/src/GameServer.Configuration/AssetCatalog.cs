@@ -34,7 +34,12 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
         if (contentPath!=null && directory==null)
             throw new InvalidDataException("New content requires the reference template indexes.");
         var content=LoadContent(db,tx,contentPath,testing,out var contentRevision);
-        void Commit() { tx.Commit(); ContentRevision=contentRevision; }
+        void Commit()
+        {
+            if (verifiedRules!=null || contentPath!=null) VerifyAttackPrototypes(db,tx);
+            tx.Commit();
+            ContentRevision=contentRevision;
+        }
         if (directory != null)
         {
             using var item = Reference(directory, "item.db");
@@ -94,9 +99,9 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                 if (root.TryGetProperty("campaignOpponents",out var opponents))
                     ImportOpponents(db,tx,directory,opponents);
                 if (root.TryGetProperty("battleSkills",out var skills))
-                    ImportBattleSkills(db,tx,directory,skills,root);
+                    ImportBattleSkills(db,tx,directory,skills,root,heroes,prototypes);
                 else if (root.TryGetProperty("battleBuffs",out _) || root.TryGetProperty("battleDamage",out _) ||
-                    root.TryGetProperty("battleGrid",out _))
+                    root.TryGetProperty("battleGrid",out _) || root.TryGetProperty("battleHeroes",out _))
                     throw new InvalidDataException("Battle modifiers require their matching skill projection.");
                 if (root.TryGetProperty("directUse",out var useRules))
                     ImportDirectUse(db,tx,normal,item,useRules,heroes,arms,rules,extraItems,prototypes,

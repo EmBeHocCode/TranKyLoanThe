@@ -2345,7 +2345,17 @@ do
     end
     local handler,commonTarget,attackHandler,damageRow,damageMethod
     local damageReads=0
+    local invalidAttack
     data.row=function(db,kind,id,handlers)
+        if db=="hero" and kind=="hero" then
+            local item=oldRow(db,kind,id)
+            item.id=tostring(id)
+            item.com_atk=id==500 and "12" or "999"
+            item.angry_atk=id==500 and "11" or "999"
+            item.awake_com_atk=invalidAttack or "12"
+            item.awake_angry_atk=""
+            return item
+        end
         if db=="fightBaseData" then
             if kind=="battle_config" then
                 damageReads=damageReads+1
@@ -2375,12 +2385,21 @@ do
         skillMarker=wrong
         project(nil,"fixture/")
         assert(reads==0 and not encoded.battleSkillsUnavailable and not written:find("battleSkills"))
+        assert(not encoded.heroAttackObservations)
     end
     skillMarker=token.."\n11,11"
     project(nil,"fixture/")
     if package.preload["scripts/dev/battle_skills"] then
         assert(reads==2 and not encoded.battleSkillsUnavailable)
         skillFixture=written
+        assert(#encoded.heroAttackObservations==1 and not encoded.heroAttackSkipped)
+        heroAttackFixture=encoded.heroAttackObservations[1]
+        for _,bad in ipairs({"11","0","999","12.0","error('must not run')"}) do
+            invalidAttack=bad
+            project(nil,"fixture/")
+            assert(not encoded.heroAttackObservations and encoded.heroAttackSkipped==1)
+        end
+        invalidAttack=nil
         row.channel,row.rage_cost="3","120"
         project(nil,"fixture/")
         rageFixture=written

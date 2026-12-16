@@ -164,7 +164,7 @@ xp_vm=LuaRuntime(encoding=None)
 for path,methods in [
     ('modules/copy/CopyProxy', ['getCopyExp']),
     ('gamedata/HeroFormationData', ['addExp2MajorHero']),
-    ('struct/hero/HeroInfo', ['addExp','_calculateNewLevel']),
+    ('struct/hero/HeroInfo', ['addExp','_calculateNewLevel','getCommonSkill','getAngrySkill']),
     ('dbReader/LevelUpExpReader', ['_getConfigById','getTotalExpByIdAndLevel',
                                    'getLevelByTotalExp','checkLevelCanUp'])]:
     code=(args.assets/'game'/(path+'.lua')).read_bytes()
@@ -190,6 +190,25 @@ end
 progress=[[level,total,reward,*earn(level,total,reward)]
           for level,total in [(1,0),(1,19),(2,20),(2,54),(3,55),(3,99),(4,100)]
           for reward in (0,1,12,20,55,200)]
+hero_choice=xp_vm.execute(b"""
+return function(mask)
+    local function bitOn(n) return math.floor(mask/2^n)%2==1 end
+    local hero={htid=999,isProtagonist=bitOn(0),is_awakeChange=bitOn(1),is_goldMax=bitOn(2),
+        is_darkGoldMax=bitOn(3),record={com_atk=11,angry_atk=12,
+            awake_com_atk=bitOn(4) and 13 or nil,awake_angry_atk=bitOn(5) and 14 or nil},
+        heroAttrInfo={replace_common_skill=bitOn(6) and 15 or nil,replace_anger_skill=bitOn(7) and 16 or nil}}
+    g={mainData={starSoulData={getAngrySkillId=function() return bitOn(8) and 17 or nil end},
+        jointSkillData={getJointSkillItem=function(_,tid)
+            assert(tid==999)
+            if bitOn(9) then return {getCurrentSkillId=function() return 18 end} end
+        end}}}
+    local a,al=getCommonSkill(hero)
+    local b,bl=getAngrySkill(hero)
+    assert(al==1 and bl==1)
+    return a,b,al
+end
+""")
+hero_choices=hashlib.sha256(bytes(v for mask in range(1024) for v in hero_choice(mask))).hexdigest()
 skills_vm=LuaRuntime(encoding=None)
 for path,methods in [
     ('skill/BaseSkill',['init','initAttrs']),
@@ -996,7 +1015,8 @@ calculated=[[turn,channel,count,seed,wave_trace(turn,1,3,0,None,7,seed,channel,c
 with args.output.open('x',encoding='utf8') as file:
     json.dump({'data_kind':'synthetic_inputs_original_luajit_outputs','cases':cases,
                'power':{'terms':terms,'expected':fc},'chapterStars':stars,'endings':endings,
-               'playerProgress':progress,'skillSetup':skills,'triggerEvents':triggers,'targetSelection':targets,
+               'playerProgress':progress,'heroAttackChoicesSha256':hero_choices,
+               'skillSetup':skills,'triggerEvents':triggers,'targetSelection':targets,
                'randomStreams':streams,'buffStates':buffs,'buffTiming':timings,'buffStack':stacks,
                'pveRounds':turns,'rageChanges':powers,'healthChanges':health_cases,'phases':phase_cases,
                'gildedEnergy':energy_cases,'pveWaves':waves,'directWaves':direct_waves,
@@ -1004,6 +1024,7 @@ with args.output.open('x',encoding='utf8') as file:
     file.write('\n')
 print(f'{len(cases)+1} formula cases, {len(stars)} chapter transitions, {len(endings)} endings, {len(progress)} player EXP cases')
 print(f'{len(skills)} skill initialization cases with synthetic rows')
+print('1024 hero attack choices across synthetic overrides')
 print(f'{len(triggers)} consecutive trigger events with synthetic teams')
 print(f'{len(targets)} target selection cases with synthetic roles')
 print(f'{len(streams)} streams of 1024 original LuaJIT draws')

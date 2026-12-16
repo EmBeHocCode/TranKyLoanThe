@@ -558,6 +558,8 @@ def verify(apk, assets, skill_fixture=None):
     if skill_fixture and not reader:
         raise ValueError("The synthetic skill fixture requires a -SkillReader build")
     if reader:
+        assert dict(runtime.globals().heroAttackFixture.items()) == dict(
+            templateId=500,prototypeId=501,common=12,angry=11,awakeCommon=12)
         assert json.loads(runtime.globals().skillFixture) == {"version": "1.4.4199", "battleSkills": [
             dict(id=11,type=1,before=[41,41],after=[42],phases=[4000,6000],children=[12,12],
                  initial=[[2,9],[2,-1.5]],growth=[[2,3]],executeCount=0),

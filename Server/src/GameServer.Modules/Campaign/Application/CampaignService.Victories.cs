@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using TranKyLoanThe.GameServer.Battle;
 using TranKyLoanThe.GameServer.Core;
 using TranKyLoanThe.GameServer.Modules.Hero;
@@ -14,7 +15,8 @@ public sealed record CampaignEnd(long[] ActiveHeroes,int ActiveEnemies,int Allie
 
 public sealed partial class CampaignService
 {
-    private sealed record Deployment(int Actor,long Hero,int Cell,int Position);
+    private sealed record Deployment(int Actor,long Hero,int Cell,int Position,
+        [property:JsonIgnore] WaveFighter Fighter,[property:JsonIgnore] HeroSkillState? Skills);
 
     public VictoryHistory[] History(string account,int stageId) => reader.History(account,stageId);
 
@@ -35,7 +37,7 @@ public sealed partial class CampaignService
     // Trusted server inputs only. The upstream stage, team and star rules
     // still need verification before this can be used for live gameplay.
     public VictoryReceipt SimulateVictory(string account,ResolvedVictory result,WaveStart start,
-        string skillRevision,IReadOnlyDictionary<int,long> instances)
+        string skillRevision,IReadOnlyDictionary<int,long> instances,IReadOnlyDictionary<long,HeroSkillState>? states=null)
     {
         if (start.Wave!=1 || start.MoreWaves || start.Seeds is not {Length:1} ||
             start.Fighters==null || start.Fighters.Any(f=>f==null) || result.Formation is not {Length:6})
@@ -55,7 +57,8 @@ public sealed partial class CampaignService
                 f.Protagonist!=(instances[f.Id]==result.Formation[0])))
                 throw new GameFault(409,"main_hero_mismatch");
             lineup=actual.Positions.Where(f=>!f.Enemy).OrderBy(f=>f.Actor).Select(f=>
-                f.Cell is int cell ? new Deployment(f.Actor,instances[f.Actor],cell,f.Position) :
+                f.Cell is int cell ? new Deployment(f.Actor,instances[f.Actor],cell,f.Position,
+                    start.Fighters.Single(actor=>actor.Id==f.Actor),states?.GetValueOrDefault(instances[f.Actor])) :
                     throw new GameFault(409,"battle_position_unmapped")).ToArray();
         }
         if (actual.Result!=FightConclusion.Win) throw new GameFault(409,"battle_lost");
@@ -114,13 +117,26 @@ public sealed partial class CampaignService
             if (archive && current?.Revision!=skillRevision) throw new GameFault(409,"battle_catalog_changed");
             if (lineup==null)
             {
-                if (result.DeploymentRevision!=null || saved.Count!=0 || current?.Grid!=null || placement?.BattlePositions()!=null)
+                if (result.DeploymentRevision!=null || saved.Count!=0 || current?.Grid!=null || current?.Heroes!=null ||
+                    placement?.BattlePositions()!=null)
                     throw new GameFault(409,"battle_grid_unverified");
             }
             else
             {
-                if (saved.Count!=lineup.Length || lineup.Any(p=>!saved.TryGetValue(p.Cell,out var hero) || hero!=p.Hero))
+                if (saved.Count!=lineup.Length || lineup.Any(p=>!saved.TryGetValue(p.Cell,out var hero) || hero.Hero!=p.Hero))
                     throw new GameFault(409,"battle_lineup_changed");
+                if (current?.Heroes is { } templates)
+                {
+                    foreach (var member in lineup)
+                    {
+                        var owned=saved[member.Cell];
+                        if (!templates.TryGetValue(owned.Template,out var attacks))
+                            throw new GameFault(409,"hero_skills_unverified");
+                        var pair=DeployedHero.SelectAttacks(attacks,owned.Prototype,owned.Hero==result.Formation[0],member.Skills);
+                        if (pair.Common!=member.Fighter.Common || pair.Angry!=member.Fighter.Angry)
+                            throw new GameFault(409,"hero_skills_changed");
+                    }
+                }
                 var (gates,main,revision)=Schedules();
                 if (lineup.Any(p=>!gates.Levels.TryGetValue(p.Cell,out var min) || state.Level<min) ||
                     result.Formation.Where((id,i)=>id!=0 && !main.Slots.Any(s=>s.Slot==i+1 && s.MinLevel<=state.Level)).Any())

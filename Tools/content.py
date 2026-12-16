@@ -54,6 +54,7 @@ RULE_HEADS = {
     "levels":"hero_exp", "fragments":"fragments"
 }
 RULE_DEPENDENCIES = {"battleBuffs":"battleSkills", "battleDamage":"battleSkills", "battleGrid":"battleDamage",
+                     "battleHeroes":"battleSkills",
                      "oneClickBoxes":"directUse", "fragmentGroups":"fragments"}
 
 

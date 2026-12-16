@@ -10,6 +10,23 @@ public class LuaBattleMathTests
     private static readonly RollRule Rule = new(100,100,0,10000,10000,10000);
 
     [Fact]
+    public void HeroAttackOverridesMatchEveryLuaFlagCombination()
+    {
+        using var fixture=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory,"battle-luajit-4199.json")));
+        var bytes=new List<byte>();
+        for (int mask=0;mask<1024;mask++)
+        {
+            bool Flag(int bit)=>(mask & (1<<bit))!=0;
+            var row=new HeroAttackTemplate{Common=11,Angry=12,AwakeCommon=Flag(4)?13:null,AwakeAngry=Flag(5)?14:null};
+            var picked=row.Select(Flag(0),new(Flag(1),Flag(2),Flag(3),Flag(6)?15:null,Flag(7)?16:null,
+                Flag(8)?17:null,Flag(9)?18:null));
+            bytes.AddRange([checked((byte)picked.Common),checked((byte)picked.Angry),checked((byte)picked.Level)]);
+        }
+        Assert.Equal(fixture.RootElement.GetProperty("heroAttackChoicesSha256").GetString(),
+            Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes.ToArray())));
+    }
+
+    [Fact]
     public void NumericTriggersMatchLuaRollOrderCountersAndQueuesAcrossRounds()
     {
         using var fixture=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory,"battle-luajit-4199.json")));

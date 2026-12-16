@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using TranKyLoanThe.GameServer.Battle;
 using TranKyLoanThe.GameServer.Configuration;
 using TranKyLoanThe.GameServer.Core;
 using TranKyLoanThe.GameServer.Protocol;
@@ -8,7 +9,17 @@ namespace TranKyLoanThe.GameServer.Modules.Campaign;
 
 // Internal dispatch data. Never use a client preview or the displayed monster
 // team to supply battle stats, random inputs, star rules or opponent waves.
-public sealed record DeployedHero(HeroEntry Hero,int Cell,int Position);
+public sealed record DeployedHero(HeroEntry Hero,int Cell,int Position,HeroAttackTemplate? Attacks)
+{
+    internal static (WaveSkill Common,WaveSkill Angry) SelectAttacks(HeroAttackTemplate template,
+        int prototype,bool main,HeroSkillState? state)
+    {
+        if (template.PrototypeId!=prototype) throw new GameFault(409,"hero_prototype_changed");
+        if (state==null) throw new GameFault(409,"hero_skill_state_unverified");
+        var selection=template.Select(main,state);
+        return (new(selection.Common,selection.Level),new(selection.Angry,selection.Level));
+    }
+}
 public sealed record CampaignDeployment(long CharacterId,long Revision,int ChapterId,int StageId,
     string CampaignRevision,string SkillRevision,string DeploymentRevision,int WinCost,int Remaining,
     IReadOnlyList<DeployedHero> Heroes)
@@ -22,7 +33,8 @@ public sealed record CampaignDeployment(long CharacterId,long Revision,int Chapt
 
     // Preserve the original fighter order (including enemies) and actor IDs.
     // Only the authorized server combat projection supplies the remaining fields.
-    public WaveStart Bind(WaveStart wave,IReadOnlyDictionary<int,long> instances)
+    public WaveStart Bind(WaveStart wave,IReadOnlyDictionary<int,long> instances,
+        IReadOnlyDictionary<long,HeroSkillState>? states=null)
     {
         var byInstance=Heroes.ToDictionary(h=>h.Hero.Id);
         if (wave.Fighters==null || instances.Count!=Heroes.Count) throw new GameFault(409,"formation_changed");
@@ -40,6 +52,12 @@ public sealed record CampaignDeployment(long CharacterId,long Revision,int Chapt
             if (!instances.TryGetValue(fighter.Id,out long id) || !byInstance.Remove(id,out var member))
                 throw new GameFault(409,"formation_changed");
             fighters[i]=fighter with {Position=member.Position,Protagonist=member.Hero.IsMain};
+            if (member.Attacks is { } attacks)
+            {
+                var pair=DeployedHero.SelectAttacks(attacks,member.Hero.PrototypeId,member.Hero.IsMain,
+                    states?.GetValueOrDefault(id));
+                fighters[i]=fighters[i] with {Common=pair.Common,Angry=pair.Angry};
+            }
         }
         if (byInstance.Count!=0) throw new GameFault(409,"formation_changed");
         return wave with {Fighters=fighters};
@@ -104,7 +122,10 @@ public sealed partial class CampaignService
             if (!gates.Levels.TryGetValue(cell,out var level) || profile.Level<level ||
                 !main.Slots.Any(s=>s.Slot==slot && profile.Level>=s.MinLevel))
                 throw new GameFault(409,"slot_locked");
-            members.Add(new(hero,cell,position));
+            var attacks=battle.Value.Heroes?.GetValueOrDefault(hero.TemplateId);
+            if (battle.Value.Heroes!=null && attacks==null) throw new GameFault(409,"hero_skills_unverified");
+            if (attacks!=null && attacks.PrototypeId!=hero.PrototypeId) throw new GameFault(409,"hero_prototype_changed");
+            members.Add(new(hero,cell,position,attacks));
         }
         if (!members.Any(m=>m.Hero.IsMain)) throw new GameFault(409,"starter_required");
         return new(profile.Uid,profile.Revision,chapter.Id,stageId,policy.Value.Revision,battle.Value.Revision,

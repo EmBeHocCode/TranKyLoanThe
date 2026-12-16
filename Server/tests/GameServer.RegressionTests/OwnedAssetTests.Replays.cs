@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using TranKyLoanThe.GameServer.Battle;
 using TranKyLoanThe.GameServer.Configuration;
 using TranKyLoanThe.GameServer.Modules.Campaign;
 using TranKyLoanThe.GameServer.Persistence;
@@ -13,7 +15,7 @@ namespace TranKyLoanThe.GameServer.Tests.RegressionTests;
 public sealed partial class OwnedAssetTests
 {
     private static string WaveHash(string text)=>Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
-    private string SeedWave(bool mapped)
+    private string SeedWave(bool mapped,bool heroRules=false)
     {
         // Synthetic one-wave trial, unrelated to the actual stage templates.
         const string legacy="""
@@ -25,6 +27,21 @@ public sealed partial class OwnedAssetTests
                "shatterDefense":0,"environmentLimit":0,"dodgeReduction":0}}
             """;
         string rules=mapped ? legacy[..^1]+",\"grid\":[6,0,24,8,11,17]}" : legacy;
+        if (heroRules)
+        {
+            var doc=JsonNode.Parse(rules)!;
+            var list=doc["skills"]!.AsArray();
+            foreach (int skill in new[]{11,13,14})
+            {
+                var extra=list[0]!.DeepClone();
+                extra["id"]=skill;
+                extra["type"]=1;
+                extra["rageCost"]=100;
+                list.Add(extra);
+            }
+            doc["heroes"]=JsonNode.Parse("""[{"templateId":1,"prototypeId":1,"common":12,"angry":11}]""");
+            rules=doc.ToJsonString();
+        }
         var skills=WaveHash(rules);
         var chapters=new CampaignRules([new(1000,1,0,null,null,[new(100001,1)]),
             new(1001,1,1,null,null,[new(102,3,MaxStars:3,WinCost:5,NormalPlayerReward:0)]),
@@ -49,6 +66,45 @@ public sealed partial class OwnedAssetTests
             UPDATE wallet_balances SET balance=100 WHERE character_id=$id AND currency_id='execution';
             """);
         return rules;
+    }
+
+    [Fact]
+    public void HeroSelectionRequiresServerStateAndRechecksEquippedSkillBeforeCharging()
+    {
+        SeedWave(true,true);
+        var config=new SqliteDatabase(path+".catalog.sqlite3");
+        var gates=new FormationPolicyCatalog(config);
+        var json=File.ReadAllText(path+".json").Replace("\"fields\":{",
+            "\"fields\":{\"arrangement\":\"1|3,1|6,10|9,11|2,12|5,13|8\",\"max_hero\":\"6\",");
+        File.WriteAllText(path+".grid.json",json);
+        gates.Initialize(path+".grid.json");
+        var clock=new GameClock(1000);
+        var service=new CampaignService(new SqliteCampaignReader(database,clock),catalog,
+            new SqliteAssetRepository(database,clock),new ConfigCatalog(path+".catalog.sqlite3"),gates);
+        formation.PlaceStarter(account,1,1);
+        var main=profiles.ReadRoster(account).Heroes.Single().Id;
+        formation.Arrange(account,new(Guid.NewGuid(),2,gates.BattlePositions()!.Revision,[main,0,0,0,0,0]));
+        var plan=service.PrepareDeployment(account,102);
+        WaveFighter Member(int actor,bool enemy)=>new(actor,6,enemy,100,100,0,100,1,actor,false,
+            10000,0,0,0,0,0,new(),new WaveSkill(12,1),null);
+        var input=new WaveStart(1,3,false,true,[345],1,[Member(99,true),Member(40,false)]);
+        var map=new Dictionary<int,long>{{40,main}};
+        Reject("hero_skill_state_unverified",()=>plan.Bind(input,map));
+        var state=new Dictionary<long,HeroSkillState>{{main,new(false,false,false,null,null,13,14)}};
+        var wave=plan.Bind(input,map,state);
+        Assert.Equal(new WaveSkill(14,1),wave.Fighters[1].Angry);
+        var result=new ResolvedVictory(Guid.NewGuid(),plan.CharacterId,plan.Revision,plan.CampaignRevision,
+            plan.ChapterId,plan.StageId,plan.MainSlots(),2,0,DeploymentRevision:plan.DeploymentRevision);
+        Reject("hero_skill_state_unverified",()=>service.SimulateVictory(account,result,wave,plan.SkillRevision,map));
+        state[main]=new(false,false,true,null,null,13,14);
+        Reject("hero_skills_changed",()=>service.SimulateVictory(account,result,wave,plan.SkillRevision,map,state));
+        Assert.Equal(100,profiles.Read(account)!.Execution);
+        Assert.Empty(service.History(account,102));
+        var current=plan.Bind(input,map,state);
+        Assert.Equal(new WaveSkill(13,1),current.Fighters[1].Angry);
+        var receipt=service.SimulateVictory(account,result,current,plan.SkillRevision,map,state);
+        Assert.Equal(95,receipt.Execution);
+        Assert.Equal(receipt,service.SimulateVictory(account,result,current,plan.SkillRevision,map));
     }
 
     [Fact]

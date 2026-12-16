@@ -14,11 +14,12 @@ public sealed record ResolvedVictory(Guid BattleId,long CharacterId,long Revisio
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? DeploymentRevision=null);
 public sealed record VictoryUpdate(int Passed,int BestStars,int BestBits,int Cost,int Remaining,
     MainHeroProgress? Progress);
+public sealed record SavedCombatant(long Hero,int Template,int Prototype);
 
 public sealed partial class SqliteAssetRepository
 {
     public VictoryReceipt SettleVictory(string account,ResolvedVictory result,string digest,
-        Func<CampaignSnapshot,int,long,IReadOnlyDictionary<int,long>,VictoryUpdate> evaluate,
+        Func<CampaignSnapshot,int,long,IReadOnlyDictionary<int,SavedCombatant>,VictoryUpdate> evaluate,
         (byte[] Recording,byte[] Boundary)? replay=null) =>
         Write<VictoryReceipt>(account,result.BattleId,result.Revision,"campaign_victory",
             JsonSerializer.Serialize(new {result,digest}),result.ConfigRevision,(db,tx,id,_)=>
@@ -28,17 +29,18 @@ public sealed partial class SqliteAssetRepository
                 using var seen=Command(db,tx,"SELECT 1 FROM campaign_victories WHERE battle_id=$key",("$key",key));
                 if (seen.ExecuteScalar()!=null) throw new GameFault(409,"battle_already_settled");
                 var formation=new long[6];
-                var saved=new Dictionary<int,long>();
+                var saved=new Dictionary<int,SavedCombatant>();
                 using var slots=Command(db,tx,"""
-                    SELECT slot,hero_instance_id,mode FROM formation_slots
-                    WHERE character_id=$id AND mode IN ('main','battle')
+                    SELECT f.slot,h.id,f.mode,h.template_id,h.prototype_id FROM formation_slots f
+                    JOIN hero_instances h ON h.id=f.hero_instance_id AND h.character_id=f.character_id
+                    WHERE f.character_id=$id AND f.mode IN ('main','battle')
                     """,("$id",id));
                 using (var rows=slots.ExecuteReader())
                     while (rows.Read())
                     {
                         int slot=rows.GetInt32(0);
                         long hero=rows.GetInt64(1);
-                        if (rows.GetString(2)=="battle") saved.Add(slot,hero);
+                        if (rows.GetString(2)=="battle") saved.Add(slot,new(hero,rows.GetInt32(3),rows.GetInt32(4)));
                         else if (slot is >=1 and <=6) formation[slot-1]=hero;
                         else throw new GameFault(409,"formation_changed");
                     }

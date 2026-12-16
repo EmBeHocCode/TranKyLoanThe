@@ -27,6 +27,7 @@ internal static class DevNetwork
             or "/api/local-dev/v1/growth" or "/api/local-dev/v1/growth/claim"
             or "/api/local-dev/v1/equipment/change"
             or "/api/local-dev/v1/roster/level-check"
+            or "/api/local-dev/v1/roster/evolution"
             or "/api/local-dev/v1/formation" or "/api/local-dev/v1/roster"
             or "/api/local-dev/v1/formation/swap"
             or "/api/local-dev/v1/wallet" or "/api/local-dev/v1/inventory"

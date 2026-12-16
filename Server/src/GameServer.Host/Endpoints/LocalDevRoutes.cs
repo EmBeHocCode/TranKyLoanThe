@@ -51,6 +51,10 @@ internal static class LocalDevRoutes
         api.MapGet("/roster", (ClaimsPrincipal user, HeroRoster store) => Results.Ok(store.Read(UserId(user))));
         api.MapGet("/roster/level-check", (long heroId, ClaimsPrincipal user, HeroProgression service) =>
             Results.Ok(service.Check(UserId(user),heroId)));
+        api.MapGet("/roster/evolution", (long heroId, ClaimsPrincipal user, HeroEvolution service) =>
+            Results.Ok(service.Quote(UserId(user),heroId)));
+        api.MapPost("/roster/evolution", (EvolveHero request, ClaimsPrincipal user, HeroEvolution service) =>
+            Results.Ok(service.Evolve(UserId(user),request)));
         api.MapGet("/inventory", (ClaimsPrincipal user, SqliteInventoryReader store) => Results.Ok(store.Read(UserId(user))));
         api.MapGet("/inventory/bag", (ClaimsPrincipal user, ItemBag bag) => Results.Ok(bag.Read(UserId(user))));
         api.MapGet("/wallet", (ClaimsPrincipal user, SqliteWalletReader store) => Results.Ok(store.Read(UserId(user))));

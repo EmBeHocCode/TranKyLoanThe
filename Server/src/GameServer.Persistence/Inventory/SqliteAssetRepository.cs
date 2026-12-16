@@ -188,12 +188,19 @@ public sealed partial class SqliteAssetRepository(SqliteDatabase database)
     {
         using var insert = Command(db,tx,kind switch
         {
-            "hero" => "INSERT INTO hero_instances(character_id,template_id,prototype_id,is_main) VALUES($id,$tid,$proto,0) RETURNING id",
+            "hero" => InsertHeroSql,
             "equipment" => "INSERT INTO equipment_instances(character_id,template_id) VALUES($id,$tid) RETURNING id",
             _ => throw new GameFault(409,"recipe_unverified")
-        }, ("$id",owner), ("$tid",template), ("$proto",prototype));
+        }, ("$id",owner), ("$tid",template), ("$proto",prototype), ("$main",0));
         return (long)insert.ExecuteScalar()!;
     }
+
+    internal const string InsertHeroSql = """
+        INSERT INTO hero_instances(id,character_id,template_id,prototype_id,is_main)
+        VALUES(1+max(coalesce((SELECT max(id) FROM hero_instances),0),
+            coalesce((SELECT max(instance_id) FROM asset_changes WHERE kind='hero' AND delta<0),0)),
+            $id,$tid,$proto,$main) RETURNING id
+        """;
 
     // Position is the logical arm type. HeroConst.slot2Arm only affects the visual order.
     public EquipmentResult ChangeGear(string account, ChangeEquipment request, string? config,

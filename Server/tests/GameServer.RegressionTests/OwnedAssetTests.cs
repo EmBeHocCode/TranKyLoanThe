@@ -84,6 +84,7 @@ public sealed class OwnedAssetTests
             tx.Commit();
         }
         Reference("hero","CREATE TABLE hero(id INTEGER); INSERT INTO hero VALUES(500)");
+        Reference("hero_progress","CREATE TABLE hero_progress(id INTEGER); INSERT INTO hero_progress VALUES(701),(702)");
         Reference("activity","""
             CREATE TABLE activity(id INTEGER);
             INSERT INTO activity VALUES(2);
@@ -189,6 +190,25 @@ public sealed class OwnedAssetTests
         tiers[2]=tiers[2] with { Level=3,Reward=[new(5,888888,1,500)] };
         Assert.Throws<InvalidDataException>(()=>Project(tiers));
         Assert.Equal(growth.Revision,target.Growth()!.Value.Revision);
+        void EvolveProjection(params EvolutionRule[] rules)
+        {
+            var data=new {version="1.4.4199",evolution=rules};
+            File.WriteAllText(input,System.Text.Json.JsonSerializer.Serialize(data,System.Text.Json.JsonSerializerOptions.Web));
+            target.Initialize(directory,input);
+        }
+        var one=new EvolutionRule(500,1,701,1,10,new(10010,2),null,null,null,500,false,false);
+        var two=one with {Step=2,RuleId=702};
+        EvolveProjection(two,one);
+        var evolution=target.Evolution()!;
+        Assert.Equal(one,evolution.Rules[(500,1)]);
+        EvolveProjection(one,two);
+        Assert.Equal(evolution.Revision,target.Evolution()!.Revision);
+        Assert.Throws<InvalidDataException>(()=>EvolveProjection(one));
+        foreach (var bad in new[]{one with {Copper=null},one with {AdvancedGate=null},one with {Item=new(10011,1)},
+            one with {Hero=new(99999,1)},one with {RuleId=777},one with {NewTemplateId=500,NewPrototypeId=501},
+            one with {Extra=one.Item},two})
+            Assert.Throws<InvalidDataException>(()=>EvolveProjection(bad,two));
+        Assert.Equal(evolution.Revision,target.Evolution()!.Revision);
         foreach (var invalid in new[]{ Family(["equipment"],51),Family(["hero"],52),
                     Family(["equipment","equipment"],52),Family(["equipment","hero"],52),Family([],52) })
         {
@@ -427,6 +447,70 @@ public sealed class OwnedAssetTests
         Reject("balance_limit",()=>Inventory.Compose(account,new(10006,1,1,Revision,Guid.NewGuid())));
         Assert.Equal(2,Inventory.Read(account).Fragments.Single().Quantity);
         Assert.Equal(1,profiles.Read(account)!.Revision);
+    }
+
+    [Fact]
+    public void EvolutionProtectsDeployedAndInvestedHeroesAndCommitsOneExactSet()
+    {
+        Limits();
+        Change("UPDATE character_bag_limits SET capacity=12 WHERE character_id=$id AND bag='hero'");
+        rewards.Grant(id,new("fixture","evolution","1"),new([new("copper",12)],[new(10010,3),new(10012,1)],
+            [new("hero",500,6,500)]));
+        var heroes=profiles.ReadRoster(account).Heroes.Where(h=>!h.IsMain).OrderBy(h=>h.Id).ToArray();
+        var target=heroes[0].Id;
+        var service=new HeroEvolution(new SqliteAssetRepository(database),catalog);
+        Reject("hero_unavailable",()=>service.Quote(other,target));
+        Reject("evolution_unverified",()=>service.Quote(account,target));
+        var rule=new EvolutionRule(500,1,701,1,12,new(10010,2),new(10012,1),new(500,1),501,500,false,false,500);
+        void Seed(EvolutionRule r)
+        {
+            using var config=new SqliteDatabase(path+".catalog.sqlite3").Open();
+            using var tx=config.BeginTransaction();
+            Execute(config,tx,"""
+                INSERT INTO evolution_rules VALUES($r,$json) ON CONFLICT(revision_id) DO UPDATE SET rules_json=$json;
+                INSERT OR IGNORE INTO active_config VALUES('evolution',$r);
+                """,("$r",Revision),("$json",System.Text.Json.JsonSerializer.Serialize(new[]{r})));
+            tx.Commit();
+        }
+        Seed(rule);
+        Assert.Equal("ambiguous_hero_cost",service.Quote(account,target).Reason);
+        var board=formation.PlaceHero(account,2,heroes[1].Id,2);
+        Change($"UPDATE hero_instances SET star=1 WHERE id={heroes[2].Id}; UPDATE hero_instances SET exp=1 WHERE id={heroes[3].Id}; UPDATE hero_instances SET evolve_step=1 WHERE id={heroes[4].Id}");
+        var request=new EvolveHero(target,701,board.Revision,Revision,Guid.NewGuid());
+        foreach (var (bad,code) in new[]{(rule with {RequiredLevel=2},"hero_level_required"),
+            (rule with {Hero=new(500,2)},"insufficient_heroes"),(rule with {Copper=13},"insufficient_copper"),
+            (rule with {Extra=new(10012,2)},"insufficient_materials"),(rule with {AdvancedGate=true},"evolution_gate_unverified")})
+        {
+            Seed(bad);
+            Reject(code,()=>service.Evolve(account,request));
+        }
+        Seed(rule);
+        Reject("stale_profile",()=>service.Evolve(account,request with {Revision=2}));
+        Reject("catalog_changed",()=>service.Evolve(account,request with {ConfigRevision=new string('a',64)}));
+        Reject("evolution_changed",()=>service.Evolve(account,request with {RuleId=702}));
+        var quote=service.Quote(account,target);
+        Assert.True(quote.Eligible);
+        Assert.Equal(1,quote.Materials.Single(m=>m.Slot==2).Held);
+        Change("CREATE TRIGGER fail_evolve BEFORE INSERT ON hero_evolutions BEGIN SELECT RAISE(ABORT,'test rollback'); END");
+        Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(()=>service.Evolve(account,request));
+        Assert.True(service.Quote(account,target).Eligible);
+        Assert.Equal(7,profiles.ReadRoster(account).Heroes.Count);
+        Change("DROP TRIGGER fail_evolve");
+        var results=Enumerable.Range(0,4).AsParallel().Select(_=>service.Evolve(account,request)).ToArray();
+        Assert.All(results,r=>Assert.Equal(heroes[5].Id,Assert.Single(r.ConsumedHeroIds)));
+        Assert.Equal(0,profiles.Read(account)!.Copper);
+        Assert.Equal(4,profiles.Read(account)!.Revision);
+        Assert.Equal(heroes[1].Id,formation.ReadMainSlots(account).Slots[1].HeroId);
+        var evolved=profiles.ReadRoster(account).Heroes.Single(x=>x.Id==target);
+        Assert.Equal((501,1),(evolved.TemplateId,evolved.EvolveStep));
+        Reject("request_conflict",()=>service.Evolve(account,request with {RuleId=702}));
+        rewards.Grant(id,new("fixture","evolution","2"),new([],[],[new("hero",500,1,500)]));
+        Assert.True(profiles.ReadRoster(account).Heroes.Max(h=>h.Id)>heroes[5].Id);
+        using var db=database.Open();
+        using var stacks=Command(db,null,"SELECT sum(quantity) FROM inventory_stacks WHERE character_id=$id",("$id",id));
+        Assert.Equal(1L,stacks.ExecuteScalar());
+        using var fk=Command(db,null,"PRAGMA foreign_key_check");
+        Assert.Null(fk.ExecuteScalar());
     }
 
     [Fact]

@@ -41,10 +41,8 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database)
             throw new GameFault(409, "name_used");
         }
 
-        Execute(db, tx, """
-            INSERT INTO hero_instances(character_id,template_id,prototype_id,is_main)
-            VALUES($id,$template,$template,1);
-            """, ("$id", id), ("$template", templateId));
+        Execute(db, tx, SqliteAssetRepository.InsertHeroSql,
+            ("$id",id),("$tid",templateId),("$proto",templateId),("$main",1));
         // Migration keeps the same initial values established by the Dev 06 profile.
         Execute(db, tx, """
             INSERT INTO wallet_balances VALUES($id,'execution',100),($id,'copper',0),($id,'gold',0);

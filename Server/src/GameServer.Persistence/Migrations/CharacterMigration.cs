@@ -42,6 +42,7 @@ public static class CharacterMigration
         if (assets.ExecuteScalar() is not 1L)
             throw new InvalidOperationException("Unsupported asset schema.");
         Execute(db, tx, SqlMigration.Read("007-bag-expansion.sql"));
+        Execute(db, tx, SqlMigration.Read("008-hero-evolution.sql"));
         tx.Commit();
     }
 }

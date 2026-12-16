@@ -102,6 +102,11 @@ public class LoopbackProfileTests
             new { slot=2,heroId=42,revision=2,requestId=Guid.NewGuid() });
         Assert.Equal("discharge_level_limit",(await lockedRemoval.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
         using var mainLevel = await http.GetAsync("api/local-dev/v1/roster/level-check?heroId=" + starter.GetProperty("id").GetInt64());
+        using var evolution = await http.GetAsync("api/local-dev/v1/roster/evolution?heroId=" + starter.GetProperty("id").GetInt64());
+        Assert.Equal(HttpStatusCode.ServiceUnavailable,evolution.StatusCode);
+        Assert.Equal("evolution_unverified",(await evolution.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+        using var invalidEvolve = await http.PostAsJsonAsync("api/local-dev/v1/roster/evolution",new {heroId=0});
+        Assert.Equal(HttpStatusCode.BadRequest,invalidEvolve.StatusCode);
         Assert.Equal("main_hero",(await mainLevel.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
         var hero = Assert.Single(snapshot.GetProperty("roster").GetProperty("heroes").EnumerateArray());
         Assert.Equal(hero.GetProperty("id").GetInt64(), board.GetProperty("slots")[0].GetProperty("heroId").GetInt64());

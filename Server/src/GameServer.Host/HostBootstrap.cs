@@ -74,6 +74,7 @@ internal static class HostBootstrap
             builder.Services.AddSingleton<CharacterRename>();
             builder.Services.AddSingleton<HeroRoster>();
             builder.Services.AddSingleton<HeroProgression>();
+            builder.Services.AddSingleton<HeroEvolution>();
             builder.Services.AddSingleton<FormationService>();
             builder.Services.AddSingleton<SqliteWalletReader>();
             builder.Services.AddSingleton<SqliteInventoryReader>();

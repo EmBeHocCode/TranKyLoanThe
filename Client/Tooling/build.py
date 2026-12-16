@@ -208,6 +208,7 @@ CONTROLLERS = (
     "game.modules.bag.bagArm.BagArmCell",
     "game.modules.bag.bagArm.BagFragmentCell",
     "game.modules.bag.components.bagFragmentCompose.BagFragmentCompose",
+    "ui.BaseItemBatchUsePanel",
     "game.consts.QualityColourConst",
     "game.consts.ItemConsts",
     "game.manager.MotionManager",

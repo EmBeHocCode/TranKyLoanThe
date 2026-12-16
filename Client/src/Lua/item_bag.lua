@@ -27,7 +27,7 @@ local function item(stack, types, colours)
     record.link_target_id = tonumber(record.link_target_id)
     if record.use_icon_text == "" then record.use_icon_text = nil end
     record.function_des = record.function_des or ""
-    return {templateId = stack.templateId, dbItem = record, quantity = stack.quantity,
+    return {templateId = stack.templateId, dbItem = record, quantity = stack.quantity,useMax=stack.useMax,batch=stack.batch,
         tempItemType = routes[stack.table], text = {}}
 end
 
@@ -44,7 +44,7 @@ local function icon(widget, record)
     return false
 end
 
-local function render(host, open, layout, close, notify, unsupported, config, snapshot, assets, refresh)
+local function render(host, open, layout, close, notify, unsupported, config, snapshot, assets, refresh, active, sync)
     local current = setmetatable({
         mainData = {bagData = snapshot},
         util = {performWithDelay = function(_, node, fn, delay)
@@ -68,6 +68,75 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
         if ok then items[#items + 1] = row else missing = missing + 1 end
     end
     local panel = open("UI_Bag_ItemPanel")
+    local popup,pending
+    local function use(entry)
+        if pending or popup then return end
+        local record,max=entry.dbItem,entry.useMax
+        if entry.tempItemType~=types.ITEM_TYPE_DIRECT or not active or not active(panel) or not sync
+            or type(max)~="number" or max%1~=0 or max<0 or max>99999 or max>tonumber(entry.quantity)
+            or type(entry.batch)~="boolean" or type(snapshot.revision)~="string"
+            or type(snapshot.useRevision)~="string" or #snapshot.useRevision~=64 then unsupported(); return end
+        -- A fixed-use rule must never override local navigation, timed or choice items.
+        for _,key in ipairs({"link_target_id","use_bag_ids","choose","daily_limit","delay_day","new_year_id",
+            "use_max_type","require_ids"}) do
+            local value=record[key]
+            if value and value~="" and value~="0" and value~=0 then unsupported(); return end
+        end
+        if max==0 then notify("Túi","Cấp hiện tại chưa phù hợp để dùng vật phẩm."); return end
+        local function dismiss()
+            if popup then popup.root:removeFromParentAndCleanup(true); popup=nil end
+        end
+        local function submit(count)
+            if pending or not active(panel) or count<1 or count>max or count%1~=0 then return end
+            pending=true
+            local function failed()
+                pending=false
+                if active(panel) then notify("Túi","Chưa xác nhận được việc sử dụng vật phẩm.") end
+            end
+            host.request("beginUseDirect",{entry.templateId,count,snapshot.revision,snapshot.useRevision},
+                "(IILjava/lang/String;Ljava/lang/String;)Z",function(status)
+                    pending=false
+                    if status=="ok" and not sync() then failed(); return end
+                    if not active(panel) then return end
+                    if status~="ok" then
+                        local errors={item_limit="Không đủ vật phẩm.",direct_use_locked="Chưa đủ điều kiện sử dụng.",
+                            stale_profile="Túi đã thay đổi.",catalog_changed="Cấu hình vật phẩm đã thay đổi.",
+                            balance_limit="Số dư sau khi dùng vượt giới hạn.",direct_use_unverified="Chưa xác minh phần thưởng."}
+                        notify("Túi",errors[status] or "Máy chủ chưa xác nhận giao dịch.")
+                        if status~="stale_profile" and status~="catalog_changed" and status~="item_limit" then return end
+                    end
+                    dismiss()
+                    refresh()
+                end,failed)
+        end
+        if not entry.batch then submit(1); return end
+        local dialog=layout("UI_Bag_ItemUsePanel")
+        local nav={page=1}
+        function nav:getCurrentPage() return self.page end
+        function nav:setCurrentPage(n)
+            self.page=math.max(1,math.min(n,max))
+            dialog:getUIByName("Label_num"):setText(tostring(self.page))
+        end
+        local model=setmetatable({_pageNavigator=nav,_max_num=max,use_max=max,
+            _callBack=function(n) if popup==dialog then submit(n) end end},{__index=controller("BaseItemBatchUsePanel")})
+        local name=dialog:getUIByName("Label_name")
+        name:setText(record.name)
+        name:setColor(ccc3(colours.getColourByQualityId(record.quality)))
+        dialog:getUIByName("Label_ownNum"):setText(entry.quantity)
+        icon(dialog:getUIByName("Image_icon"),record)
+        nav:setCurrentPage(1)
+        local events=model:createTabEvent()
+        events.Button_add=function() nav:setCurrentPage(nav.page+1) end
+        events.Button_reduce=function() nav:setCurrentPage(nav.page-1) end
+        dialog:addEvent(events)
+        dialog:addTouchBeginSoundMap(model:createTabSound())
+        dialog.root:setTouchEnabled(true)
+        dialog.root:addTouchEventListener(function(_,event)
+            if event==TOUCH_EVENT_ENDED and not pending and popup==dialog then dismiss() end
+        end)
+        popup=dialog
+        panel.root:addChild(dialog.root,20)
+    end
     local function get(name) return panel:getUIByName(name) end
     local list, qualityList = get("ListView_show"), get("ListView_quality_show")
     list:setItemsMargin(5)
@@ -126,7 +195,7 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
                 view:addTouchBeginSoundMap(part.createTabSound())
             else
                 local adapter = {lb_name = name, lb_info = field("Label_describe"), bt = field("Button_use"),
-                    lb_time = field("Label_time"), lb_time_num = field("Label_time_num"), selected = unsupported,
+                    lb_time = field("Label_time"), lb_time_num = field("Label_time_num"), selected = function() use(entry) end,
                     addItemIcon = function() name:setText(record.name .. " ×" .. entry.quantity) end}
                 cell.setData(adapter, entry, index)
                 view:addEvent(cell.createTabEvent(adapter))
@@ -176,7 +245,7 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
     state:_startMotion()
 end
 
-return function(host, open, layout, close, notify, unsupported, config, assets)
+return function(host, open, layout, close, notify, unsupported, config, assets, active, sync)
     local function failed() notify("Túi", "Chưa thể đọc túi vật phẩm từ máy chủ.") end
     local function refresh()
         host.request("beginBagRead", {}, "()Z", function(status)
@@ -186,7 +255,7 @@ return function(host, open, layout, close, notify, unsupported, config, assets)
             local ok, snapshot = pcall((cjson or require("cjson")).decode, raw)
             if not ok or type(snapshot) ~= "table" or type(snapshot.items) ~= "table" then failed(); return end
             host.loading.switch(function()
-                render(host, open, layout, close, notify, unsupported, config, snapshot, assets, refresh)
+                render(host, open, layout, close, notify, unsupported, config, snapshot, assets, refresh,active,sync)
             end, function() close(); failed() end)
         end, failed)
     end

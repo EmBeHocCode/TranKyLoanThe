@@ -117,6 +117,7 @@ final class LocalServer {
         if (session == null) return false;
         return begin(() -> {
             JSONObject result = request("GET", "/api/local-dev/v1/inventory/bag", session, null);
+            if (result.has("revision")) result.put("revision", Long.toString(result.getLong("revision")));
             JSONArray items = result.getJSONArray("items");
             for (int index = 0; index < items.length(); index++) {
                 JSONObject item = items.getJSONObject(index);
@@ -276,6 +277,14 @@ final class LocalServer {
         return begin(() -> mutate(session, "/api/local-dev/v1/inventory/expand", new JSONObject()
                 .put("bag",bag).put("purchases",purchases).put("revision",Long.parseLong(revision))
                 .put("policyRevision",policy)));
+    }
+
+    synchronized boolean useDirect(int template, int count, String revision, String config) {
+        String session=bearer;
+        if (session==null || template<=20000 || template>30000 || count<1 || count>99999) return false;
+        return begin(() -> mutate(session,"/api/local-dev/v1/inventory/use",new JSONObject()
+                .put("templateId",template).put("count",count).put("revision",Long.parseLong(revision))
+                .put("configRevision",config)));
     }
 
     synchronized boolean compose(int template, int count, String revision, String config) {

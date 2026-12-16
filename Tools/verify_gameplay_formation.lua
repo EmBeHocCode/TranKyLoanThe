@@ -253,6 +253,52 @@ failure = "route_unavailable"
 openItems()
 assert(unsupported == 4 and opened.UI_Bag_ItemPanel == bag)
 
+do
+    failure=nil
+    TOUCH_EVENT_ENDED=2
+    local initial=payload.itemBag
+    local direct={templateId=20001,quantity="14",table="item_direct",useMax=14,batch=true}
+    payload.itemBag={revision="77",useRevision=string.rep("a",64),items={direct}}
+    local synced=0
+    local show=require("scripts/item_bag")(host,layout,layout,function() end,notify,error,
+        {bag_quality_type="All|0"},nil,function(p) return p==opened.UI_Bag_ItemPanel end,
+        function() synced=synced+1; return true end)
+    local function selectDirect()
+        local b=opened.UI_Bag_ItemPanel:getUIByName("Button_item2")
+        b.click(b,2)
+        opened.UI_Bag_ItemCell.events.Button_use()
+        return opened.UI_Bag_ItemUsePanel
+    end
+    show()
+    local dialog=selectDirect()
+    dialog.events.Button_add10()
+    assert(dialog:getUIByName("Label_num").text=="11")
+    dialog.events.Button_add50()
+    assert(dialog:getUIByName("Label_num").text=="14")
+    dialog.events.Button_reduce50()
+    dialog.events.Button_reduce()
+    assert(dialog:getUIByName("Label_num").text=="1")
+    local count=#requests
+    dialog.root.click(dialog.root,2)
+    dialog.events.Button_use()
+    assert(dialog.root.removed and #requests==count)
+    dialog=selectDirect()
+    dialog.events.Button_add()
+    failure="direct_use_locked"
+    dialog.events.Button_use()
+    assert(synced==0 and not dialog.root.removed)
+    failure=nil
+    dialog.events.Button_use()
+    local req=requests[#requests-1]
+    assert(req[1]=="beginUseDirect" and req[2][1]==20001 and req[2][2]==2 and req[2][3]=="77")
+    assert(req[2][4]==payload.itemBag.useRevision and synced==1 and dialog.root.removed)
+    direct.quantity,direct.useMax,direct.batch="1",1,false
+    show()
+    selectDirect()
+    assert(requests[#requests-1][2][2]==1 and synced==2)
+    payload.itemBag=initial
+end
+
 -- Mount the gameplay lobby with the same config shape and synthetic rows.
 failure = nil
 CCUserDefault = {sharedUserDefault = function() return {} end}

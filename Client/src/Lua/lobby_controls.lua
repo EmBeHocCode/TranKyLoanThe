@@ -251,7 +251,8 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
             host.loading.switch(openFeature, function() notify("Tải giao diện", "Chưa thể mở màn hình này.") end)
         end
     end
-    local items = require("scripts/item_bag")(host, open, layout, close, notify, unavailable, profileOptions.config, assets)
+    local items = require("scripts/item_bag")(host, open, layout, close, notify, unavailable, profileOptions.config, assets,
+        function(panel) return panel==openPanel end,sync)
     local feature = {beibao = items, zhenrong = formation.open, wujiang = heroes, zhuangbeibeibao = equipment,
         fuben = transition(campaign), youjian = mail}
     feature.huodong = require("scripts/growth_rewards")(host,open,layout,close,

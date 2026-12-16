@@ -45,9 +45,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | VI.1b | Character | PARTIAL | Hồ sơ, tạo, đổi tên, quyền khung nội bộ và chọn khung. Còn các phần ở XII.1. |
 | VI.1c | Economy | PARTIAL | Ví, nhận thưởng, phí đổi tên và mở túi có biên nhận. Giá mở túi mới kiểm bằng dữ liệu tổng hợp. |
 | VI.1d | Inventory | PARTIAL | Túi, lọc, ghép mảnh và mở rộng túi tướng, trang bị. Thiếu bảng giá thật, định mức, dùng và bán. |
-| VI.1e | Hero | PARTIAL | Quyền sở hữu, ghép tướng, xem EXP và tiến một bậc khi có đủ dữ liệu. Chưa xác minh chi phí thật, các bậc đặc biệt và chọn bản sao khi dư. |
+| VI.1e | Hero | PARTIAL | Nhận tướng, ghép, tiến cấp và tăng cấp bằng định mức EXP khớp chính xác trên fixture. Chưa có quy tắc thật cho EXP dư, chọn vật phẩm và tướng dư. |
 | VI.1f | Formation | PARTIAL | Đặt, thay, đổi ô và rút tướng. Trang bị thường ở lại vị trí, trả về túi khi rút. Đã kiểm HTTP/SQLite và callback riêng. |
-| VI.2a | Equipment | PARTIAL | Loại thường 1–4, mở theo node 3. Đã kiểm mặc, tháo và rollback với dữ liệu thử. Còn thuộc tính mặc, phí cường hóa và loại đặc biệt. |
+| VI.2a | Equipment | PARTIAL | Đồ thường loại 1–4 có kiểm node 3. Tách cấp khởi tạo theo quà và công thức ghép. Chưa xác minh cấp thực tế, phí và kết quả cường hóa. |
 | VI.2b | Recruitment | BLOCKED | Thiếu pool, quota, trọng số và quy tắc bảo đảm. |
 | VI.2c | Campaign | BLOCKED | Chờ cấu hình ải, battle fixture và thưởng. |
 | VI.2d | Dungeon | BLOCKED | Chờ luật từng ải, hạn mức, battle fixture và thưởng. |
@@ -113,8 +113,8 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | XII.3 | Roster nhiều tướng | PARTIAL | Nhận tướng qua mốc tăng cấp, ghép, mở túi và đánh dấu ra trận theo template hoặc prototype trên fixture. Thiếu dữ liệu thật, duyên, animation và MSI. |
 | XII.4 | Formation nhiều vị trí | PARTIAL | 6 ô chính, đặt, thay, đổi vị trí, rút từ cấp 30, chuyển đồ giữa tướng và trả đồ cũ về túi. Còn kéo thả, ô phụ, duyên, hiệu ứng và MSI. |
 | XII.5 | Attribute Calculator | PARTIAL | 7 chỉ số theo cấp, tiến cấp, thiên phú và đồ thường. Đối chiếu LuaJIT cho trọng số trước làm tròn và xem trước khi đổi mẫu. Thiếu hệ số thật, sao, duyên, bộ đồ, danh hiệu và nguồn nâng cao. |
-| XII.6 | Equipment | PARTIAL | Mặc, tháo, thay, chuyển, kiểm sức chứa, revision, gửi trùng và rollback. API và ArmSelectItem có thuộc tính cơ bản khi biết cấp. Thiếu cấp khởi tạo thật, duyên, cường hóa và loại đặc biệt. |
-| XII.7 | Hero Progression | PARTIAL | Xem EXP, 4 vật phẩm và chỉ số. Tiến một bậc trên fixture qua API và callback Lua riêng. Thiếu giá gốc, thứ tự chọn bản sao khi dư, nâng tự động và hiệu ứng. Chưa ghi cấp EXP. |
+| XII.6 | Equipment | PARTIAL | Mặc, tháo, thay, chuyển đồ và chỉ số. Cấp ban đầu lấy từ nguồn quà hoặc ghép đã duyệt, thiếu giữ NULL. Chưa xác minh mức gốc, duyên, cường hóa và loại đặc biệt. |
+| XII.7 | Hero Progression | PARTIAL | Tăng một cấp và tự động với định mức khớp đúng EXP trên fixture. Tiến một bậc có kiểm chứng riêng. Thiếu giá thật, xử lý EXP dư, tự chọn vật phẩm, tướng dư và hiệu ứng. |
 | XII.8 | Recruitment | BLOCKED | Thiếu pool, trọng số, quota và quy tắc bảo đảm khi chiêu mộ. |
 | XII.9 | Battle Engine | BLOCKED | Các công thức đã port. Phần nguyên trận thiếu fixture và bảng kể tại VII.4. |
 | XII.10 | Campaign và Dungeon | BLOCKED | Phụ thuộc battle, cấu hình ải, phần thưởng và số lượt. |
@@ -206,3 +206,10 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - Release 38/38 tại Build/Tests/20261216-064144459. Trên fixture HTTP 5107, mặc và tháo đồ cấp 3 đổi chỉ số 122 → 139 → 122. API đội hình và danh sách trùng nhau. Tiến cấp có 4 yêu cầu trùng, ghi một lần. Xem trước 126,25 và sau lưu 133 do thiên phú và hệ số. Kiểm restart, FK và integrity đạt.
 - Gameplay-V4-attributes-gear-unsigned.apk b95dcd726d0f, 3.131 mục đạt CRC. Dùng lại HeroAttrUIAdapter, AttrItemAttr, AffixReader và ArmSelectItem. Thiếu kiểm Cocos với GUI/image.png của editor. Chưa triển khai, chưa thao tác MSI. Host thử đã dừng. Khi kiểm tra không thấy cổng 5104 lắng nghe.
 - Tiếp theo đối chiếu cấp ban đầu của trang bị được cấp hoặc ghép, nguồn cấp thật và chi phí EXP. Giữ riêng dữ liệu mẫu. Trước triển khai cần ký APK, backup mới, kiểm rollback và quyền MSI.
+
+## Checkpoint IX.5 và XII.2–7 · 16/12/2026 · Tăng cấp và nguồn trang bị
+
+- Server 06279ee và 6f6ff19, client 14065db. Build/LevelsV4, SQLite V4 với migration 009. SHA-256 rút gọn của Host fb560ee77896, Modules 8d3ffa26c471, Persistence a8c1c8660a2a, Protocol 911cdbcf42d8, Configuration 25e866a55c49. APK Gameplay-V4-levels-catalog-unsigned.apk 2eb6c9dee2eb. Revision thử EXP cab127194771, ghép 060f63dfa8b1 và quà fc5338b25f92.
+- Release 40/40 tại Build/Tests/20261216-070533951. Hai tài khoản thử đi từ cấp 1 đến 3 qua hai nút riêng. Ba giao dịch trừ đúng 20 và 8 vật phẩm sau khi gửi trùng và restart. Một mẫu trang bị thử nhận ở cấp 3 và ghép ở cấp 0. Cấp người chơi gửi lên bị bỏ qua. Kiểm lại ledger, FK, integrity và phục hồi trên bản sao V3 (13 bảng, 10 dòng) và V4 (22 bảng, 39 dòng).
+- LuaJIT kiểm 36 layout với widget mô phỏng, 49 module và 63 layout khớp byte. 3.131 mục đạt CRC. Reader EXP không còn phụ thuộc mảnh tướng. Chưa có định mức gốc hoặc kiểm Cocos. Không triển khai, chưa ký APK, không thao tác MSI. Đã dừng host thử 5107. Không thấy cổng 5104 lắng nghe.
+- Tiếp theo đối chiếu en_id, en_lv_N, item_enhance_lv_factor, node mở khóa và các nhánh ArmStrengthUIAdapter. ArmProxy trả upLevel từ server. Chưa suy ra xác suất tăng nhiều cấp hoặc tự gán cấp ban đầu. Giữ điều kiện backup mới, rollback, ký và quyền MSI trước triển khai.

@@ -52,9 +52,9 @@ GAMEPLAY_SLICES = {
     "panel:armSelect": "ArmSelectItem displays reviewed base affixes in client order for known levels. Checkbox, equip and transfer tested with fixtures. Union pending.",
     "panel:armExtMain": "Discharge and change through the standard selector. Upgrade and special systems pending.",
     "operation:formation-remove": "Level 30, receipt, automatic standard gear return and full-bag rollback.",
-    "operation:item-craft": "Three synthetic recipes tested. 212 baseline links without verified amounts.",
-    "operation:equipment": "Node 3, types 1-4. Equip, replace, transfer, return, capacity and concurrent replay on fixtures. No enhancement.",
-    "operation:hero-level": "Read-only EXP gauge and four stack counts in exp_item order. Baseline icon callbacks on fixtures. No level write.",
+    "operation:item-craft": "Three synthetic recipe kinds. Equipment creation uses the recipe level only when specified. Missing original quantities.",
+    "operation:equipment": "Grant and recipe levels are independent. Ownership, switch, transfer, return and replay tested. Original levels and enhancement pending.",
+    "operation:hero-level": "Single and automatic writes with explicit exact item costs on synthetic rules. Verified cumulative EXP, cap, rollback, replay and LuaJIT callbacks. Original billing and excess policy unknown.",
 }
 LINKS = {
     **{key: ("UI_activity_commonMenu", "UI_activity_activityCell", "UI_activity_levelGift",
@@ -129,7 +129,7 @@ def mapped_state(row, matches, names, packaged):
                    "panel:formationHeroDetail", "operation:item-craft", "operation:equipment",
                    "panel:bagFragmentCompose", "panel:armSelect", "panel:armExtMain", "panel:spendGoldPanel",
                    "panel:bagSoulPanel", "panel:bagArmPanel", "scope:base/bag"}:
-            logic = "READ_ONLY_FIXTURE" if key == "operation:hero-level" else "FIXTURE_VERIFIED_PARTIAL"
+            logic = "FIXTURE_VERIFIED_PARTIAL"
         integrated = "CLIENT_AND_API_TESTED_SEPARATELY" if count else "SERVER_ONLY"
 
     return {

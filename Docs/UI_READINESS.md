@@ -14,9 +14,9 @@ Client gameplay ngày 16/12/2026 đóng gói 49 module Lua nguyên vẹn trong m
 
 APK gameplay có 63 layout khớp byte. Chỉ mục tĩnh ghi 43 đã khớp phụ thuộc và 20 còn vướng. LuaJIT chạy widget mô phỏng và kiểm tên trên 36 layout. Nền Túi, Đội hình, Tướng, Trang bị, hiệu ứng nhân vật và atlas HUD vẫn cần thử Cocos. Xem [ma trận](../FEATURE_MATRIX.csv) và [checkpoint](../TASKS.md).
 
-Bản gameplay `Build/AttributesV4/Gameplay-V4-attributes-gear-unsigned.apk` dùng menu nhóm 2 và callback ô quà tăng cấp. Hai tham chiếu cần kiểm ở Cocos gồm nền `big_bg_gongnengdi.jpg` bọc FE và ảnh `public_big_dengjilibao.png` chỉ có biến thể PVR.CCZ. Chưa kiểm hiển thị icon, tooltip hay chuyển tab trên máy. Chặn nhận khi thiếu bản chiếu đã duyệt hoặc thời điểm mở server.
+Bản gameplay `Build/LevelsV4/Gameplay-V4-levels-catalog-unsigned.apk` dùng menu nhóm 2 và callback ô quà tăng cấp. Hai tham chiếu cần kiểm ở Cocos gồm nền `big_bg_gongnengdi.jpg` bọc FE và ảnh `public_big_dengjilibao.png` chỉ có biến thể PVR.CCZ. Chưa kiểm hiển thị icon, tooltip hay chuyển tab trên máy. Chặn nhận khi thiếu bản chiếu đã duyệt hoặc thời điểm mở server.
 
-Bộ chọn trang bị dùng CheckBox_12, các nhóm chưa mặc và đã mặc cùng callback chuyển của ArmSelectItem. Chưa kiểm thứ tự theo duyên. HeroLvUpItemIcon và BaseItemIcon hiển thị số lượng 4 vật phẩm theo exp_item, kiểm hero_provide_exp và giữ kích thước mặc định 80 khi không có ITEM_ICON_TYPE_77. Chưa có giao dịch tăng cấp.
+Bộ chọn trang bị dùng CheckBox_12, các nhóm chưa mặc và đã mặc cùng callback chuyển của ArmSelectItem. Chưa kiểm thứ tự theo duyên. HeroLvUpItemIcon và BaseItemIcon hiển thị số lượng 4 vật phẩm theo exp_item, kiểm hero_provide_exp và giữ kích thước mặc định 80 khi không có ITEM_ICON_TYPE_77. Hai nút gốc của HeroLvUpUIAdapter gửi lệnh riêng sau khi LevelUpExpReader kiểm tổng EXP, cấp đích và số lượng vật phẩm theo định mức server. Chặn gửi lặp, định mức lệch và hồ sơ cũ. Chỉ thử bằng cấu hình tổng hợp. Còn hiệu ứng, hướng dẫn tìm nguyên liệu và kiểm Cocos.
 
 Tab Tiến cấp dùng UI_heroDetail_progress, sự kiện, âm thanh, chỉ báo thiếu nguyên liệu và chi phí của HeroProgressUIAdapter. Kiểm tra bước và từng chi phí với reader trước khi cho phép gửi một lần. Đã thử LuaJIT và HTTP riêng. Icon tướng dùng khung chung. Quà thiên phú, hiệu ứng, hướng dẫn lấy vật phẩm và tiến cấp tự động chưa nghiệm thu.
 
@@ -26,7 +26,7 @@ Hai túi dùng sự kiện của `SpendGoldPanel` trên `UI_current_buy`. Dấu 
 
 Menu Túi dùng nhóm 7 của `function_button`. Đã kiểm riêng callback ghép mảnh, chọn ô, xem tướng, kiểm EXP, mặc và tháo trang bị thường. Thử nghiệm dùng dữ liệu tổng hợp. Chưa kiểm chuyển trực tiếp từ Cocos sang server V4.
 
-Chỉ khi có tệp `gameplay_catalog.request` gồm đúng 32 ký tự hex thường trong thư mục ngoài riêng của ứng dụng Dev, Lua mới yêu cầu reader hiện có đọc danh mục số. Kết quả `gameplay-catalog-<mã>.json` nằm cùng thư mục, không tự nhập vào server. Chưa chạy reader này trên MSI. Dữ liệu cần kiểm tra gồm sức chứa và bậc giá VIP 0, định mức ghép, thuộc tính trang bị, vật phẩm và đường EXP. Không thu thập hồ sơ hoặc phiên đăng nhập.
+Chỉ khi có tệp `gameplay_catalog.request` gồm đúng 32 ký tự hex thường trong thư mục ngoài riêng của ứng dụng Dev, Lua mới yêu cầu reader hiện có đọc danh mục số. Kết quả `gameplay-catalog-<mã>.json` nằm cùng thư mục, không tự nhập vào server. Chưa chạy reader này trên MSI. Dữ liệu cần kiểm tra gồm sức chứa và bậc giá VIP 0, định mức ghép, thuộc tính trang bị, vật phẩm và đường EXP. Đọc đường EXP theo chỉ mục hero dùng chung với thuộc tính và tiến cấp, độc lập với item_soul. Bỏ đường EXP đứt đoạn và ghi số tướng bị bỏ qua trong levelSkipped. Không thu thập hồ sơ hoặc phiên đăng nhập.
 
 Kiểm lại danh sách 1.015 layout đang vướng cho thấy 753 lượt tham chiếu đến payload FE, 605 lượt chưa khớp file hoặc frame và 324 lượt ảnh mặc định của trình biên tập cần thử runtime. Một layout có thể có nhiều lượt. Nền Đội hình, Bố trận, Túi và đổi giới tính vẫn cần kiểm trực tiếp trên Cocos với dữ liệu được cấp quyền. [Trạng thái và bằng chứng](../Reports/DEVELOPMENT_STATUS.md)
 
@@ -40,7 +40,7 @@ Kiểm lại danh sách 1.015 layout đang vướng cho thấy 753 lượt tham 
 `Build/Phase4Next/UI-Catalog-v2/layouts.csv` có kết quả từng layout. `Tools/project_ui_readiness.py` nối báo cáo này với FEATURE_MATRIX hiện có. Các nhóm ẩn, biến thể region, animation và popup phụ thuộc runtime vẫn giữ trạng thái riêng.
 
 ```powershell
-python Tools/project_ui_readiness.py Reports/FEATURE_MATRIX.csv Build/Phase4Next/UI-Catalog-v2/layouts.csv Build/next-full.csv --gameplay-apk Build/AttributesV4/Gameplay-V4-attributes-gear-unsigned.apk --summary Build/next-public.csv
+python Tools/project_ui_readiness.py Reports/FEATURE_MATRIX.csv Build/Phase4Next/UI-Catalog-v2/layouts.csv Build/next-full.csv --gameplay-apk Build/LevelsV4/Gameplay-V4-levels-catalog-unsigned.apk --summary Build/next-public.csv
 ```
 
 Sau khi kiểm tra mã duy nhất, số dòng và kết quả test, cập nhật bản đầy đủ trong Reports và bản công khai tại root. Chỉ đưa bản công khai lên Git. `NOT_ASSESSED` trong cột milestone2_status chỉ ra mã chưa có kết luận riêng ở mốc này. Trạng thái nghiệm thu I–XIV theo TASKS.md.

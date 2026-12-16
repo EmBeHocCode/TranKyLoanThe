@@ -71,3 +71,7 @@ Reader chỉ chiếu các hộp được tham chiếu trong hai biến thể qu�
 ### Kho nguyên liệu trên V4 đến 012
 
 GET `/api/local-dev/v1/roster/materials?heroId=…` đọc một snapshot SQLite theo nhân vật sở hữu tướng. `owned` là tổng đang giữ, `held` là phần đủ điều kiện tiêu hao. Hai trường là chuỗi số nguyên. Tướng chính, tướng mục tiêu, tướng ra trận, đã đầu tư hoặc mặc đồ không được dùng làm nguyên liệu. Vật phẩm theo lô chỉ được tính vào tổng sở hữu cho đến khi xác minh thứ tự tiêu hao. API không cấp quyền chi, không thay đổi số dư và không yêu cầu migration mới. Khi ghi vẫn kiểm lại điều kiện trong transaction.
+
+### Số bộ mảnh và sức chứa
+
+GET `/api/local-dev/v1/inventory/owned` trả `sets` dạng chuỗi nguyên theo số mảnh chia lấy phần nguyên cho định mức. Thiếu định mức thì giá trị là null. `freeSlots` chỉ tính cho túi tướng và trang bị có giới hạn đã xác minh. Tướng đang ra trận vẫn chiếm ô. Trang bị đã mặc không chiếm ô trong túi. 0 nghĩa là đầy, null nghĩa là chưa biết hoặc không áp dụng. Client giữ giới hạn chọn 99.999 của BagFragmentCompose. Khi ghi, server kiểm lại phiên bản hồ sơ, công thức, nguyên liệu và số ô trong transaction. Không thay đổi schema hoặc dữ liệu hiện có.

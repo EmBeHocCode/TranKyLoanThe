@@ -378,3 +378,10 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - PARTIAL. Chỉ mục có 13.049 buffer và 160 buff_condition dương. Đã kiểm liên kết, revision và rollback trên DB thử. Với dữ liệu số tổng hợp, LuaJIT đối chiếu 25 ca xác suất R_3, trọng số R_4 và thời điểm hết hạn theo vòng và vị trí kỹ năng. Chưa có đầu vào thật, biểu thức động, miễn nhiễm và cơ chế thay thế.
 - Sửa ca thử dùng sai loại ngoại lệ khi phát lại khóa cũ. Build/Tests/20261216-124617459 đạt 68/68. Cổng thử 5107 đã dừng. Ma trận đổi trạng thái scope:shared/game/manager chỉ cho phần BuffManager. Giữ CONFIG-01.
 - Tiếp theo kiểm gói độc lập từ commit mới với schema catalog và APK mặc định, thử backup và khôi phục tách biệt khỏi dữ liệu thật.
+
+## A5–A7 · 16/12/2026 · Kiểm gói f72ddbb
+
+- PARTIAL. Release/Local-f72ddbb2 từ Git sạch, loopback 5112, 60 file bất biến, 5 revision, Player V4-014. SHA-256 deployment.json là eb3cb51f74373a01fbf383e0c4a97ce9311fe503aa8eeb2b88ff24719d11eb88. Có schema battle_skill_rules, không kích hoạt dữ liệu chiến đấu tổng hợp. Không kèm Player DB, Runtime hay reader bổ sung.
+- APK mặc định chưa ký (5f472804fe65), 3.860 mục CRC, 78 layout khớp byte, 53 hợp đồng widget. Chưa kiểm phụ thuộc atlas xuanjiangchangjing, nanzhujue1 và nvzhu1. Tái tạo cả hai ma trận từ APK này, 3.538 dòng không đổi. Không nâng UI_READY.
+- Build/ReleaseVerify-f72ddbb2 chạy 2/2 HTTP, backup và khởi động bản khôi phục không dùng GameAssets. Integrity và FK đạt, khớp 33 bảng người chơi thử (20 dòng), 21 bảng config (515 dòng). Từ chối checksum sai, khác deployment và Runtime đã có. Cổng 5107 và 5112 đã dừng. Chưa kiểm native hoặc triển khai thật.
+- Tiếp theo ưu tiên chuỗi xử lý miễn nhiễm, thứ tự gắn và thay buff, rồi nối nguồn đội hình quái và tiến trình trận. Giữ CONFIG-01, APK-01, MSI-01 và HOST-01.

@@ -652,3 +652,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - PARTIAL. Kiểm đúng kiểu, tên trường, mã nguồn cấu hình và hash. Chặn kích hoạt lại bản lưu không khớp trong transaction. 4/4 test trọng tâm và 110/110 .NET, 0 lỗi/cảnh báo, parity LuaJIT tại Build/Tests/20261216-204401659. Bằng chứng cục bộ của 2 thao tác thay đổi, giữ trạng thái công khai của 3.538 ID.
 - HTTP 5165 trên bản sao fixture tại Build/HudGate/recruitment-drift-53bd5c1a trả 200, 503, 200 trước khi đổi nội dung, sau khi đổi và sau khôi phục. Fixture cũ dùng revision tổng hợp bị từ chối đúng. Java → HTTP → SQLite dùng fixture có hash thật tại recruitment-policy-jvm-4050e422 qua restart trên 5166. Không mất bản ghi cũ, FK và integrity đạt, đã dừng host thử.
 - Tiếp theo đóng gói sạch từ commit có HUD và kiểm revision. Chưa đổi schema, dữ liệu thật hoặc host chính.
+
+## A5–A6, XII.13 · 17/12/2026 · Kiểm tra bản sao theo nội dung catalog
+
+- PARTIAL. Release/Local-f6e633b từ Git archive sạch, 5167, deployment SHA-256 4b47042d05bf72c203894e2fd11e969259120dc4596dbf2fe34c7b592cd87a12. 60 checksum, 6.014 CRC, 5.996 nguồn Lua và tài nguyên trùng APK thử. Build/Tests/clean-f6e633b/roundtrip-68c69a3b tạo nhân vật, đổi vị trí, đăng nhập sau khôi phục, khớp UID, ví, roster và sáu ô. Không tự cấp lượt. Hai tiến trình đã dừng.
+- Source mới kiểm SHA-256 seed, schema và nội dung catalog trên bản sao trước khi công bố backup hoặc khôi phục. 17/17 Python. Thử riêng tại catalog-pair-02e5720d trên cặp DB test trên. Sửa cấp node 83 trong bản sao giữ nguyên revision bị chặn và không tạo đích dở dang. So sánh hai chiều 36 bảng người chơi, 26 bảng config đạt. Chỉ đổi bằng chứng cục bộ formation-read, không thay trạng thái gameplay.
+- Gói f6e633b chưa chứa logic backup mới. Bước tiếp theo build lại từ checkpoint và thử bằng launcher đi kèm gói. Chưa ký, chưa thao tác MSI và host chính.

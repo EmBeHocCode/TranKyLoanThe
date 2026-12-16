@@ -1,8 +1,10 @@
 """Isolated SQLite package tests. No runtime or reference input."""
 import json
 import sqlite3
+import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
 from contextlib import closing
 from pathlib import Path
 
@@ -29,9 +31,16 @@ class StandalonePairTests(unittest.TestCase):
                 digest=backup.player_schema_hash(db)
                 self.assertEqual("93ad46d7ae39595f0e538cc113568a7ef8bfa5d9e67f9fd0b5f8d6ba9024a095",digest)
             with closing(sqlite3.connect(catalog)) as db, db:
-                db.executescript("CREATE TABLE active_config(feature TEXT,revision_id TEXT);")
+                db.executescript("""
+                    CREATE TABLE active_config(feature TEXT,revision_id TEXT);
+                    CREATE TABLE rates(kind TEXT,fee INTEGER);
+                    INSERT INTO rates VALUES('a',1),('a',1),('b',2);
+                """)
+            seed=root/"Database"/"catalog.sqlite3"
+            seed.parent.mkdir()
+            shutil.copyfile(catalog,seed)
             deployment.write_text(json.dumps(dict(playerSchema=4,accountSchema=2,assetSchema=1,
-                playerSchemaSha256=digest,catalog={})),encoding="utf8")
+                playerSchemaSha256=digest,catalog={},files={"Database/catalog.sqlite3":backup.sha(seed).upper()})),encoding="utf8")
 
             def restore():
                 manifest={"deployment_sha256":backup.sha(deployment)}
@@ -52,6 +61,37 @@ class StandalonePairTests(unittest.TestCase):
                 self.assertFalse(output.exists())
                 with closing(sqlite3.connect(player)) as db, db:
                     db.execute(revert)
+            for change,reason in [
+                ("UPDATE rates SET fee=5 WHERE kind='a'","catalog data"),
+                ("UPDATE rates SET kind='b',fee=2 WHERE rowid=1","catalog data"),
+                ("CREATE INDEX extra ON rates(kind)","catalog schema"),
+                ("DELETE FROM rates WHERE rowid=1","catalog data")]:
+                with closing(sqlite3.connect(catalog)) as db, db:
+                    db.execute(change)
+                with self.assertRaisesRegex(ValueError,reason):
+                    restore()
+                self.assertFalse(output.exists())
+                with patch("sys.argv",["backup_database.py",str(root/"snapshot"),str(player),str(catalog),
+                                       "--deployment",str(deployment)]):
+                    with self.assertRaisesRegex(ValueError,reason):
+                        backup.main()
+                self.assertFalse((root/"snapshot").exists())
+                self.assertFalse(list(root.glob("snapshot-*")))
+                shutil.copyfile(seed,catalog)
+            with closing(sqlite3.connect(catalog)) as db, db:
+                db.executescript("DELETE FROM rates; INSERT INTO rates VALUES('b',2),('a',1),('a',1);")
+            with seed.open("ab") as stream:
+                stream.write(b"damaged")
+            with self.assertRaisesRegex(ValueError,"seed checksum"):
+                restore()
+            self.assertFalse(output.exists())
+            seed.write_bytes(seed.read_bytes()[:-7])
+            with patch("sys.argv",["backup_database.py",str(root/"snapshot"),str(player),str(catalog),
+                                   "--deployment",str(deployment)]):
+                backup.main()
+                with self.assertRaises(FileExistsError):
+                    backup.main()
+            self.assertTrue((root/"snapshot"/"manifest.json").is_file())
             restore()
             self.assertEqual(backup.sha(player),backup.sha(output/"Players"/player.name))
             self.assertEqual(backup.sha(catalog),backup.sha(output/"Config"/catalog.name))

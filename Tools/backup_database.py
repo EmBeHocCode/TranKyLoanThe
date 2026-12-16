@@ -6,6 +6,7 @@ import sqlite3
 import shutil
 import tempfile
 from contextlib import closing
+from itertools import zip_longest
 from pathlib import Path
 
 def player_schema_hash(db):
@@ -19,7 +20,32 @@ def player_schema_hash(db):
     return digest.hexdigest()
 
 
-def verify_release_db(db, name, expected):
+def verify_catalog_seed(db, deployment, expected):
+    # Online backup rewrites some SQLite page headers. Compare the rows and
+    # schema against the immutable seed, including repeated rows, not page bytes.
+    key="Database/catalog.sqlite3"
+    seed=deployment.resolve().parent/key
+    if not seed.is_file() or seed.is_symlink() or sha(seed)!=expected["files"][key].lower():
+        raise ValueError("Packaged catalog seed checksum mismatch.")
+    schema="SELECT type,name,tbl_name,sql FROM sqlite_master ORDER BY type,name"
+    with closing(sqlite3.connect(seed.as_uri()+"?mode=ro&immutable=1",uri=True)) as ref:
+        definitions=ref.execute(schema).fetchall()
+        if db.execute(schema).fetchall()!=definitions:
+            raise ValueError("Incompatible catalog schema.")
+        for kind,name,_,_ in definitions:
+            if kind!="table" or name.startswith("sqlite_"):
+                continue
+            if not name.isascii() or not name.replace("_","a").isalnum():
+                raise ValueError("Unsupported catalog table name.")
+            select=f'SELECT * FROM "{name}"'
+            columns=ref.execute(select+" LIMIT 0").description
+            order=",".join(str(i+1)+" COLLATE BINARY" for i in range(len(columns)))
+            query=select+" ORDER BY "+order
+            if any(left!=right for left,right in zip_longest(ref.execute(query),db.execute(query))):
+                raise ValueError("Incompatible catalog data in "+name+".")
+
+
+def verify_release_db(db, name, expected, deployment):
     if name=="players.sqlite3":
         if (db.execute("PRAGMA user_version").fetchone()!=(expected["accountSchema"],)
                 or db.execute("SELECT version FROM local_dev_schema WHERE id=1").fetchone()!=(expected["playerSchema"],)
@@ -28,6 +54,8 @@ def verify_release_db(db, name, expected):
             raise ValueError("Incompatible player schema.")
     elif name!="catalog.sqlite3" or dict(db.execute("SELECT feature,revision_id FROM active_config"))!=expected["catalog"]:
         raise ValueError("Incompatible catalog.")
+    else:
+        verify_catalog_seed(db,deployment,expected)
 
 def sha(path):
     with path.open("rb") as stream:
@@ -57,7 +85,7 @@ def restore(folder, deployment, output):
             with closing(sqlite3.connect(dest.as_uri()+"?mode=ro&immutable=1",uri=True)) as db:
                 if db.execute("PRAGMA integrity_check").fetchall()!=[("ok",)] or db.execute("PRAGMA foreign_key_check").fetchone():
                     raise ValueError("Invalid backup: "+name)
-                verify_release_db(db,name,expected)
+                verify_release_db(db,name,expected,deployment)
         if output.exists():
             raise FileExistsError(output)
         staging.rename(output)
@@ -82,14 +110,27 @@ def main():
     if len({path.name for path in sources}) != len(sources):
         raise ValueError('Backup source filenames must be distinct.')
 
-    out = args.destination.resolve()
-    out.mkdir(parents=True, exist_ok=False)
+    out = args.destination.absolute()
+    if out.exists() or out.is_symlink():
+        raise FileExistsError(out)
+    out.parent.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="snapshot-",dir=out.parent) as temp:
+        staging=Path(temp)/"snapshot"
+        staging.mkdir()
+        snapshot(staging,sources,args.deployment)
+        if out.exists() or out.is_symlink():
+            raise FileExistsError(out)
+        staging.rename(out)
+    print(out)
+
+
+def snapshot(out,sources,deployment):
     manifest = {}
-    if args.deployment:
+    if deployment:
         if {path.name for path in sources}!={"players.sqlite3","catalog.sqlite3"}:
             raise ValueError("Standalone backup requires the player and catalog pair.")
-        expected=json.loads(args.deployment.read_bytes())
-        manifest["deployment_sha256"]=sha(args.deployment)
+        expected=json.loads(deployment.read_bytes())
+        manifest["deployment_sha256"]=sha(deployment)
     for source in sources:
         target = out / source.name
         with closing(sqlite3.connect(source.as_uri() + '?mode=ro', uri=True)) as original:
@@ -100,14 +141,13 @@ def main():
                     raise RuntimeError(f'Integrity check failed for {source.name}.')
                 if backup.execute('PRAGMA foreign_key_check').fetchone() is not None:
                     raise RuntimeError(f'Foreign key check failed for {source.name}.')
-                if args.deployment:
-                    verify_release_db(backup,source.name,expected)
+                if deployment:
+                    verify_release_db(backup,source.name,expected,deployment)
         manifest[source.name] = {'sha256': sha(target), 'bytes': target.stat().st_size,
                                  'integrity': 'ok', 'foreign_keys': 'ok'}
     with (out / 'manifest.json').open('x', encoding='utf-8') as stream:
         json.dump(manifest, stream, indent=2)
         stream.write('\n')
-    print(out)
 
 
 if __name__=="__main__":

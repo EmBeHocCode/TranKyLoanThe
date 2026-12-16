@@ -966,6 +966,20 @@ do
     local before=#requests
     levels.events.Button_levelUp()
     assert(#requests==before)
+    -- Only a reviewed additive delta permits carry. The original reader
+    -- maps 61 to level 7 and 62 to level 8 on this synthetic curve.
+    local single=quote.offers[1]
+    single.totalExp=61
+    for _,delta in ipairs({false,7,8}) do
+        single.grantedExp=delta or nil
+        reload()
+        before=#requests
+        failure="stale_profile"
+        levels.events.Button_levelUp()
+        failure=nil
+        assert(#requests==before+(delta==8 and 1 or 0))
+    end
+    single.grantedExp,single.totalExp=nil,60
     quote.currentExp,quote.expNeeded,quote.expHeld=2,8,10
     quote.materials[1].quantity="5"
     quote.offers[2]={mode="auto",targetLevel=8,totalExp=62,itemCost={["10010"]=5}}

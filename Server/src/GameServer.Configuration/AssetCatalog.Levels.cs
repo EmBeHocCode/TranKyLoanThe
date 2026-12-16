@@ -14,6 +14,25 @@ public sealed record LevelRules(int[] Factor, Dictionary<int,int> ItemExp, Dicti
     // Only explicit, reviewed item-only costs. Native exp_item order is not a payment rule.
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public LevelPayment[]? Payments { get; init; }
+
+    // HeroInfo.updateLevel adds the reported delta. A material list alone
+    // never authorizes carry, rounding, clipping or crossing another level.
+    public long? ResolveTotal(LevelPayment payment,int[] curve,int limit)
+    {
+        int level=payment.Level,target=payment.TargetLevel;
+        if (level<1 || target<=level || target>limit || target>curve.Length ||
+            payment.CurrentExp is not int earned || earned<0 || earned>=curve[level]) return null;
+        var steps=curve[level..target];
+        if (steps.Any(x=>x<=0)) return null;
+        long needed=steps.Sum(x=>(long)x)-earned;
+        long granted=payment.GrantedExp??needed;
+        if (granted<needed || payment.ItemCost.Sum(x=>(decimal)x.Value*ItemExp[x.Key])!=granted)
+            return null;
+        if (granted>needed && (target>=limit || target>=curve.Length || granted-needed>=curve[target]))
+            return null;
+        long total=curve.Take(target).Sum(x=>(long)x)+(granted-needed);
+        return total<=9007199254740991L ? total : null;
+    }
 }
 public sealed record LevelPolicy(string Revision, LevelRules Rules);
 
@@ -43,12 +62,8 @@ public sealed partial class AssetCatalog
                 payment.ItemCost is not {Count:>0 and <=4} ||
                 payment.ItemCost.Any(x=>x.Value<=0 || !rules.ItemExp.ContainsKey(x.Key)))
                 throw new InvalidDataException("Invalid level payment.");
-            var curve=rules.Curves[curveId];
-            var steps=curve[payment.Level..payment.TargetLevel];
-            if (steps.Any(x=>x<=0) || payment.CurrentExp>=steps[0] ||
-                payment.ItemCost.Sum(x=>(decimal)x.Value*rules.ItemExp[x.Key])!=
-                    steps.Sum(x=>(long)x)-payment.CurrentExp.Value)
-                throw new InvalidDataException("Level payment must match the exact EXP threshold.");
+            if (rules.ResolveTotal(payment,rules.Curves[curveId],rules.Factor[2])==null)
+                throw new InvalidDataException("Unverified level cost, EXP grant or target interval.");
         }
         using var current = Command(db,tx,"""
             SELECT rules_json FROM hero_level_rules WHERE revision_id=(

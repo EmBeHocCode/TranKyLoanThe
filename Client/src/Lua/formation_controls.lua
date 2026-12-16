@@ -304,7 +304,12 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                     supplied=supplied+count*stack.unitExp
                 end
                 assert(supplied>0 and total+supplied==offer.totalExp and offer.totalExp<=9007199254740991)
-                assert(reader:getTotalExpByIdAndLevel(curve,target)==offer.totalExp)
+                local threshold=reader:getTotalExpByIdAndLevel(curve,target)
+                if offer.grantedExp~=nil then assert(offer.grantedExp==supplied) end
+                if offer.totalExp~=threshold then
+                    assert(offer.grantedExp==supplied and target<result.limit)
+                    assert(offer.totalExp>threshold and offer.totalExp<threshold+reader:getNextLevelNeedExpById(curve,target))
+                end
                 assert(reader:getLevelByTotalExp(offer.totalExp,hero.level,curve)==target)
                 allowed[offer.mode]=true
             end

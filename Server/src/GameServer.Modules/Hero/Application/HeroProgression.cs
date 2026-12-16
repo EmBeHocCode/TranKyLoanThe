@@ -6,7 +6,7 @@ using TranKyLoanThe.GameServer.Protocol;
 namespace TranKyLoanThe.GameServer.Modules.Hero;
 
 // HeroProxy.isHeroCanLevelUp checks aggregate EXP. A payable offer additionally
-// requires an explicit, exact item settlement. Never infer order or excess EXP.
+// requires an explicit item settlement. Never infer order or excess EXP.
 public sealed class HeroProgression(SqliteAssetRepository assets, AssetCatalog catalog)
 {
     public HeroMaterialStock Materials(string account,long heroId) => heroId>0
@@ -69,10 +69,8 @@ public sealed class HeroProgression(SqliteAssetRepository assets, AssetCatalog c
             if (p.TemplateId!=hero.TemplateId || p.Level!=hero.Level || p.CurrentExp!=earned ||
                 p.TargetLevel>limit || p.ItemsOnly!=true ||
                 p.ItemCost.Any(x=>hero.Quantities.GetValueOrDefault(x.Key)<x.Value)) continue;
-            var total=curve.Take(p.TargetLevel).Sum(x=>(long)x);
-            var supplied=p.ItemCost.Sum(x=>(decimal)x.Value*rules.ItemExp[x.Key]);
-            if (total-hero.TotalExp!=supplied) throw new GameFault(409,"level_payment_unavailable");
-            offers.Add(new(p.Mode,p.TargetLevel,total,p.ItemCost));
+            if (rules.ResolveTotal(p,curve,limit) is not long total) continue;
+            offers.Add(new(p.Mode,p.TargetLevel,total,p.ItemCost,p.GrantedExp));
         }
         return new(hero.Level,limit,remaining,available,available>=remaining,available<remaining ? "item_limit" : null)
             { CurrentExp=earned,LevelExp=required,Materials=materials,Offers=offers };

@@ -251,6 +251,19 @@ public sealed class OwnedAssetTests
             Assert.Throws<InvalidDataException>(()=>Costs(bad,multi));
         Assert.Throws<InvalidDataException>(()=>Costs(exact,multi,exact));
         Assert.Equal(levelRevision,target.Levels()!.Revision);
+        var carry=exact with {ItemCost=new(){[10010]=11},GrantedExp=22};
+        Costs(carry,multi);
+        var revised=target.Levels()!;
+        Assert.NotEqual(levelRevision,revised.Revision);
+        Assert.Equal(22,Assert.Single(revised.Rules.Payments!,p=>p.Mode=="single").GrantedExp);
+        foreach (var bad in new[] {carry with {GrantedExp=20},carry with {GrantedExp=null},
+            carry with {GrantedExp=18,ItemCost=new(){[10010]=9}},
+            carry with {GrantedExp=56,ItemCost=new(){[10010]=28}},
+            carry with {GrantedExp=long.MaxValue}})
+            Assert.Throws<InvalidDataException>(()=>Costs(bad,multi));
+        Assert.Equal(revised.Revision,target.Levels()!.Revision);
+        Costs(exact,multi);
+        Assert.Equal(levelRevision,target.Levels()!.Revision);
         const string bags = """
             {"version":"1.4.4199","bags":{"vipLevel":0,"vipId":1000,"rules":[
               {"id":1,"base":10,"vipBonus":3,"step":2,"limit":3,"prices":[{"until":1,"gold":2},{"until":3,"gold":4}]},
@@ -1600,6 +1613,50 @@ public sealed class OwnedAssetTests
         Assert.Equal(1L,stacks.ExecuteScalar());
         using var fk=Command(db,null,"PRAGMA foreign_key_check");
         Assert.Null(fk.ExecuteScalar());
+    }
+
+    [Fact]
+    public async Task LevelCarryRequiresReviewedDeltaAndRepricesTheNextLevelAfterRestart()
+    {
+        Limits();
+        rewards.Grant(id,new("fixture","carry","1"),new([],[new(10010,18)],[new("hero",500,1,500)]));
+        var hero=profiles.ReadRoster(account).Heroes.Single(x=>!x.IsMain);
+        var board=formation.PlaceHero(account,2,hero.Id,2);
+        var rules=new LevelRules([10000,1,9],new(){{10010,2},{10012,4},{10014,8},{10015,16}},
+            new(){{500,1}},new(){{1,[0,20,16,60]}}) {Payments=[
+            new(500,1,0,"single",2,true,new(){[10010]=11},GrantedExp:22),
+            new(500,2,2,"single",3,true,new(){[10010]=7})]};
+        using (var config=new SqliteDatabase(path+".catalog.sqlite3").Open())
+        using (var tx=config.BeginTransaction())
+        {
+            Execute(config,tx,"""
+                INSERT INTO hero_level_rules VALUES($r,$rules);
+                INSERT INTO active_config VALUES('hero_exp',$r);
+                """,("$r",Revision),("$rules",System.Text.Json.JsonSerializer.Serialize(rules)));
+            tx.Commit();
+        }
+        HeroProgression Service()=>new(new SqliteAssetRepository(new SqliteDatabase(path)),catalog);
+        var request=new LevelHero(hero.Id,"single",board.Revision,Revision,Guid.NewGuid());
+        Assert.Empty(Service().Check(account,hero.Id).Offers); // At cap the carry rule is unknown.
+        Reject("level_payment_unavailable",()=>Service().LevelUp(account,request));
+        Change("UPDATE characters SET level=3 WHERE id=$id");
+        Assert.Equal(22,Assert.Single(Service().Check(account,hero.Id).Offers).GrantedExp);
+        var outcomes=await Task.WhenAll(Enumerable.Range(0,4).Select(_=>Task.Run(()=>Service().LevelUp(account,request))));
+        Assert.All(outcomes,r=>Assert.True(r.NewLevel==2 && r.Exp==22 && r.GrantedExp==22 && r.Revision==4));
+        CharacterMigration.Apply(database);
+        var next=Service().Check(account,hero.Id);
+        Assert.Equal(2,next.CurrentExp);
+        Assert.Equal(14,next.ExpNeeded);
+        Assert.Equal(7,Assert.Single(next.Offers).ItemCost[10010]);
+        var result=Service().LevelUp(account,request with {Revision=next.Revision,RequestId=Guid.NewGuid()});
+        Assert.Equal(36,result.Exp);
+        Assert.Equal(14,result.GrantedExp);
+        Assert.Equal(0,Service().Check(account,hero.Id).Materials.Single(m=>m.TemplateId==10010).Quantity);
+        Assert.Equal(3,formation.ReadSnapshot(account).Roster.Heroes.Single(h=>h.Slot==2).Level);
+        Assert.Equal(22,Service().LevelUp(account,request).Exp);
+        using var db=database.Open();
+        using var ledger=Command(db,null,"SELECT sum(new_exp-old_exp) FROM hero_level_changes WHERE hero_id=$hero",("$hero",hero.Id));
+        Assert.Equal(36L,ledger.ExecuteScalar());
     }
 
     [Fact]

@@ -112,7 +112,8 @@ public sealed partial class SqliteAssetRepository(SqliteDatabase database,TimePr
                     """,("$id",id),("$key",key),("$hero",request.HeroId),("$tid",before.TemplateId),
                     ("$mode",offer.Mode),("$old",before.Level),("$next",offer.TargetLevel),
                     ("$exp",before.TotalExp),("$total",offer.TotalExp));
-                return new(request.Revision+1,request.HeroId,before.Level,offer.TargetLevel,offer.TotalExp,offer.ItemCost);
+                return new(request.Revision+1,request.HeroId,before.Level,offer.TargetLevel,offer.TotalExp,offer.ItemCost,
+                    offer.TotalExp-before.TotalExp);
             });
 
     public OwnedAssets Read(string account, string? revision, IReadOnlyDictionary<int,FragmentRule> rules,

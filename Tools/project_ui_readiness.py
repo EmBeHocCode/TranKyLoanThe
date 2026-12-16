@@ -222,12 +222,14 @@ def main():
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (
                     "Numeric catalog, direct children, buffer levels and attributes verified with 16 LuaJIT cases "
-                    "on synthetic inputs. Numeric triggers checked across 11 events. No live definitions, script evaluation or full execution.")
+                    "on synthetic inputs. Numeric triggers checked across 11 events. Optional rage cost and channel "
+                    "checked in the Dev reader and SQLite. No live definitions, script evaluation or full execution.")
             if row["id"] == "scope:shared/game/battle/fight":
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (
                     "LuaJIT sendTriggerEvent on synthetic teams, 11 consecutive events. Roll and buff order, "
-                    "round limits, owner break and motion queues checked. 98 selector cases. Numeric attack restrictions only. No complete battle.")
+                    "round limits, owner break and motion queues checked. 98 selector cases, 56 PvE dispatch traces "
+                    "and 72 cast and power changes. No complete battle or replay.")
             if row["id"] == "scope:shared/game/battle/buffs":
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (

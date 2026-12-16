@@ -120,6 +120,12 @@ Khối `trigger.target` theo bảng target của fightBaseData gồm `id`, `type
 
 Chỉ dùng trạng thái từng trận. Không ghi bộ đếm vào Player DB. BindRanges chọn một lần theo thứ tự đầu đợt và giữ đúng đối tượng vai trò. Thiếu phạm vi sẽ chặn bước này. Hệ thống gọi phải cung cấp thứ tự chủ sở hữu, dữ liệu đội đối thủ, trạng thái buff và RNG. Kiểm thử dùng đội tổng hợp. Chưa tự tạo các đầu vào này từ trận thật.
 
+### Kỹ năng nộ trong lượt PvE
+
+Với kỹ năng loại 1, có thể cung cấp đồng thời `channel` và `rageCost` là hai số nguyên không âm. Reader Dev chỉ xuất khi cả hai trường gốc có giá trị số. Thiếu cả hai vẫn đọc được catalog cũ và giữ mã SHA-256 cũ. Từ chối cặp thiếu một trường, giá trị âm hoặc khai báo cho loại khác. Không xếp hành động có kỹ năng nộ chưa rõ chi phí hoặc kênh.
+
+Ngưỡng vào hàng đợi là 100. Kênh 3 yêu cầu máu của phe dùng kỹ năng không vượt 80%. Khi có mục tiêu và vượt kiểm tra trạng thái, áp dụng phí thấp hơn giữa chi phí kỹ năng và mức thay thế đã xác minh nếu có. Giới hạn lượt dùng được tính ở bước điều phối trước đó. Chưa dùng dữ liệu hiển thị đội quái để suy ra chỉ số, máu hoặc nộ ban đầu.
+
 ### Buff có hiệu lực ngay
 
 Nhập `battleBuffs` cùng `battleSkills` trong một revision. Khi có nhóm buff, phải đủ chính xác tập ID trước và sau kỹ năng. Kiểm `id` ở buffer, `effectState` ở buff_condition. Không cho thay thế nhóm đã duyệt bằng bản thiếu ID. Định dạng cũ chỉ có danh sách kỹ năng vẫn đọc được.

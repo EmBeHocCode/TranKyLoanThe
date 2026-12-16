@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Microsoft.Data.Sqlite;
 using TranKyLoanThe.GameServer.Battle;
 using static TranKyLoanThe.GameServer.Persistence.SqliteDatabase;
@@ -9,6 +10,17 @@ namespace TranKyLoanThe.GameServer.Configuration;
 public sealed partial class AssetCatalog
 {
     private sealed record BattleRules(SkillDefinition[] Skills,BuffRule[] Buffs);
+
+    // Keep hashes of catalogs created before the optional numeric rage projection.
+    private static readonly Lazy<JsonSerializerOptions> BattleJson = new(CreateBattleJson);
+    private static JsonSerializerOptions CreateBattleJson()=>new(ContentJson) {
+        TypeInfoResolver=new DefaultJsonTypeInfoResolver().WithAddedModifier(info=>
+        {
+            if (info.Type!=typeof(SkillDefinition)) return;
+            foreach (var p in info.Properties)
+                if (p.Name is "rageCost" or "channel") p.ShouldSerialize=(_,v)=>v!=null;
+        })
+    };
 
     private static BattleRules ReadBattleRules(string json)
     {
@@ -94,8 +106,8 @@ public sealed partial class AssetCatalog
         }
         // Only the outer lookup is unordered. Preserve duplicates and order within each definition.
         var ordered=rows.OrderBy(r=>r.Id).ToArray();
-        var bytes=states.Length==0 ? JsonSerializer.SerializeToUtf8Bytes(ordered,ContentJson) :
-            JsonSerializer.SerializeToUtf8Bytes(new BattleRules(ordered,states.OrderBy(r=>r.Id).ToArray()),ContentJson);
+        var bytes=states.Length==0 ? JsonSerializer.SerializeToUtf8Bytes(ordered,BattleJson.Value) :
+            JsonSerializer.SerializeToUtf8Bytes(new BattleRules(ordered,states.OrderBy(r=>r.Id).ToArray()),BattleJson.Value);
         var revision=Convert.ToHexStringLower(SHA256.HashData(bytes));
         Execute(db,tx,"""
             INSERT OR IGNORE INTO catalog_revisions VALUES($r,'1.4.4199','battle-skills');

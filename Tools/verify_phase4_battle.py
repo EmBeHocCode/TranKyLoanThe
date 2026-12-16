@@ -510,11 +510,110 @@ attempts+=[(40,1,1,2,1,2,0),(40,1,1,2,1,2,0),(42,2,1,1,2,3,0),
 attempts+=[(50+kind,kind,kind,0,1,w,0) for kind,draws in [(3,[1,2,3]),(4,[1,1,1,3,2]),(5,[1,3,3])]
            for w in draws]
 stacks=[[*a,stack(i,*a).decode('ascii')] for i,a in enumerate(attempts,1)]
+# Exercise the actual round and dispatch functions up to sentSkill/goNextRound.
+# The harness supplies ordinary PvE roles only, with no trigger, pet or damage callbacks.
+round_vm=LuaRuntime(encoding=None)
+round_vm.execute(slices('battle/fight/FightOperateLogic',[
+    'fightRound','undataTeamHeroAndEnemy','getNextSkillRole','reSortnomalSkillQueue','attackRound',
+    'checkBuffStates','addAngrySkillToQueue','removeFromAngrySkillToQueue','updataHealthPercent']))
+round_vm.execute(slices('battle/fight/fightManager/FightSkillManager',[
+    'getFireHero','getRoleOfEffectSkillAndArgs','isFireRangeCureSkill']))
+round_trace=round_vm.execute(b"""
+IS_SERVER=true
+local function noop() end
+sendNotification=noop
+FightUtils={fightLog=noop,fightTagLog=noop}
+FightReportCreater={insertRageQueue=noop,deleteRageQueue=noop}
+fightSkillManager={sendTriggerEvent=noop,addAngrySkillByRageQuene=noop,
+    isFireRangeCureSkill=isFireRangeCureSkill,getRoleOfEffectSkillAndArgs=getRoleOfEffectSkillAndArgs}
+g={buffConst={},fightNote={},buffManager={undateRoundNum=noop,undateBuffCount=noop}}
+return function(turn,auto,health,scenario)
+    local s=setmetatable({roleArray={},isReamDirty=true,round=0,round_limit=10,skillIndex=0,attackRoundNum=0,
+        proxy={_fightBaseData={}},teamArrayData={ret={atkTurn=turn}},nomalSkillQueue={},angrySkillQueue={},autoAttack=auto==1,
+        checkCollec=noop,_godAnimalSkillManager={nextFightRound=noop},_topAnimalManager={nextFightRound=noop},
+        getNextSkillFromArray=noop,resetHeroTrigerCurRound=noop,_checkGodAnimalSkill=noop,
+        isBattleOver=noop,getSkillDialogID=noop,getMilitaryCounsellor=function() return {} end,
+        sentSkill=noop,goNextRound=noop,heroHealthPercentInfo={{100,health},{100,health}}},{__index=_G})
+    for _,id in ipairs({4,7,2,6,3,5,1}) do
+        local v={hid=id,position=id,isEnemy=id>4,maxGildedEnergy=0,SkillPower=id==7 and 99 or 100,
+            fireNumOfAngerSkill=0,fireNumOfNomalSkill=0,changeRageEffectType=noop,
+            isDeath=function(r) return r.dead end,
+            checkBuffStates=function(r,k) return r[k] end,record={},
+            realCom_atk={record={type=2,channel=1}},realAngry_atk={record={type=1,channel=id==2 and 3 or 1}}}
+        if id==4 then v.record.rage_skill_limit=0 end
+        if id==5 then v.record.rage_skill_limit=2 end
+        if id==3 then v.is_ban_rage_atk=true end
+        if id==6 then v.is_ban_com_atk=true end
+        if scenario==4 and id==2 then v.realCom_atk=nil; v.realAngry_atk=nil end
+        s.roleArray[id]=v
+    end
+    s:fightRound()
+    local trace={}
+    if scenario~=0 then
+        getFireHero(fightSkillManager,s)
+        getFireHero(fightSkillManager,s)
+    end
+    if scenario==1 then s.roleArray[1].dead=true end
+    if scenario==2 then s.roleArray[5].dead=true end
+    if scenario==3 then
+        s.roleArray[1].SkillPower=99
+        s.roleArray[5].is_ban_rage_atk=true
+        s:removeFromAngrySkillToQueue()
+    end
+    if scenario==5 then s.roleArray[1].SkillPower=99; s.roleArray[5].is_ban_rage_atk=true end
+    if scenario==6 then s.roleArray[2].dead=true; s.roleArray[6].dead=true end
+    while s:getNextSkillRole(true) do
+        local peek=s:getNextSkillRole(true)
+        s:attackRound()
+        local v=s.currentSkillRole
+        assert(v==peek and #trace<30)
+        trace[#trace+1]=table.concat({v.hid,v.prepareSkill.record.type,v.attackIndex,
+            v.numOfAngerSkill,v.isFireFail and 0 or 1},':')
+    end
+    return table.concat(trace,',')
+end
+""")
+turns=[[side,auto,hp,case,round_trace(side,auto,hp,case).decode('ascii')]
+       for side in (1,2) for auto in (0,1) for hp in (80,81) for case in range(7)]
+# End the sentSkill slice immediately after its two resetHeroTrigerCurSkill branches.
+# This keeps target and cost gates intact while excluding downstream damage logic.
+cast=slices('battle/fight/FightOperateLogic',['sentSkill'])
+boundary=b'    if(not IS_SERVER)then\n      self.skillNeedCompleteHurtCountTable[skill]'
+assert cast.count(boundary)==1
+round_vm.execute(cast.split(boundary)[0]+b'\n  end\nend')
+round_vm.execute(slices('battle/fight/FightRole',['changeSavePower']))
+power_trace=round_vm.execute(b"""
+local function noop() end
+fightSkillManager.isAddChild=noop
+return function(cost,override,targets,ban,delta,block)
+    local hero={rage_base=200,SkillPower=135,changeRageEffectType=noop,updataProgressBar=noop,
+      _invalidateAttrsCache=noop,changeSavePower=changeSavePower,realAngry_atk={record={type=1,rage_cost=cost}},
+      checkBuffStates=function(_,key)
+        return (key=="is_ban_rage_atk" and ban==1) or (key=="is_ban_add_rage" and block==1)
+      end}
+    if override>=0 then hero.rage_cost=override end
+    FightTargetsSelecter={getTargets=function() return targets==0 and {} or {hero} end}
+    local fired=0
+    local s={isBattleOver=noop,checkBuffStates=checkBuffStates,getSkillData=noop,
+        resetHeroTrigerCurSkill=function() fired=1 end}
+    sentSkill(s,hero,hero.realAngry_atk)
+    local after=hero.SkillPower
+    local actual=hero:changeSavePower(delta)
+    return table.concat({fired,after,actual,hero.SkillPower},':')
+end
+""")
+powers=[]
+for cost,override in [(120,-1),(120,40),(100,120),(100,0),(160,-1),(0,-1)]:
+    for target_count,ban in [(0,0),(1,0),(1,1)]:
+        for delta,block in [(95,0),(95,1),(-150,1),(0,0)]:
+            args_power=[cost,override,target_count,ban,delta,block]
+            powers.append([*args_power,power_trace(*args_power).decode('ascii')])
 with args.output.open('x',encoding='utf8') as file:
     json.dump({'data_kind':'synthetic_inputs_original_luajit_outputs','cases':cases,
                'power':{'terms':terms,'expected':fc},'chapterStars':stars,'endings':endings,
                'playerProgress':progress,'skillSetup':skills,'triggerEvents':triggers,'targetSelection':targets,
-               'randomStreams':streams,'buffStates':buffs,'buffTiming':timings,'buffStack':stacks},file,indent=2)
+               'randomStreams':streams,'buffStates':buffs,'buffTiming':timings,'buffStack':stacks,
+               'pveRounds':turns,'rageChanges':powers},file,indent=2)
     file.write('\n')
 print(f'{len(cases)+1} formula cases, {len(stars)} chapter transitions, {len(endings)} endings, {len(progress)} player EXP cases')
 print(f'{len(skills)} skill initialization cases with synthetic rows')
@@ -524,3 +623,5 @@ print(f'{len(streams)} streams of 1024 original LuaJIT draws')
 print(f'{len(buffs)} buff transitions with synthetic effect data')
 print(f'{len(timings)} independent buff hit and duration cases')
 print(f'{len(stacks)} sequential immunity and replacement attempts')
+print(f'{len(turns)} PvE dispatch traces with synthetic roles')
+print(f'{len(powers)} rage cast and power changes with synthetic roles')

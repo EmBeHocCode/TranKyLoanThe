@@ -118,7 +118,11 @@ return function(data,requested)
             local supported,numeric=pcall(numericTrigger,data,row,handlers)
             if supported then trigger=numeric end
         end
-        records[id]='{"id":'..id..',"type":'..kind..limit..trigger..
+        local rage=""
+        if kind==1 and row.channel and row.rage_cost and row.channel~="" and row.rage_cost~="" then
+            rage=',"channel":'..integer(row.channel,0)..',"rageCost":'..integer(row.rage_cost,0)
+        end
+        records[id]='{"id":'..id..',"type":'..kind..limit..trigger..rage..
             ',"before":'..ids(row.pre_add_buffers)..',"after":'..ids(row.final_add_buffers)..
             ',"phases":'..array(phases)..',"children":'..ids(row.child_skill_id,true)..
             ',"initial":'..attributes(data,row.attribute_init)..',"growth":'..attributes(data,row.attribute_grow)..'}'

@@ -1793,6 +1793,13 @@ do
     if package.preload["scripts/dev/battle_skills"] then
         assert(reads==2 and not encoded.battleSkillsUnavailable)
         skillFixture=written
+        row.channel,row.rage_cost="3","120"
+        project(nil,"fixture/")
+        rageFixture=written
+        row.rage_cost="1+1"
+        project(nil,"fixture/")
+        assert(encoded.battleSkillsUnavailable and not written:find("battleSkills"))
+        row.channel,row.rage_cost=nil,nil
         row.type="3"
         row.act_success_lua=""
         row.trigger_condition="9"

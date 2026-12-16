@@ -1216,6 +1216,35 @@ public sealed class OwnedAssetTests
         Assert.Equal(12,prepared.Ordered[1].Id);
         ImportSkills(childSkill+","+firstSkill);
         Assert.Equal(skillCatalog.Revision,target.BattleSkills()!.Value.Revision);
+        const string oldRules="""
+            [{"id":11,"type":1,"executeCount":null,"trigger":null,"phases":[4000,6000],"children":[12],"before":[41],"after":[42],"initial":[[2,9]],"growth":[[2,3]]},{"id":12,"type":2,"executeCount":null,"trigger":null,"phases":[],"children":[],"before":[],"after":[],"initial":[],"growth":[]}]
+            """;
+        Assert.Equal(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(oldRules))),skillCatalog.Revision);
+        string WithRage(string json,string fields)=>json.Replace("\"before\":",fields+",\"before\":");
+        const string rage="\"channel\":3,\"rageCost\":120";
+        ImportSkills(WithRage(firstSkill,rage)+","+childSkill);
+        var loaded=target.BattleSkills()!.Value;
+        Assert.NotEqual(skillCatalog.Revision,loaded.Revision);
+        var moves=new SkillSetup(loaded.Definitions,[new SkillInput{Id=11},new SkillInput{Id=12}]);
+        var role=new RoundRole(1,2,false,moves,new CombatRestrictions(),150,200,1);
+        var queue=new PveRoundQueue([role],1);
+        queue.QueueRage(true,81,80);
+        Assert.Equal(1,queue.Count);
+        queue.QueueRage(true,80,80);
+        Assert.Same(moves.Angry,queue.Next().Skill);
+        Assert.Equal((true,-120d),queue.ResolveCast(1,null));
+        Assert.Equal(30d,role.Power);
+        foreach (var bad in new[]{WithRage(firstSkill,"\"channel\":3")+","+childSkill,
+            WithRage(firstSkill,"\"rageCost\":120")+","+childSkill,
+            WithRage(firstSkill,rage.Replace("120","-1"))+","+childSkill,
+            firstSkill+","+WithRage(childSkill,rage)})
+        {
+            Assert.Throws<InvalidDataException>(()=>ImportSkills(bad));
+            Assert.Equal(loaded.Revision,target.BattleSkills()!.Value.Revision);
+        }
+        ImportSkills(firstSkill+","+childSkill);
+        Assert.Equal(skillCatalog.Revision,target.BattleSkills()!.Value.Revision);
         foreach (var invalid in new[]{firstSkill,childSkill,firstSkill+","+firstSkill,
             firstSkill.Replace("[41]","[43]")+","+childSkill,firstSkill.Replace("6000","6001")+","+childSkill,
             firstSkill.Replace("[2,9]","[31,9]")+","+childSkill,firstSkill.Replace("11","13")+","+childSkill})

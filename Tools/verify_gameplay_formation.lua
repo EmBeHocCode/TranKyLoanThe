@@ -1185,12 +1185,14 @@ do
             {id=1002,kind=1,open=false},{id=2001,kind=2,open=true}},
         milestone={index=1,chapters=4,current=1,total=2,itemId=10010,icon=1}}
     local current
+    local synced=0
     local function enter(v)
         payload.campaignProgress=v
         m.open(host,layout,function(name) current=layout(name); return current end,
             function() current.root:removeFromParentAndCleanup(true) end,
             function(p) return p==current and not p.root.removed end,profile,notify,
-            function() notices[#notices+1]="unsupported" end)
+            function() notices[#notices+1]="unsupported" end,
+            function() synced=synced+1; return true end)
         return current
     end
     local n=#requests
@@ -1255,6 +1257,34 @@ do
     diagnostic=nil
     p=enter(view)
     assert(diagnostic and diagnostic:find("Missing chapter priority",1,true),diagnostic)
+    order="1001|1002|2001"
+    view.completed,view.milestone.current=4,2
+    view.milestone.claimRevision=string.rep("d",64)
+    p=enter(view)
+    p.events.Image_boxBg()
+    local claimButton=opened.UI_cuplicate_fresherReward:getUIByName("Button_item")
+    failure="bag_full"
+    press(claimButton)
+    failure=nil
+    assert(synced==0 and notices[#notices]:find("đã đầy",1,true))
+    local prior,callback=host.request
+    host.request=function(method,args,signature,done)
+        assert(not callback and method=="beginCampaignClaim" and args[1]==4)
+        assert(args[2]=="100" and args[3]==view.milestone.claimRevision and #args==3)
+        assert(signature=="(ILjava/lang/String;Ljava/lang/String;)Z")
+        callback=done
+    end
+    press(claimButton)
+    press(claimButton)
+    assert(callback and synced==0)
+    host.request=prior
+    payload.campaignProgress={status="ok",level=1,revision="101",configRevision=view.configRevision,
+        completed=4,chapters=view.chapters}
+    callback("ok")
+    assert(synced==1 and current~=p and requests[#requests][1]=="beginCampaignRead")
+    assert(not current:getUIByName("Image_boxBg").visible)
+    press(claimButton)
+    assert(synced==1)
     lang=oldLang
     data.row,data.ids,CCArmature.create,host.log=oldRow,oldIds,previousArmature,oldLog
 end

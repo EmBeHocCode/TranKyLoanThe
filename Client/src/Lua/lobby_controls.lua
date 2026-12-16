@@ -170,7 +170,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
 
     local function campaign()
         require("scripts/campaign").open(host,layout,open,close,function(panel) return openPanel==panel end,
-            profile,notify,unavailable)
+            profile,notify,unavailable,sync)
     end
 
     local function mail()

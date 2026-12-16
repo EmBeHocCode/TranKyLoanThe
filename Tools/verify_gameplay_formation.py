@@ -184,6 +184,42 @@ def verify_attribute_math(assets):
     """)
 
 
+def verify_box_callbacks(assets):
+    """Run the reference claim callbacks with an in-memory transport only."""
+    vm = LuaRuntime()
+    source = (assets / "assets/scripts/game/modules/copy/CopyProxy.lua").read_text(encoding="utf-8-sig")
+    for name in ("fetchFresherReward", "onGetRewardItem", "onFetchFresherReward"):
+        vm.execute(re.search(r"^function " + name + r"\(.*?^end\b", source, re.S | re.M)[0])
+    vm.execute("""
+        local count, calls, subscribed, alert = 2, {}, nil, false
+        local data={fresherRewardIndex=1,getPassCopyNum=function() return count end}
+        local actor=setmetatable({},{__index=_G})
+        function lang(key) return key end
+        function regNotification(_,fn,self) assert(self==actor); subscribed=fn end
+        function removeNotification(_,self) assert(self==actor); subscribed=nil end
+        function sendNotification(key) assert(key=="changed") end
+        CopyConsts={COPY_GET_FRESHER_REWARD="changed"}
+        g={mainData={copyData=data},noteConst={BAG_DATA_CHANGE="bag"},
+            netConst={CS_COPY_FETCH_FRESHER_REWARD="claim",CS_SHOP_USE="use"},
+            alertSuspend={showAlert=function() alert=true end},
+            loadingManager={showDataLoading=function() end},
+            databaseManager={currentConfigReader={getRowById=function()
+                return {copy_fresher_reward={{3,20001,1}}}
+            end}},
+            network={sendMsg=function(_,key,cb,args) calls[#calls+1]={key,cb,args} end}}
+        actor:fetchFresherReward()
+        assert(alert and #calls==0 and not subscribed)
+        count=3
+        actor:fetchFresherReward()
+        assert(#calls==1 and calls[1][1]=="claim" and subscribed and data.fresherRewardIndex==1)
+        calls[1][2]({})
+        assert(data.fresherRewardIndex==2)
+        subscribed(actor)
+        assert(not subscribed and #calls==2 and calls[2][1]=="use")
+        assert(calls[2][3][1]==20001 and calls[2][3][2]==1)
+    """)
+
+
 def verify_campaign(assets, path):
     """Compare sanitized loopback responses against the local 1.4.4199 readers."""
     root = assets / "assets/scripts/game"
@@ -266,6 +302,7 @@ def verify_campaign(assets, path):
 
 
 def verify(apk, assets):
+    verify_box_callbacks(assets)
     verify_attribute_math(assets)
     runtime = LuaRuntime()
     layout_names = {}

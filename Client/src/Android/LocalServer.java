@@ -225,6 +225,13 @@ final class LocalServer {
     }
     synchronized String growthResult() { return growth; }
     synchronized String campaignProgress() { return campaign; }
+    synchronized boolean claimCampaign(int chapters, String revision, String claimRevision) {
+        String session=bearer;
+        if (session==null || chapters<=2 || claimRevision==null || claimRevision.length()!=64) return false;
+        return begin(() -> mutate(session,"/api/local-dev/v1/campaign/claim",
+            new JSONObject().put("chapters",chapters).put("revision",Long.parseLong(revision))
+                .put("claimRevision",claimRevision)));
+    }
     synchronized boolean readCampaign() {
         String session=bearer;
         if (session==null) return false;
@@ -467,7 +474,10 @@ final class LocalServer {
                 refinement = null;
             }
             if (result.bearer != null) bearer = result.bearer;
-            if (result.profile != null) profile = result.profile;
+            if (result.profile != null) {
+                profile = result.profile;
+                campaign = null;
+            }
             if (result.roster != null) roster = result.roster;
             if (result.formation != null) formation = result.formation;
             if (result.bag != null) bag = result.bag;

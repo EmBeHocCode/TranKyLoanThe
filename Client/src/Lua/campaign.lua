@@ -1,4 +1,4 @@
--- Read-only bridge. No CNetwork proxy, battle result, claim or sweep is synthesized.
+-- Local HTTP only. Chapter selection and rewards never contact CNetwork.
 local data=require("scripts/client_data")
 local campaign={}
 local function ids(raw)
@@ -109,7 +109,7 @@ local function chapterData(view,kind)
     return visible,last,records,opened,complete
 end
 
-local function bindReward(host,layout,modules,env,proxy,panel,active,view,unavailable)
+local function bindReward(host,layout,modules,env,proxy,panel,active,view,unavailable,claim)
     local popup
     local function close()
         if not popup then return false end
@@ -118,7 +118,7 @@ local function bindReward(host,layout,modules,env,proxy,panel,active,view,unavai
         return true
     end
     panel.dismissReward=close
-    proxy.fetchFresherReward=unavailable
+    proxy.fetchFresherReward=claim
     env.panelNameConst.copyFresherRewardPanel="copyFresherRewardPanel"
     env.moduleManager.open=function(key)
         if not active() or popup then return end
@@ -151,19 +151,21 @@ local function bindReward(host,layout,modules,env,proxy,panel,active,view,unavai
                 require("scripts/hud_status").numberSprites(digits,"VIP",number,0,-2)
                 model.intro2Pnl:addChild(digits)
             end}
-            -- Preserve the baseline renderer without starting CS_COPY_FETCH_FRESHER_REWARD
-            -- or CS_SHOP_USE. The unverified tooltip and claim cannot send anything.
             local button=model.itemBtn
-            -- Never attach the original network/tooltip listener to the native
-            -- widget. Some runtime builds retain more than one listener.
+            local listener
+            -- The original ready callback now sees the local proxy. Do not
+            -- install the native tooltip when the item is still locked.
             model.itemBtn={
                 loadTextureNormal=function(_,path) button:loadTextureNormal(path) end,
-                addTouchEventListener=function() end,
+                addTouchEventListener=function(_,fn)
+                    if view.completed>=view.milestone.chapters then listener=fn end
+                end,
             }
             model:onFetchFresherReward()
             model.itemBtn=button
-            button:addTouchEventListener(function(_,event)
+            button:addTouchEventListener(function(sender,event)
                 if popup~=frame or not active() then return end
+                if listener then return listener(sender,event) end
                 if event==TOUCH_EVENT_BEGAN then host.playEffect(2)
                 elseif event==TOUCH_EVENT_ENDED then unavailable() end
             end)
@@ -273,10 +275,12 @@ local function showMap(host,layout,modules,env,proxy,parent,view,kind,message,ac
     return page
 end
 
-function campaign.open(host,layout,open,close,current,profile,notify,unavailable)
+function campaign.open(host,layout,open,close,current,profile,notify,unavailable,sync,previous)
     local function message(text) notify("Phó bản",text) end
     campaign.read(host,function(view)
+        if previous and not current(previous) then return end
         host.loading.switch(function()
+            if previous and not current(previous) then return end
             CCSpriteFrameCache:sharedSpriteFrameCache():addSpriteFramesWithFile("jsonUI/uiSourcePkg/UI_cuplicate.plist")
             local panel=open("UI_cuplicate_choose")
             local function active() return current(panel) end
@@ -319,7 +323,32 @@ function campaign.open(host,layout,open,close,current,profile,notify,unavailable
                 {g=env,CCSize=CCSizeMake,AudioEngine={playEffectByID=host.playEffect}})
             local original=modules("CopySelectPanel")
             local const=modules("CopyConsts")
-            bindReward(host,layout,modules,env,proxy,panel,active,view,unavailable)
+            local pending=false
+            local function claim()
+                if pending or not active() then return end
+                local m=view and view.milestone
+                if not sync or type(m)~="table" or type(m.claimRevision)~="string"
+                    or #m.claimRevision~=64 or view.completed<m.chapters then unavailable(); return end
+                pending=true
+                local function finish(status)
+                    if not active() then return end
+                    pending=false
+                    if status=="bag_full" then message("Túi tướng hoặc trang bị đã đầy."); return end
+                    if status=="item_daily_limit" then message("Đã hết lượt dùng hộp hôm nay."); return end
+                    if status=="capacity_unverified" or status=="campaign_reward_unverified" then unavailable(); return end
+                    if status=="ok" then
+                        if not sync() then close(); message("Cần tải lại hồ sơ để đồng bộ phần thưởng."); return end
+                    elseif status~="stale_profile" and status~="campaign_milestone_changed" and status~="catalog_changed" then
+                        message("Chưa xác nhận được giao dịch. Vui lòng thử lại."); return
+                    end
+                    panel.dismissReward()
+                    panel:getUIByName("Image_boxBg"):setVisible(false)
+                    campaign.open(host,layout,open,close,current,profile,notify,unavailable,sync,panel)
+                end
+                host.request("beginCampaignClaim",{m.chapters,view.revision,m.claimRevision},
+                    "(ILjava/lang/String;Ljava/lang/String;)Z",finish,function() finish("server_unavailable") end)
+            end
+            bindReward(host,layout,modules,env,proxy,panel,active,view,unavailable,claim)
             local state=setmetatable({close=close,_fresherRewardBgImg=field("Image_boxBg"),_boxBtn=field("Button_box"),
                 _jinduLab=field("Label_jindu"),_jinduProg=field("ProgressBar_jindu"),pillCopyBtn=field("Button_pillCopy"),
                 darkGoldCopyBtn=field("Button_darkGoldCopy"),jointSkillCopyBtn=field("Button_jointSkillCopy"),

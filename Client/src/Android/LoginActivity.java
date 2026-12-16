@@ -63,6 +63,9 @@ public final class LoginActivity extends Cocos2dxActivity {
     }
     public static boolean beginGrowthRead() { return server.readGrowth(); }
     public static boolean beginCampaignRead() { return server.readCampaign(); }
+    public static boolean beginCampaignClaim(int chapters, String revision, String claimRevision) {
+        return server.claimCampaign(chapters,revision,claimRevision);
+    }
     public static String campaignProgress() { return server.campaignProgress(); }
     public static String growthRewards() { return server.growthResult(); }
     public static boolean beginGrowthClaim(int tier, String revision, String config) {

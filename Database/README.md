@@ -94,6 +94,12 @@ Dùng lại schema 013. Một transaction kiểm chủ sở hữu, tăng chỉ s
 
 GET `/api/local-dev/v1/campaign/victories/{stageId}` trả tối đa 20 kết quả của nhân vật hiện tại. Không nhận kết quả từ client. Chưa có nguồn kết quả trận thật. Bản thử dùng dữ liệu tổng hợp và khôi phục bằng bản sao trước migration.
 
+### Cấu hình khởi tạo kỹ năng
+
+Mảng tùy chọn `battleSkills` chứa các bản ghi số theo ID. Mỗi dòng cần `id`, `type` (1, 2, 3 hoặc 5), danh sách ID `before`, `after`, `children`, hệ số `phases` và các cặp [chỉ số 1–30, giá trị] trong `initial`, `growth`. Giữ thứ tự và phần tử lặp trong các danh sách. Tổng hệ số phải bằng 10.000 nếu có. Thiếu `executeCount` dùng 9.999. Xem ca thử tổng hợp trong OwnedAssetTests.
+
+Game Config DB lưu `battle_skill_rules` theo SHA-256 sau khi sắp xếp dòng theo ID. Kiểm ID qua chỉ mục skill và buffer, yêu cầu đủ kỹ năng con và toàn bộ ID của revision đang hoạt động trước khi thay thế. Không truyền biểu thức hay mã thực thi. Chưa có bộ định nghĩa thật được duyệt. Dữ liệu này chỉ dùng để khởi tạo kỹ năng.
+
 ### EXP chủ tướng sau thắng ải thường
 
 Trường `stage.normalPlayerReward` lấy từ `strongh.normal_player_reward`. Thiếu giá trị sẽ chặn quyết toán. Giá trị 0 tường minh cho phép thử lượt và thể lực không kèm EXP. Khi giá trị dương, đầu vào nội bộ phải gắn `LevelRevision` với bản `hero_exp` đang dùng. Dùng `levels.playerLevelLimit` từ `current_config.current_version_lv_limit`, tra đường EXP bằng template chủ tướng và `exp_id`. Chưa có quy tắc EXP tinh anh được xác minh.

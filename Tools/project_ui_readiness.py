@@ -158,7 +158,7 @@ def mapped_state(row, matches, names, packaged):
                    "panel:baseItemBatchUsePanel", "panel:bagItemChoosePanel", "panel:changeHeadFramePanel", "operation:avatar-frame", "operation:item-use"}:
             logic = "FIXTURE_VERIFIED_PARTIAL"
         integrated = "CLIENT_AND_API_TESTED_SEPARATELY" if count else "SERVER_ONLY"
-    if key == "operation:copy-pass":
+    if key in {"operation:copy-pass", "scope:shared/game/battle/skill"}:
         logic = "FIXTURE_VERIFIED_PARTIAL"
         integrated = "SERVER_ONLY"
 
@@ -208,6 +208,11 @@ def main():
             if row["id"] in GAMEPLAY_SLICES:
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = GAMEPLAY_SLICES[row["id"]]
+            if row["id"] == "scope:shared/game/battle/skill":
+                row["milestone2_status"] = "PARTIAL"
+                row["milestone2_evidence"] = (
+                    "Numeric catalog, direct children, buffer levels and attributes verified with 16 LuaJIT cases "
+                    "on synthetic inputs. No live definitions, targeting, triggers or execution.")
             if row["id"] == "operation:copy-pass":
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (

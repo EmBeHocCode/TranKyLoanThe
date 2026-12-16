@@ -10,6 +10,42 @@ public class LuaBattleMathTests
     private static readonly RollRule Rule = new(100,100,0,10000,10000,10000);
 
     [Fact]
+    public void SkillFactoryPreservesChildOrderLevelsAndBufferDefaults()
+    {
+        using var fixture=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory,"battle-luajit-4199.json")));
+        var rows=fixture.RootElement.GetProperty("skillSetup");
+        Assert.Equal(16,rows.GetArrayLength());
+        SkillDefinition RuleFor(int id,int kind)=>new() {
+            Id=id,Type=kind,Initial=[[1,12],[1,18],[2,7]],Growth=[[1,2.5],[2,-1],[1,1]],
+            Before=[41,42],After=[43],Children=[12],Phases=[3000,7000]
+        };
+        foreach (var row in rows.EnumerateArray())
+        {
+            var values=row.EnumerateArray().Select(v=>v.GetDouble()).ToArray();
+            var rules=new Dictionary<int,SkillDefinition>{{11,RuleFor(11,(int)values[0])},{12,RuleFor(12,2)}};
+            var setup=new SkillSetup(rules,[new SkillInput {
+                Id=11,Level=(int)values[1],Children=[(12,4)],Before=[(41,7)],After=[(44,8)],
+                Joint=new Dictionary<int,double>{{1,5}},Damage=new Dictionary<int,double>{{1,-2}}
+            }]);
+            var a=setup.Ordered[0];
+            var b=setup.Ordered[1];
+            var c=setup.Ordered[2];
+            Assert.Equal([11,12,12],setup.Ordered.Select(s=>s.Id));
+            Assert.Equal([41,42,41],a.Before.Select(buff=>buff.Id));
+            Assert.Equal([43,44],a.After.Select(buff=>buff.Id));
+            Assert.Equal(values[2..],new double[]{a.Attributes[1],a.Attributes[2],a.ExecuteCount,
+                a.Before[0].Level,a.Before[2].Level,a.After[0].Level,a.After[1].Level,b.Level,c.Level,
+                c.Before[0].Level,setup.Ordered.Count,setup.Triggers.Count,setup.Passives.Count,
+                setup.Angry?.Id??0,setup.Common?.Id??0});
+        }
+        var broken=RuleFor(1,1);
+        Assert.Throws<ArgumentException>(()=>new SkillSetup(new Dictionary<int,SkillDefinition>{{1,broken}},
+            [new SkillInput{Id=1}]));
+        broken.Phases=[5000,4999];
+        Assert.Throws<ArgumentException>(()=>broken.Validate());
+    }
+
+    [Fact]
     public void WaveBoundariesAndAppraisalMatchOriginalLuaJit()
     {
         using var fixture = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory,"battle-luajit-4199.json")));

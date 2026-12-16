@@ -116,7 +116,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | XII.6 | Equipment | PARTIAL | Mặc, tháo, thay, chuyển, báo phí và cường hóa và tinh luyện theo cấu hình riêng. Túi và đội hình dùng chung controller. Xem nguồn mảnh khi thiếu định mức. Đã thử cấp và mặc đồ từ hộp chương. Thiếu cấp nhận, giá, quy tắc tăng cấp gốc, thanh toán và EXP dư, duyên, hiệu ứng và loại đặc biệt. |
 | XII.7 | Hero Progression | PARTIAL | Tăng cấp đơn và tự động theo định mức. Thử cộng EXP dư dưới trần với grantedExp tường minh và tính lại phí cấp kế tiếp. Tiến một bậc, tra nguồn và lượt theo chủ sở hữu. Còn phí thật, EXP vượt trần, tự chọn vật phẩm, tướng dư và hiệu ứng. |
 | XII.8 | Recruitment | BLOCKED | Thiếu pool, trọng số, quota và quy tắc bảo đảm khi chiêu mộ. |
-| XII.9 | Battle Engine | PARTIAL | Đối chiếu 20 ca công thức và 68 chuyển trạng thái sao bằng LuaJIT. Đã đối chiếu thêm 70 tình huống kết thúc đợt và xét thắng thua. Chưa tự sinh trạng thái trận, dựng lượt hay kiểm replay. Xem VII.4. |
+| XII.9 | Battle Engine | PARTIAL | LuaJIT đối chiếu 20 ca công thức, 68 chuyển trạng thái sao, 70 tình huống cuối đợt và 16 ca khởi tạo kỹ năng tổng hợp. Chưa dựng lượt, thực thi kỹ năng hay kiểm replay. Xem VII.4. |
 | XII.10 | Campaign và Dungeon | PARTIAL | Đối chiếu 7 ca đọc HTTP với Lua. Đã thử kết quả thắng nội bộ, kiểm đội hình, trừ lượt và thể lực, mở mốc 62 và dùng hộp. Đã kiểm EXP chủ tướng khi thắng ải thường trên fixture. Thiếu định mức thật, nguồn trận, thua, EXP tinh anh, rơi đồ, càn quét, reset, rương sao và phụ bản ngày. |
 | XII.11 | Mọi hệ thống khác theo FEATURE_MATRIX | PARTIAL | Đã nối menu hoạt động và nhận quà hoạt động 2 trên fixture. Theo dõi các phần còn lại theo FEATURE_MATRIX. |
 | XII.12 | Code mới trong cấu trúc mới, config hợp lệ và không đoán luật | PARTIAL | Đổi tên, đội hình và preview phát triển trong cấu trúc đã nghiệm thu. Nguồn phí, gate và luồng đổi chỗ theo Lua/reader có bằng chứng. |
@@ -301,7 +301,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | A2.3 | PARTIAL | LuaJIT đã thử scale, offset, anchor, crop và tỷ lệ. Đã nối túi, đội hình, danh sách tướng, trang bị và quà. Còn sảnh, chi tiết nhân vật, shop, chiến đấu, vòng đời texture và kiểm tra Cocos. |
 | A3.1 | PARTIAL | Tách config vận hành, Game Config DB, Player DB. Dùng lại schema, tách template và instance. Phân biệt baseline, authored và fixture. |
 | A3.2 | PARTIAL | Catalog item, tiền tệ, hero, tăng trưởng, equipment, resource và unlock. Thêm nội dung qua dữ liệu cho cơ chế đã hỗ trợ. |
-| A3.3 | PARTIAL | Catalog skill, buff, effect, monster, NPC, campaign, dungeon, recruitment, reward, drop, shop, mission, achievement, activity và VIP theo mức xác minh từng module trong XII. |
+| A3.3 | PARTIAL | Đã nhập thử battleSkills theo revision và kiểm ID buffer. Chưa có bản ghi thật. Catalog buff, effect, monster, NPC, campaign, dungeon, recruitment, reward, drop, shop, mission, achievement, activity và VIP theo mức xác minh từng module trong XII. |
 | A4.1 | PARTIAL | Import JSON, CSV, SQL giới hạn theo schema, export từng module. Kiểm ID, kiểu, liên kết và resource. Đồng bộ revision giữa server và APK. |
 | A4.2 | PARTIAL | Ví dụ item, tướng, trang bị tự tạo dùng resource thử hợp lệ, kiểm seed, migration, backup và rollback. |
 | A5 | PARTIAL | Release sạch có server, config, database khởi tạo, tài nguyên và Build/Start/Stop. Không dùng DB người chơi hiện tại hoặc file nghiên cứu tạm. |
@@ -336,3 +336,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - Chạy ba BAT trong bản sao có dấu cách, không có đường dẫn tham chiếu. Hai ca HTTP đạt. Khôi phục vào gói mới, đổi mức log và chạy lại thành công. Khớp từng dòng 33 bảng người chơi và 20 bảng config, integrity và FK đạt. Từ chối backup hỏng, Runtime hiện có, file bất biến thay đổi và catalog thiếu revision. Dữ liệu thử ở Build/ReleaseVerify-2e875891.
 - 58/58 tại Build/Tests/20261216-120748191. Ma trận 3.538 dòng giữ nguyên vì mốc vận hành không bổ sung bằng chứng UI hoặc gameplay. Gói loopback chưa ký, chưa kiểm native, chưa triển khai host chính. [Danh sách chờ](PENDING_USER_ACTIONS.md) vẫn áp dụng.
 - Tiếp theo tiếp tục A3.3 và XII.9 với quan hệ đội hình quái, kỹ năng và reader. Đã thấy chỉ mục ID ở team, monster, monster_tmpl và skill. Chưa có dữ liệu đã xác minh để suy ra đội hình thật từ tên hoặc ID.
+
+## A3.3 và XII.9 · 16/12/2026 · Khởi tạo kỹ năng
+
+- PARTIAL. C# nạp định nghĩa số theo revision, giữ thứ tự gốc và con trực tiếp, cấp buffer, tăng trưởng và thứ tự điều chỉnh. Kiểm ID, liên kết và rollback khi nhập sai. Không đổi DB người chơi.
+- 59/59 tại Build/Tests/20261216-121209058. Đối chiếu với LuaJIT trên 16 đầu vào tổng hợp, chưa có dữ liệu kỹ năng thật. Ma trận chỉ đổi scope:shared/game/battle/skill. Bản độc lập 2e87589 chưa chứa thay đổi này.
+- Tiếp theo kiểm hợp đồng reader cho bản chiếu số có giới hạn và điều kiện kích hoạt kỹ năng. CONFIG-01 và MSI-01 vẫn áp dụng.

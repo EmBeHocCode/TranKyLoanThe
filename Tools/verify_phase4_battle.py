@@ -189,9 +189,45 @@ end
 progress=[[level,total,reward,*earn(level,total,reward)]
           for level,total in [(1,0),(1,19),(2,20),(2,54),(3,55),(3,99),(4,100)]
           for reward in (0,1,12,20,55,200)]
+skills_vm=LuaRuntime(encoding=None)
+for path,methods in [
+    ('skill/BaseSkill',['init','initAttrs']),
+    ('skill/SkillFactory',['creatSkill','_creatChildSkills','_creatPreAddBuffers',
+                           '_creatFinalAddBuffers','getBuffDefaultLevel','_checkSkillFatal']),
+    ('unit/BaseUnit',['initSkill','updateArrSkill'])]:
+    code=(args.assets/'game/battle'/(path+'.lua')).read_bytes()
+    for method in methods:
+        skills_vm.execute(re.search(rb'^function '+method.encode()+rb'\(.*?^end\b',code,re.M|re.S)[0])
+prepare=skills_vm.execute(b"""
+local function new()
+    return setmetatable({jointSkill_angry_atk_addition={},skill_damage_add={}},{__index=_G})
+end
+BaseSkill={new=new}
+classMap={[1]=BaseSkill,[2]=BaseSkill,[3]=BaseSkill,[5]=BaseSkill}
+SkillFactory={ins=function() return _G end}
+Logger={showFatal=error}
+return function(kind,level)
+    local function record(id)
+        return {id=id,type=id==11 and kind or 2,attribute_init={{1,12},{1,18},{2,7}},
+            attribute_grow={{1,2.5},{2,-1},{1,1}},pre_add_buffers={41,42},final_add_buffers={43},
+            child_skill_id={12},phase_coef={3000,7000}}
+    end
+    g={databaseManager={skillReader={getRecord=function(_,id) return record(id) end}}}
+    local unit=new()
+    initSkill(unit,{{11,level,{{12,4}},{{41,7}},{{44,8}},{['1']=5},{['1']=-2}}})
+    local a,b,c=unpack(unit.arrSkill)
+    return a.attrs[1],a.attrs[2],a.base_execute_count,a.pre_add_buffers[1][2],
+           a.pre_add_buffers[3][2],a.final_add_buffers[1][2],a.final_add_buffers[2][2],
+           b.level,c.level,c.pre_add_buffers[1][2],#unit.arrSkill,#unit.trigger_skills,
+           #unit.passive_skills,unit.realAngry_atk and unit.realAngry_atk.id or 0,
+           unit.realCom_atk and unit.realCom_atk.id or 0
+end
+""")
+skills=[[kind,level,*prepare(kind,level)] for kind in (1,2,3,5) for level in (1,2,7,30)]
 with args.output.open('x',encoding='utf8') as file:
     json.dump({'data_kind':'synthetic_inputs_original_luajit_outputs','cases':cases,
                'power':{'terms':terms,'expected':fc},'chapterStars':stars,'endings':endings,
-               'playerProgress':progress},file,indent=2)
+               'playerProgress':progress,'skillSetup':skills},file,indent=2)
     file.write('\n')
 print(f'{len(cases)+1} formula cases, {len(stars)} chapter transitions, {len(endings)} endings, {len(progress)} player EXP cases')
+print(f'{len(skills)} skill initialization cases with synthetic rows')

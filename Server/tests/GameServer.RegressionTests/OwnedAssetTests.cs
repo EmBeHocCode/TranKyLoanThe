@@ -93,6 +93,8 @@ public sealed class OwnedAssetTests
             INSERT INTO strongh VALUES(101),(102),(103),(104);
             """);
         Reference("copy_small","CREATE TABLE copy_elite(id INTEGER); INSERT INTO copy_elite VALUES(2001)");
+        Reference("skill","CREATE TABLE skill(id INTEGER); INSERT INTO skill VALUES(11),(12)");
+        Reference("fightBaseData","CREATE TABLE buffer(id INTEGER); INSERT INTO buffer VALUES(41),(42)");
         Reference("avatar_box","CREATE TABLE avatar_box(id INTEGER); INSERT INTO avatar_box VALUES(9)");
         Reference("level_limit","CREATE TABLE level_limit(id INTEGER); INSERT INTO level_limit VALUES(1)");
         Reference("equip_lv_up","CREATE TABLE equip_lv_up(id INTEGER); INSERT INTO equip_lv_up VALUES(1)");
@@ -143,6 +145,34 @@ public sealed class OwnedAssetTests
         File.WriteAllText(input,valid);
         target.Initialize(directory,input);
         var committed=target.Read().Revision;
+        void ImportSkills(string rows)
+        {
+            File.WriteAllText(input,"{\"version\":\"1.4.4199\",\"battleSkills\":["+rows+"]}");
+            target.Initialize(directory,input);
+        }
+        const string firstSkill="""
+            {"id":11,"type":1,"before":[41],"after":[42],"phases":[4000,6000],"children":[12],"initial":[[2,9]],"growth":[[2,3]]}
+            """;
+        const string childSkill="""
+            {"id":12,"type":2,"before":[],"after":[],"phases":[],"children":[],"initial":[],"growth":[]}
+            """;
+        Assert.Null(target.BattleSkills());
+        ImportSkills(firstSkill+","+childSkill);
+        var skillCatalog=target.BattleSkills()!.Value;
+        var prepared=new TranKyLoanThe.GameServer.Battle.SkillSetup(skillCatalog.Definitions,
+            [new TranKyLoanThe.GameServer.Battle.SkillInput{Id=11,Level=3}]);
+        Assert.Equal(15,prepared.Angry!.Attributes[2]);
+        Assert.Equal(12,prepared.Ordered[1].Id);
+        ImportSkills(childSkill+","+firstSkill);
+        Assert.Equal(skillCatalog.Revision,target.BattleSkills()!.Value.Revision);
+        foreach (var invalid in new[]{firstSkill,childSkill,firstSkill+","+firstSkill,
+            firstSkill.Replace("[41]","[43]")+","+childSkill,firstSkill.Replace("6000","6001")+","+childSkill,
+            firstSkill.Replace("[2,9]","[31,9]")+","+childSkill,firstSkill.Replace("11","13")+","+childSkill})
+        {
+            Assert.Throws<InvalidDataException>(()=>ImportSkills(invalid));
+            Assert.Equal(skillCatalog.Revision,target.BattleSkills()!.Value.Revision);
+        }
+        Assert.Equal(committed,target.Read().Revision);
         var campaign=new CampaignRules([
             new(1000,1,0,null,null,[new(102,3,MaxStars:3,WinCost:6,NormalPlayerReward:7),new(101,4)],Scores:[1,4,5]),
             new(1001,1,1,0,[1000],[new(103,3)]),

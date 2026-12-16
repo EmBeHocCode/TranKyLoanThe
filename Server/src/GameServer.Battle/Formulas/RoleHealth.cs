@@ -37,6 +37,8 @@ namespace TranKyLoanThe.GameServer.Battle
         private readonly LinkedList<double> shields=new LinkedList<double>();
         private readonly TeamShield team;
         private readonly RoundRole role;
+        public RoundRole Role=>role;
+        internal TeamShield Team=>team;
         public double Current { get; private set; }
         public double Maximum { get; }
         public double DamageReceived { get; private set; }
@@ -46,8 +48,13 @@ namespace TranKyLoanThe.GameServer.Battle
         public double Energy=>Gild.Current;
         public IReadOnlyCollection<double> Shields=>new List<double>(shields);
         public HealthState State { get; set; }
-        public double? DamageLimit { get; set; }
-        public double? HealLimit { get; set; }
+        private double? damageLimit,healLimit;
+        public double? DamageLimit { get=>damageLimit; set=>damageLimit=CheckedLimit(value); }
+        public double? HealLimit { get=>healLimit; set=>healLimit=CheckedLimit(value); }
+
+        private static double? CheckedLimit(double? value)=>
+            value.HasValue && (value.Value<0 || !double.IsFinite(value.Value))
+                ? throw new ArgumentOutOfRangeException(nameof(value)) : value;
 
         public RoleHealth(RoundRole role,TeamShield team,double hp,double maxHp,double energy,double maxEnergy)
         {
@@ -91,9 +98,7 @@ namespace TranKyLoanThe.GameServer.Battle
         public (double Reported,double Applied,bool Lethal) Change(double delta,RoleHealth? source,
             bool ignoreSuper,bool jumpSuperCheck,Action<RoleHealth>? beforeDeath=null,int? skillId=null)
         {
-            static bool Invalid(double? x)=>x.HasValue && (x.Value<0 || !double.IsFinite(x.Value));
-            if (!double.IsFinite(delta) || Invalid(DamageLimit) || Invalid(HealLimit))
-                throw new ArgumentException("Invalid change or cap.");
+            if (!double.IsFinite(delta)) throw new ArgumentException("Invalid health change.");
             if (role.Dead) throw new InvalidOperationException("Revival requires a separate effect.");
             Gild.ObserveHit(skillId);
             if (delta<0 && DamageLimit is double damage) delta=Math.Max(delta,-damage);

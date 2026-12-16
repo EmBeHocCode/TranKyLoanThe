@@ -66,7 +66,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | VII.2 | Models/Attributes/Skills/Buffs/Targets/Effects/TurnSystem/Random/Simulation/Reports/Replay | PARTIAL | Công thức có bằng chứng đã giữ. Các nhóm mô phỏng đầy đủ chờ dữ kiện theo XII. |
 | VII.2a | Models/Attributes/Formulas | PARTIAL | Mô hình thử cô lập, các hàm đã xác minh ở Formulas. Hợp nhất toàn bộ thuộc tính và snapshot chờ catalog. |
 | VII.2b | Skills/Buffs/Targets/Effects | PARTIAL | Đã thử khởi tạo, kích hoạt, chọn mục tiêu, cấm đánh và né bắt buộc bằng dữ liệu tổng hợp. Chưa có đủ config thật, thứ tự buff và ca xác minh từng nguồn hiệu ứng. |
-| VII.2c | TurnSystem/Random/Simulation | PARTIAL | Đối chiếu 7.168 lần sinh số với lib.RandomSeed. RNG dùng chung khi chọn mục tiêu, xét kích hoạt và đánh trúng. Chưa có trace toàn trận để đối chiếu. |
+| VII.2c | TurnSystem/Random/Simulation | PARTIAL | Đối chiếu 7.168 lần sinh số với lib.RandomSeed. RNG dùng chung khi chọn mục tiêu, xét kích hoạt và đánh trúng. Đã khớp 48 đợt PvE với phản ứng thử cho trước. Chưa có trace toàn trận để đối chiếu. |
 | VII.2d | Reports/Replay | PARTIAL | Lưu mã trận, SHA-256, sao và chi phí cho kết quả thắng do server cấp. API chỉ đọc lịch sử của chủ sở hữu. Chưa có nguồn chiến báo thật, xác thực hoặc phát lại. |
 | VII.3 | Bảo toàn thứ tự tính, làm tròn, RNG và chạy lại 20 ca LuaJIT | COMPLETED | Script `RunTests.ps1 -LuaParity` tái tạo JSON và chạy BattleTests đạt. |
 | VII.4 | Kiểm thử nguyên trận và replay | BLOCKED | 68 chuyển trạng thái sao đã đối chiếu LuaJIT. Kiểm nguyên trận vẫn thiếu config, snapshot, trace RNG và chiến báo chuẩn cùng revision. |
@@ -415,3 +415,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - PARTIAL. GildedEnergy nối RoleHealth với hiệu ứng 139 và 141 dạng số, mỗi bản ghi chạy một lần. Phân biệt đổi vòng, đổi người đánh và đổi ID kỹ năng. Kiểm cộng dồn, gỡ hiệu ứng, hạn mức 100 lần và lượng xuyên bảo vệ. Lua có thể trả năng lượng âm do cộng chi phí hai lần ở nhánh vượt ngưỡng. Giữ hành vi đã đo trong mô hình thử, không suy ra định mức thật.
 - 128 chuỗi LuaJIT tổng hợp, mỗi chuỗi 5 đòn qua 2 vòng. Build/Tests/20261216-132248381 đạt 77/77, 0 lỗi và 0 cảnh báo .NET. Đối chiếu 3.538 dòng, chỉ bằng chứng fight thay đổi. Chưa có ánh xạ hiệu ứng 140 vào luồng sát thương.
 - Tiếp theo nối mô hình lượt, HP và kết thúc đợt trên cùng một tập vai trò, kiểm thứ tự sự kiện khi tướng bị hạ. Chưa xác nhận trận chuẩn hoặc replay. Giữ CONFIG-01, APK-01, MSI-01 và HOST-01.
+
+## VII.2c và XII.9 · 16/12/2026 · Đợt PvE với phản ứng tổng hợp
+
+- PARTIAL. PveWave dùng chung trạng thái của tướng cho lượt, nộ, máu hai phe, bỏ lượt khi bị hạ và kết thúc đợt. Từ chối mục tiêu trùng, thiếu, đã bị hạ hoặc giá trị không hợp lệ trước khi trừ nộ. Giới hạn ở kỹ năng trực tiếp, không có kỹ năng con, bị động hay buff kèm theo.
+- Khớp LuaJIT 48 kịch bản với cùng mục tiêu và sát thương tổng hợp, gồm thắng, thua và chuyển đợt. Chưa tự chọn mục tiêu hoặc tính sát thương trong PveWave. Không nhận phán quyết từ HTTP, không kết toán Campaign. Build/Tests/20261216-132643396 đạt 79/79, .NET sạch. Đã tắt host thử 5107. Ma trận 3.538 dòng giữ trạng thái, cập nhật bằng chứng fight.
+- Tiếp theo đưa quy tắc chọn mục tiêu của kỹ năng chủ động từ reader số vào catalog, kiểm phản ứng và RNG trên cùng đợt. Thiếu đầu vào thật, thế thân, kỹ năng phức tạp và replay. CONFIG-01, APK-01, MSI-01 và HOST-01 giữ nguyên.

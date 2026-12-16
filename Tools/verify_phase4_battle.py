@@ -743,13 +743,76 @@ end
 energy_cases=[[cap,ignore,hit,stack,energy_trace(cap,ignore,hit,stack).decode('ascii')]
               for cap in (0,2500,3333,10000) for ignore in (-1,0,5000,15000)
               for hit in (10,25,70,180) for stack in (0,1)]
+# A synthetic driver supplies resolved reactions. The reference controls turn
+# selection, costs, health and end conditions. It does not choose target IDs.
+round_vm.execute(slices('battle/fight/FightOperateLogic',[
+    'isBattleOver','isFightOver','getFightResultData','resetHeroTrigerCurRound','resetHeroTrigerCurSkill']))
+round_vm.execute(slices('battle/fight/FightRole',['changeHealth','changeGildedEnergyPower','isDeath',
+    'updataNumOfBeDamage','updataNumOfDamage','updataNumOfCure']))
+wave_trace=round_vm.execute(b"""
+local function noop() end
+local function wrap(t) return setmetatable(t,{__index=_G}) end
+FightReportCreater.getReport=function() return {} end
+FightTeamAttrManager={getOwnTeamAllAttrByHero=function() return 0 end}
+g.fightConst={FST_DEATH=2}
+return function(turn,auto,limit,more,damage)
+    local s=wrap({roleArray={},isReamDirty=true,round=0,round_limit=limit,skillIndex=0,attackRoundNum=0,
+        teamArrayData={ret={atkTurn=turn},arrTeam2={[2]=more==1 and {} or nil}},currentEnemyID=1,
+        fightConditionInfo={0,0},nomalSkillQueue={},angrySkillQueue={},autoAttack=auto==1,
+        proxy={_fightBaseData={},setStatisticalDataInfo=noop},getStatisticalDataInfo=noop,
+        checkCollec=noop,_godAnimalSkillManager={nextFightRound=noop},_topAnimalManager={nextFightRound=noop},
+        getNextSkillFromArray=noop,_checkGodAnimalSkill=noop,getSkillDialogID=noop,getSkillData=noop,
+        getMilitaryCounsellor=function() return {} end,goNextRound=noop,fightSkillManager=fightSkillManager,
+        heroHealthPercentInfo={{200,200},{200,200}}})
+    _FIGHTLOGIC=s
+    local selected
+    FightTargetsSelecter={getTargets=function() return {selected} end}
+    for id=1,4 do
+        local v=wrap({hid=id,position=id,isEnemy=id>2,maxGildedEnergy=0,SkillPower=id%2==1 and 100 or 0,
+            fireNumOfAngerSkill=0,fireNumOfNomalSkill=0,changeRageEffectType=noop,health=100,hp_base=100,
+            rage_base=100,damageLimit={},cureLimit={},updataProgressBar=noop,numOfDamage=0,numOfBeDamage=0,
+            numshields={},_invalidateAttrsCache=noop,checkBuffStates=noop,record={},victory=noop,
+            deathAction=function(r) s.roleArray[r.hid]=nil; s.isReamDirty=true end,removeTotalDemegeLabel=noop,
+            realCom_atk={record={id=12,type=2,channel=1}},
+            realAngry_atk={record={id=11,type=1,channel=1,rage_cost=100}}})
+        s.roleArray[id]=v
+    end
+    local trace={}
+    s:fightRound()
+    while not s:isBattleOver(false) do
+        getFireHero(fightSkillManager,s)
+        if not s:getNextSkillRole(true) then
+            if s:isBattleOver(true) then break end
+            s:fightRound()
+            getFireHero(fightSkillManager,s)
+        end
+        selected=s:getNextSkillRole(true).isEnemy and s.heroTable[1] or s.enemyTable[1]
+        s:attackRound()
+        local v=s.currentSkillRole
+        local target=0
+        if not v.isFireFail then
+            v.isWaiting=false
+            target=selected.hid
+            selected:changeHealth(-damage,false,false,v,nil,true,false,v.prepareSkill)
+            selected:isDeath()
+        end
+        trace[#trace+1]=table.concat({s.round,v.hid,v.prepareSkill.record.id,v.attackIndex,target,
+            v.SkillPower,s.heroHealthPercentInfo[1][2],s.heroHealthPercentInfo[2][2]},':')
+        assert(#trace<50)
+    end
+    local result=s:isFightOver() and s:getFightResultData().fightReport.appraisal or 1
+    return table.concat(trace,',')..'/'..result
+end
+""")
+waves=[[turn,auto,limit,more,damage,wave_trace(turn,auto,limit,more,damage).decode('ascii')]
+       for turn in (1,2) for auto in (0,1) for limit in (1,3) for more in (0,1) for damage in (15,55,110)]
 with args.output.open('x',encoding='utf8') as file:
     json.dump({'data_kind':'synthetic_inputs_original_luajit_outputs','cases':cases,
                'power':{'terms':terms,'expected':fc},'chapterStars':stars,'endings':endings,
                'playerProgress':progress,'skillSetup':skills,'triggerEvents':triggers,'targetSelection':targets,
                'randomStreams':streams,'buffStates':buffs,'buffTiming':timings,'buffStack':stacks,
                'pveRounds':turns,'rageChanges':powers,'healthChanges':health_cases,'phases':phase_cases,
-               'gildedEnergy':energy_cases},file,indent=2)
+               'gildedEnergy':energy_cases,'pveWaves':waves},file,indent=2)
     file.write('\n')
 print(f'{len(cases)+1} formula cases, {len(stars)} chapter transitions, {len(endings)} endings, {len(progress)} player EXP cases')
 print(f'{len(skills)} skill initialization cases with synthetic rows')
@@ -764,3 +827,4 @@ print(f'{len(powers)} rage cast and power changes with synthetic roles')
 print(f'{len(health_cases)} health, shield and lethal traces with synthetic roles')
 print(f'{len(phase_cases)} server, simple and multi-phase client comparisons')
 print(f'{len(energy_cases)} two-round energy and bypass traces')
+print(f'{len(waves)} ordinary PvE waves with synthetic reactions')

@@ -230,7 +230,8 @@ def main():
                     "LuaJIT sendTriggerEvent on synthetic teams, 11 consecutive events. Roll and buff order, "
                     "round limits, owner break and motion queues checked. 98 selector cases, 56 PvE dispatch traces "
                     "and 72 cast and power changes. 158 HP traces and 42 server versus client phase cases. "
-                    "128 two-round traces for gilded energy effects 139/141. No full battle, substitutes or replay.")
+                    "128 two-round traces for energy effects 139/141. 48 ordinary waves with synthetic targets and "
+                    "HP deltas. No full battle, substitutes or replay.")
             if row["id"] == "scope:shared/game/battle/buffs":
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (

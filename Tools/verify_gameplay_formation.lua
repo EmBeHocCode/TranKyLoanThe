@@ -506,6 +506,67 @@ assert(unsupported == 4 and opened.UI_Bag_ItemPanel == bag)
 
 do
     failure=nil
+    local initial=payload.itemBag
+    local sale=require("scripts/item_sales")
+    local previousBuy=opened.UI_current_buy
+    local input={ids=function(db) return db=="item_normal" and {10001,10002} or {20001,20002} end,
+        row=function(db,_,id)
+            if db=="current_config" then return {sell_item_limit="2"} end
+            if id==20002 then return {sell="1",refinery_reward="2|0|99"} end
+            if id==10002 then return {sell="0",refinery_reward="1|0|2"} end
+            return {sell="1",refinery_reward=id==10001 and "1|0|7" or "1|0|5"}
+        end}
+    local prices=sale.project(input)
+    assert(#prices.items==2 and prices.limit==2 and prices.items[2].unitPrice==5)
+    local synced=0
+    local show=require("scripts/item_bag")(host,layout,layout,function() end,notify,
+        function() error("unexpected unsupported sale") end,{bag_quality_type="All|0"},nil,
+        function(p) return p==opened.UI_Bag_ItemPanel end,function() synced=synced+1;return true end)
+    payload.itemBag={revision="123",items={
+        {templateId=10001,quantity="3",table="item_normal",sale=prices.items[1]},
+        {templateId=20001,quantity="4",table="item_direct",sale=prices.items[2]},
+        {templateId=10001,quantity="8",lotId="99",table="item_normal",sale=prices.items[1]}}}
+    show()
+    opened.UI_Bag_ItemPanel.events.Button_sale()
+    assert(not opened.UI_Bag_fragmentSellPanel and notices[#notices]:find("bảng giá",1,true))
+    payload.itemBag.saleRevision=string.rep("d",64)
+    payload.itemBag.saleLimit=prices.limit
+    show()
+    opened.UI_Bag_ItemPanel.events.Button_sale()
+    local sales=opened.UI_Bag_fragmentSellPanel
+    local cell=opened.UI_Bag_SellCell
+    local before=#requests
+    sales.events.Button_sell()
+    assert(#requests==before and tonumber(sales:getUIByName("Label_num").text)==0)
+    cell.events.Panel_36()
+    assert(tonumber(sales:getUIByName("Label_priceNum").text)==20)
+    cell.events.Panel_36()
+    assert(tonumber(sales:getUIByName("Label_priceNum").text)==0)
+    sales.events.Button_choose()
+    local filter=opened.UI_Bag_ChoosePanel
+    filter.events.Image_chooseBg1()
+    filter.events.Button_confirm()
+    assert(filter.root.removed and cell:getUIByName("Image_choose").visible)
+    sales.events.Button_sell()
+    local confirm=opened.UI_current_buy
+    assert(confirm:getUIByName("Label_content1").text:find("20",1,true))
+    confirm.events.Button_cancel()
+    assert(#requests==before and confirm.root.removed)
+    sales.events.Button_sell()
+    confirm=opened.UI_current_buy
+    confirm.events.Button_confirm()
+    confirm.events.Button_confirm()
+    local req=requests[before+1]
+    assert(req[1]=="beginSellItems" and req[2][1]=="20001:4" and req[2][2]=="123")
+    assert(req[2][3]==payload.itemBag.saleRevision and #requests==before+2 and synced==1)
+    assert(requests[#requests][1]=="beginBagRead")
+    assert(confirm.root.removed)
+    opened.UI_current_buy=previousBuy
+    payload.itemBag=initial
+end
+
+do
+    failure=nil
     TOUCH_EVENT_ENDED=2
     local initial=payload.itemBag
     local direct={templateId=20001,quantity="14",table="item_direct",useMax=14,batch=true}

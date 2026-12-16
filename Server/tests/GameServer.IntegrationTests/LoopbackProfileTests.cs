@@ -86,6 +86,13 @@ public class LoopbackProfileTests
         using var injectedUse=await http.PostAsJsonAsync("api/local-dev/v1/inventory/use",
             new {templateId=20001,count=1,revision=1,configRevision=box.claimRevision,box.requestId,heroId=500});
         Assert.Equal(HttpStatusCode.BadRequest,injectedUse.StatusCode);
+        using var tamperedSale=await http.PostAsJsonAsync("api/local-dev/v1/inventory/sell",
+            new {stacks=new[]{new {templateId=10010,quantity=1,unitPrice=900}},revision=1,configRevision=box.claimRevision,box.requestId});
+        Assert.Equal(HttpStatusCode.BadRequest,tamperedSale.StatusCode);
+        using var noPrices=await http.PostAsJsonAsync("api/local-dev/v1/inventory/sell",
+            new {stacks=new[]{new {templateId=10010,quantity=1}},revision=1,configRevision=box.claimRevision,box.requestId});
+        Assert.Equal(HttpStatusCode.Conflict,noPrices.StatusCode);
+        Assert.Contains("sale_unverified",await noPrices.Content.ReadAsStringAsync());
         using var missingId = await http.PutAsJsonAsync("api/local-dev/v1/profile/head-frame", new { revision = 1 });
         Assert.Equal(HttpStatusCode.BadRequest, missingId.StatusCode);
         using var locked = await http.PutAsJsonAsync("api/local-dev/v1/profile/head-frame", new { frameId = 88, revision = 1 });

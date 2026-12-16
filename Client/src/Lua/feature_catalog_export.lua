@@ -269,6 +269,8 @@ local function project(folder)
         end
     end
     local hasBags, bagRules = pcall(bags,data)
+    local salesOk,sales=pcall(require("scripts/item_sales").project,data)
+    if salesOk then result.itemSales=sales else result.itemSalesUnavailable=true end
     if hasBags then result.bags=bagRules else result.bagsUnavailable=true end
     local hasGrowth, tiers=pcall(growth,data)
     if hasGrowth then result.growth=tiers else result.growthUnavailable=true end
@@ -393,7 +395,7 @@ local function project(folder)
         if hasGear and next(arms) then projection.arms=arms end
         result.attributes=projection
     else result.attributesUnavailable=true end
-    if not (skillJson or result.campaignOpponents or result.campaign or result.fragments or result.bags or result.equipment or result.levels or result.growth or result.evolution or result.attributes) then
+    if not (skillJson or result.itemSales or result.campaignOpponents or result.campaign or result.fragments or result.bags or result.equipment or result.levels or result.growth or result.evolution or result.attributes) then
         result.error="no_verified_numeric_groups"
     end
     local payload = (cjson or require("cjson")).encode(result)

@@ -21,9 +21,18 @@ public sealed record BagStack(int TemplateId, long Quantity, string Table, int? 
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int[]? UseBagIds=null,
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? UseBlock=null,
     long? LotId=null,long? AcquiredAt=null,long? ExpireTime=null,int? DailyLimit=null,int? DailyRemaining=null,
-    int? DelayDays=null,long? UnlockAt=null);
+    int? DelayDays=null,long? UnlockAt=null,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] ItemSaleRule? Sale=null);
 public sealed record ItemBagView(IReadOnlyList<BagStack> Items, int OtherStacks, string ConfigRevision,
-    long Revision, string? UseRevision,long ServerTime=0,int Level=0);
+    long Revision, string? UseRevision,long ServerTime=0,int Level=0,
+    string? SaleRevision=null,int? SaleLimit=null);
+public sealed record ItemSaleRule(int TemplateId,int Sell,int CurrencyType,int UnitPrice);
+public sealed record ItemSalePolicy(int Limit,ItemSaleRule[] Items);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SaleStack(int TemplateId,long Quantity);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SellItems(SaleStack[] Stacks,long Revision,string ConfigRevision,Guid RequestId);
+public sealed record SaleReceipt(long Revision,int Stacks,string Currency,long Amount);
 public sealed record DirectUseRule(int TemplateId, int MinimumLevel, int? MaximumLevelExclusive,
     bool? LimitUse, string Mode, GrowthPrize[] Rewards,
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? BagInputLimit=null,

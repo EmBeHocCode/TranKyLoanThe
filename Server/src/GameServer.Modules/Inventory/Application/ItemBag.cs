@@ -10,6 +10,7 @@ public sealed class ItemBag(SqliteInventoryReader reader,AssetCatalog? catalog=n
     public ItemBagView Read(string accountId)
     {
         var policy=catalog?.DirectUse();
+        var sales=catalog?.ItemSales();
         var inventory=reader.Read(accountId,true,policy?.Rules.Values.SelectMany(r=>r.UseBagIds??[]).Distinct());
         var items = new List<BagStack>();
         foreach (var stack in inventory.Items)
@@ -24,11 +25,12 @@ public sealed class ItemBag(SqliteInventoryReader reader,AssetCatalog? catalog=n
                     rule?.Mode=="choice" ? rule.Rewards : null,rule?.UseBagIds,
                     timing??rule?.UseBagIds?.Select(b=>inventory.BagBlocks.GetValueOrDefault(b)).FirstOrDefault(s=>s!=null),
                     stack.LotId,stack.AcquiredAt,stack.ExpireTime,rule?.DailyLimit,
-                    rule?.DailyLimit is int limit ? Math.Max(0,limit-used) : null,rule?.DelayDays,rule?.UnlockAt(stack.AcquiredAt)));
+                    rule?.DailyLimit is int limit ? Math.Max(0,limit-used) : null,rule?.DelayDays,rule?.UnlockAt(stack.AcquiredAt),
+                    stack.LotId==null ? sales?.Rules.GetValueOrDefault(stack.TemplateId) : null));
             }
         }
         return new ItemBagView(items, inventory.Items.Count - items.Count, ItemBagCatalog.Revision,inventory.Revision,
-            policy?.Revision,inventory.ServerTime,inventory.Level);
+            policy?.Revision,inventory.ServerTime,inventory.Level,sales?.Revision,sales?.Limit);
     }
 }
 
@@ -57,6 +59,17 @@ public sealed class AssetInventory(SqliteAssetRepository repository, AssetCatalo
             request.ConfigRevision?.Length!=64) throw new GameFault(400,"invalid_direct_use");
         var policy=catalog.DirectUse();
         return repository.Use(account,request,policy?.Revision,policy?.Rules);
+    }
+
+    public SaleReceipt Sell(string account,SellItems request)
+    {
+        if (request.Stacks is not {Length:>0} || request.ConfigRevision?.Length!=64 ||
+            request.Stacks.Any(s=>s is not {TemplateId:>0,Quantity:>0}) ||
+            request.Stacks.Select(s=>s.TemplateId).Distinct().Count()!=request.Stacks.Length)
+            throw new GameFault(400,"invalid_sale");
+        // The order of Lua sellMap keys is not deterministic on retry.
+        var ordered=request with { Stacks=request.Stacks.OrderBy(t=>t.TemplateId).ToArray() };
+        return repository.Sell(account,ordered,catalog.ItemSales());
     }
 
     public OwnedAssets Read(string accountId)

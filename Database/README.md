@@ -169,3 +169,9 @@ Catalog dùng cùng revision với kỹ năng và buff. Nhập lại thiếu nh�
 Trường `stage.normalPlayerReward` lấy từ `strongh.normal_player_reward`. Thiếu giá trị sẽ chặn quyết toán. Giá trị 0 tường minh cho phép thử lượt và thể lực không kèm EXP. Khi giá trị dương, đầu vào nội bộ phải gắn `LevelRevision` với bản `hero_exp` đang dùng. Dùng `levels.playerLevelLimit` từ `current_config.current_version_lv_limit`, tra đường EXP bằng template chủ tướng và `exp_id`. Chưa có quy tắc EXP tinh anh được xác minh.
 
 Trong transaction V4-014, kiểm chủ tướng cùng template, cấp và tổng EXP với nhân vật. Cộng hệ số ải nhân cấp trước trận, giới hạn tổng EXP tại ngưỡng cấp tối đa. Lưu đồng thời `characters`, `hero_instances`, lượt, thể lực và biên nhận. API lịch sử đọc `progress.level`, `progress.exp` và `progress.appliedExp` trực tiếp từ biên nhận cùng chủ sở hữu. Không tự suy ra EXP cho lịch sử cũ. Khi đổi revision chương, thử đối chiếu tiến độ trên bản sao trước, không sửa revision người chơi để bỏ qua kiểm tra.
+
+### Bán vật phẩm thường
+
+Trong catalog gameplay, `itemSales.limit` là số dòng tối đa một giao dịch từ `current_config.sell_item_limit`. Mỗi dòng `items` cần `templateId` duy nhất thuộc item_normal hoặc item_direct, `sell=1`, `currencyType=1` và `unitPrice` nguyên dương. Reader Dev chỉ chiếu một bộ `1|0|giá` cho bạc. Kiểm nguồn và giới hạn trước khi nhập. Quy tắc lưu trong `item_sale_rules` của DB config, kích hoạt bằng `active_config.item_sales`.
+
+GET `inventory/bag` cung cấp revision và giá. POST `inventory/sell` chỉ nhận ID, số lượng dự kiến của cả chồng, hai revision và mã yêu cầu. Server đối chiếu từng chồng trong cùng transaction với ledger, biên nhận và số dư. Không bán lô có thời hạn, không định giá thay cho dòng thiếu dữ liệu. Không cần migration DB người chơi.

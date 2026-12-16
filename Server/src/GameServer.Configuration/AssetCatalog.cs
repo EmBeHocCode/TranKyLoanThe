@@ -90,6 +90,8 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                     throw new InvalidDataException("Battle modifiers require their matching skill projection.");
                 if (root.TryGetProperty("directUse",out var useRules))
                     ImportDirectUse(db,tx,normal,item,useRules,heroes,arms,rules,extraItems,prototypes);
+                if (root.TryGetProperty("itemSales",out var sales))
+                    ImportSales(db,tx,normal,item,sales,extraItems);
                 if (root.TryGetProperty("growth",out var growth))
                     ImportGrowth(db,tx,directory,growth,normal,item,heroes,arms,rules,extraItems,prototypes);
                 if (root.TryGetProperty("evolution",out var evolution))
@@ -139,7 +141,7 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                      root.TryGetProperty("reinforcement",out _) || root.TryGetProperty("refinement",out _) ||
                      root.TryGetProperty("equipment",out _) || root.TryGetProperty("growth",out _) ||
                      root.TryGetProperty("campaign",out _) || root.TryGetProperty("campaignOpponents",out _) ||
-                     root.TryGetProperty("battleSkills",out _) ||
+                     root.TryGetProperty("battleSkills",out _) || root.TryGetProperty("itemSales",out _) ||
                      root.TryGetProperty("evolution",out _) || root.TryGetProperty("attributes",out _)))
                 {
                     using var active = Command(db,tx,"SELECT 1 FROM active_config WHERE feature='fragments'");

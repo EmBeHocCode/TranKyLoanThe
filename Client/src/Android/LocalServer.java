@@ -313,6 +313,28 @@ final class LocalServer {
                 .put("policyRevision",policy)));
     }
 
+    synchronized boolean sellItems(String selection,String revision,String config) {
+        String session=bearer;
+        if (session==null || selection==null || !selection.matches("[0-9:,]+") ||
+                config==null || !config.matches("[a-f0-9]{64}")) return false;
+        JSONArray stacks=new JSONArray();
+        int last=0;
+        try {
+            for (String pair:selection.split(",",-1)) {
+                String[] fields=pair.split(":",-1);
+                if (fields.length!=2) return false;
+                int id=Integer.parseInt(fields[0]);
+                long count=Long.parseLong(fields[1]);
+                if (id<=last || count<=0) return false;
+                last=id;
+                stacks.put(new JSONObject().put("templateId",id).put("quantity",count));
+            }
+            long expected=Long.parseLong(revision);
+            return begin(() -> mutate(session,"/api/local-dev/v1/inventory/sell",new JSONObject()
+                .put("stacks",stacks).put("revision",expected).put("configRevision",config)));
+        } catch (JSONException | NumberFormatException invalid) { return false; }
+    }
+
     synchronized boolean useDirect(int template, int count, String revision, String config) {
         return useLot(template,count,-1,revision,config,null);
     }

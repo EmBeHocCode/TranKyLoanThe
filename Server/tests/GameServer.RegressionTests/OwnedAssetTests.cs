@@ -142,6 +142,7 @@ public sealed partial class OwnedAssetTests
             """);
         var target=new AssetCatalog(new SqliteDatabase(path+".reviewed.sqlite3"));
         VerifyContentImport(directory);
+        VerifySaleImport(directory);
         target.Initialize(directory);
         Assert.Equal(212,target.Read().Rules.Count);
         Assert.All(target.Read().Rules.Values,x=>Assert.Null(x.Required));
@@ -1459,6 +1460,70 @@ public sealed partial class OwnedAssetTests
         tx.Commit();
         Assert.Throws<InvalidDataException>(()=>reopened.Verify(bytes,hash));
         Assert.Equal(next,target.BattleSkills()!.Value.Revision);
+    }
+
+    private void VerifySaleImport(string directory)
+    {
+        var store=new SqliteDatabase(path+".sales.sqlite3");
+        var prices=new AssetCatalog(store);
+        var input=Path.Combine(directory,"sale-fixture.json");
+        const string doc="""
+            {"version":"1.4.4199","itemSales":{"limit":2,"items":[
+              {"templateId":10010,"sell":1,"currencyType":1,"unitPrice":7},
+              {"templateId":20001,"sell":1,"currencyType":1,"unitPrice":5}]}}
+            """;
+        void Import(string text) { File.WriteAllText(input,text); prices.Initialize(directory,input); }
+        Import(doc);
+        var rev=prices.ItemSales()!.Value.Revision;
+        foreach (var bad in new[]{doc.Replace("10010","20001"),doc.Replace("10010","19998"),
+            doc.Replace("20001","50001"),doc.Replace("sell\":1","sell\":0"),doc.Replace("Price\":7","Price\":0"),
+            doc.Replace("limit\":2","limit\":0"),doc.Replace("Type\":1","Type\":2"),doc.Replace("Type\":1","Type\":35")})
+            Assert.Throws<InvalidDataException>(()=>Import(bad));
+        var reopened=new AssetCatalog(store);
+        reopened.Initialize(null);
+        var saved=reopened.ItemSales()!.Value;
+        Assert.Equal(rev,saved.Revision);
+        Assert.Equal(2,saved.Limit);
+        Assert.Equal(7,saved.Rules[10010].UnitPrice);
+    }
+
+    [Fact]
+    public void WholeStackSaleIsOwnedAtomicAndReplayableAfterRestart()
+    {
+        var rules=new ItemSalePolicy(2,[new(10010,1,1,7),new(20001,1,1,5),new(10012,1,2,3)]);
+        using (var config=new SqliteDatabase(path+".catalog.sqlite3").Open())
+        using (var tx=config.BeginTransaction())
+        {
+            Execute(config,tx,"INSERT INTO item_sale_rules VALUES($r,$doc); INSERT INTO active_config VALUES('item_sales',$r)",
+                ("$r",Revision),("$doc",System.Text.Json.JsonSerializer.Serialize(rules)));
+            tx.Commit();
+        }
+        var service=new AssetInventory(new SqliteAssetRepository(database),catalog);
+        var bag=new ItemBag(new SqliteInventoryReader(database),catalog);
+        var wallet=new SqliteWalletReader(database);
+        Change("INSERT INTO inventory_stacks VALUES($id,10010,3),($id,20001,4),($id,10012,1),($id,10015,2)");
+        var snapshot=bag.Read(account);
+        Assert.Equal(2,snapshot.SaleLimit);
+        Assert.Null(snapshot.Items.Single(i=>i.TemplateId==10015).Sale);
+        var copper=wallet.Read(account).Balances["copper"];
+        var request=new SellItems([new(20001,4),new(10010,3)],snapshot.Revision,snapshot.SaleRevision!,Guid.NewGuid());
+        Reject("sale_stack_changed",()=>service.Sell(other,request with {Revision=bag.Read(other).Revision}));
+        Reject("catalog_changed",()=>service.Sell(account,request with {ConfigRevision=new string('a',64)}));
+        Reject("sale_limit",()=>service.Sell(account,request with {Stacks=[..request.Stacks,new(10012,1)]}));
+        Reject("invalid_sale",()=>service.Sell(account,request with {Stacks=[new(10010,3),new(10010,3)]}));
+        Reject("sale_unverified",()=>service.Sell(account,request with {Stacks=[new(10010,3),new(10012,1)]}));
+        Reject("sale_unverified",()=>service.Sell(account,request with {Stacks=[new(10010,3),new(10015,2)]}));
+        Reject("sale_stack_changed",()=>service.Sell(account,request with {Stacks=[new(10010,3),new(20001,3)]}));
+        Assert.Equal(copper,wallet.Read(account).Balances["copper"]);
+        Assert.Equal(snapshot.Revision,bag.Read(account).Revision);
+        var result=service.Sell(account,request);
+        Assert.Equal(new SaleReceipt(snapshot.Revision+1,2,"copper",41),result);
+        var fresh=new AssetInventory(new SqliteAssetRepository(new SqliteDatabase(path)),catalog);
+        Assert.Equal(result,fresh.Sell(account,request with {Stacks=request.Stacks.Reverse().ToArray()}));
+        Reject("request_conflict",()=>fresh.Sell(account,request with {Stacks=[new(10010,3)]}));
+        Reject("stale_profile",()=>fresh.Sell(account,request with {RequestId=Guid.NewGuid()}));
+        Assert.Equal(copper+41,wallet.Read(account).Balances["copper"]);
+        Assert.Equal(new[]{10012,10015},bag.Read(account).Items.Select(i=>i.TemplateId));
     }
 
     private void VerifyContentImport(string directory)

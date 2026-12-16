@@ -36,7 +36,7 @@ local function item(stack, types, colours)
     if record.use_icon_text == "" then record.use_icon_text = nil end
     record.function_des = record.function_des or ""
     return {templateId = stack.templateId, dbItem = record, quantity = stack.quantity,useMax=stack.useMax,batch=stack.batch,
-        choices=stack.choices,useBagIds=stack.useBagIds,useBlock=stack.useBlock,
+        choices=stack.choices,useBagIds=stack.useBagIds,useBlock=stack.useBlock,sale=stack.sale,
         lotId=type(stack.lotId)=="string" and stack.lotId or nil,
         acquired=positive(stack.acquiredAt),dailyLimit=positive(stack.dailyLimit),delayDays=positive(stack.delayDays),
         dailyRemaining=stack.dailyRemaining,
@@ -284,7 +284,12 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
     local state = setmetatable({
         btnItem = get("Button_item"), btnOneClick = get("Button_oneClick_enable"),
         imgQualityListBg = get("Image_quality_bg"), lbQualityFilter = get("Label_quality"),
-        _curBagType = 1, _curQualityIds = {0}, close = close, refinery = unsupported,
+        _curBagType = 1, _curQualityIds = {0}, close = close,
+        refinery = function()
+            if popup or pending or not active or not active(panel) then return end
+            popup=require("scripts/item_sales").open(host,panel,layout,snapshot,items,icon,
+                function() return active(panel) end,function() popup=nil end,notify,sync,refresh)
+        end,
         onOneClickOpenBox = unsupported, _qualityAdapter = {getShowAllCell = function() return cells end},
         proxy = {getItemTbByBagType = function(_, key) assert(key == constants.BAG_ITEM); return items end},
     }, {__index = bag})

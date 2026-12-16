@@ -44,7 +44,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | VI.1a | Account | COMPLETED | Đăng ký, đăng nhập, session ownership và revocation của Dev hiện có. |
 | VI.1b | Character | PARTIAL | Hồ sơ, tạo, đổi tên, quyền khung nội bộ và chọn khung. Còn các phần ở XII.1. |
 | VI.1c | Economy | PARTIAL | Ví, nhận thưởng, phí đổi tên và mở túi có biên nhận. Giá mở túi mới kiểm bằng dữ liệu tổng hợp. |
-| VI.1d | Inventory | PARTIAL | Túi, lọc, ghép mảnh và mở rộng túi tướng, trang bị. Thiếu bảng giá thật, định mức, dùng và bán. |
+| VI.1d | Inventory | PARTIAL | Túi, lọc, ghép mảnh và mở rộng túi tướng, trang bị. Đã thử dùng và bán cả chồng bằng fixture. Thiếu giá thật và định mức. |
 | VI.1e | Hero | PARTIAL | Nhận tướng, ghép, tiến cấp và tăng cấp bằng định mức EXP khớp chính xác trên fixture. Chưa có quy tắc thật cho EXP dư, chọn vật phẩm và tướng dư. |
 | VI.1f | Formation | PARTIAL | Đặt, thay, đổi ô và rút tướng. Trang bị thường ở lại vị trí, trả về túi khi rút. Đã kiểm HTTP/SQLite và callback riêng. |
 | VI.2a | Equipment | PARTIAL | Đồ thường loại 1–4 có kiểm node 3. Tách cấp khởi tạo theo quà và công thức ghép. Chưa xác minh cấp thực tế, phí và kết quả cường hóa. |
@@ -84,7 +84,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | IX.2 | Tách Lua, Android, cấu hình bảo mật mạng, tooling và resource refs | COMPLETED | `Client/src`, `Client/Config`, `Client/Tooling`, manifest Resources. |
 | IX.3 | Địa chỉ server tập trung, localhost/LAN | COMPLETED | BuildClient đọc URL tập trung. Gameplay có loopback/LAN. Bản preview dùng package riêng và bỏ quyền INTERNET. |
 | IX.4 | HUD, menu, panel và màn hình đã có | COMPLETED | Cây Dev 03 được chuyển nguyên. APK baseline khớp payload và phần đổi tên giữ panel UI_head_changeName. |
-| IX.5 | Hoàn thiện toàn bộ giao diện client gốc được phép tái sử dụng | PARTIAL | APK gameplay giữ 88 module Lua và 78 layout khớp byte. Đã đối chiếu 267 liên kết HUD. LuaJIT kiểm widget trên 54 layout, gồm bảng tên, trạng thái ô sảnh và biểu tượng tướng. Còn 21/78 vướng phụ thuộc tĩnh và 1.015/3.915 trong kho nền. Chưa kiểm native Cocos. |
+| IX.5 | Hoàn thiện toàn bộ giao diện client gốc được phép tái sử dụng | PARTIAL | APK gameplay giữ 92 module Lua và 81 layout khớp byte. Đã đối chiếu 267 liên kết HUD. LuaJIT kiểm widget trên 57 layout, gồm bảng tên, trạng thái ô sảnh và biểu tượng tướng. Còn 21/81 vướng phụ thuộc tĩnh và 1.015/3.915 trong kho nền. Chưa kiểm native Cocos. |
 | X.1 | BuildServer và RunServer | COMPLETED | Release, host fixture và log tách. |
 | X.2 | StopServer | COMPLETED | Đã kiểm tra quyền sở hữu PID và thực thi thành công khi restart fixture. |
 | X.3 | RunTests | COMPLETED | 18 test và 20 ca LuaJIT chạy qua một lệnh. |
@@ -109,7 +109,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | ID | Yêu cầu con | Trạng thái | Bằng chứng hoặc phần còn lại |
 |---|---|---|---|
 | XII.1 | Character đầy đủ | PARTIAL | Hồ sơ và đội hình đồng bộ các mục mở theo cấp qua revision function_node. Đổi tên phí 0/100, cấp khung sự kiện loại 35, chọn, gỡ và đổi khung trùng qua recycle_item trên fixture. Chưa có nguồn thưởng thật, VIP, Top King, avatar cá nhân, giới tính, từ cấm và MSI. |
-| XII.2 | Economy và Inventory | PARTIAL | Tra nguồn 3 nhóm mảnh và đọc lượt theo chương, kiểm số bộ và ô trống trước khi ghép, mua ô VIP 0 và nhận mốc hoạt động 2 trong transaction. Dùng đơn, hàng loạt và chọn thưởng theo chỉ số đã đối chiếu, có kiểm sức chứa, ledger và replay trên fixture. Thiếu giá và danh sách thưởng gốc. Đã thử lô, ngày chờ, hạn dùng và giới hạn dùng đơn theo ngày. Đã thử hộp cố định cấp nhiều loại tài sản và hộp con có ngày chờ. Còn bán, rương ngẫu nhiên và định mức khi dùng nhiều. |
+| XII.2 | Economy và Inventory | PARTIAL | Tra nguồn 3 nhóm mảnh và đọc lượt theo chương, kiểm số bộ và ô trống trước khi ghép, mua ô VIP 0 và nhận mốc hoạt động 2 trong transaction. Dùng đơn, hàng loạt và chọn thưởng theo chỉ số đã đối chiếu, có kiểm sức chứa, ledger và replay trên fixture. Thiếu giá và danh sách thưởng gốc. Đã thử lô, ngày chờ, hạn dùng và giới hạn dùng đơn theo ngày. Đã thử hộp cố định cấp nhiều loại tài sản và hộp con có ngày chờ. Đã thử bán cả chồng nhận bạc. Còn bán theo lô, rương ngẫu nhiên và định mức khi dùng nhiều. |
 | XII.3 | Roster nhiều tướng | PARTIAL | Nhận tướng qua mốc tăng cấp, ghép, hộp chọn và hộp vượt chương trên fixture. Đã đối chiếu số tướng sau ghép và gửi lại qua JVM. Mở túi và đánh dấu ra trận theo template hoặc prototype trên fixture. 573 bộ model qua kiểm tĩnh cả chuyển động lồng tường minh. 131 bộ tạm chặn. Thiếu dữ liệu thật, duyên và kiểm animation trên MSI. |
 | XII.4 | Formation nhiều vị trí | PARTIAL | 6 ô chính, đồng bộ ô sảnh từ hồ sơ, đặt, thay, đổi vị trí, rút từ cấp 30, chuyển đồ giữa tướng và trả đồ cũ về túi. JVM đã đưa tướng thưởng vào ô 2, mặc đồ và kiểm sau khi server khởi động lại. Vuốt ngang xem tướng ở sáu ô theo controller gốc. Còn bố trận, ô phụ, duyên, hiệu ứng khác và MSI. |
 | XII.5 | Attribute Calculator | PARTIAL | 7 chỉ số theo cấp, tiến cấp, thiên phú tướng, đồ thường và thiên phú cường hóa và tinh luyện khi mặc. LuaJIT kiểm trọng số thô và mốc thưởng. Thiếu hệ số thật, sao, duyên, bộ đồ, danh hiệu và nguồn nâng cao. |
@@ -466,3 +466,10 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - PARTIAL. Gói sạch 94645ec qua 60 checksum. Đã tạo DB V4, đăng nhập, tạo nhân vật, kiểm snapshot, sao lưu và phục hồi sang bản sạch khác. Hồ sơ và sáu ô khớp qua HTTP 5128, hai lượt host đã dừng.
 - Swipe-unsigned.apk qua 5.802 CRC, 88 controller khớp nội dung, 78 layout khớp byte và 54 hợp đồng widget. Dùng FormationDetailView, FormationScene và FormationDetailViewUIEffectUtil. LuaJIT kiểm cả sáu ô, chuyển hướng danh sách, giới hạn 150, ngưỡng 130, ô khóa, khung trống từ atlas và mở chọn tướng. Không phát sinh yêu cầu đổi đội hình khi vuốt.
 - 14 lệnh hiệu ứng và khóa chạm đến frame 55 chạy với bộ lập lịch giả lập. Chưa nghiệm thu hình ảnh, âm thanh hoặc thời lượng trên máy. Tiếp theo đối chiếu thao tác túi với luồng gốc và kiểm điều kiện theo catalog. MSI-01, APK-01, HOST-01 và CONFIG-01 chưa đổi.
+
+## VI.1d, IX.5 và XII.2 · 16/12/2026 · Bán vật phẩm thường
+
+- PARTIAL. GET inventory/bag và POST inventory/sell dùng revision bảng giá, số lượng đang giữ, chủ sở hữu và biên nhận. Hai bảng chọn phẩm và bán dùng callback Lua, có hủy và xác nhận. Chưa có giá thật hoặc quyền nghiệm thu native.
+- Build/Tests/20261216-150544190 đạt 88/88. Sales-unsigned.apk qua 5.811 CRC, 92 module, 81 layout và 57 hợp đồng widget LuaJIT. Ma trận giữ 3.538 dòng.
+- Java → HTTP 5129 → SQLite thử với hai giá tổng hợp. Sai số lượng và trùng ID bị chặn. Qua restart và gửi lại có đúng một biên nhận, hai dòng trừ tổng 7 vật phẩm, cộng 41 bạc một lần. Hai DB qua integrity và FK. Đã dừng host thử.
+- Tiếp theo kiểm luồng mở nhiều rương cố định, giữ chặn thưởng chưa xác minh. APK-01, MSI-01, HOST-01 và CONFIG-01 còn hiệu lực.

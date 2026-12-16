@@ -20,6 +20,7 @@ public sealed class RewardSettlement(SqliteRewardRepository repository)
         if (balances.Length + items.Length + assets.Length == 0
             || assets.Any(a => a.Kind is not ("hero" or "equipment" or "frame") || a.TemplateId <= 0
                 || a.Count is < 1 or > 1000 || (a.Kind == "frame" && a.Count != 1)
+                || (a.InitialLevel!=null && (a.Kind!="equipment" || a.InitialLevel<0))
                 || (a.Kind == "hero" ? a.PrototypeId is not > 0 : a.PrototypeId != null))
             || assets.Select(a => (a.Kind,a.TemplateId)).Distinct().Count() != assets.Length
             || balances.Any(x => x.Currency is not ("gold" or "copper" or "execution") || x.Amount <= 0)

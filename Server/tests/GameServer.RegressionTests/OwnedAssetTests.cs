@@ -186,16 +186,23 @@ public sealed class OwnedAssetTests
                 kind="equipment", sourceId=3113000+i, targetId=113001, required=i+1
             })
         });
-        File.WriteAllText(input,Family(["equipment"],52));
+        var gearRecipes=Family(["equipment"],52);
+        File.WriteAllText(input,gearRecipes.Replace("\"required\":","\"initialLevel\":-1,\"required\":"));
+        Assert.Throws<InvalidDataException>(()=>target.Initialize(directory,input));
+        File.WriteAllText(input,gearRecipes.Replace("\"required\":","\"initialLevel\":0,\"required\":"));
         target.Initialize(directory,input);
         var merged=target.Read();
+        Assert.Equal(0,merged.Rules[3113001].InitialLevel);
+        File.WriteAllText(input,gearRecipes);
+        Assert.Throws<InvalidDataException>(()=>target.Initialize(directory,input));
+        Assert.Equal(merged.Revision,target.Read().Revision);
         Assert.NotEqual(committed,merged.Revision);
         Assert.Equal(5,merged.Rules[50001].Required);
         Assert.Equal(500,merged.Rules[50001].PrototypeId);
         Assert.Equal(2,merged.Rules[14336].Required);
         Assert.Equal(52,merged.Rules.Values.Count(r=>r.Kind=="equipment" && r.Required!=null));
         var tiers=Enumerable.Range(1,24).Select(i=>new GrowthTier(i,1,i,
-            [new(4,50001,5),new(4,113001,1),new(5,500,1,500)],null)).ToArray();
+            [new(4,50001,5),new(4,113001,1,InitialLevel:3),new(5,500,1,500)],null)).ToArray();
         void Project(GrowthTier[] rows)
         {
             var data=new {version="1.4.4199",growth=new GrowthRules(4,"",rows)};
@@ -205,6 +212,14 @@ public sealed class OwnedAssetTests
         Project(tiers);
         var growth=target.Growth()!.Value;
         Assert.Equal("equipment",growth.Catalog.Items[113001]);
+        Assert.Equal(3,growth.Catalog.Rules.Rows[0].Reward[1].InitialLevel);
+        var wrong=tiers.ToArray();
+        wrong[0]=wrong[0] with {Reward=[new(4,50001,1,InitialLevel:1)]};
+        Assert.Throws<InvalidDataException>(()=>Project(wrong));
+        wrong[0]=wrong[0] with {Reward=[new(4,113001,1,InitialLevel:-1)]};
+        Assert.Throws<InvalidDataException>(()=>Project(wrong));
+        wrong[0]=wrong[0] with {Reward=[new(4,113001,1)]};
+        Assert.Throws<InvalidDataException>(()=>Project(wrong));
         Assert.Equal("item",growth.Catalog.Items[50001]);
         Assert.Equal(merged.Revision,target.Read().Revision);
         Assert.Throws<InvalidDataException>(()=>Project(tiers[..23]));
@@ -272,7 +287,7 @@ public sealed class OwnedAssetTests
         var repo=new SqliteRewardRepository(database);
         GrowthRewards Service(string? opened)=>new(catalog,unlocks,repo,new RewardSettlement(repo),opened);
         Reject("growth_unverified",()=>Service(null).Read(account));
-        GrowthPrize[] bundle=[new(2,0,5),new(4,50001,4),new(4,113001,1),new(5,555,1,554)];
+        GrowthPrize[] bundle=[new(2,0,5),new(4,50001,4),new(4,113001,1,InitialLevel:3),new(5,555,1,554)];
         GrowthTier[] rows=[new(1,1,2,[new(1,0,7)],bundle),new(2,1,3,bundle,[new(2,0,4),new(99,0,1)]),
             new(3,9,4,bundle,bundle),new(4,1,5,bundle,[new(1,0,10)])];
         var rules=new GrowthCatalog(new(4,cutoff,rows),new(){{50001,"item"},{113001,"equipment"}});
@@ -313,7 +328,7 @@ public sealed class OwnedAssetTests
         Assert.Single(results,x=>x=="ok");
         Assert.Single(results,x=>x is "already_claimed" or "stale_profile");
         Assert.Equal(4,Assert.Single(rewards.Inventory(account).Items).Quantity);
-        Assert.Single(Inventory.Read(account).Equipment);
+        Assert.Equal(3,Assert.Single(Inventory.Read(account).Equipment).Level);
         Assert.Equal(2,profiles.ReadRoster(account).Heroes.Count);
         Assert.Empty(repo.GrowthState(other).Claimed);
         Assert.True(service.Read(account).Entries.Last().Claimed);
@@ -381,6 +396,36 @@ public sealed class OwnedAssetTests
         Assert.Empty(view.BagQuotes);
         Assert.Equal(1,view.EquipmentCapacity);
         Reject("capacity_unverified",()=>store.Expand(account,new("hero",0,1,Revision,Guid.NewGuid()),policy));
+    }
+
+    [Fact]
+    public void EquipmentLevelIsSpecificToGrantOrRecipeAndNeverRetroactive()
+    {
+        Limits();
+        Change("UPDATE character_bag_limits SET capacity=4 WHERE character_id=$id AND bag='equipment'");
+        var origin=new RewardOrigin("fixture","arms","1");
+        var bundle=new RewardBundle([],[new(3113001,6)],[new("equipment",113001,1,InitialLevel:3)]);
+        Assert.True(rewards.Grant(id,origin,bundle));
+        Assert.False(rewards.Grant(id,origin,bundle));
+        Reject("reward_payload_conflict",()=>rewards.Grant(id,origin,
+            bundle with {Assets=[new("equipment",113001,1,InitialLevel:0)]}));
+        Assert.Throws<ArgumentException>(()=>rewards.Grant(id,origin,
+            bundle with {Assets=[new("hero",500,1,500,InitialLevel:1)]}));
+        var legacy=Inventory.Compose(account,new(3113001,1,2,Revision,Guid.NewGuid()));
+        using (var cfg=new SqliteDatabase(path+".catalog.sqlite3").Open())
+        using (var tx=cfg.BeginTransaction())
+        {
+            Execute(cfg,tx,"INSERT INTO fragment_equipment_levels VALUES($r,3113001,0)",("$r",Revision));
+            tx.Commit();
+        }
+        var request=new ComposeFragments(3113001,1,3,Revision,Guid.NewGuid());
+        var created=Inventory.Compose(account,request);
+        Assert.Equal(created.InstanceIds,Inventory.Compose(account,request).InstanceIds);
+        var items=Inventory.Read(account).Equipment;
+        Assert.Equal(3,items.Count);
+        Assert.Equal(3,items.Single(x=>x.Level>0).Level);
+        Assert.Null(items.Single(x=>x.Id==legacy.InstanceIds.Single()).Level);
+        Assert.Equal(0,items.Single(x=>x.Id==created.InstanceIds.Single()).Level);
     }
 
     [Fact]

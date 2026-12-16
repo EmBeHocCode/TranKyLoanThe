@@ -15,6 +15,14 @@ CREATE TABLE IF NOT EXISTS fragment_rules (
     prototype_id INTEGER CHECK(prototype_id>0),
     PRIMARY KEY(revision_id,source_id)
 ) WITHOUT ROWID;
+-- If a source does not specify a level, leave it unknown on the new instance.
+CREATE TABLE IF NOT EXISTS fragment_equipment_levels (
+    revision_id TEXT NOT NULL,
+    source_id INTEGER NOT NULL,
+    initial_level INTEGER NOT NULL CHECK(initial_level>=0),
+    PRIMARY KEY(revision_id,source_id),
+    FOREIGN KEY(revision_id,source_id) REFERENCES fragment_rules(revision_id,source_id)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS formation_discharge (
     revision_id TEXT PRIMARY KEY REFERENCES catalog_revisions(id),
     min_level INTEGER NOT NULL CHECK(min_level>0)

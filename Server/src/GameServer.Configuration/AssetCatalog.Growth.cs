@@ -41,6 +41,8 @@ public sealed partial class AssetCatalog
                     !seen.Add((prize.Type,prize.TemplateId)) || (prize.Type!=5 && prize.PrototypeId!=null))
                     throw new InvalidDataException("Invalid growth grant.");
                 int id=prize.TemplateId;
+                if (prize.InitialLevel!=null && (prize.Type!=4 || !arms.Contains(id) || prize.InitialLevel<0))
+                    throw new InvalidDataException("An initial equipment level requires a known arm reward.");
                 if (prize.Type==5 && (!heroes.Contains(id) || prize.PrototypeId is not >0 || prize.Amount>1000))
                     throw new InvalidDataException("Unverified hero grant.");
                 if (prize.Type==4)
@@ -54,6 +56,29 @@ public sealed partial class AssetCatalog
                     else if (id<=0) throw new InvalidDataException("Missing reward template.");
                 }
             }
+        }
+        // Do not silently lose reviewed grant levels when a new projection
+        // contains only the original three-column reward tuples.
+        using var previous=Command(db,tx,"""
+            SELECT rules_json FROM growth_rules WHERE revision_id=(
+                SELECT revision_id FROM active_config WHERE feature='growth')
+            """);
+        if (previous.ExecuteScalar() is string prior)
+        {
+            var old=JsonSerializer.Deserialize<GrowthCatalog>(prior)!;
+            foreach (var tier in rules.Rows)
+            {
+                var existing=old.Rules.Rows.SingleOrDefault(t=>t.Id==tier.Id);
+                CheckGrantLevels(existing?.Reward,tier.Reward);
+                CheckGrantLevels(existing?.RewardAfter,tier.RewardAfter);
+            }
+        }
+        static void CheckGrantLevels(GrowthPrize[]? previous, GrowthPrize[]? incoming)
+        {
+            foreach (var p in incoming ?? [])
+                if (p.InitialLevel==null && previous?.Any(old=>old.Type==p.Type &&
+                    old.TemplateId==p.TemplateId && old.InitialLevel!=null)==true)
+                    throw new InvalidDataException("Missing reviewed growth equipment level.");
         }
         // Determine supported templates using the real index, not client tags.
         var supported=rules.Rows.SelectMany(r=>r.Reward.Concat(r.RewardAfter??[]))

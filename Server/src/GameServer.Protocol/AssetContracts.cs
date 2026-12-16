@@ -2,7 +2,8 @@ using System.Text.Json.Serialization;
 
 namespace TranKyLoanThe.GameServer.Protocol;
 
-public sealed record FragmentRule(int SourceId, string Kind, int TargetId, int? Required, int? PrototypeId);
+public sealed record FragmentRule(int SourceId, string Kind, int TargetId, int? Required, int? PrototypeId,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? InitialLevel=null);
 public sealed record FragmentStack(int TemplateId, long Quantity, string Kind, int TargetId, int? Required, bool Ready)
 {
     public bool OnFormation { get; init; }

@@ -80,7 +80,7 @@ public sealed class GrowthRewards(AssetCatalog assets, ConfigCatalog unlocks, Sq
                     money.Add(new(prize.Type switch {1=>"copper",2=>"gold",_=>"execution"},prize.Amount));
                     break;
                 case 4 when catalog.Items.TryGetValue(prize.TemplateId,out var kind):
-                    if (kind=="equipment") owned.Add(new(kind,prize.TemplateId,prize.Amount));
+                    if (kind=="equipment") owned.Add(new(kind,prize.TemplateId,prize.Amount,InitialLevel:prize.InitialLevel));
                     else stacks.Add(new(prize.TemplateId,prize.Amount));
                     break;
                 case 5: owned.Add(new("hero",prize.TemplateId,prize.Amount,prize.PrototypeId)); break;

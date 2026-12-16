@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 using Microsoft.Data.Sqlite;
 using TranKyLoanThe.GameServer.Core;
 using TranKyLoanThe.GameServer.Protocol;
@@ -106,7 +107,8 @@ public sealed class SqliteRewardRepository(SqliteDatabase database)
                     if (grant.ExecuteNonQuery()!=1) throw new GameFault(409,"frame_already_owned");
                     instance = asset.TemplateId;
                 }
-                else instance = SqliteAssetRepository.CreateInstance(db,tx,characterId,asset.Kind,asset.TemplateId,asset.PrototypeId);
+                else instance = SqliteAssetRepository.CreateInstance(db,tx,characterId,asset.Kind,asset.TemplateId,
+                    asset.PrototypeId,asset.InitialLevel);
                 Execute(db,tx,"INSERT INTO asset_changes VALUES($id,$key,$kind,$tid,$instance,1)",
                     ("$id",characterId), ("$key",request), ("$kind",asset.Kind), ("$tid",asset.TemplateId), ("$instance",instance));
             }
@@ -129,7 +131,8 @@ public sealed class SqliteRewardRepository(SqliteDatabase database)
 
 
 public sealed record CurrencyCredit(string Currency, long Amount);
-public sealed record OwnedCredit(string Kind, int TemplateId, int Count, int? PrototypeId = null);
+public sealed record OwnedCredit(string Kind, int TemplateId, int Count, int? PrototypeId = null,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? InitialLevel=null);
 public sealed record RewardBundle(IReadOnlyList<CurrencyCredit> Currencies, IReadOnlyList<ItemStack> Items,
     IReadOnlyList<OwnedCredit>? Assets = null);
 public sealed record RewardOrigin(string Kind, string Key, string Period);

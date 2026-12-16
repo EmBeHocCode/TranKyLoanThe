@@ -209,7 +209,7 @@ public sealed partial class SqliteAssetRepository(SqliteDatabase database)
                 }
                 else for (var i=0; i<request.Count; i++)
                 {
-                    var instance = CreateInstance(db,tx,id,rule.Kind,rule.TargetId,rule.PrototypeId);
+                    var instance = CreateInstance(db,tx,id,rule.Kind,rule.TargetId,rule.PrototypeId,rule.InitialLevel);
                     instances.Add(instance);
                     Change(rule.Kind,rule.TargetId,instance,1);
                 }
@@ -222,14 +222,14 @@ public sealed partial class SqliteAssetRepository(SqliteDatabase database)
             });
 
     internal static long CreateInstance(SqliteConnection db, SqliteTransaction tx, long owner,
-        string kind, int template, int? prototype)
+        string kind, int template, int? prototype, int? initialLevel)
     {
         using var insert = Command(db,tx,kind switch
         {
             "hero" => InsertHeroSql,
-            "equipment" => "INSERT INTO equipment_instances(character_id,template_id) VALUES($id,$tid) RETURNING id",
+            "equipment" => "INSERT INTO equipment_instances(character_id,template_id,level) VALUES($id,$tid,$level) RETURNING id",
             _ => throw new GameFault(409,"recipe_unverified")
-        }, ("$id",owner), ("$tid",template), ("$proto",prototype), ("$main",0));
+        }, ("$id",owner), ("$tid",template), ("$proto",prototype), ("$main",0), ("$level",initialLevel));
         return (long)insert.ExecuteScalar()!;
     }
 

@@ -127,7 +127,8 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                             throw new InvalidDataException("Recipe outside declared family.");
                         if (!seen.Add(rule.SourceId) || rule.Required is not > 0 || rule.TargetId < 1 ||
                             rule.TargetId == rule.SourceId || (rule.Kind == "hero" && rule.PrototypeId is not > 0) ||
-                            (rule.Kind != "hero" && rule.PrototypeId != null))
+                            (rule.Kind != "hero" && rule.PrototypeId != null) ||
+                            (rule.InitialLevel!=null && (rule.Kind!="equipment" || rule.InitialLevel<0)))
                             throw new InvalidDataException("Invalid recipe metadata.");
                         if (rule.Kind == "item")
                         {
@@ -153,13 +154,17 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
             }
             // A routine baseline re-import must not silently disable reviewed recipes.
             using (var previous = Command(db,tx,"""
-                SELECT source_id,kind,target_id,required,prototype_id FROM fragment_rules WHERE required IS NOT NULL AND
+                SELECT source_id,kind,target_id,required,prototype_id,initial_level FROM fragment_rules
+                LEFT JOIN fragment_equipment_levels USING(revision_id,source_id) WHERE required IS NOT NULL AND
                     revision_id=(SELECT revision_id FROM active_config WHERE feature='fragments')
                 """))
             using (var reader = previous.ExecuteReader())
                 while (reader.Read())
                 {
                     int id=reader.GetInt32(0);
+                    int? initial=reader.IsDBNull(5) ? null : reader.GetInt32(5);
+                    if (initial!=null && rules.GetValueOrDefault(id) is {Required:not null,InitialLevel:null})
+                        throw new InvalidDataException("Missing reviewed equipment level.");
                     if (rules.GetValueOrDefault(id)?.Required == null)
                     {
                         // Only an explicit family projection can retain other families.
@@ -171,7 +176,7 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                             if (kind=="item" ? !fragments.Contains(id) || !ContainsItem(normal,item,target)
                                 : !rules.TryGetValue(id,out var link) || link.Kind!=kind || link.TargetId!=target)
                                 throw new InvalidDataException("Previously reviewed product no longer matches baseline.");
-                            rules[id]=new(id,kind,target,reader.GetInt32(3),reader.IsDBNull(4)?null:reader.GetInt32(4));
+                            rules[id]=new(id,kind,target,reader.GetInt32(3),reader.IsDBNull(4)?null:reader.GetInt32(4),initial);
                             continue;
                         }
                         if (verifiedRules != null) throw new InvalidDataException("Incomplete replacement recipe set.");
@@ -183,9 +188,14 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
             var revision = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(rules.Values)));
             Execute(db, tx, "INSERT OR IGNORE INTO catalog_revisions VALUES($id,'1.4.4199','fragment-links')", ("$id",revision));
             foreach (var rule in rules.Values)
+            {
                 Execute(db, tx, "INSERT OR IGNORE INTO fragment_rules VALUES($r,$s,$k,$t,$n,$p)",
                     ("$r",revision), ("$s",rule.SourceId), ("$k",rule.Kind), ("$t",rule.TargetId),
                     ("$n",rule.Required), ("$p",rule.PrototypeId));
+                if (rule.InitialLevel is int initial)
+                    Execute(db,tx,"INSERT OR IGNORE INTO fragment_equipment_levels VALUES($r,$s,$l)",
+                        ("$r",revision),("$s",rule.SourceId),("$l",initial));
+            }
             Execute(db, tx, """
                 INSERT INTO active_config VALUES('fragments',$r)
                 ON CONFLICT(feature) DO UPDATE SET revision_id=excluded.revision_id
@@ -247,7 +257,8 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
     {
         using var db = catalog.Open();
         using var query = Command(db, null, """
-            SELECT revision_id,source_id,kind,target_id,required,prototype_id FROM fragment_rules
+            SELECT revision_id,source_id,kind,target_id,required,prototype_id,initial_level FROM fragment_rules
+            LEFT JOIN fragment_equipment_levels USING(revision_id,source_id)
             WHERE revision_id=(SELECT revision_id FROM active_config WHERE feature='fragments')
             """);
         using var rows = query.ExecuteReader();
@@ -258,7 +269,8 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
             revision ??= rows.GetString(0);
             var source = rows.GetInt32(1);
             rules.Add(source, new(source,rows.GetString(2),rows.GetInt32(3),
-                rows.IsDBNull(4) ? null : rows.GetInt32(4),rows.IsDBNull(5) ? null : rows.GetInt32(5)));
+                rows.IsDBNull(4) ? null : rows.GetInt32(4),rows.IsDBNull(5) ? null : rows.GetInt32(5),
+                rows.IsDBNull(6) ? null : rows.GetInt32(6)));
         }
         return new(revision,rules);
     }

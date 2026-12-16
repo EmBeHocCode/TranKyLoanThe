@@ -7,11 +7,19 @@ param(
     [string]$CatalogDatabase,
     [string]$CatalogRevision,
     [string]$ContentPack,
+    [string]$GameplayRules,
+    [string]$GameplayRulesSha256,
     [switch]$ImportBaseline,
     [string]$ArtifactsPath = 'Build/Server'
 )
 . "$PSScriptRoot/Common.ps1"
 if (Test-Path -LiteralPath (Get-GamePath 'deployment.json')) { $Environment='Standalone' }
+if ($GameplayRules -or $GameplayRulesSha256) {
+    if ($Environment -ne 'Testing' -or !$ImportBaseline -or !$GameplayRules -or
+        $GameplayRulesSha256 -notmatch '^[0-9a-f]{64}$' -or !$CatalogDatabase) {
+        throw 'Reviewed gameplay rules require isolated Testing, ImportBaseline, catalog path and SHA-256.'
+    }
+}
 $settings = Get-GamePath "Config/$Environment.json"
 if ($Environment -eq 'Standalone') {
     if ($ImportBaseline -or $PlayerDatabase -or $CatalogDatabase -or $CatalogRevision -or $ContentPack -or $LanIp -or $Port) {
@@ -75,6 +83,10 @@ if ($LanIp) {
     $url = "https://${LanIp}:$Port"
 }
 $runArgs = @($serverDll,'--SettingsFile',$settings,'--environment',$Environment,'--urls',$url)
+if ($GameplayRules) {
+    $runArgs += @('--Catalog:VerifiedFragmentRules',(Get-GamePath $GameplayRules),
+        '--Catalog:GameplayRulesSha256',$GameplayRulesSha256)
+}
 if ($Environment -eq 'Standalone' -and $logLevel) { $runArgs+=@('--Logging:LogLevel:Default',$logLevel) }
 if ($PlayerDatabase) { $runArgs += @('--Storage:Path',(Get-GamePath $PlayerDatabase)) }
 if ($CatalogDatabase) { $runArgs += @('--Catalog:Path',(Get-GamePath $CatalogDatabase)) }

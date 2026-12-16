@@ -302,7 +302,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | A3.1 | PARTIAL | Tách config vận hành, Game Config DB, Player DB. Dùng lại schema, tách template và instance. Phân biệt baseline, authored và fixture. |
 | A3.2 | PARTIAL | Catalog item, tiền tệ, hero, tăng trưởng, equipment, resource và unlock. Giá bán và mở nhanh theo revision đã thử với dữ liệu tổng hợp. Thêm nội dung qua dữ liệu cho cơ chế đã hỗ trợ. |
 | A3.3 | PARTIAL | Nhập thử battleSkills, battleDamage và battleBuffs cùng revision, kiểm buffer, buff_condition và target. campaignOpponents gắn với revision campaign, kiểm liên kết monster và skill. Chưa có bản ghi thật. Catalog effect, NPC, campaign, dungeon, recruitment, reward, drop, shop, mission, achievement, activity và VIP theo mức xác minh từng module trong XII. |
-| A4.1 | PARTIAL | Import JSON, CSV, SQL giới hạn theo schema, export từng module. Kiểm ID, kiểu, liên kết và resource. Đồng bộ revision giữa server và APK. |
+| A4.1 | PARTIAL | Import JSON, CSV, SQL giới hạn theo schema, export từng module. Kiểm ID, kiểu, liên kết và resource. Đồng bộ revision giữa server và APK. Kiểm hash đầu vào gameplay trước build và trước transaction nhập. |
 | A4.2 | PARTIAL | Ví dụ item, tướng, trang bị tự tạo dùng resource thử hợp lệ, kiểm seed, migration, backup và rollback. |
 | A5 | PARTIAL | Release sạch 5edd007 đã chạy V4-015, kiểm 60 checksum và phục hồi hồ sơ qua HTTP. Chưa ký APK hoặc thử native. Không dùng DB người chơi hiện tại hoặc file nghiên cứu tạm. |
 | A6 | PARTIAL | Đã đối chiếu hồ sơ, ví, revision, integrity và FK sau khôi phục V4-015 trên DB thử. Còn kiểm native và migration thật. Không nghiệm thu chỉ bằng cấu trúc thư mục. |
@@ -480,3 +480,9 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - Build/Tests/20261216-151459374 đạt 89/89. Bốn yêu cầu trùng có cùng kết quả. Vượt giới hạn ở rương thứ hai hoàn tác cả lần mở. Java → HTTP 5130 → SQLite với giá trị thử cộng 41 bạc, trừ 7 rương, một biên nhận sau restart. Hai DB qua FK và integrity. Đã dừng host thử.
 - BoxesFinal-unsigned.apk qua 5.818 CRC, 94 module, 83 layout, 59 hợp đồng widget LuaJIT. Đã sửa thiếu ngữ cảnh khi nạp lại BagItemPanel. Kiểm cờ 2|1, hủy, xác nhận, bỏ qua trong phiên túi và phản hồi lỗi. Chưa kiểm native. 21 layout còn phụ thuộc, ba atlas Spine chưa đọc được.
 - Tiếp theo kiểm kênh đưa quy tắc gameplay đã duyệt vào gói triển khai và khả năng phục hồi. APK-01, MSI-01, HOST-01 và CONFIG-01 còn hiệu lực.
+
+## A3–5 · 16/12/2026 · Nhập quy tắc đã duyệt
+
+- PARTIAL. Thêm GameplayRules và GameplayRulesSha256 vào BuildRelease, đối chiếu nguồn, phụ thuộc nhóm, hash và đầu catalog đã kích hoạt. C# kiểm hash của chính byte được nhập. Không thay luồng không có tệp quy tắc.
+- 15 test Python đạt. Build/Tests/20261216-152517703 đạt 89/89 và LuaParity. Fixture và hash sai bị chặn trước khi xuất gói. Standalone từ chối tham số nhập ngoài. Ca hợp lệ dùng tài liệu tổng hợp mô phỏng cấu trúc authored duy nhất trong Build/HudGate/rules-jvm. Qua Java → HTTP 5131 → SQLite, replay qua hai lần restart, FK và integrity đạt. Không phát hành tài liệu thử.
+- Đối chiếu 3.538 ID, cập nhật bằng chứng reader cục bộ. Không đổi mức nghiệm thu công khai. Tiếp theo dựng gói sạch không có fixture, thử phục hồi. Chưa có bản quy tắc thật cho CONFIG-01.

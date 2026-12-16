@@ -1,6 +1,8 @@
 param(
     [Parameter(Mandatory)][ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$')][string]$Name,
     [string]$ContentPack,
+    [string]$GameplayRules,
+    [string]$GameplayRulesSha256,
     [ValidateRange(1024,65535)][int]$LocalPort,
     [string]$SourceRevision
 )
@@ -13,6 +15,15 @@ if (-not $SourceRevision) {
 if ($SourceRevision -notmatch '^[0-9a-f]{40}$') { throw 'Expected source commit.' }
 if (Get-ChildItem Env: | Where-Object { $_.Name -match '^(Catalog|Storage|LocalDev|Kestrel)__' }) {
     throw 'Build with clean environment settings.'
+}
+$review=$null
+if ($GameplayRules -or $GameplayRulesSha256) {
+    if (!$GameplayRules -or $GameplayRulesSha256 -notmatch '^[0-9a-f]{64}$') {
+        throw 'Provide the gameplay file and its previously reviewed SHA-256 together.'
+    }
+    $checked=& python (Get-GamePath 'Tools/content.py') rules (Get-GamePath $GameplayRules) --sha256 $GameplayRulesSha256
+    if ($LASTEXITCODE) { throw 'Gameplay rules failed release preflight.' }
+    $review=$checked | ConvertFrom-Json
 }
 if ($ContentPack) {
     $pack=Get-GamePath $ContentPack
@@ -36,6 +47,7 @@ Invoke-GameDotnet @('publish','src/GameServer.Host/GameServer.Host.csproj','-c',
 $started=$false
 try {
     & "$PSScriptRoot/RunServer.ps1" -Environment Testing -Port 5107 -ImportBaseline -ContentPack $ContentPack `
+        -GameplayRules $GameplayRules -GameplayRulesSha256 $GameplayRulesSha256 `
         -PlayerDatabase $player -CatalogDatabase $seed -ArtifactsPath $art
     $started=$true
     $status=Invoke-WebRequest -Uri 'http://127.0.0.1:5107/health' -TimeoutSec 10 -UseBasicParsing
@@ -88,6 +100,11 @@ if ($LASTEXITCODE) { throw 'Cannot verify packaged resources.' }
 $meta=Get-Content -LiteralPath $manifest -Raw -Encoding utf8 | ConvertFrom-Json
 if ($meta.revision -ne ($status.Headers['X-Content-Revision'] | Select-Object -First 1)) { throw 'Server / APK revision mismatch.' }
 $heads=Get-Content -LiteralPath $revisions -Raw | ConvertFrom-Json -AsHashtable
+if ($review) {
+    foreach ($key in $review.heads) {
+        if (!$heads.catalog[$key]) { throw "Missing seed revision for gameplay group $key" }
+    }
+}
 if ($heads.catalog['content'] -ne $meta.revision) { throw 'Seed / APK revision mismatch.' }
 if (-not $meta.hud.revision -or -not $heads.catalog['function_node'] -or
     $heads.catalog['function_node'] -cne $meta.hud.mapping.unlockRevision) {
@@ -99,7 +116,7 @@ foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File) {
     $files[$relative]=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
 }
 [ordered]@{source=$SourceRevision;endpoint=$endpoint;baseline='1.4.4199';content=$meta.revision
-    playerSchema=$heads.playerSchema;catalog=$heads.catalog;editable=@('Runtime/Config/log-level.txt')
+    playerSchema=$heads.playerSchema;catalog=$heads.catalog;gameplayRules=$review;editable=@('Runtime/Config/log-level.txt')
     hudRevision=$meta.hud.revision;unsigned=$true;resourceIssues=$meta.issues.Count;files=$files} | ConvertTo-Json -Depth 5 |
     Set-Content -LiteralPath (Join-Path $root 'deployment.json') -Encoding utf8
 Write-Output $root

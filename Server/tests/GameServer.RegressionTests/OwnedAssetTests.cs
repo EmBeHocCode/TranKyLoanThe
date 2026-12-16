@@ -1495,6 +1495,18 @@ public sealed partial class OwnedAssetTests
         void Import(string text) { File.WriteAllText(input,text); prices.Initialize(directory,input); }
         Import(doc);
         var rev=prices.ItemSales()!.Value.Revision;
+        // Exercise the staging contract only on this disposable fixture database.
+        string Digest() => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(input)));
+        Assert.Throws<InvalidDataException>(()=>prices.Initialize(directory,input,rulesSha256:Digest()));
+        var declared=doc.Replace("\"version\"","\"origin\":\"authored\",\"version\"");
+        File.WriteAllText(input,declared);
+        var pin=Digest();
+        prices.Initialize(directory,input,rulesSha256:pin);
+        File.WriteAllText(input,declared.Replace("Price\":7","Price\":8"));
+        Assert.Throws<InvalidDataException>(()=>prices.Initialize(directory,input,rulesSha256:pin));
+        File.WriteAllText(input,declared.Replace("authored","fixture"));
+        Assert.Throws<InvalidDataException>(()=>prices.Initialize(directory,input,rulesSha256:Digest()));
+        Assert.Equal(rev,prices.ItemSales()!.Value.Revision);
         foreach (var bad in new[]{doc.Replace("10010","20001"),doc.Replace("10010","19998"),
             doc.Replace("20001","50001"),doc.Replace("sell\":1","sell\":0"),doc.Replace("Price\":7","Price\":0"),
             doc.Replace("limit\":2","limit\":0"),doc.Replace("Type\":1","Type\":2"),doc.Replace("Type\":1","Type\":35")})

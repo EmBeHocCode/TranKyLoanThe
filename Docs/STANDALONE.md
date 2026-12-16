@@ -23,3 +23,9 @@ Tạo một bản mới bằng lệnh dưới đây, bỏ -ContentPack khi dùng
 ```
 
 Không chuyển dữ liệu thật sang gói khác revision nếu chưa thử migration và rollback trên bản sao. Lệnh phục hồi ở trên chỉ dành cho cùng deployment.json.
+
+### Cấu hình nghiệp vụ đã duyệt
+
+Ở checkout nguồn, có thể truyền thêm `-GameplayRules <tệp JSON>` và `-GameplayRulesSha256 <64 ký tự hex>` cho BuildRelease. Dùng hash lưu khi duyệt nội dung. Nguồn phải có `version` khớp baseline, `origin` là `baseline` hoặc `authored` và chỉ các nhóm đã hỗ trợ trong [hướng dẫn về DB trong kho nguồn](https://github.com/EmBeHocCode/TranKyLoanThe/blob/main/Database/README.md). Không dùng tệp quan sát, fixture hoặc đầu ra reader chưa duyệt. Nhãn nguồn và hash không tự chứng minh quyền sử dụng hay tính chính xác của dữ liệu.
+
+Kiểm trước bằng `python Tools/content.py rules <tệp JSON> --sha256 <hash đã duyệt>`. Lệnh kiểm cấu trúc nhóm, nguồn và hash. Khi build, C# đối chiếu lại hash trên chính byte nhập, kiểm ID và điều kiện nghiệp vụ bằng importer hiện có. Bản đóng gói chứa quy tắc trong seed SQLite, chỉ ghi hash, nguồn và danh sách nhóm trong deployment.json. Khi thay đổi quy tắc, tạo gói mới và thử trên DB riêng. Standalone không nhận tham số nhập quy tắc lúc khởi động.

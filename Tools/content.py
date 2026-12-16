@@ -45,6 +45,49 @@ def unique(pairs):
     return result
 
 
+# Names in the reviewed gameplay document and their heads in active_config.
+RULE_HEADS = {
+    "bags":"bags", "campaign":"campaign", "campaignOpponents":"campaign_opponents",
+    "battleSkills":"battle_skills", "directUse":"direct_use", "itemSales":"item_sales",
+    "growth":"growth", "evolution":"evolution", "attributes":"attributes",
+    "equipment":"equipment", "reinforcement":"reinforcement", "refinement":"refinement",
+    "levels":"hero_exp", "fragments":"fragments"
+}
+RULE_DEPENDENCIES = {"battleBuffs":"battleSkills", "battleDamage":"battleSkills",
+                     "oneClickBoxes":"directUse", "fragmentGroups":"fragments"}
+
+
+def release_rules(path, expected_hash):
+    """Preflight only. The transaction in AssetCatalog validates all gameplay values."""
+    raw = path.read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    require(expected_hash and digest == expected_hash.lower(), "reviewed gameplay hash mismatch")
+    doc = json.loads(raw.decode("utf8"), object_pairs_hook=unique)
+    require(isinstance(doc, dict) and doc.get("version") == SOURCES["baselineVersion"],
+            "gameplay baseline mismatch")
+    require(doc.get("origin") in ("baseline", "authored"), "unreviewed or fixture gameplay input")
+    def checked(value):
+        if isinstance(value, dict):
+            require(len({k.casefold() for k in value}) == len(value), "ambiguous gameplay property")
+            for key, child in value.items():
+                require(key.casefold() not in ("fixture", "synthetic", "testonly") and
+                        not (key.casefold()=="origin" and child not in ("baseline","authored")),
+                        "test data in gameplay rules")
+                checked(child)
+        elif isinstance(value, list):
+            for child in value:
+                checked(child)
+        elif isinstance(value, float):
+            require(math.isfinite(value), "non-finite gameplay number")
+    checked(doc)
+    groups = set(doc) - {"version","origin"}
+    require(groups and not groups.difference(RULE_HEADS, RULE_DEPENDENCIES), "unknown gameplay group")
+    for child, parent in RULE_DEPENDENCIES.items():
+        require(child not in groups or parent in groups, "missing gameplay dependency " + parent)
+    return {"sha256":digest, "origin":doc["origin"], "groups":sorted(groups),
+            "heads":sorted(RULE_HEADS[key] for key in groups if key in RULE_HEADS)}
+
+
 def read_source(path):
     raw = path.read_text(encoding="utf-8-sig")
     if path.suffix == ".json":
@@ -421,7 +464,8 @@ def manifest(apk,target):
 
 def main():
     cli=argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("action",choices=["import","export","validate","manifest","library","lookup"])
+    cli.add_argument("action",choices=["import","export","validate","manifest","library","lookup","rules"])
+    cli.add_argument("--sha256",help="Previously reviewed SHA-256 of gameplay rules")
     cli.add_argument("source",type=Path)
     cli.add_argument("target",type=Path,nargs="?")
     cli.add_argument("--module",choices=list(SPECS))
@@ -434,6 +478,9 @@ def main():
     cli.add_argument("--name")
     cli.add_argument("--limit",type=int,default=20)
     args=cli.parse_args()
+    if args.action=="rules":
+        print(canonical(release_rules(args.source,args.sha256)))
+        return
     if args.action=="library":
         from resource_index import build_index
         pack,revision=verified(args.pack) if args.pack else (None,None)

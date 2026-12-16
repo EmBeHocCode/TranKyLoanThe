@@ -242,7 +242,8 @@ def main():
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (
                     "Opt-in Dev numeric skill projection tested on LuaJIT with synthetic native rows. "
-                    "Synthetic JSON consumed by SQLite catalog and C# range binding. Native reader and actual rows not verified.")
+                    "Sale and box observations tested separately. SHA-256 pinned rules exercised on isolated SQLite "
+                    "through the Java bridge. Native reader, production rules and actual prices not verified.")
             if row["id"] == "scope:shared/game/battle/skill":
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (

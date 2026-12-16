@@ -68,7 +68,7 @@ internal static class HostBootstrap
             var assets = new AssetCatalog(new SqliteDatabase(catalogPath));
             assets.Initialize(builder.Configuration["Catalog:AssetDatabaseDirectory"],
                 builder.Configuration["Catalog:VerifiedFragmentRules"],builder.Configuration["Catalog:ContentPath"],
-                builder.Environment.IsEnvironment("Testing"));
+                builder.Environment.IsEnvironment("Testing"),builder.Configuration["Catalog:GameplayRulesSha256"]);
             builder.Services.AddSingleton(assets);
             builder.Services.AddSingleton<SqliteAssetRepository>();
             builder.Services.AddSingleton<AssetInventory>();

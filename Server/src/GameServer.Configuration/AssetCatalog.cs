@@ -22,8 +22,10 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
         return db;
     }
 
-    public void Initialize(string? directory, string? verifiedRules = null, string? contentPath=null, bool testing=false)
+    public void Initialize(string? directory, string? verifiedRules = null, string? contentPath=null, bool testing=false,
+        string? rulesSha256=null)
     {
+        if (rulesSha256!=null && verifiedRules==null) throw new InvalidDataException("Missing pinned gameplay rules.");
         using var db = catalog.Open();
         using var tx = db.BeginTransaction(deferred: false);
         Execute(db, tx, CatalogSql.Read("catalog.sql"));
@@ -62,8 +64,15 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
             HashSet<string>? families = null;
             if (verifiedRules != null)
             {
-                using var input = JsonDocument.Parse(File.ReadAllBytes(verifiedRules));
+                var bytes=File.ReadAllBytes(verifiedRules);
+                if (rulesSha256!=null && !string.Equals(Convert.ToHexString(SHA256.HashData(bytes)),rulesSha256,
+                    StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Gameplay input changed after review.");
+                using var input = JsonDocument.Parse(bytes);
                 var root = input.RootElement;
+                if (rulesSha256!=null && (!root.TryGetProperty("origin",out var origin) ||
+                    origin.GetString() is not ("authored" or "baseline")))
+                    throw new InvalidDataException("Unreviewed gameplay rules.");
                 if (root.TryGetProperty("error",out _) || root.GetProperty("version").GetString() != "1.4.4199")
                     throw new InvalidDataException("Mismatched gameplay config version.");
                 if (root.TryGetProperty("fragmentGroups",out var selected))

@@ -15,6 +15,28 @@ import content
 import resource_index
 
 
+class GameplayInputTests(unittest.TestCase):
+    def test_review_requires_exact_bytes_origin_and_linked_groups(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/"rules.json"
+            def review(doc, pin=None):
+                path.write_bytes(doc.encode())
+                return content.release_rules(path,pin or hashlib.sha256(path.read_bytes()).hexdigest())
+            sample='{"version":"1.4.4199","origin":"authored","directUse":[],"oneClickBoxes":{},"itemSales":{}}'
+            result=review(sample)
+            self.assertEqual(["direct_use","item_sales"],result["heads"])
+            self.assertEqual("baseline",review(sample.replace("authored","baseline"))["origin"])
+            with self.assertRaises(ValueError):
+                review(sample+" ",result["sha256"])
+            for rejected in (sample.replace('authored','fixture'),sample.replace('4199','4264'),
+                             sample.replace('"directUse":[],',''),sample.replace('itemSales','itemSale'),
+                             sample.replace('[]','[{"origin":"fixture"}]'),sample.replace('[]','[{"testOnly":true}]'),
+                             sample.replace('{}','{"id":1,"Id":2}'), sample.replace('{}','{"id":1,"id":2}'),
+                             sample.replace('{}','{"limit":NaN}'),sample.replace('itemSales','oneClickObservations')):
+                with self.subTest(rejected=rejected), self.assertRaises(ValueError):
+                    review(rejected)
+
+
 class CatalogTests(unittest.TestCase):
     def setUp(self):
         self.source = content.read_source(content.ROOT / "Config/Gameplay/Examples/loadout.fixture.json")

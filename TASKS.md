@@ -559,3 +559,10 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - Bổ sung entryCost và requiredLevel tùy chọn trong campaign_rules. GET campaign dùng cùng snapshot ví và tiến trình. Lưu phí thắng một lần như trước. 10 ca tổng hợp so với hàm LuaJIT gốc cho phí vào, đủ thể lực và nhãn càn quét. Build/Tests/20261216-185640193 qua 98/98 test .NET, LuaParity khớp. HTTP trên bản sao fixture 5144 cho 401/404/200, ví 95 và 4, phí 5 gồm 2 và 3, đọc không trừ thêm. Integrity và FK cả hai DB đạt. Đã dừng host.
 - StageInfo-unsigned.apk (localhost 5144) qua 6.002 CRC, 123 module, 95 layout và 71 hợp đồng widget bằng LuaJIT. 72 layout khớp tĩnh, 23 chờ phụ thuộc theo chỉ mục, 3 atlas opaque và cảnh báo Java 8. Ma trận giữ 3.538 ID, đổi 23 dòng. MSI-01, APK-01, CONFIG-01 và HOST-01 còn hiệu lực.
 - Tiếp theo kiểm chặn phát trận thiếu điều kiện và giới hạn cấp khi thanh toán, rồi ghép danh sách vật phẩm xem trước theo show_loops, tách khỏi thưởng thực.
+
+## IX.5, XII.9–10 · 17/12/2026 · Điều kiện ải và vật phẩm xem trước
+
+- PARTIAL. Phát trận và ghi thắng từ mô phỏng đòi phí ban đầu cùng cấp yêu cầu. Build/Tests/20261216-190619440 qua 101/101, 0 lỗi và cảnh báo .NET. Thiếu một trong hai trường hoặc chưa đủ cấp bị chặn ở cả hai đường, giữ nguyên ví, lượt và lịch sử. Host 5145 đã dừng.
+- CopyInfo dùng show_loops, DropItemCell_noName, PriceIcon và StarConditionCell. Tách xem trước khỏi cấp vật phẩm. Giữ thứ tự và bản ghi lặp. Dùng BitArray gốc đối chiếu từng điều kiện với eliteBits, không suy diễn từ tổng sao cũ. Kiểm thiếu icon, lệch số sao, bit ngoài phạm vi, nhấn sau khi đóng, thứ tự và số lượng hiển thị bằng fixture.
+- StageRewards-unsigned.apk, cổng thử 5145. 6.009 CRC, 127 module, 96 layout, 72 hợp đồng widget, 73 layout khớp tĩnh và 23 chờ. 15 dòng ma trận cập nhật, không nâng nghiệm thu native. Vẫn còn ba atlas chưa đọc, Java 8 và các điểm chờ CONFIG-01, APK-01, MSI-01, HOST-01.
+- Tiếp theo ghép EXP hiển thị trước trận với cùng công thức của server và kiểm đường cong cấp ở bước chuẩn bị.

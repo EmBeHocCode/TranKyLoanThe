@@ -12,6 +12,7 @@ from lupa.luajit21 import LuaRuntime
 LAYOUTS = (
     "UI_cuplicate_main", "UI_cuplicate_judian",
     "UI_cuplicate_InfoPanel", "UI_cuplicate_InfoPanel_common", "UI_cuplicate_InfoPanel_elite",
+    "UI_cuplicate_starReward",
     "UI_cuplicate_choose", "UI_cuplicate_chooseBg", "UI_cuplicate_chooseItem", "UI_cuplicate_fresherReward",
     "UI_heroFormation_main", "UI_heroFormation_mainItem", "UI_heroFormation_choose",
     "UI_heroFormation_chooseItem", "UI_heroFormation_armChooseItem_title", "UI_heroFormation_unionLock",
@@ -536,6 +537,9 @@ def verify(apk, assets, skill_fixture=None):
         links=json.loads(archive.read("assets/layout-frames.json"))
         reward=links["jsonUI/UI_cuplicate_InfoPanel_elite.pb"]["jsonUI/uiSource/cuplicate/cuplicate_bg_reward.png"]
         assert reward["plist"]=="jsonUI/uiSourcePkg/UI_cuplicate.plist" and reward["frame"]=="cuplicate_bg_reward.png"
+        for mark in ("reach","undone"):
+            path=f"res/jsonUI/publicSource/word/public_word_cuplicate_icon_{mark}.png"
+            assert archive.read("assets/"+path)==(assets/"exported"/path).read_bytes()
         import plistlib
         atlas=plistlib.loads(archive.read("assets/res/jsonUI/uiSourcePkg/heroFormation.plist"))
         assert "heroFormation_sketch.png" in atlas["frames"]

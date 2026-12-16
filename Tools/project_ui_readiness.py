@@ -45,7 +45,7 @@ GROWTH_SLICES = {
     "scope:base/activity/actGrowUp": "24 indexed tiers. Synthetic claim, frame reuse and mixed rewards. LuaJIT verified PriceIcon offsets leave the quality frame and quantity unchanged. Native render pending.",
 }
 CAMPAIGN_SLICES = {
-    "panel:copyInfo": "Stage details consume an owner-specific cost quote. Formation, quota, sweep labels and unsupported actions tested on synthetic inputs. No live battle or sweep.",
+    "panel:copyInfo": "Owner-specific cost quote, formation and quota. LuaJIT exercised show_loops order, elite reward previews and original BitArray markers. No live drops, battle, sweep or native acceptance.",
     "panel:copyPanel": "Original background, stage and navigation callbacks exercised with fixture snapshots. No native rendering, first-entry persistence, chest receipts or battle launch verified.",
     "module:main/copy": "Synthetic trusted victory settled once, then JVM, HTTP and SQLite verified milestone, roster, gear and level carry. No runtime combat or verified live drops.",
     "scope:base/copy": "Normal and elite selector, 68 LuaJIT star transitions, gate 62 and fixed box fixture. No daily dungeon, combat, sweep, reset or star chest. Native UI pending.",
@@ -54,7 +54,8 @@ CAMPAIGN_SLICES = {
 }
 CAMPAIGN_MAP = ("UI_cuplicate_choose", "UI_cuplicate_chooseBg", "UI_cuplicate_chooseItem")
 CAMPAIGN_DETAIL = ("UI_cuplicate_main", "UI_cuplicate_judian")
-CAMPAIGN_INFO = ("UI_cuplicate_InfoPanel", "UI_cuplicate_InfoPanel_common", "UI_cuplicate_InfoPanel_elite")
+CAMPAIGN_INFO = ("UI_cuplicate_InfoPanel", "UI_cuplicate_InfoPanel_common", "UI_cuplicate_InfoPanel_elite",
+                 "UI_cuplicate_starReward")
 CAMPAIGN_REWARD = ("UI_cuplicate_fresherReward",)
 GAMEPLAY_SLICES = {
     "scene:mainScene": "MainMenuProxy and MainMenu.initRightBtn verified against 281 baseline gates at fixture levels 1, 79 and 80 with authenticated HTTP snapshots. Node 133 changes the bottom entry. Deployed template IDs survive HTTP restart. Town markers, replacement and disposal tested on mock widgets. Native playback and cross-guild state pending.",
@@ -316,7 +317,8 @@ def main():
                     "42 LuaJIT player EXP cases, cap and retry verified. One direct synthetic wave persisted with the receipt, "
                     "recomputed using its historical skill catalog and read by the owner over HTTP. Saved formation cells "
                     "and gates checked before charging. Deployment reads progress, balance, worn gear and formation "
-                    "together and pins both schedules. Historical positions survive lineup and grid changes in fixtures. "
+                    "together and pins both schedules. Missing entry fee or level blocks dispatch and simulated wins. "
+                    "Historical positions survive lineup and grid changes in fixtures. "
                     "No verified baseline grid, live wave inputs, "
                     "client verdict endpoint, native playback, drops or loss settlement.")
             matches = [layout for key in sorted(names) for layout in by_name[key]]

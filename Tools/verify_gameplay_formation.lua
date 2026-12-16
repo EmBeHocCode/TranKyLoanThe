@@ -1911,7 +1911,8 @@ do
     data.row=function(db,kind,id)
         if kind=="function_node" then return {require_lv=gates[id],require_strongh_id=id==62 and "100206" or ""} end
         if kind=="current_config" then return {current_version_copy=order,copy_fresher_reward="4|10010|1"} end
-        if kind=="item_normal" and id==10010 then return {name="Chapter box",quality="3"} end
+        if kind=="item_normal" and id==10010 then return {name="Chapter box",quality="3",small_pic="item/chest"} end
+        if kind=="item_normal" and id==10011 then return {name="Second",quality="4",small_pic="item/second"} end
         if kind=="strongh" then return {at_copy_id=bad and 0 or id==104 and 2001 or id+899,default_limit="3",
             star_number="3",stamina_cost_win="5",stamina_cost_lose="2",level_require="1",normal_player_reward="21"} end
         assert(kind=="copy" or kind=="copy_elite")
@@ -2063,6 +2064,7 @@ do
                     next_background_id=id==20 and "21" or fault=="cycle" and "20" or ""}
             end
             if k=="backgroundeffect" then return {id=id,name="cloud"} end
+            if k=="get_star" then return {id=id,des="Criterion "..id} end
             if k=="picture_offset" then return {id=id,pic_id="icon/hero/test",pic_flip="2",
                 pic_offset="4,8",centre_offset="50|125",scale="0.5,0.75"} end
             if k=="stronghPos" then return {id=id,pos=fault=="pos" and "bad" or "1260,230"} end
@@ -2071,6 +2073,13 @@ do
             if k=="copy" then r.effect="mist,22,44" end
             if k=="strongh" then
                 r.icon_id="77"; r.half_length="77"; r.name="Point "..id; r.strongh_location="88|120"
+                r.show_loops=id==104 and "10010,99999" or "10010,10011,10010"
+                if id==104 then
+                    r.get_star="8,9,10"
+                    r.star_reward1="4|10010|2,4|10011|5"
+                    r.star_reward2="4|10011|3"
+                    r.star_reward3="4|10010|4"
+                end
                 r.level_require=id==103 and "110" or "1"; r.combat="999"
                 if fault=="owner" then r.at_copy_id="999" end
             end
@@ -2155,6 +2164,13 @@ do
         assert(portrait.sx==0.5 and portrait.anchor.y==125/portrait:getContentSize().height)
         assert(page:getUIByName("Label_lessNum").text=="2/3" and page:getUIByName("Label_executionNum").text=="5")
         assert(page:getUIByName("Button_sweep").text=="Sweep 2" and not page:getUIByName("Button_sweep2").visible)
+        local possible=page:getUIByName("ListView_drop").children
+        assert(#possible==3,diagnostic)
+        assert(possible[1].size.width==90 and possible[1].children[1].children[1].portrait=="gameImage/frame/frame_3.png")
+        assert(possible[2].children[1].children[2].portrait=="gameImage/icon/item/second.png")
+        assert(possible[3].children[1].children[2].portrait=="gameImage/icon/item/chest.png")
+        press(possible[2].children[1])
+        assert(notices[#notices]:find("Second",1,true))
         previous.events.Button_next()
         assert(not previous.root.removed)
         page.events.Button_fight()
@@ -2166,6 +2182,7 @@ do
         press(info:getUIByName("Image_mask_bg"))
         assert(info.root.removed)
         local count=#notices
+        press(possible[1].children[1])
         page.events.Button_sweep1()
         press(head); detail.events.Button_back(); detail.events.Button_formation()
         assert(#notices==count and formations==2 and not previous.root.removed)
@@ -2176,19 +2193,39 @@ do
         local elite=view.chapters[4]
         local previousLevel=view.level
         view.level=32
-        elite.passed=0
-        elite.stages={{id=104,open=true,remaining=0,limit=3,quote={winCost=5,affordable=false}}}
+        elite.passed=1
+        elite.stages={{id=104,open=true,remaining=0,limit=3,stars=2,eliteBits=5,quote={winCost=5,affordable=false}}}
         press(p:getUIByName("Button_elite"))
         press(opened.UI_cuplicate_chooseItem:getUIByName("Panel_building").children[1])
         local eliteRoad=opened.UI_cuplicate_main
         assert(not eliteRoad.root.removed,diagnostic)
         press(opened.UI_cuplicate_judian:getUIByName("Panel_army").children[1])
         local eliteInfo=assert(opened.UI_cuplicate_InfoPanel_elite,diagnostic)
-        assert( eliteInfo:getUIByName("Image_24").portrait=="cuplicate_bg_reward.png")
-        assert( eliteInfo:getUIByName("Button_buyNum").visible and not eliteInfo:getUIByName("Button_sweep").visible)
+        assert(#eliteInfo:getUIByName("ListView_drop").children==0 and diagnostic:find("Campaign display items"))
+        assert(eliteInfo:getUIByName("Image_24").portrait=="cuplicate_bg_reward.png")
+        assert(eliteInfo:getUIByName("Button_buyNum").visible and not eliteInfo:getUIByName("Button_sweep").visible)
+        local criteria=eliteInfo:getUIByName("ListView_reward").children
+        assert(#criteria==3,diagnostic)
+        for index,item in ipairs(criteria) do
+            local mark=index==2 and "undone" or "reach"
+            assert(item.widgets.Image_biaoqian.portrait=="jsonUI/publicSource/word/public_word_cuplicate_icon_"..mark..".png")
+            assert(item.widgets.Label_condition.text=="Criterion "..(index+7))
+            assert(item.widgets.Panel_icon_reward1.children[1].children[3].text==tostring(index+1))
+        end
         eliteInfo.events.Button_fight()
         assert(notices[#notices]:find("thể lực",1,true))
         assert(p.dismissChapter() and opened.UI_cuplicate_InfoPanel.root.removed and not eliteRoad.root.removed)
+        elite.stages[1].eliteBits=7
+        press(opened.UI_cuplicate_judian:getUIByName("Panel_army").children[1])
+        assert(#opened.UI_cuplicate_InfoPanel_elite:getUIByName("ListView_reward").children==0)
+        assert(diagnostic:find("Elite score mismatch") and p.dismissChapter())
+        elite.stages[1].eliteBits=cjson.null
+        press(opened.UI_cuplicate_judian:getUIByName("Panel_army").children[1])
+        local unknown=opened.UI_cuplicate_InfoPanel_elite:getUIByName("ListView_reward").children
+        assert(#unknown==3 and unknown[1].widgets.Image_biaoqian.visible==false and p.dismissChapter())
+        elite.stages[1].eliteBits=8
+        press(opened.UI_cuplicate_judian:getUIByName("Panel_army").children[1])
+        assert(diagnostic:find("Invalid star flags") and p.dismissChapter())
         assert(p.dismissChapter() and eliteRoad.root.removed and not p.dismissChapter() and #requests==start)
         elite.passed,elite.stages,view.level=nil,nil,previousLevel
         older.stages=saved

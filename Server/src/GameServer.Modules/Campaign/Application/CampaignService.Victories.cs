@@ -148,7 +148,8 @@ public sealed partial class CampaignService
             if (view.ConfigRevision!=result.ConfigRevision) throw new GameFault(409,"catalog_changed");
             var chapter=view.Chapters.SingleOrDefault(c=>c.Id==result.ChapterId)
                 ?? throw new GameFault(409,"unknown_chapter");
-            var (index,stage,rule,cost,max,left)=Terms(chapter,result.StageId,policy!.Value.Rules,state.Level);
+            var (index,stage,rule,cost,max,left)=Terms(chapter,result.StageId,policy!.Value.Rules,state.Level,
+                requireDispatchTerms:archive || result.DeploymentRevision!=null);
             if (chapter.Kind==1 ? result.Stars is <1 or >3 || result.EliteBits!=0 :
                 result.Stars!=0 || result.EliteBits is <1 or >7)
                 throw new GameFault(409,"invalid_star_result");

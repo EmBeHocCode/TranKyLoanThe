@@ -82,7 +82,7 @@ public sealed record CampaignDeployment(long CharacterId,long Revision,int Chapt
 public sealed partial class CampaignService
 {
     private static (int Index,CampaignStage Stage,StageRule Rule,int Cost,int MaxStars,int Remaining) Terms(
-        CampaignChapter chapter,int stageId,CampaignRules rules,int level)
+        CampaignChapter chapter,int stageId,CampaignRules rules,int level,bool requireDispatchTerms)
     {
         int index=Array.FindIndex(chapter.Stages,s=>s.Id==stageId);
         if (index<0 || index>chapter.Passed || chapter.Stages[index].Open!=true)
@@ -90,6 +90,8 @@ public sealed partial class CampaignService
         var stage=chapter.Stages[index];
         var rule=rules.Chapters.Single(c=>c.Id==chapter.Id).Stages[index];
         if (rule.RequiredLevel>level) throw new GameFault(409,"stage_level_locked");
+        if (requireDispatchTerms && (rule.RequiredLevel==null || rule.EntryCost==null))
+            throw new GameFault(409,"stage_terms_unverified");
         if (stage.Quote==null) throw new GameFault(409,"stage_terms_unverified");
         if (rule.WinCost is not int cost || rule.MaxStars is not int max || stage.Remaining is not int left)
             throw new GameFault(409,"stage_terms_unverified");
@@ -119,7 +121,7 @@ public sealed partial class CampaignService
         if (view.Status!="ok") throw new GameFault(409,view.Status);
         var chapter=view.Chapters.SingleOrDefault(c=>c.Stages.Any(s=>s.Id==stageId))
             ?? throw new GameFault(409,"stage_locked");
-        var terms=Terms(chapter,stageId,policy!.Value.Rules,state.Level);
+        var terms=Terms(chapter,stageId,policy!.Value.Rules,state.Level,requireDispatchTerms:true);
         if (terms.Cost>profile.Execution) throw new GameFault(409,"insufficient_execution");
         var battle=catalog.BattleSkills();
         if (battle?.Grid is not { } grid || battle.Value.Damage==null)

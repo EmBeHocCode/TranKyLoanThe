@@ -143,6 +143,9 @@ function map.read(chapter)
             p.sourceCost=tonumber(src.stamina_cost_win)
             p.sourceEntry=tonumber(src.stamina_cost_lose)
             p.sourceLimit=tonumber(src.default_limit)
+            p.displayItems=src.show_loops
+            p.conditions=src.get_star
+            p.previews={src.star_reward1,src.star_reward2,src.star_reward3}
             p.icon=id(src.icon_id)
             result.pictures[p.icon]=result.pictures[p.icon] or portrait(p.icon)
             if i<=chapter.passed then
@@ -179,15 +182,19 @@ function map.render(host,layout,chapter,record,level,active,leave,message,unavai
         copyChapterReader={getCopyChapterInfoById=function() return localRecord end},
         copyBgReader={getRowById=function() return {bg=model.first} end},
         backgroundEffectReader={getRowById=function(_,key) return assert(model.effects[key]) end}}
-    local env={databaseManager=db,config={max_desigh_h=768,visibleSize=size},util=g.util,
-        resPathConst={GameImage="gameImage/",CopyBg="gameImage/copyBg/"},fileTypeConst={PNG=".png"},
+    local env={databaseManager=db,config={max_desigh_h=768,visibleSize=size},
+        util=setmetatable({dealNumToWanStr=tostring},{__index=g.util}),
+        resPathConst={GameImage="gameImage/",CopyBg="gameImage/copyBg/",Frame="gameImage/frame/",
+            PublicWordSource="jsonUI/publicSource/word/"},fileTypeConst={PNG=".png"},
+        priceIconFactory={},soundConst=g.soundConst,
         assetManager={loadRes=function(_,key) host.armature(key) end},
         baseJsonUI={new=function(_,name) return layout(name) end}}
     local modules=require("scripts/controller")({["game.modules.copy.CopyProxy"]=proxy,
         ["game.modules.dialog.EnDialogProxy"]=detached,["game.modules.copy.copyPanel.CopyInfoDataController"]=detached,
         ["game.modules.copy.CopyFightProxy"]=detached,["game.modules.story.EnStoryProxy"]=detached,
-        ["game.battle.fight.FightProxy"]=detached},
-        {g=env,CCSize=CCSizeMake,CCRect=function(x,y,w,h)
+        ["game.battle.fight.FightProxy"]=detached,
+        ["ui.BaseListViewCell"]={setData=function(self,value,index) self.data,self.index=value,index end}},
+        {g=env,CCPoint=ccp,CCSize=CCSizeMake,CCRect=function(x,y,w,h)
             assert(w>=0 and h>=0,"Invalid picture crop")
             return (CCRectMake or CCRect)(x,y,w,h)
         end})
@@ -196,6 +203,12 @@ function map.render(host,layout,chapter,record,level,active,leave,message,unavai
     end
     db.backgroundReader=reader("BackgroundReader",model.tiles)
     db.pictureOffsetReader=reader("PictureOffsetReader",model.pictures)
+    env.priceTypeConst=modules("PriceTypeConst")
+    db.copyStarConditionReader=setmetatable({getRowById=function(_,key)
+        local condition=row("copy_small","get_star",key)
+        assert(type(condition.des)=="string" and #condition.des>0,"Missing star condition")
+        return condition
+    end},{__index=modules("CopyStarConditionReader")})
     local bg=field("Panel_bg")
     local tiles,scene,points=Layout:create(),Layout:create(),Layout:create()
     bg:addChild(tiles)
@@ -232,7 +245,7 @@ function map.render(host,layout,chapter,record,level,active,leave,message,unavai
                 model.pictures[p.infoHeroHalfPic]=portrait(p.infoHeroHalfPic)
             end
             return require("scripts/campaign_info")(host,layout,modules,proxy,p,chapter.kind,
-                present,dismiss,message,unavailable,formation)
+                present,dismiss,message,unavailable,formation,env.priceIconFactory)
         end
         local ok,child=pcall(render)
         if not ok then

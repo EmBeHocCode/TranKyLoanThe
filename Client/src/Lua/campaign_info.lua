@@ -1,6 +1,79 @@
 -- CopyInfo is a read-only stage inspection. The original sweep1 callback
 -- opens FormationPanel. It must never consume a challenge or buy a reset.
-return function(host,layout,modules,proxy,point,kind,visible,dismiss,message,unavailable,formation)
+local data=require("scripts/client_data")
+local rewardIcon=require("scripts/reward_icon")
+
+-- show_loops is a list of possible item icons, not a drop table. Preserve
+-- duplicates and source order. Never invent an item for an unmatched row.
+local function drops(raw,info,modules,list)
+    if not raw or raw=="" then return end
+    local keys={}
+    for i,value in ipairs(data.fields((raw:gsub(",","|")),"|")) do
+        local id=tonumber(value)
+        assert(value:match("^%d+$") and id>0 and id<=2147483647,"Invalid item reference")
+        keys[i]=id
+    end
+    local cell=modules("DropItemCell_noName")
+    local pending={}
+    for i,entry in ipairs(info:_groupDropTb(keys)) do
+        local root=Layout:create()
+        root:setSize(CCSizeMake(90,90))
+        local row=setmetatable({addChild=function(_,node) root:addChild(node) end,
+            removeAllChildrenWithCleanup=function() root:removeAllChildrenWithCleanup(true) end},{__index=cell})
+        row:setData(entry,i)
+        pending[i]=root
+    end
+    for _,root in ipairs(pending) do list:pushBackCustomItem(root) end
+end
+
+-- CopyDto pairs get_star[i] with the first tuple of star_reward<i>.
+-- Only a server bitset identifies which conditions were met.
+local function eliteConditions(point,proxy,modules,list)
+    local raw=point.conditions
+    if not raw or raw=="" then return end
+    local keys=data.fields((raw:gsub(",","|")),"|")
+    assert(#keys<=3 and #keys==point.maxStarNum,"Star count mismatch")
+    local bits=point.stage.eliteBits
+    if bits==(cjson or require("cjson")).null then bits=nil end
+    assert(bits==nil or type(bits)=="number","Invalid star flags")
+    if not bits and point.stars==0 then bits=0 end
+    local status
+    if bits then
+        assert(bits>=0 and bits%1==0 and bits<2^#keys,"Invalid star flags")
+        status=setmetatable({},{__index=modules("BitArray")})
+        status:setDecimal2BitArray(bits)
+        local score=0
+        for i=1,#keys do score=score+status:getBitValueByIndex(i) end
+        assert(score==point.stars,"Elite score mismatch")
+    end
+    proxy.curCopyId=point.id
+    function proxy:checkIsReachConditionByIndex(key,index)
+        assert(key==point.id and status)
+        return status:getBitValueByIndex(index)==1
+    end
+    local cell=modules("StarConditionCell")
+    local pending={}
+    for index,key in ipairs(keys) do
+        local first=(point.previews[index]:gsub("\\~",",")):match("^([^,]+)")
+        local prize=data.fields(first,"|")
+        assert(key:match("^%d+$") and tonumber(key)>0 and tonumber(key)<=2147483647
+            and #prize==3,"Invalid star preview")
+        for i,v in ipairs(prize) do
+            assert(v:match("^%d+$") and tonumber(v)<=2147483647,"Invalid star reward")
+            prize[i]=tonumber(v)
+        end
+        assert(prize[3]>0)
+        local row=setmetatable({},{__index=cell})
+        function row:addChild(ui) self.root=ui.root end
+        if not status then function row:refreshUI() self._markImg:setVisible(false) end end
+        row:_initLayout()
+        row:setData({starId=tonumber(key),reward=prize},index)
+        pending[index]=row.root
+    end
+    for _,root in ipairs(pending) do list:pushBackCustomItem(root) end
+end
+
+return function(host,layout,modules,proxy,point,kind,visible,dismiss,message,unavailable,formation,factory)
     local stage=point.stage
     local quote=type(stage.quote)=="table" and stage.quote or nil
     local remaining=type(stage.remaining)=="number" and stage.remaining or nil
@@ -40,7 +113,6 @@ return function(host,layout,modules,proxy,point,kind,visible,dismiss,message,una
         for _,key in ipairs({"Image_30","Image_24"}) do
             get(key):loadTexture("cuplicate_bg_reward.png",UI_TEX_TYPE_PLIST or 1)
         end
-        -- An elite condition list requires the verified judge and star rules.
         get("Label_zhujianNum"):setText("—")
     end
     get("Label_spendExecution"):setText(lang("shen_45"))
@@ -64,6 +136,29 @@ return function(host,layout,modules,proxy,point,kind,visible,dismiss,message,una
     end
     local busy=false
     local function active() return not busy and visible(panel) end
+    local icon=modules("PriceIcon")
+    function factory:createIconByTable(price,style)
+        local node,name=rewardIcon(self,icon,{type=price[1],templateId=price[2],amount=price[3]},style)
+        node:setTouchEnabled(true)
+        node:addTouchEventListener(function(_,event)
+            if event==TOUCH_EVENT_ENDED and active() then
+                message(name and ("Xem trước vật phẩm "..name..".") or "Chưa có mô tả vật phẩm.")
+            end
+        end)
+        return node
+    end
+    local ok,reason=pcall(drops,point.displayItems,info,modules,get("ListView_drop"))
+    if not ok then
+        host.log("Campaign display items "..point.id..": "..tostring(reason))
+        message("Chưa đủ dữ liệu hiển thị vật phẩm có thể rơi.")
+    end
+    if not normal then
+        local ready,problem=pcall(eliteConditions,point,proxy,modules,get("ListView_reward"))
+        if not ready then
+            host.log("Campaign elite criteria "..point.id..": "..tostring(problem))
+            message("Chưa xác minh được điều kiện sao của ải.")
+        end
+    end
     local function pending() if active() then unavailable() end end
     local function lineup()
         if not active() then return end

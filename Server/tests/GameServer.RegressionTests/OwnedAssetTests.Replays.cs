@@ -44,7 +44,7 @@ public sealed partial class OwnedAssetTests
         }
     }
 
-    private string SeedWave(bool mapped,bool heroRules=false)
+    private string SeedWave(bool mapped,bool heroRules=false,int? entryCost=2,int? requiredLevel=1)
     {
         // Synthetic one-wave trial, unrelated to the actual stage templates.
         const string legacy="""
@@ -78,7 +78,7 @@ public sealed partial class OwnedAssetTests
         }
         var skills=WaveHash(rules);
         var chapters=new CampaignRules([new(1000,1,0,null,null,[new(100001,1)]),
-            new(1001,1,1,null,null,[new(102,3,MaxStars:3,WinCost:5,NormalPlayerReward:0,EntryCost:2,RequiredLevel:1)]),
+            new(1001,1,1,null,null,[new(102,3,MaxStars:3,WinCost:5,NormalPlayerReward:0,EntryCost:entryCost,RequiredLevel:requiredLevel)]),
             new(2001,2,1,null,[1001],[new(104,3)])],null);
         var config=new SqliteDatabase(path+".catalog.sqlite3");
         using (var db=config.Open())
@@ -100,6 +100,29 @@ public sealed partial class OwnedAssetTests
             UPDATE wallet_balances SET balance=100 WHERE character_id=$id AND currency_id='execution';
             """);
         return rules;
+    }
+
+    [Theory]
+    [InlineData(null,1,"stage_terms_unverified")]
+    [InlineData(2,null,"stage_terms_unverified")]
+    [InlineData(2,2,"stage_level_locked")]
+    public void DispatchAndSimulationRecheckStageTermsBeforeCharging(int? entry,int? level,string reason)
+    {
+        var skills=WaveHash(SeedWave(false,entryCost:entry,requiredLevel:level));
+        var clock=new GameClock(1000);
+        var service=new CampaignService(new SqliteCampaignReader(database,clock),catalog,
+            new SqliteAssetRepository(database,clock),new ConfigCatalog(path+".catalog.sqlite3"));
+        var starter=formation.PlaceStarter(account,1,1);
+        long hero=Assert.Single(profiles.ReadRoster(account).Heroes).Id;
+        var request=new ResolvedVictory(Guid.NewGuid(),id,starter.Revision,Revision,1001,102,[hero,0,0,0,0,0],2,0);
+        WaveFighter Member(int key,bool enemy)=>new(key,6,enemy,100,100,0,100,1,key,false,
+            10000,0,0,0,0,0,new(),new WaveSkill(12,1),null);
+        var wave=new WaveStart(1,3,false,true,[123],1,[Member(10,false),Member(20,true)]);
+        Reject(reason,()=>service.PrepareDeployment(account,102));
+        Reject(reason,()=>service.SimulateVictory(account,request,wave,skills,new Dictionary<int,long>{{10,hero}}));
+        Assert.Empty(service.History(account,102));
+        Assert.Equal(100,profiles.Read(account)!.Execution);
+        Assert.Equal(3,service.Read(account).Chapters.Single(c=>c.Id==1001).Stages[0].Remaining);
     }
 
     [Fact]

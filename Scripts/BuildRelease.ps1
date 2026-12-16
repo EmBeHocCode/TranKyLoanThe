@@ -89,6 +89,10 @@ $meta=Get-Content -LiteralPath $manifest -Raw -Encoding utf8 | ConvertFrom-Json
 if ($meta.revision -ne ($status.Headers['X-Content-Revision'] | Select-Object -First 1)) { throw 'Server / APK revision mismatch.' }
 $heads=Get-Content -LiteralPath $revisions -Raw | ConvertFrom-Json -AsHashtable
 if ($heads.catalog['content'] -ne $meta.revision) { throw 'Seed / APK revision mismatch.' }
+if (-not $meta.hud.revision -or -not $heads.catalog['function_node'] -or
+    $heads.catalog['function_node'] -cne $meta.hud.mapping.unlockRevision) {
+    throw 'HUD unlock revision differs from the packaged server catalog.'
+}
 $files=[ordered]@{}
 foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File) {
     $relative=[IO.Path]::GetRelativePath($root,$file.FullName).Replace('\','/')
@@ -96,6 +100,6 @@ foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File) {
 }
 [ordered]@{source=$SourceRevision;endpoint=$endpoint;baseline='1.4.4199';content=$meta.revision
     playerSchema=$heads.playerSchema;catalog=$heads.catalog;editable=@('Runtime/Config/log-level.txt')
-    unsigned=$true;resourceIssues=$meta.issues.Count;files=$files} | ConvertTo-Json -Depth 5 |
+    hudRevision=$meta.hud.revision;unsigned=$true;resourceIssues=$meta.issues.Count;files=$files} | ConvertTo-Json -Depth 5 |
     Set-Content -LiteralPath (Join-Path $root 'deployment.json') -Encoding utf8
 Write-Output $root

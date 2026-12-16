@@ -301,6 +301,65 @@ def verify_campaign(assets, path):
     print(json.dumps({"campaign_lua_matches": len(fixture["cases"])}))
 
 
+def verify_menu(apk, assets, folder):
+    """Feed numeric levelUnlocks responses to the packaged Lua list selectors."""
+    from content import SOURCES
+    export=json.loads((assets/SOURCES["runtimeUnlockExport"]).read_bytes())
+    nodes={n["id"]:{k:n.get(k) for k in ("require_lv","require_strongh_id","vip")}
+           for n in export["function_node"]}
+    groups={g["id"]:{k:v for k,v in g.items() if re.fullmatch("button_(number|[0-9]+)",k)}
+            for g in export["function_button"]}
+    vm=LuaRuntime()
+    with ZipFile(apk) as archive:
+        for name in ("client_data","controller","content_manifest","lobby_menu","controllers/index",
+                     "controllers/MainMenuProxy","controllers/MainMenu"):
+            vm.execute('package.preload["scripts/'+name+'"]=assert(loadstring(...))',
+                       archive.read("assets/scripts/"+name+".lua").decode("utf8"))
+    check=vm.execute("""
+        local data=require("scripts/client_data")
+        local controls=require("scripts/controller")()("MainMenu")
+        ccp=function(x,y) return {x=x,y=y} end
+        return function(nodes,groups,state)
+            data.row=function(db,_,id)
+                if db=="function_node" then return assert(nodes[id]) end
+                assert(db=="function_button")
+                return assert(groups[id])
+            end
+            local selector=require("scripts/lobby_menu")({level=state.level,levelUnlocks=state})
+            assert(selector.refresh(),"stale profile or APK revision")
+            for id,row in pairs(nodes) do
+                local level=tonumber(row.require_lv)
+                if level and level>0 and not tonumber(row.require_strongh_id) and not tonumber(row.vip) then
+                    assert(selector.gate(id)==(state.level>=level),"level gate "..id)
+                else
+                    assert(selector.gate(id)==nil,"non-level gate "..id)
+                end
+            end
+            local seen={}
+            controls.initRightBtn({proxy=selector.proxy,initMenuBtn=function(_,entry,point)
+                assert(point.y==10 and not seen[point.x],"overlap")
+                seen[point.x]=true
+                seen[entry[3]]=true
+            end})
+            local castle=selector.gate(133)
+            assert((seen.huangcheng==true)==castle and (seen.tianming==true)~=castle)
+            for _,group in ipairs({5,7}) do
+                for _,entry in ipairs(selector.entries(group)) do assert(entry[7]<=state.level) end
+            end
+            return castle
+        end
+    """)
+    samples=sorted(folder.glob("gates-*.json"))
+    assert samples
+    for sample in samples:
+        state=json.loads(sample.read_bytes())
+        assert set(state)=={"revision","level","open"} and type(state["level"]) is int
+        assert state["open"]==sorted(set(state["open"])) and set(state["open"])<=nodes.keys()
+        castle=check(vm.table_from(nodes,recursive=True),vm.table_from(groups,recursive=True),
+                     vm.table_from(state,recursive=True))
+        print(f"Lua HUD level={state['level']} gates={len(nodes)} castle={castle}")
+
+
 def verify(apk, assets, skill_fixture=None):
     verify_box_callbacks(assets)
     verify_attribute_math(assets)
@@ -311,6 +370,18 @@ def verify(apk, assets, skill_fixture=None):
         assert len(entries) == len(set(entries)), "Duplicate APK entries"
         assert archive.testzip() is None, "An APK member failed CRC"
         assert "assets/scripts/ui_preview_index.lua" not in entries
+        from resource_index import hud_mapping, packaged_hud
+        from content import png, SOURCES
+        hud,statuses=packaged_hud(archive,png)
+        assert hud["mapping"]==hud_mapping(assets/SOURCES["runtimeUnlockExport"],SOURCES["baselineVersion"])
+        assert runtime.execute(archive.read("assets/scripts/content_manifest.lua").decode("utf8"))["unlockRevision"]==hud["mapping"]["unlockRevision"]
+        paths={p for row in hud["mapping"]["entries"].values() for p in row["paths"]}
+        for path in paths:
+            source=assets/SOURCES["processedResources"]/path
+            if not source.is_file():
+                source=assets/SOURCES["referenceResources"]/path
+            assert archive.read("assets/res/"+path)==source.read_bytes(),path
+        print(f"HUD: {len(statuses)} bindings, {len(paths)} exact files, {sum(v=='LABEL_UNRESOLVED' for v in statuses.values())} unresolved labels")
         sounds = runtime.execute(archive.read("assets/scripts/login_sounds.lua").decode("utf-8"))
         ui_audio = [p for p in (assets / "assets/res/sound").glob("UI_*.mp3")
                     if re.fullmatch(r"UI_[A-Za-z0-9_.-]+\.mp3", p.name)]
@@ -353,7 +424,7 @@ def verify(apk, assets, skill_fixture=None):
             assert "assets/res/" + path in entries
             metadata = json.loads((assets / "exported/ui_layouts" / (path + ".json")).read_bytes())
             layout_names[name] = runtime.table_from({widget: True for widget in names(metadata["widgetTree"])})
-        lua_files = ["formation_controls", "hero_view", "hero_portraits", "controller", "lobby_controls",
+        lua_files = ["formation_controls", "hero_view", "hero_portraits", "controller", "lobby_controls", "lobby_menu",
                      "item_bag", "item_choice", "reward_icon", "profile_frames", "ui/TabButtonList", "client_data",
                      "owned_assets", "feature_catalog_export", "version", "growth_rewards", "hud_status",
                      "game/dbReader/LevelUpExpReader", "hero_evolution", "hero_attributes", "equipment_detail",
@@ -459,9 +530,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk", type=Path)
     parser.add_argument("assets", type=Path)
+    parser.add_argument("--menu-profiles", type=Path, help="Directory of sanitized gates-*.json HTTP responses")
     parser.add_argument("--campaign-cases", type=Path, help="Sanitized test inputs and HTTP responses")
     parser.add_argument("--skill-fixture", type=Path, help="Write a new synthetic skill contract for review")
     args = parser.parse_args()
+    if args.menu_profiles:
+        verify_menu(args.apk,args.assets,args.menu_profiles)
     if args.campaign_cases:
         verify_campaign(args.assets, args.campaign_cases)
     verify(args.apk, args.assets, args.skill_fixture)

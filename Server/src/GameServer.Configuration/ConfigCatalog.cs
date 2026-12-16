@@ -7,6 +7,12 @@ using static TranKyLoanThe.GameServer.Persistence.SqliteDatabase;
 
 namespace TranKyLoanThe.GameServer.Configuration;
 
+public sealed class LevelUnlockSchedule(string revision, IReadOnlyList<(int Node,int Level)> gates)
+{
+    public LevelUnlocks ForLevel(int level) =>
+        new(revision,level,gates.Where(gate => gate.Level <= level).Select(gate => gate.Node).ToArray());
+}
+
 public sealed class ConfigCatalog(string path, string? configuredRevision = null)
 {
     private const string Baseline = "1.4.4199";
@@ -67,6 +73,37 @@ public sealed class ConfigCatalog(string path, string? configuredRevision = null
         int? Optional(int index) => row.IsDBNull(index) ? null : row.GetInt32(index);
     }
 
+    // Project only gates decided by level alone. Stage/VIP state must not be inferred.
+    public LevelUnlockSchedule? LevelSchedule()
+    {
+        using var db = database.Open();
+        using var cmd = Command(db, null, """
+            SELECT revision_id,node_id,required_level,required_stage,required_vip
+            FROM feature_unlocks WHERE revision_id=COALESCE($revision,
+                (SELECT revision_id FROM active_config WHERE feature='function_node')) ORDER BY node_id
+            """, ("$revision", string.IsNullOrWhiteSpace(configuredRevision) ? null : configuredRevision));
+        using var row = cmd.ExecuteReader();
+        var rules = new SortedDictionary<int, (int? Level, int? Stage, int? Vip)>();
+        string? revision = null;
+        int? Read(int i) => row.IsDBNull(i) ? null : row.GetInt32(i);
+        while (row.Read())
+        {
+            revision ??= row.GetString(0);
+            rules.Add(row.GetInt32(1), (Read(2),Read(3),Read(4)));
+        }
+        if (revision is null || revision != UnlockRevision(rules)) return null;
+        return new LevelUnlockSchedule(revision,rules.Where(r =>
+            r.Value is { Level: > 0, Stage: null, Vip: null })
+            .Select(r => (r.Key,r.Value.Level!.Value)).ToArray());
+    }
+
+    private static string UnlockRevision(SortedDictionary<int, (int? Level, int? Stage, int? Vip)> rules)
+    {
+        var normalized = rules.Select(pair => new { Id = pair.Key, pair.Value.Level, pair.Value.Stage, pair.Value.Vip });
+        return Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
+            new { Build = Baseline, Nodes = normalized })));
+    }
+
     private static void ImportUnlocks(Microsoft.Data.Sqlite.SqliteConnection db,
         Microsoft.Data.Sqlite.SqliteTransaction tx, string file)
     {
@@ -84,9 +121,7 @@ public sealed class ConfigCatalog(string path, string? configuredRevision = null
                 throw new InvalidDataException("Invalid or duplicate function node.");
         }
         if (rules.Count == 0) throw new InvalidDataException("The runtime export includes no function nodes.");
-        var normalized = rules.Select(pair => new { Id = pair.Key, pair.Value.Level, pair.Value.Stage, pair.Value.Vip });
-        var revision = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
-            new { Build = Baseline, Nodes = normalized })));
+        var revision = UnlockRevision(rules);
 
         using var existing = Command(db, tx, "SELECT 1 FROM catalog_revisions WHERE id=$id", ("$id", revision));
         if (existing.ExecuteScalar() is null)

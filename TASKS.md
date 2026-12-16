@@ -84,7 +84,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | IX.2 | Tách Lua, Android, cấu hình bảo mật mạng, tooling và resource refs | COMPLETED | `Client/src`, `Client/Config`, `Client/Tooling`, manifest Resources. |
 | IX.3 | Địa chỉ server tập trung, localhost/LAN | COMPLETED | BuildClient đọc URL tập trung. Gameplay có loopback/LAN. Bản preview dùng package riêng và bỏ quyền INTERNET. |
 | IX.4 | HUD, menu, panel và màn hình đã có | COMPLETED | Cây Dev 03 được chuyển nguyên. APK baseline khớp payload và phần đổi tên giữ panel UI_head_changeName. |
-| IX.5 | Hoàn thiện toàn bộ giao diện client gốc được phép tái sử dụng | PARTIAL | APK gameplay giữ 85 module Lua và 78 layout khớp byte. LuaJIT kiểm widget trên 53 layout, gồm HUD sau thay đổi cấp. Còn 21/78 vướng phụ thuộc tĩnh và 1.015/3.915 trong kho nền. Chưa kiểm native Cocos. |
+| IX.5 | Hoàn thiện toàn bộ giao diện client gốc được phép tái sử dụng | PARTIAL | APK gameplay giữ 86 module Lua và 78 layout khớp byte. Đã đối chiếu 267 liên kết HUD. LuaJIT kiểm widget trên 53 layout, gồm HUD sau thay đổi cấp. Còn 21/78 vướng phụ thuộc tĩnh và 1.015/3.915 trong kho nền. Chưa kiểm native Cocos. |
 | X.1 | BuildServer và RunServer | COMPLETED | Release, host fixture và log tách. |
 | X.2 | StopServer | COMPLETED | Đã kiểm tra quyền sở hữu PID và thực thi thành công khi restart fixture. |
 | X.3 | RunTests | COMPLETED | 18 test và 20 ca LuaJIT chạy qua một lệnh. |
@@ -108,7 +108,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 
 | ID | Yêu cầu con | Trạng thái | Bằng chứng hoặc phần còn lại |
 |---|---|---|---|
-| XII.1 | Character đầy đủ | PARTIAL | Đổi tên phí 0/100, cấp khung sự kiện loại 35, chọn, gỡ và đổi khung trùng qua recycle_item trên fixture. Chưa có nguồn thưởng thật, VIP, Top King, avatar cá nhân, giới tính, từ cấm và MSI. |
+| XII.1 | Character đầy đủ | PARTIAL | Hồ sơ và đội hình đồng bộ các mục mở theo cấp qua revision function_node. Đổi tên phí 0/100, cấp khung sự kiện loại 35, chọn, gỡ và đổi khung trùng qua recycle_item trên fixture. Chưa có nguồn thưởng thật, VIP, Top King, avatar cá nhân, giới tính, từ cấm và MSI. |
 | XII.2 | Economy và Inventory | PARTIAL | Tra nguồn 3 nhóm mảnh và đọc lượt theo chương, kiểm số bộ và ô trống trước khi ghép, mua ô VIP 0 và nhận mốc hoạt động 2 trong transaction. Dùng đơn, hàng loạt và chọn thưởng theo chỉ số đã đối chiếu, có kiểm sức chứa, ledger và replay trên fixture. Thiếu giá và danh sách thưởng gốc. Đã thử lô, ngày chờ, hạn dùng và giới hạn dùng đơn theo ngày. Đã thử hộp cố định cấp nhiều loại tài sản và hộp con có ngày chờ. Còn bán, rương ngẫu nhiên và định mức khi dùng nhiều. |
 | XII.3 | Roster nhiều tướng | PARTIAL | Nhận tướng qua mốc tăng cấp, ghép, hộp chọn và hộp vượt chương trên fixture. Đã đối chiếu số tướng sau ghép và gửi lại qua JVM. Mở túi và đánh dấu ra trận theo template hoặc prototype trên fixture. Thiếu dữ liệu thật, duyên, animation và MSI. |
 | XII.4 | Formation nhiều vị trí | PARTIAL | 6 ô chính, đặt, thay, đổi vị trí, rút từ cấp 30, chuyển đồ giữa tướng và trả đồ cũ về túi. JVM đã đưa tướng thưởng vào ô 2, mặc đồ và kiểm sau khi server khởi động lại. Còn kéo thả, ô phụ, duyên, hiệu ứng và MSI. |
@@ -296,7 +296,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 |---|---|---|
 | A1.1 | PARTIAL | Tách Client, Server, Resources, Config, Database, Runtime, Release, Tools, Scripts và Docs. Tách cache, build, log, backup, test. Đường dẫn linh hoạt, không di chuyển DB thật. |
 | A1.2 | PARTIAL | Xem đúng Catalog, Repository, Service và partial class liên quan. Dùng lại trách nhiệm đã có, chỉ tách khi cần. |
-| A2.1 | PARTIAL | Manifest cho icon item, chân dung, trang bị, nhân vật, quái, map, HUD, layout, animation, effect, font và audio. Tra cứu theo ID đã gắn, key, tên, nhóm và đường dẫn với content.py lookup. Còn thiếu mapping baseline của reader. |
+| A2.1 | PARTIAL | Manifest cho icon item, chân dung, trang bị, nhân vật, quái, map, HUD, layout, animation, effect, font và audio. Tra cứu theo ID đã gắn, key, tên, nhóm và đường dẫn với content.py lookup. Đã nối ID nhóm/vị trí của 200 nút và 67 icon mở khóa. Chưa đủ liên kết template baseline. |
 | A2.2 | PARTIAL | Kiểm thiếu, trùng, định dạng và sai đường dẫn. Giữ kích thước, tỷ lệ, chất lượng, atlas, frame, pivot và timeline. Chỉ đóng gói tài nguyên được phép. |
 | A2.3 | PARTIAL | LuaJIT đã thử scale, offset, anchor, crop và tỷ lệ. Đã nối túi, đội hình, danh sách tướng, trang bị và quà. Còn sảnh, chi tiết nhân vật, shop, chiến đấu, vòng đời texture và kiểm tra Cocos. |
 | A3.1 | PARTIAL | Tách config vận hành, Game Config DB, Player DB. Dùng lại schema, tách template và instance. Phân biệt baseline, authored và fixture. |
@@ -304,8 +304,8 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 | A3.3 | PARTIAL | Nhập thử battleSkills, battleDamage và battleBuffs cùng revision, kiểm buffer, buff_condition và target. campaignOpponents gắn với revision campaign, kiểm liên kết monster và skill. Chưa có bản ghi thật. Catalog effect, NPC, campaign, dungeon, recruitment, reward, drop, shop, mission, achievement, activity và VIP theo mức xác minh từng module trong XII. |
 | A4.1 | PARTIAL | Import JSON, CSV, SQL giới hạn theo schema, export từng module. Kiểm ID, kiểu, liên kết và resource. Đồng bộ revision giữa server và APK. |
 | A4.2 | PARTIAL | Ví dụ item, tướng, trang bị tự tạo dùng resource thử hợp lệ, kiểm seed, migration, backup và rollback. |
-| A5 | PARTIAL | Release sạch có server, config, database khởi tạo, tài nguyên và Build/Start/Stop. Không dùng DB người chơi hiện tại hoặc file nghiên cứu tạm. |
-| A6 | PARTIAL | Kiểm hồi quy, khôi phục, byte tài nguyên, cấu hình hiển thị, nội dung mới, đồng bộ và workspace sạch. Không nghiệm thu chỉ bằng cấu trúc thư mục. |
+| A5 | PARTIAL | Release sạch 5edd007 đã chạy V4-015, kiểm 60 checksum và phục hồi hồ sơ qua HTTP. Chưa ký APK hoặc thử native. Không dùng DB người chơi hiện tại hoặc file nghiên cứu tạm. |
+| A6 | PARTIAL | Đã đối chiếu hồ sơ, ví, revision, integrity và FK sau khôi phục V4-015 trên DB thử. Còn kiểm native và migration thật. Không nghiệm thu chỉ bằng cấu trúc thư mục. |
 | A7 | IN_PROGRESS | Duy trì AGENTS, TASKS, ma trận và commit theo nhóm. Không mở MSI, triển khai thật, chạm bản gốc hoặc đẩy dữ liệu riêng. |
 
 ## A1–A7, IX.5 và XII · 16/12/2026 · Nội dung theo config
@@ -439,3 +439,10 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - PARTIAL. Máy chủ tính lại từng lượt từ seed và đúng revision kỹ năng, đối chiếu toàn bộ byte. V4-015 lưu replay cùng lượt thắng trong một transaction. Ba yêu cầu đồng thời chỉ trừ một lượt. Khi ép lỗi ghi replay, thể lực và tiến độ không đổi. Không nhận kết quả qua HTTP.
 - Build/Tests/20261216-140017114 đạt 86/86, build .NET sạch. Trên DB thử replay-http-015b, API lịch sử và replay trả 200 cho chủ, 404 cho tài khoản khác. Đã so 3 lượt, sát thương và loại trường nội bộ, kiểm integrity và FK. Đã dừng 5107 và 5119. Ba bằng chứng trong ma trận đổi, trạng thái UI giữ nguyên.
 - Tiếp theo kiểm gói sạch và backup/restore có V4-015. Chưa có nguồn vào và quy tắc sao thật, replay nhiều đợt hoặc trình phát Cocos. CONFIG-01, APK-01, MSI-01, HOST-01 giữ nguyên.
+
+## IX.5, XII.1, A2, A5–6 · 16/12/2026 · HUD và điều kiện mở theo cấp
+
+- PARTIAL. Build/Tests/clean-5edd007 chạy độc lập, backup và khôi phục vào cây sạch với 60 checksum. V4-015 giữ hồ sơ, ví và revision qua HTTP. Đã dừng các host thử.
+- Dùng lại feature_unlocks, không chuyển schema. C# chỉ chiếu điều kiện thuần cấp có revision hợp lệ. Cả hồ sơ và đội hình ở Build/HudGate/http02 trùng khớp qua ba lần khởi động. LuaJIT chạy MainMenuProxy và MainMenu.initRightBtn với 281 node ở mỗi cấp thử 1, 79, 80. Cổng 133 đổi vị trí nút đúng ngưỡng. Cấp 79 và 80 đặt trên DB thử, chưa nghiệm thu lên cấp trong game.
+- Build/Tests/20261216-141416270 đạt 87/87. 9 test content đạt. APK thử chưa ký có 4.072 mục qua CRC, 78 layout gốc, 53 hợp đồng widget. 255 tệp HUD khớp byte, 250 liên kết PNG, 15 nhãn số chưa xác minh và 2 liên kết còn texture đóng gói. HUD_ASSET tách biệt UI_READY. Catalog và Player DB thử đạt integrity và FK. Không đổi host 5104 hoặc MSI.
+- Tiếp theo kiểm gói sạch với ràng buộc revision HUD, đối chiếu frame HUD với texture, giữ riêng các trạng thái chưa xác minh. CONFIG-01, APK-01, MSI-01 và HOST-01 giữ nguyên.

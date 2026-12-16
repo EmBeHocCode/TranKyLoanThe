@@ -21,6 +21,7 @@ REBUILD = PROJECT.parent
 SOURCES = json.loads((REBUILD / "Resources/sources.json").read_text(encoding="utf-8"))
 sys.path.insert(0, str(REBUILD / "Tools"))
 import content
+from resource_index import hud_mapping, hud_revision
 WORKSPACE = content.root()
 DEVELOPMENT = json.loads((REBUILD / "Config/Development.json").read_text(encoding="utf-8"))
 DEFAULT_ENDPOINT = DEVELOPMENT["urls"]
@@ -111,7 +112,6 @@ for hero in ("nanzhu", "nvzhu"):
                              for extension in ("pvr.ccz", "plistb", "xmlb"))
 for loading_effect in ("shuaxindaiji", "chuchangyunTX", "loadingjindutiaoTX", "loadingjindutiaoTX_guangbiao"):
     RUNTIME_RESOURCES.update(f"ArmatureRes/common/{loading_effect}.{ext}" for ext in ("pvr.ccz", "plistb", "xmlb"))
-RUNTIME_RESOURCES.update(f"ArmatureRes/main/tianmingqiuTX.{ext}" for ext in ("pvr.ccz", "plistb", "xmlb"))
 RUNTIME_RESOURCES.update(f"ArmatureRes/bag/hechenganniuTX.{ext}" for ext in ("pvr.ccz", "plistb", "xmlb"))
 RUNTIME_RESOURCES.update(f"gameImage/copyRoad/road_bg{i}.jpg" for i in range(1,6))
 for name in ("fubensuipianTX_1", "fubensuipianTX_2", "fubenjian",
@@ -123,17 +123,6 @@ for pattern in ("*touxiangkuang*.pvr.ccz", "*TX_touxiang*.pvr.ccz"):
     for texture in (RES_RAW / "ArmatureRes/common").glob(pattern):
         RUNTIME_RESOURCES.update(f"ArmatureRes/common/{texture.name[:-8]}.{ext}"
                                  for ext in ("pvr.ccz", "plistb", "xmlb"))
-MENU_IMAGES = (
-    "formation", "hero", "bag", "legion", "copy", "battle", "xiuxian", "card2", "jiaofei",
-    "friends", "mail", "rank", "chat", "woyaobianqiang", "zhihuan", "guojiazhuanhuan", "tujian", "refinery",
-)
-BAG_MENU_ICONS = (
-    "item", "zhuangbeibeibao", "baowubeibao", "zhuanshubaowu", "zhanhun", "pet", "godarm",
-    "godAnimal", "jinnang", "baoshibeibao", "yanwubeibao", "junshizhuangbei", "bag_xuanshou",
-    "hunshibeibao", "hunyubeibao",
-)
-
-
 def run(*command):
     subprocess.run([str(argument) for argument in command], check=True)
 
@@ -199,6 +188,7 @@ CONTROLLERS = (
     "game.modules.headFrame.item.HeadFrameNode",
     "game.consts.HeadFrameConst",
     "game.modules.main.menu.MainMenu",
+    "game.modules.main.menu.MainMenuProxy",
     "game.modules.main.activityMenu.ActivityMenu",
     "game.modules.activity.ActivityPanel",
     "game.modules.activity.btn.ActivityListBtnCell",
@@ -271,7 +261,7 @@ def stage_controllers(archive):
     return sorted(layouts)
 
 
-def asset_files(layouts=LAYOUTS):
+def asset_files(layouts, hud_paths):
     for script in LUA.glob("*.lua"):
         yield f"scripts/{script.name}", script
     for name in ORIGINAL_SCRIPTS:
@@ -343,15 +333,11 @@ def asset_files(layouts=LAYOUTS):
     ))
     resources.update(RUNTIME_RESOURCES)
     resources.update(f"gameImage/priceIcon/{key}.png" for key in ("coppericon","goldicon","execution"))
-    resources.update(f"jsonUI/publicSource/main_button/{key}.png" for key in (
-        "activity_mission","activity_shop","activity_activity","activity_reward","function_xianshihuodong2",
-        "function_kuafuzhengba2","function_xiaozhushou","activity_firstCharge","function_wenjuan2"))
+    resources.update(hud_paths)
     resources.update(GAMEPLAY_SOUNDS)
     avatar_folder = RES_RAW / "jsonUI/publicSource/avatar_box"
     resources.update(f"jsonUI/publicSource/avatar_box/{icon.name}" for icon in avatar_folder.glob("*.png"))
-    resources.update(f"jsonUI/publicSource/main_button/function_{name}.png" for name in MENU_IMAGES + BAG_MENU_ICONS)
     resources.update(f"gameImage/frame/frame_{number}.png" for number in range(1, 14))
-    resources.add("jsonUI/uiSource/main/word/word_tianming.png")
     resources.add("jsonUI/publicSource/icon/public_icon_fazhen2.png")
     resources.add("jsonUI/publicSource/word/public_word_kongbai.png")
     resources.add("jsonUI/publicSource/icon/public_icon_loadinglogo.png")
@@ -367,8 +353,14 @@ def asset_files(layouts=LAYOUTS):
                 name in atlas_frames or name == "jsonUI/publicSource/public_bg4.png"):
             continue
         file = exported if exported.is_file() else original
-        with file.open("rb") as content:
-            if content.read(4) == b"\xfe" * 4 and name not in RUNTIME_RESOURCES and not name.startswith("jsonUI/"):
+        if name in hud_paths:
+            if name.endswith(".png"):
+                content.png(file.read_bytes())
+            elif not file.stat().st_size:
+                raise ValueError("Empty HUD animation: "+name)
+        with file.open("rb") as stream:
+            if (stream.read(4) == b"\xfe" * 4 and name not in RUNTIME_RESOURCES
+                    and name not in hud_paths and not name.startswith("jsonUI/")):
                 raise ValueError(f"Readable resource required: {name}")
         yield f"res/{name}", file
 
@@ -382,7 +374,14 @@ def stage_assets(archive, probe_rules=False, pack=None, revision="", skill_reade
     for name in ("main.lua", "scripts/main.lua"):
         archive.writestr(f"assets/{name}", main.read_bytes())
     archive.writestr("assets/scripts/login_sounds.lua", sound_script())
-    staged_files = dict(asset_files(stage_controllers(archive)))
+    hud = hud_mapping(WORKSPACE / SOURCES["runtimeUnlockExport"], SOURCES["baselineVersion"])
+    hud_paths = {path for entry in hud["entries"].values() for path in entry["paths"]}
+    staged_files = dict(asset_files(stage_controllers(archive), hud_paths))
+    missing = sorted(p for p in hud_paths if "res/"+p not in staged_files)
+    if missing:
+        raise ValueError("Missing HUD assets: "+str(missing))
+    archive.writestr("assets/hud.json", content.canonical({"revision":hud_revision(hud),"mapping":hud}),
+                     compress_type=zipfile.ZIP_DEFLATED)
     if opponent_reader:
         staged_files["scripts/dev/campaign_opponents.lua"] = LUA / "dev/campaign_opponents.lua"
         for db in ("team.db","monster.db"):
@@ -425,7 +424,7 @@ def stage_assets(archive, probe_rules=False, pack=None, revision="", skill_reade
         staged_files[entry]=path
         if row["kind"]=="hero":
             portraits[relative[len("gameImage/icon/"):-4]]=relative
-    archive.writestr("assets/scripts/content_manifest.lua",content.lua_manifest(pack,revision))
+    archive.writestr("assets/scripts/content_manifest.lua",content.lua_manifest(pack,revision,hud["unlockRevision"]))
     if pack:
         archive.writestr("assets/content.json",content.canonical(pack))
     archive.writestr("assets/scripts/hero_portraits.lua", "return {\n" + "".join(

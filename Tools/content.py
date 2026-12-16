@@ -195,14 +195,14 @@ def verified(path):
     return pack,hashlib.sha256(raw).hexdigest()
 
 
-def lua_manifest(pack,revision):
+def lua_manifest(pack,revision,unlock_revision=''):
     def literal(v):
         if isinstance(v,dict):
             return "{"+",".join("["+literal(k)+"]="+literal(x) for k,x in sorted(v.items()))+"}"
         if isinstance(v,list):
             return "{"+",".join(map(literal,v))+"}"
         return canonical(v)
-    return "return "+literal({"revision":revision,"templates":(pack or {}).get("templates",[])})+"\n"
+    return "return "+literal({"revision":revision,"unlockRevision":unlock_revision,"templates":(pack or {}).get("templates",[])})+"\n"
 
 
 def category(path):
@@ -277,6 +277,8 @@ def manifest(apk,target):
         names=set(files)
         require(len(set(p.casefold() for p in files))==len(files),"duplicate APK resource path")
         require(z.testzip() is None,"APK CRC mismatch")
+        from resource_index import packaged_hud
+        hud,hud_states=packaged_hud(z,png)
         raw=z.read("assets/content.json") if "assets/content.json" in z.namelist() else b""
         templates=json.loads(raw)["templates"] if raw else []
         for t in templates:
@@ -329,7 +331,7 @@ def manifest(apk,target):
             hashes.setdefault(digest,path)
     with target.open("x",encoding="utf8") as out:
         json.dump(dict(revision=hashlib.sha256(raw).hexdigest() if raw else None,
-                       templates=templates,resources=rows,issues=issues),out,ensure_ascii=False)
+                       templates=templates,resources=rows,issues=issues,hud=hud,hudStatus=hud_states),out,ensure_ascii=False)
     print(f"{len(rows)} resources, {len(rows)-len(hashes)} duplicate byte streams, {len(issues)} issues")
     require(all(issue[1]=="opaque atlas dependencies" for issue in issues),
             "missing or invalid resources, inspect "+str(target))
@@ -344,6 +346,7 @@ def main():
     cli.add_argument("--pack",type=Path)
     cli.add_argument("--template",type=int)
     cli.add_argument("--key")
+    cli.add_argument("--hud",action="store_true",help="Resolve baseline HUD references instead of templates")
     cli.add_argument("--path")
     cli.add_argument("--category")
     cli.add_argument("--name")
@@ -355,9 +358,10 @@ def main():
         build_index(args.source,root(),ROOT/"Resources/Local",SOURCES,pack,revision,category,png,checked_plist)
         return
     if args.action=="lookup":
-        from resource_index import lookup
+        from resource_index import lookup,hud_mapping
+        hud=hud_mapping(root()/SOURCES["runtimeUnlockExport"],SOURCES["baselineVersion"]) if args.hud else None
         print(json.dumps(lookup(args.source,args.template,args.key,args.path,args.category,args.name,
-                                args.module,args.limit),ensure_ascii=True))
+                                args.module,args.limit,hud),ensure_ascii=True))
         return
     if args.action=="validate":
         print(verified(args.source)[1])

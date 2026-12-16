@@ -1,0 +1,66 @@
+-- Bind only the original menu list selectors. No remote proxies or SDK startup.
+local data=require("scripts/client_data")
+local revision=require("scripts/content_manifest").unlockRevision
+
+return function(profile)
+    local reader={}
+    function reader:getRowById(id)
+        local row=data.row("function_button","function_button",id)
+        local result={button_number=assert(tonumber(row.button_number))}
+        for i=1,result.button_number do
+            local key="button_"..i
+            local entry=data.fields(row[key],",")
+            entry[4],entry[7]=tonumber(entry[4]),tonumber(entry[7])
+            result[key]=entry
+        end
+        return result
+    end
+
+    local opened,matched={},false
+    local function refresh()
+        local state=profile.levelUnlocks
+        opened={}
+        matched=type(state)=="table" and state.level==profile.level and state.revision==revision
+            and type(revision)=="string" and #revision==64 and type(state.open)=="table"
+        if matched then
+            for _,node in ipairs(state.open) do opened[node]=true end
+        end
+        return matched
+    end
+    local function gate(node)
+        local ok,row=pcall(data.row,"function_node","function_node",node)
+        if not ok or not row then return nil end
+        local level=tonumber(row.require_lv)
+        if not level or level<1 or tonumber(row.require_strongh_id) or tonumber(row.vip) then return nil end
+        if level>profile.level then return false,level end
+        if matched and opened[node] then return true end
+        -- Compatibility with the previously deployed Dev host, which has no snapshot.
+        if profile.levelUnlocks==nil and node==4 then return true end
+        return nil
+    end
+    local env={
+        databaseManager={mainMenuButtonReader=reader},
+        menuConst={MAIN_MENU_TIANMING="tianming", MAIN_MENU_HUANGCHENG="huangcheng",
+                   MAIN_MENU_LEGION_ENTER="juntuanliebiao"},
+        mainData={userdata=profile,openSwitchData={isAlreadyOpen=function(_,id) return gate(id)==true end}},
+        openSwitchConst={NODE_133=133},
+    }
+    local original=require("scripts/controller")(nil,{g=env})("MainMenuProxy")
+    local proxy=setmetatable({limitBtnCheckFuns={}}, {__index=original})
+    -- No cross-guild availability signal yet. Keep the ordinary guild entry.
+    function proxy:isLegionCrossServerOpen() return false end
+    local function entries(group)
+        if group==1 then return proxy:getMenulistBottom() end
+        if group==5 then return proxy:getMenulistBottom2() end
+        if group==6 then return proxy:getMenulistRight() end
+        if group==7 then return proxy:getMenulistBottom3() end
+        local row=reader:getRowById(group)
+        local result={}
+        for index=1,row.button_number do
+            local entry=row["button_"..index]
+            if group==4 or proxy:checkBtnShowByBtnData(entry) then result[#result+1]=entry end
+        end
+        return result
+    end
+    return {refresh=refresh,gate=gate,entries=entries,proxy=proxy}
+end

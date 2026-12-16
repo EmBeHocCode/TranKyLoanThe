@@ -578,6 +578,37 @@ end
 profile.level = 1
 do
     local previous=data.row
+    local rev=require("scripts/content_manifest").unlockRevision
+    local p={level=79,levelUnlocks={level=79,revision=rev,open={4,17}}}
+    data.row=function(db,kind,id)
+        if db=="function_node" and id==133 then return {require_lv="80"} end
+        if db=="function_node" and id==20 then return {require_strongh_id="100105"} end
+        if db=="function_button" and id==1 then
+            return {button_number="3",button_1="a.png,0,tianming,20,1,0,1",
+                button_2="b.png,0,huangcheng,133,1,0,80",button_3="c.png,0,juntuanliebiao,17,1,0,1"}
+        end
+        if db=="function_button" and id==13 then
+            return {button_number="1",button_1="d.png,0,gonghui,17,1,0,1"}
+        end
+        return previous(db,kind,id)
+    end
+    local selector=require("scripts/lobby_menu")(p)
+    assert(selector.refresh() and selector.gate(4) and selector.gate(20)==nil)
+    local left=selector.entries(1)
+    assert(#left==2 and left[1][3]=="tianming" and left[2][3]=="gonghui")
+    assert(selector.gate(133)==false)
+    p.level=80
+    assert(not selector.refresh() and selector.gate(133)==nil)
+    p.levelUnlocks={level=80,revision=rev,open={4,17,133}}
+    assert(selector.refresh() and selector.gate(133))
+    left=selector.entries(1)
+    assert(#left==2 and left[1][3]=="huangcheng" and left[2][3]=="gonghui")
+    p.levelUnlocks.revision="stale"
+    assert(not selector.refresh() and selector.gate(4)==nil and selector.entries(1)[1][3]=="tianming")
+    data.row=previous
+end
+do
+    local previous=data.row
     data.row=nativeRow
     local factory={}
     local env={priceIconFactory=factory,resPathConst={Frame="gameImage/frame/"},

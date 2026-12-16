@@ -260,15 +260,8 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         fuben = campaign, youjian = mail}
     feature.huodong = require("scripts/growth_rewards")(host,open,layout,close,
         function(panel) return panel==openPanel end,sync,notify,profile)
-    local function entries(group)
-        local row = data.row("function_button", "function_button", group)
-        local result = {}
-        for index = 1, tonumber(row.button_number) do
-            local entry = data.fields(row["button_" .. index], ",")
-            if group == 4 or (tonumber(entry[7]) or 1) <= profile.level then result[#result + 1] = entry end
-        end
-        return result
-    end
+    local selector=require("scripts/lobby_menu")(profile)
+    local entries=selector.entries
 
     local toggleBag
     local function button(entry, destination, x, y)
@@ -279,12 +272,11 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         local node = tonumber(entry[4])
         local locked
         if node and node > 0 then
-            local ok, requirement = pcall(data.row, "function_node", "function_node", node)
-            if ok and (tonumber(requirement.require_lv) or 0) > profile.level then
-                locked = "Mở ở cấp " .. requirement.require_lv .. "."
-            elseif not (ok and entry[3]=="huodong" and node==4 and tonumber(requirement.require_lv)
-                and not tonumber(requirement.require_strongh_id) and not tonumber(requirement.vip)) then
-                locked = "Hồ sơ offline chưa có dữ liệu mở tính năng này."
+            local allowed,level=selector.gate(node)
+            if allowed==false then
+                locked="Mở ở cấp " .. level .. "."
+            elseif not allowed then
+                locked="Chưa xác minh điều kiện mở tính năng này trên máy chủ."
             end
         end
         local animated = icon:find("|", 1, true)
@@ -391,17 +383,19 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
 
     -- Only replace buttons created by this adapter. Keep the layout, overlays
     -- and original ActivityMenu geometry alive across a profile refresh.
-    local menuLevel,buttons=nil,{}
+    local menuLevel,menuMatched,buttons=nil,nil,{}
     local function addButton(...)
         buttons[#buttons+1]=button(...)
     end
     refreshMenu=function()
-        if menuLevel==profile.level then return end
+        local matched=selector.refresh()
+        if menuLevel==profile.level and menuMatched==matched then return end
         closeBag()
         for _,node in ipairs(buttons) do node:removeFromParentAndCleanup(true) end
         buttons={}
-        for i, entry in ipairs(entries(1)) do addButton(entry, bar, 50 + 95 * (i - 1), 10) end
-        for i, entry in ipairs(entries(6)) do addButton(entry, bar, 1090 - 95 * (i - 1), 10) end
+        mainMenu.initRightBtn({proxy=selector.proxy,initMenuBtn=function(_,entry,position)
+            addButton(entry,bar,position.x,position.y)
+        end})
         for i, entry in ipairs(entries(4)) do
             addButton(entry, bar, 50, 400 + 2 * edgeOffset - 95 * (i - 1))
         end
@@ -426,7 +420,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
                 addButton(entry,menu.root,position.x,position.y+2*edgeOffset)
             end,
         })
-        menuLevel=profile.level
+        menuLevel,menuMatched=profile.level,matched
     end
     refreshMenu()
     -- Both nodes are present in MainScene. ActivityMenu hides the expansion

@@ -16,6 +16,11 @@ internal static class LocalDevRoutes
 {
     public static void MapLocalProfiles(this WebApplication app)
     {
+        // The deployed catalog is immutable for the lifetime of this host. Never
+        // introduce a second database read after a successful player mutation.
+        var schedule = app.Services.GetRequiredService<ConfigCatalog>().LevelSchedule();
+        LocalProfile ForClient(LocalProfile profile) =>
+            profile with { LevelUnlocks = schedule?.ForLevel(profile.Level) };
         var api = app.MapGroup("/api/local-dev/v1").RequireAuthorization();
         api.MapGet("/campaign", (ClaimsPrincipal user, CampaignService service) =>
             Results.Ok(service.Read(UserId(user))));
@@ -32,19 +37,22 @@ internal static class LocalDevRoutes
         api.MapPost("/growth/claim", (ClaimGrowth request, ClaimsPrincipal user, GrowthRewards service) =>
             Results.Ok(service.Claim(UserId(user),request)));
         api.MapGet("/profile", (ClaimsPrincipal user, CharacterService store) =>
-            store.Read(UserId(user)) is { } profile ? Results.Ok(profile) : Results.Ok(new { status = "missing" }));
+            store.Read(UserId(user)) is { } profile ? Results.Ok(ForClient(profile)) : Results.Ok(new { status = "missing" }));
         api.MapPost("/profile", (CreateLocalProfile request, ClaimsPrincipal user, CharacterService store) =>
-            Results.Ok(store.Create(UserId(user), request.TemplateId, request.Name)));
+            Results.Ok(ForClient(store.Create(UserId(user), request.TemplateId, request.Name))));
         api.MapPut("/profile/name", (RenameLocalCharacter request, ClaimsPrincipal user, CharacterRename service) =>
-            Results.Ok(service.Apply(UserId(user), request.Name, request.Revision)));
+            Results.Ok(ForClient(service.Apply(UserId(user), request.Name, request.Revision))));
         api.MapPut("/profile/head-frame", (ChangeHeadFrame request, ClaimsPrincipal user, CharacterService service) =>
-            Results.Ok(service.SetHeadFrame(UserId(user), request)));
+            Results.Ok(ForClient(service.SetHeadFrame(UserId(user), request))));
         api.MapPut("/formation", (UpdateLocalFormation request, ClaimsPrincipal user, FormationService store) =>
-            Results.Ok(store.PlaceStarter(UserId(user), request.Slot, request.Revision, request.HeroId)));
+            Results.Ok(ForClient(store.PlaceStarter(UserId(user), request.Slot, request.Revision, request.HeroId))));
         api.MapGet("/formation/slots", (ClaimsPrincipal user, FormationService store) =>
             Results.Ok(store.ReadMainSlots(UserId(user))));
         api.MapGet("/formation/snapshot", (ClaimsPrincipal user, FormationService store) =>
-            Results.Ok(store.ReadSnapshot(UserId(user))));
+        {
+            var snapshot = store.ReadSnapshot(UserId(user));
+            return Results.Ok(snapshot with { Profile = ForClient(snapshot.Profile) });
+        });
         api.MapPost("/formation/remove", (RemoveFromFormation request, ClaimsPrincipal user, FormationService store) =>
             Results.Ok(store.Remove(UserId(user),request)));
         api.MapGet("/inventory/owned", (ClaimsPrincipal user, AssetInventory store) =>

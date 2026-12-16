@@ -7,6 +7,9 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from zipfile import ZipFile
 
+from content import png
+from resource_index import packaged_hud
+
 
 UI_SLICES = {
     "operation:login", "operation:enter", "operation:formation-read", "operation:formation-place",
@@ -18,7 +21,7 @@ LOGIC_SLICES = INTEGRATED_SLICES | {
     "scope:base/bag",
 }
 AXES = ("UI_PACKAGED", "UI_READY", "LOGIC_READY", "INTEGRATED", "UI_LAYOUTS", "UI_PACKAGEABLE",
-        "UI_DEPENDENCY_PENDING", "GAMEPLAY_LAYOUT_COUNT", "LINKED_LAYOUT_COUNT")
+        "UI_DEPENDENCY_PENDING", "GAMEPLAY_LAYOUT_COUNT", "LINKED_LAYOUT_COUNT", "HUD_ASSET")
 FORMATION_LAYOUTS = (
     "UI_heroFormation_main", "UI_heroFormation_mainItem", "UI_heroFormation_choose",
     "UI_heroFormation_chooseItem", "UI_heroFormation_armChooseItem_title", "UI_heroFormation_unionLock",
@@ -45,7 +48,7 @@ CAMPAIGN_SLICES = {
 CAMPAIGN_MAP = ("UI_cuplicate_choose", "UI_cuplicate_chooseBg", "UI_cuplicate_chooseItem")
 CAMPAIGN_REWARD = ("UI_cuplicate_fresherReward",)
 GAMEPLAY_SLICES = {
-    "scene:mainScene": "Original head and resource widgets refresh level, EXP and stamina. ActivityMenu rebinds unlocked buttons on level changes. Synthetic profiles only, no device run.",
+    "scene:mainScene": "MainMenuProxy and MainMenu.initRightBtn verified against 281 baseline gates at fixture levels 1, 79 and 80 with authenticated HTTP snapshots. Node 133 changes the bottom entry. No native rendering or cross-guild state verified.",
     **CAMPAIGN_SLICES,
     **GAMEPLAY_FORMATION,
     **GROWTH_SLICES,
@@ -108,7 +111,7 @@ LINKS = {
 }
 PUBLIC_FIELDS = ("id", "record_type", "scope", "milestone2_status", "UI_PACKAGED", "UI_READY",
                  "LOGIC_READY", "INTEGRATED", "GAMEPLAY_LAYOUT_COUNT", "LINKED_LAYOUT_COUNT",
-                 "UI_PACKAGEABLE", "UI_DEPENDENCY_PENDING")
+                 "UI_PACKAGEABLE", "UI_DEPENDENCY_PENDING", "HUD_ASSET")
 
 
 def read_csv(path):
@@ -189,10 +192,14 @@ def main():
     if not features or len(ids) != len(features) or "layout" not in fields:
         raise ValueError("Expected the local evidence matrix with unique feature IDs and layout column")
     packaged = None
+    hud = {}
     if args.gameplay_apk:
         with ZipFile(args.gameplay_apk) as apk:
             if "assets/scripts/ui_preview_index.lua" in apk.namelist() or "assets/scripts/lobby_controls.lua" not in apk.namelist():
                 raise ValueError("Use the gameplay APK, not UI Preview")
+            _,hud = packaged_hud(apk,png)
+            if hud.keys()-ids:
+                raise ValueError("HUD keys missing from feature matrix")
             packaged = {Path(path).stem for path in apk.namelist()
                         if path.startswith("assets/res/jsonUI/") and path.endswith(".pb")}
     _, layouts = read_csv(args.preview_layouts)
@@ -213,6 +220,11 @@ def main():
             if row["id"] in GAMEPLAY_SLICES:
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = GAMEPLAY_SLICES[row["id"]]
+            if row["id"] in {"button:1/6","button:1/7","unlock:133"}:
+                row["milestone2_status"] = "PARTIAL"
+                row["milestone2_evidence"] = (
+                    "Level-only transition verified against loopback snapshots in LuaJIT. No gameplay grant, "
+                    "native display, VIP or campaign gate acceptance.")
             if row["id"] == "scope:shared/game/dbReader":
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = (
@@ -271,6 +283,7 @@ def main():
                     "client verdict endpoint, native playback, drops or loss settlement.")
             matches = [layout for key in sorted(names) for layout in by_name[key]]
             axes = mapped_state(row, matches, names, packaged)
+            axes["HUD_ASSET"] = hud.get(row["id"], "")
             for axis in counts:
                 counts[axis][axes[axis]] += 1
             writer.writerow(row | axes)

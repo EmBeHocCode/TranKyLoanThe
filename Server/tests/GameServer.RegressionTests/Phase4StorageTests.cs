@@ -201,6 +201,40 @@ public class Phase4StorageTests
     }
 
     [Fact]
+    public void MenuOnlyProjectsVerifiedLevelRulesAndPinsTheSelectedRevision()
+    {
+        var path=NewDatabase();
+        var input=path+".json";
+        var catalog=new ConfigCatalog(path);
+        catalog.Initialize(null);
+        Assert.Null(catalog.LevelSchedule());
+        File.WriteAllText(input, """
+            {"version":"1.4.4199","function_node":[{"id":133,"require_lv":"80"},
+              {"id":4,"require_lv":"1"},{"id":20,"require_strongh_id":"100105"},
+              {"id":12,"require_lv":"3","vip":"1"},{"id":15},{"id":17,"require_lv":"30"}]}
+            """);
+        catalog.Initialize(input);
+        var schedule=Assert.IsType<LevelUnlockSchedule>(catalog.LevelSchedule());
+        Assert.Equal(new[]{4},schedule.ForLevel(29).Open);
+        Assert.Equal(new[]{4,17},schedule.ForLevel(30).Open);
+        Assert.Equal(new[]{4,17},schedule.ForLevel(79).Open);
+        var high=schedule.ForLevel(80);
+        Assert.Equal(new[]{4,17,133},high.Open);
+        Assert.Equal(80,high.Level);
+        Assert.Equal(catalog.FindUnlock(133)!.Revision,high.Revision);
+        File.WriteAllText(input, """{"version":"1.4.4199","function_node":[{"id":4,"require_lv":"2"}]}""");
+        catalog.Initialize(input);
+        Assert.Empty(catalog.LevelSchedule()!.ForLevel(1).Open);
+        var pinned=new ConfigCatalog(path,high.Revision);
+        Assert.Equal(high.Open,pinned.LevelSchedule()!.ForLevel(80).Open);
+        using var db=new SqliteDatabase(path).Open();
+        using var tx=db.BeginTransaction(deferred:false);
+        Execute(db,tx,"UPDATE feature_unlocks SET required_level=1 WHERE node_id=133");
+        tx.Commit();
+        Assert.Null(pinned.LevelSchedule());
+    }
+
+    [Fact]
     public void StaticCatalogImportsAllowListedFieldsAndKeepsLastGoodRevision()
     {
         string path = NewDatabase();

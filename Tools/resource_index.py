@@ -59,6 +59,115 @@ def inspect(path, raw, png):
     return "unknown", None, None, "unverified"
 
 
+def hud_mapping(source, version):
+    """Project only reviewed fields from MenuButtonDto, MainMenuBtn and OpenFuncTipsBtn."""
+    def unique(pairs):
+        obj=dict(pairs)
+        if len(obj)!=len(pairs):
+            raise ValueError("duplicate HUD input field")
+        return obj
+    data=json.loads(source.read_text(encoding="utf-8-sig"),object_pairs_hook=unique)
+    if data.get("version")!=version:
+        raise ValueError("HUD baseline mismatch")
+    def records(table):
+        rows={}
+        for row in data[table]:
+            number=row["id"]
+            if type(number) is not int or number<1 or number in rows:
+                raise ValueError("invalid or duplicate "+table+" ID")
+            rows[number]=row
+        if not rows:
+            raise ValueError("empty "+table)
+        return rows
+    def identifier(value):
+        if not isinstance(value,str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}",value):
+            raise ValueError("invalid HUD identifier")
+        return value
+    def image(value):
+        if not value.endswith(".png"):
+            raise ValueError("expected HUD PNG")
+        return identifier(value[:-4])+".png"
+    nodes=records("function_node")
+    # Same numeric projection and property order as ConfigCatalog.ImportUnlocks.
+    def optional(row,key):
+        raw=row.get(key)
+        if raw is None or not str(raw).strip():
+            return None
+        if not re.fullmatch("[0-9]+",str(raw).strip()) or int(raw)>2147483647:
+            raise ValueError("invalid HUD gate")
+        return int(raw)
+    rules=[dict(Id=node,Level=optional(row,"require_lv"),Stage=optional(row,"require_strongh_id"),
+                Vip=optional(row,"vip")) for node,row in sorted(nodes.items())]
+    encoded=json.dumps(dict(Build=version,Nodes=rules),separators=(",",":")).encode()
+    unlock_revision=hashlib.sha256(encoded).hexdigest()
+    result={}
+    for node,row in nodes.items():
+        if row.get("icon_open"):
+            icon=identifier(row["icon_open"])
+            result[f"unlock:{node}"]=dict(node=node,name=icon,paths=["gameImage/icon/achieve/"+icon+".png"])
+    for group,row in records("function_button").items():
+        count=str(row["button_number"])
+        if not re.fullmatch(r"[1-9][0-9]{0,2}",count) or int(count)>len(row):
+            raise ValueError("invalid HUD button count")
+        for slot in range(1,int(count)+1):
+            key=f"button:{group}/{slot}"
+            fields=row.get("button_"+str(slot),"").split(",")
+            if len(fields)!=7 or not all(re.fullmatch(r"[0-9]+",fields[i]) for i in (3,6)):
+                raise ValueError("invalid "+key)
+            node=int(fields[3])
+            if node and node not in nodes:
+                raise ValueError("unknown node for "+key)
+            parts=fields[0].split("|")
+            paths=[]
+            if len(parts)==1:
+                paths.append("jsonUI/publicSource/main_button/"+image(parts[0]))
+            else:
+                if len(parts) not in (8,9) or not all(re.fullmatch(r"-?[0-9]+(?:\.[0-9]+)?",v) for v in parts[2:]):
+                    raise ValueError("invalid animation for "+key)
+                motion=identifier(parts[0])
+                paths.extend("ArmatureRes/main/"+motion+"."+ext for ext in ("xmlb","plistb","pvr.ccz"))
+                # Numeric label selectors have no verified filename. Never invent a PNG.
+                if not re.fullmatch("[0-9]+",parts[1]):
+                    paths.append("jsonUI/uiSource/main/word/"+image(parts[1]))
+            result[key]=dict(node=node,name=identifier(fields[2]),level=int(fields[6]),paths=paths,
+                             unresolvedLabel=len(parts)>1 and len(paths)==3)
+    return {"version":version,"unlockRevision":unlock_revision,"entries":result}
+
+
+def hud_revision(mapping):
+    return hashlib.sha256(json.dumps(mapping,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+
+
+def packaged_hud(archive, png):
+    """Return byte-level packaging evidence only. Never claim native rendering."""
+    if "assets/hud.json" not in archive.namelist():
+        return None,{}
+    doc=json.loads(archive.read("assets/hud.json"))
+    mapping=doc["mapping"]
+    if doc["revision"]!=hud_revision(mapping):
+        raise ValueError("HUD mapping revision mismatch")
+    checked={}
+    states={}
+    for key,entry in mapping["entries"].items():
+        if not entry["paths"]:
+            raise ValueError("empty HUD binding")
+        for path in entry["paths"]:
+            if path in checked:
+                continue
+            if not safe(path):
+                raise ValueError("invalid packaged HUD reference")
+            data=archive.read("assets/res/"+path)
+            if not data:
+                raise ValueError("empty HUD asset "+path)
+            if path.endswith(".png"):
+                png(data)
+            checked[path]=data.startswith(b"\xfe"*4)
+        states[key]=("LABEL_UNRESOLVED" if entry.get("unresolvedLabel") else
+                     "OPAQUE_DEPENDENCY" if any(checked[p] for p in entry["paths"]) else
+                     "ANIMATION_PACKAGED" if len(entry["paths"])>1 else "PNG_CHECKED")
+    return doc,states
+
+
 def build_index(target, root, local, sources, pack, revision, category, png, checked_plist):
     # Share the same folder mapping and resolver used by the gameplay builder.
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"Client/Tooling"))
@@ -224,15 +333,27 @@ def build_index(target, root, local, sources, pack, revision, category, png, che
         db.close()
 
 
-def lookup(path,template=None,key=None,asset=None,category=None,name=None,module=None,limit=20):
+def lookup(path,template=None,key=None,asset=None,category=None,name=None,module=None,limit=20,hud=None):
     if not 1<=limit<=200:
         raise ValueError("limit must be 1..200")
     db=sqlite3.connect(path.resolve().as_uri()+"?mode=ro&immutable=1",uri=True)
     db.row_factory=sqlite3.Row
     try:
+        metadata=dict(db.execute("SELECT * FROM metadata"))
+        if hud is not None:
+            if metadata["baseline"]!=hud["version"]:
+                raise ValueError("HUD/index baseline mismatch")
+            metadata["hud_revision"]=hud_revision(hud)
+            # In-memory join only. A button slot is not an item or hero template.
+            db.execute("CREATE TEMP TABLE hud_refs(key TEXT,node INTEGER,name TEXT,path TEXT,unresolved INTEGER)")
+            db.executemany("INSERT INTO hud_refs VALUES(?,?,?,?,?)",(
+                (k,v["node"],v["name"],p,v.get("unresolvedLabel",False))
+                for k,v in hud["entries"].items() for p in v["paths"]))
+            if template is not None or module is not None:
+                raise ValueError("HUD references are not gameplay templates")
         where=[]
         values=[]
-        for field,value in (("b.template_id",template),("b.key",key),("r.path",asset),
+        for field,value in (("b.template_id",template),("b.key",key),("b.path" if hud is not None else "r.path",asset),
                             ("r.category",category),("b.kind",module)):
             if value is not None:
                 where.append(field+"=?")
@@ -243,16 +364,23 @@ def lookup(path,template=None,key=None,asset=None,category=None,name=None,module
         query="""SELECT r.*,b.kind,b.template_id,b.key,b.name AS template_name
                  FROM resources r LEFT JOIN bindings b ON r.path=b.path AND r.sha256=b.sha256
                  AND r.layer IN ('processed','local')"""
+        if hud is not None:
+            query="""SELECT r.*,b.path AS reference_path,b.key,b.node,b.name AS route_or_icon,b.unresolved
+                     FROM hud_refs b LEFT JOIN resources r ON r.path=b.path AND r.layer=CASE WHEN
+                     EXISTS(SELECT 1 FROM resources x WHERE x.layer='processed' AND x.path=b.path)
+                     THEN 'processed' ELSE 'baseline' END"""
         if where:
             query+=" WHERE "+" AND ".join(where)
         rows=[]
         for record in db.execute(query+" ORDER BY r.path,r.layer,b.key LIMIT ?",(*values,limit)):
             row=dict(record)
+            if hud is not None and row["path"] is None:
+                row.update(path=row["reference_path"],status="missing")
             row["links"]=[dict(r) for r in db.execute(
                 "SELECT target,kind,detail FROM links WHERE parent=? ORDER BY kind,target,detail",(row["path"],))]
             row["issues"]=[dict(r) for r in db.execute(
                 "SELECT reason,detail FROM issues WHERE path=? ORDER BY reason,detail",(row["path"],))]
             rows.append(row)
-        return {"metadata":dict(db.execute("SELECT * FROM metadata")),"matches":rows}
+        return {"metadata":metadata,"matches":rows}
     finally:
         db.close()

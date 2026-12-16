@@ -2,6 +2,9 @@
 import copy
 import csv
 import hashlib
+import io
+import json
+import zipfile
 import plistlib
 import sqlite3
 import tempfile
@@ -102,12 +105,66 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(1,len(search(template=icon["templateId"],key=icon["key"],
                 name=icon["name"],module=icon["kind"],category=content.category(rel))))
             self.assertEqual([],search(key="' OR 1=1 --"))
+            hud={"version":content.SOURCES["baselineVersion"],"entries":{
+                 "button:1/1":{"name":"town","node":133,"paths":[rel,"missing.png"]}}}
+            before=hashlib.sha256(db.read_bytes()).digest()
+            match=search(hud=hud,key="button:1/1",name="town")
+            self.assertEqual(["missing","png_checked"],[m["status"] for m in match])
+            self.assertEqual(133,match[1]["node"])
+            self.assertEqual(before,hashlib.sha256(db.read_bytes()).digest())
             self.assertEqual(b"\xfe"*4,original.read_bytes())
             with self.assertRaises(ValueError):
                 search(limit=0)
             with sqlite3.connect(db) as conn:
                 self.assertEqual("ok",conn.execute("PRAGMA integrity_check").fetchone()[0])
             conn.close()
+
+    def test_hud_projection_ignores_unrelated_data_and_guards_identifiers(self):
+        with tempfile.TemporaryDirectory() as work:
+            path=Path(work)/"runtime.json"
+            doc={"version":"1.4.4199","unrelated":"excluded","function_node":[
+                {"id":133,"require_lv":"80","icon_open":"castle"},{"id":4,"require_lv":"1"}],
+                "function_button":[{"id":1,"button_number":"2",
+                    "button_1":"menu.png,0,town,133,1,0,80",
+                    "button_2":"anim|21|0|0|0|1|0|0,42,fx,4,1,0,1"}]}
+            def project(obj):
+                path.write_text(json.dumps(obj),encoding="utf8")
+                return resource_index.hud_mapping(path,"1.4.4199")
+            valid=project(doc)
+            self.assertNotIn("excluded",json.dumps(valid))
+            self.assertEqual(["gameImage/icon/achieve/castle.png"],valid["entries"]["unlock:133"]["paths"])
+            self.assertTrue(valid["entries"]["button:1/2"]["unresolvedLabel"])
+            self.assertEqual(3,len(valid["entries"]["button:1/2"]["paths"]))
+            doc["function_node"].reverse()
+            doc["unrelated"]="changed"
+            self.assertEqual(valid,project(doc))
+            for mutation in ("traversal","unknown","missing","duplicate","version","gate"):
+                bad=copy.deepcopy(doc)
+                row=bad["function_button"][0]
+                if mutation=="traversal": row["button_1"]="../"+row["button_1"]
+                if mutation=="unknown": row["button_1"]=row["button_1"].replace(",133,",",999,")
+                if mutation=="missing": row["button_number"]="3"
+                if mutation=="duplicate": bad["function_node"].append(bad["function_node"][0])
+                if mutation=="version": bad["version"]="other"
+                if mutation=="gate": bad["function_node"][0]["require_lv"]="2+3"
+                with self.subTest(mutation=mutation),self.assertRaises(ValueError):
+                    project(bad)
+
+    def test_hud_archive_evidence_checks_actual_bytes_and_reference_revision(self):
+        path=self.pack["templates"][0]["path"]
+        mapping={"entries":{"button:1/1":{"paths":[path]}}}
+        digest=resource_index.hud_revision(mapping)
+        def check(buf,rev=digest):
+            with zipfile.ZipFile(io.BytesIO(),"w") as archive:
+                archive.writestr("assets/hud.json",json.dumps({"mapping":mapping,"revision":rev}))
+                if buf is not None:
+                    archive.writestr("assets/res/"+path,buf)
+                return resource_index.packaged_hud(archive,content.png)[1]
+        icon=content.image_path(path).read_bytes()
+        self.assertEqual({"button:1/1":"PNG_CHECKED"},check(icon))
+        with self.assertRaises(ValueError): check(icon,"stale")
+        with self.assertRaises(ValueError): check(b"bad png")
+        with self.assertRaises(KeyError): check(None)
 
     def test_unsafe_index_references(self):
         for name in ("../file","/root/file","C:/file","folder\\item","a/../item",""):

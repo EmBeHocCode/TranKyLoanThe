@@ -39,3 +39,9 @@ Chỉ mục riêng dùng `sources.json` và `TRANKY_ASSET_ROOT`. Đặt file ngo
 - `resources` lưu định dạng, dung lượng, SHA-256 và kích thước khi có bằng chứng. Với baseline cùng dung lượng, dùng lại SHA-256 và chữ ký từ decode_all.csv. Thay đổi cùng dung lượng cần lập lại bằng chứng nguồn. File processed và local được tính hash trực tiếp. Chỉ `png_checked` đã qua kiểm tra chunk, CRC và scanline PNG.
 - `links` ghi đầu ra, widget, atlas và trang Spine. `armature_candidate` chỉ là gợi ý trùng tên. Chi tiết frame, pivot và timeline nằm trong sidecar hiện có. `issues` liệt kê lỗi, đường dẫn thiếu hoặc chưa xác minh. Một file có thể có nhiều vấn đề. `duplicate_streams` đếm cả bản nguyên byte giữa các lớp.
 - `metadata.library_revision` định danh chỉ mục. `content_revision` định danh pack riêng, không dùng hai revision thay cho nhau. Không sử dụng chỉ mục làm bằng chứng render native hoặc thay thế manifest của gói phát hành.
+
+## HUD theo cấu hình
+
+Dùng lại chỉ mục có sẵn ở chế độ đọc. Thêm `--hud` vào `lookup` để nối tạm bằng ID của ma trận. Ví dụ `python Tools/content.py lookup $index --hud --key button:5/17`, `--key unlock:10` hoặc `--name hetiji`. ID vị trí nút và node khác ID template. Không nhập bản xuất runtime vào Git.
+
+Build đọc đúng phiên bản `runtimeUnlockExport`, lọc các trường số và đường dẫn theo MenuButtonDto, MainMenuBtn và OpenFuncTipsBtn. APK giữ bảng liên kết riêng `assets/hud.json`. Chỉ ghi đường dẫn có căn cứ, không suy diễn trường icon hoặc nhãn số. Revision của bảng liên kết khác revision số của function_node. BuildRelease so revision số với seed. `HUD_ASSET` ghi kiểm tra PNG hoặc giới hạn của hoạt ảnh, độc lập với trạng thái layout và UI_READY. Nhiều nút có thể dùng cùng một texture.

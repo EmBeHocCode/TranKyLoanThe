@@ -16,3 +16,6 @@ Các trạng thái dưới đây chỉ áp dụng cho thao tác đang chờ. Ph�
 **Cập nhật 18/12/2026.** Campaign preflight đã nối trong source và client đã phân loại rõ các lỗi stage/đội hình/catalog/slot/wave, nhưng chưa có APK mới để kiểm native. Không cần thao tác người dùng lúc này. Khi có lượt build MSI hợp lệ, kiểm nút Khiêu chiến ở một ải đang mở và giữ nguyên giới hạn chưa có wave stats, kết quả hoặc thưởng thật.
 
 **Cập nhật 18/12/2026 · BATTLE-SOURCE-01.** Reader Lua gốc đã được đối chiếu. Payload battle trong SQLite tham chiếu là opaque `babeltime` bắt đầu `FEFEFEFE`; decoder nằm ngoài Lua reader trong native Cocos và chưa có contract export được phép dùng. Không thể tạo `WaveStart` hoặc settlement trung thực từ nguồn hiện tại. Cần export native/catalog đã review gồm stats hai phe, grid, hero attack mapping, seed, star và reward. Trong lúc chờ, tiếp tục các nhánh Tướng độc lập có dữ liệu đã xác minh. Bằng chứng tại `Docs/Reports/BATTLE_SOURCE_CONTRACT_20261218.md`.
+
+
+**Cập nhật 18/12/2026 · G06-01.** Ghép mảnh một và ghép nhanh hai lượt đã kiểm native trên DB sao 5197 với gói Lua 13, gồm Hủy, timeout, đọc lại và restart. Vẫn thiếu nguồn mảnh tự kiếm có drop/receipt, thay/rút đầy đủ, LC hoàn chỉnh và receipt trực tiếp từ APK QA. Không cần người dùng xử lý ngay; tiếp tục khi có battle source hợp lệ hoặc config độc lập được chấp thuận.

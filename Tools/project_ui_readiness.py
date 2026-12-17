@@ -355,7 +355,8 @@ LINKS = {
                                   "UI_heroDetail_progress", "UI_heroDetail_detailBg", "UI_heroDetail_attr"),
 }
 TRACKER = Path(__file__).resolve().parents[1] / "FEATURE_MATRIX.csv"
-OWNER_FIELDS = ("goal_id", "goal_basis")
+REVIEW_FIELDS = ("g02_delta", "g02_evidence", "g02_confidence")
+OWNER_FIELDS = ("goal_id", "goal_basis", *REVIEW_FIELDS)
 PUBLIC_FIELDS = ("id", "record_type", "scope", "milestone2_status", "UI_PACKAGED", "UI_READY",
                  "LOGIC_READY", "INTEGRATED", "GAMEPLAY_LAYOUT_COUNT", "LINKED_LAYOUT_COUNT",
                  "UI_PACKAGEABLE", "UI_DEPENDENCY_PENDING", "HUD_ASSET", *OWNER_FIELDS)
@@ -382,11 +383,16 @@ def bind_goal_owners(features, tracker):
                 or not re.fullmatch(r"G(?:0[1-9]|1[0-5])", row.get("goal_id") or "")
                 or not re.fullmatch(r"[A-Z][A-Z0-9_]*", row.get("goal_basis") or "")):
             raise ValueError(f"Missing, duplicate or invalid Goal assignment: {key}")
-        owners[key] = (row["goal_id"], row["goal_basis"])
+        owners[key] = row
     if not owners:
         raise ValueError("Empty project feature matrix")
     for row in features:
-        row["goal_id"], row["goal_basis"] = owners.get(row["id"], ("G02", "BACKLOG_NEW"))
+        review = owners.get(row["id"], {})
+        row["goal_id"] = review.get("goal_id", "G02")
+        row["goal_basis"] = review.get("goal_basis", "BACKLOG_NEW")
+        for field in REVIEW_FIELDS:
+            if field in tracked[0]:
+                row[field] = review.get(field, "")
     ids = {row["id"] for row in features}
     return {"missing_from_report": sorted(owners.keys() - ids),
             "new_in_report": sorted(ids - owners.keys())}

@@ -202,19 +202,25 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             {hid = hero.id, formationPos = hero.slot}, {isOnFormation = function() return hero.slot ~= nil end})
     end
 
-    local function showChooser(snapshot, slot, heroes)
+    local function showChooser(snapshot, slot, heroes, starter, deploy)
         dismiss()
         local panel = layout("UI_heroFormation_choose")
         chooser = panel
         panel.root:setTouchEnabled(true)
-        panel:getUIByName("Label_title"):setText("Chọn võ tướng")
+        panel:getUIByName("Label_title"):setText(starter and "Chọn chủ tướng" or "Chọn võ tướng")
         local function active() return chooser==panel and not sourceGuide and not panel.pending end
         panel:addEvent({Panel_2 = function() if active() then dismiss() end end})
         board.root:addChild(panel.root, 10)
 
         local list = panel:getUIByName("ListView_14")
-        local idle,deployed,scores,complete=selectCandidates(heroes,slot,snapshot.canReplace==true)
+        local idle,deployed,scores,complete
+        if starter then
+            idle,deployed,scores,complete={starter},{},{},true
+        else
+            idle,deployed,scores,complete=selectCandidates(heroes,slot,snapshot.canReplace==true)
+        end
         if not complete then message("Thiếu dữ liệu duyên. Đang xếp theo phẩm chất, tiến cấp và cấp tướng.") end
+        local badgeEnv
         local function group(title, entries)
             local heading = layout("UI_heroFormation_armChooseItem_title")
             heading:getUIByName("Label_title"):setText(title)
@@ -242,14 +248,37 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                     cell:getUIByName(name):setVisible(false)
                 end
                 local frame = cell:getUIByName("Image_frame")
-                if entry.portrait and not require("scripts/content_assets").load(frame,entry.resourceKey,"formation") then
+                -- Image_frame is a bottom-left anchored hit target. Loading a
+                -- full portrait directly into it expands the target over Label_name.
+                local size = controller("ItemIconSizeTypeConst").ITEM_ICON_TYPE_100
+                frame:ignoreContentAdaptWithSize(false)
+                frame:setSize(CCSizeMake(size,size))
+                local head=entry.portrait and entry.portrait:match("^gameImage/icon/(.+)%.png$")
+                local colours=controller("QualityColourConst")
+                if entry.quality and colours.colourTable[entry.quality] then
+                    cell:getUIByName("Label_name"):setColor(ccc3(colours.getColourByQualityId(entry.quality)))
+                end
+                if head and entry.quality and controller("BaseHeroIcon").ColorMap[entry.quality] then
+                    if not badgeEnv then
+                        badgeEnv=setmetatable({},{__index=g})
+                        local modules=controllers(nil,{g=badgeEnv,CCSize=CCSizeMake,CCPoint=ccp})
+                        require("scripts/union_icons").bind(modules,badgeEnv)
+                    end
+                    local badge=badgeEnv.makeBadge()
+                    badge:setRecord({init_quality=entry.quality,head_pic=head},size)
+                    if entry.resourceKey then require("scripts/content_assets").style(badge.icon,entry.resourceKey,"formation") end
+                    frame:addChild(badge.root)
+                elseif entry.portrait and not require("scripts/content_assets").load(frame,entry.resourceKey,"formation") then
                     frame:loadTexture(entry.portrait)
                 end
                 frame:setTouchEnabled(true)
                 local title = entry.slot and "Đổi ô" or (type(slot.heroId) == "string" and "Thay tướng" or "Ra trận")
                 cell:getUIByName("Button_in"):setTitleText(title)
                 cell:addEvent(item.createEventTable({
-                    onButtonCallback = function() if active() then chooseHero(snapshot,slot,entry) end end,
+                    onButtonCallback = function()
+                        if not active() then return end
+                        if starter then deploy(panel) else chooseHero(snapshot,slot,entry) end
+                    end,
                     onTouchIcon = function()
                         if active() then detail(panel,entry,snapshot,nil,heroes,nil,true) end
                     end}))
@@ -1093,13 +1122,24 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         end
     end
 
-    local function assignStarter(snapshot)
+    local function assignStarter(snapshot, selection)
         local current = board
-        host.request("beginSetFormation", {1, snapshot.revision}, "(ILjava/lang/String;)Z", function(status)
-            if board ~= current then return end
-            if status ~= "ok" then changeFailed(status) end
-            if status == "ok" or status == "stale_profile" then load(1, false) end
-        end, readFailed)
+        if not current or current.savingMain or (host.loading and host.loading.busy and host.loading.busy()) then return end
+        current.savingMain=true
+        if selection then selection.pending=true end
+        local function finish(status)
+            if board~=current then return end
+            current.savingMain=nil
+            if selection and chooser~=selection then return end
+            if selection then selection.pending=nil end
+            local refresh=status=="ok" or status=="stale_profile" or status=="formation_changed" or status=="catalog_changed"
+            if not status then readFailed() elseif status~="ok" then changeFailed(status) end
+            if refresh then
+                if selection then dismiss() end
+                load(1,selection and status=="ok" and "lineup" or false)
+            end
+        end
+        host.request("beginSetFormation", {1, snapshot.revision}, "(ILjava/lang/String;)Z", finish, function() finish(nil) end)
     end
 
     render = function(snapshot, heroes, selected, enterSlot)
@@ -1158,7 +1198,23 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             panel.root:addChild(child.root,20)
         end
         panel:addEvent({Button_exit = function() if not chooser then closePanel() end end, Button_lineUp = function()
-            if board~=panel or chooser then return end
+            if board~=panel or chooser or panel.savingMain then return end
+            local first=snapshot.slots[1]
+            if not heroes[first.heroId] then
+                if not first.unlocked then return callbacks.Image_slot1() end
+                local starter
+                for _,candidate in pairs(heroes) do
+                    if candidate.isMain and not candidate.slot then
+                        if starter then return readFailed() end
+                        starter=candidate
+                    end
+                end
+                if not starter then return readFailed() end
+                -- Dev shortcut. Only an explicit choice commits the starter.
+                return showChooser(snapshot,first,heroes,starter,function(selection)
+                    assignStarter(snapshot,selection)
+                end)
+            end
             -- A previous snapshot may predate a server restart with the
             -- reviewed placement schedule. Re-read once on an explicit open.
             if type(snapshot.lineup)~="table" then load(selected,"lineup") else showLineup() end
@@ -1174,7 +1230,10 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         elseif snapshot.slots[selected] and heroes[snapshot.slots[selected].heroId] then
             showPosition(panel,snapshot,snapshot.slots[selected],heroes,slots)
         end
-        if reopen then showLineup() end
+        if reopen then
+            if not heroes[snapshot.slots[1].heroId] then readFailed()
+            else showLineup() end
+        end
     end
 
     load = function(selected, enterSlot)

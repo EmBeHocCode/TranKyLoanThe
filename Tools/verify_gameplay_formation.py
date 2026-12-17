@@ -1,6 +1,8 @@
 """Check the gameplay APK and execute its controller adapters using synthetic widgets."""
 
 import argparse
+import base64
+import hashlib
 import json
 import os
 import re
@@ -1605,7 +1607,27 @@ def verify_linked_campaign(sources):
     print("Linked campaign: 15 LuaJIT cases for chapter priority, Back, stale owner/tab, revision and relogin")
 
 
-def verify(apk, assets, skill_fixture=None):
+def read_lua_overlay(archive, bundle):
+    """Check the local QA overlay against the APK without repacking it. Android verifies the signature."""
+    if bundle is None:
+        return {}
+    overlays = {}
+    with ZipFile(bundle) as pack:
+        payload = base64.b64decode(json.loads(pack.read("manifest"))["payload"], validate=True)
+        manifest = json.loads(payload)
+        assert manifest["base"] == archive.read("assets/update-base.txt").decode("ascii"), "Wrong overlay base"
+        for record in manifest["files"]:
+            path = record["path"]
+            assert re.fullmatch(r"scripts/[A-Za-z0-9_-]+\.lua", path), "Expected Lua-only overlay"
+            assert path not in overlays, path
+            source = pack.read("data/" + record["sha256"])
+            assert len(source) == record["size"] and hashlib.sha256(source).hexdigest() == record["sha256"], path
+            overlays[path] = source.decode("utf-8")
+        print("Lua overlay", manifest["sequence"], hashlib.sha256(payload).hexdigest(), sorted(overlays))
+    return overlays
+
+
+def verify(apk, assets, skill_fixture=None, lua_overlay=None):
     verify_stage_quotes(assets)
     verify_box_callbacks(assets)
     verify_attribute_math(assets)
@@ -1807,6 +1829,13 @@ def verify(apk, assets, skill_fixture=None):
                          if path.startswith("assets/scripts/controllers/") and path.endswith(".lua"))
         sources = {name: archive.read(f"assets/scripts/{name}.lua").decode("utf-8") for name in lua_files}
         entry_script = archive.read("assets/scripts/entry.lua").decode("utf-8")
+        for path, source in read_lua_overlay(archive, lua_overlay).items():
+            runtime.compile(source)
+            name = path.removeprefix("scripts/").removesuffix(".lua")
+            if name == "entry":
+                entry_script = source
+            else:
+                sources[name] = source
         modules = runtime.execute(sources["controllers/index"])
         for key in ("game.modules.bag.bagSoul.sweep.BagSoulFragmentSweepConfirmPanel",
                     "game.modules.decompose.DecomposeProxy",
@@ -1836,6 +1865,7 @@ def verify(apk, assets, skill_fixture=None):
     verify_treasure_guide(sources)
     verify_hero_branches(sources, layout_names)
     runtime.globals().layouts = runtime.table_from(layout_names)
+    runtime.globals().starterShortcut = "Chọn chủ tướng" in sources["formation_controls"]
     for name, source in sources.items():
         runtime.execute(f'package.preload["scripts/{name}"] = assert(loadstring(...))', source)
     # Exercise the real renderer adapter with an isolated, instrumented shader sink.
@@ -1920,6 +1950,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk", type=Path)
     parser.add_argument("assets", type=Path)
+    parser.add_argument("--lua-overlay", type=Path, help="Check Lua adapters with the cumulative Dev data ZIP applied")
     parser.add_argument("--menu-profiles", type=Path, help="Directory of sanitized gates-*.json HTTP responses")
     parser.add_argument("--campaign-cases", type=Path, help="Sanitized test inputs and HTTP responses")
     parser.add_argument("--skill-fixture", type=Path, help="Write a new synthetic skill contract for review")
@@ -1928,4 +1959,4 @@ if __name__ == "__main__":
         verify_menu(args.apk,args.assets,args.menu_profiles)
     if args.campaign_cases:
         verify_campaign(args.assets, args.campaign_cases)
-    verify(args.apk, args.assets, args.skill_fixture)
+    verify(args.apk, args.assets, args.skill_fixture, args.lua_overlay)

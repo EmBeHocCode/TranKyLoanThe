@@ -2,9 +2,9 @@
 
 [Quy tắc chung](README.md) · [Tiến độ chi tiết](../../TASKS.md) · [Ma trận tính năng](../../FEATURE_MATRIX.csv) · [Việc cần phối hợp](../../PENDING_USER_ACTIONS.md)
 
-Mỗi lần chỉ thực hiện một Goal do chủ dự án kích hoạt. Các ô con cần bằng chứng đúng phiên bản. Kết quả lịch sử giúp xác định điểm bắt đầu và chưa tự động đạt tiêu chí của Goal mới. Dấu “—” nghĩa là chưa có ngày tương ứng.
+[Goal chính đang thực hiện](GOAL_TranKyLoanThe.md) thay quy tắc chờ kích hoạt từng Goal. G01–G15 tiếp tục làm nhóm đối chiếu và giữ lịch sử nghiệm thu. Ưu tiên cây Tướng, đồng thời nối vòng chơi thật. Tự tiếp tục theo dependency sau mỗi checkpoint, giữ phần bị chặn ở trạng thái chưa hoàn thành.
 
-Trạng thái hợp lệ gồm `NOT_STARTED`, `IN_PROGRESS`, `BLOCKED`, `READY_FOR_REVIEW` và `COMPLETED`. Chỉ chuyển sang `READY_FOR_REVIEW` sau khi đạt các tiêu chí bắt buộc, ghi checkpoint và kiểm tra bản đẩy GitHub. Chỉ đánh dấu ô chính, ghi ngày hoàn thành và chuyển sang `COMPLETED` khi chủ dự án xác nhận nghiệm thu. Việc mở Goal tiếp theo cần quyết định riêng.
+Chỉ đánh dấu mục có bằng chứng đúng phiên bản. Theo dõi riêng UI_PACKAGED, UI_READY, LOGIC_READY, INTEGRATED và COMPLETED. Chỉ chốt toàn bộ Goal theo mục 15–16 của tài liệu chính. “—” là chưa có ngày tương ứng.
 
 ## [G01 — Chuẩn hóa source, cấu trúc và Git checkpoint](G01_SOURCE_STRUCTURE_GIT.md)
 
@@ -20,7 +20,7 @@ Trạng thái hợp lệ gồm `NOT_STARTED`, `IN_PROGRESS`, `BLOCKED`, `READY_F
 | Kiểm chứng | 6/6 tiêu chí kỹ thuật đạt. Release 155/155, LuaParity khớp, Tools 31/31, Analyzer 18/18. Dev ký v2/v3 `5f1f05b1`, gói `054f2692c294`. MSI xác nhận khôi phục phiên, thanh tải, sảnh, Mảnh Tướng, chương 1001 và Back. SQLite khớp dữ liệu qua migration, restart, phục hồi và rollback. Xem [checkpoint](../../TASKS.md#g01-evidence). |
 | Git và GitHub | Đầu vào `main` tại `5d603b8`, GitHub `36f0468`. Đã đẩy [source ed27fe9](https://github.com/EmBeHocCode/TranKyLoanThe/commit/ed27fe9648378ab3e421a19e44d132c52ec0b5c7) và [checkpoint 76a9a2f](https://github.com/EmBeHocCode/TranKyLoanThe/commit/76a9a2f7b13835b62558403a1ee2cd15c0f0db5f). Đã đối chiếu SHA trên GitHub main. |
 | Chủ dự án | Đã nghiệm thu G01 ngày 2026-12-17 tại checkpoint [`96a7e0766dca0a8925ad802586aa89ca12416066`](https://github.com/EmBeHocCode/TranKyLoanThe/commit/96a7e0766dca0a8925ad802586aa89ca12416066) trên `main`. |
-| Kế tiếp | G02 giữ `NOT_STARTED`. Chờ chủ dự án kích hoạt riêng. G02 cần checkpoint nguồn và snapshot hợp lệ. |
+| Kế tiếp | Goal chính mới tiếp tục từ checkpoint. Gói 6 đã có native proof cho Main → Đội Hình → Bố Trận và reopen. G04 battle/reward, G06 nguồn mảnh/ghép và G07/G12 nghiệp vụ nâng cao còn mở. |
 
 **Đầu ra và tiêu chí nghiệm thu**
 
@@ -37,12 +37,12 @@ Trạng thái hợp lệ gồm `NOT_STARTED`, `IN_PROGRESS`, `BLOCKED`, `READY_F
 
 | Theo dõi | Ghi nhận |
 |---|---|
-| Trạng thái | `NOT_STARTED` · Bắt đầu — · Hoàn thành — |
+| Trạng thái | `IN_PROGRESS` · Bắt đầu 2026-12-17 · Hoàn thành — |
 | TASKS | II.1, II.8, IX.1–5, XII.11, A2.1–3, XV |
 | Đã làm trước Goal | QA54 có thanh tải. Analyzer từng so 305 module với Dev 49, cần đối chiếu lại đúng phiên bản. |
-| Còn lại | Khóa snapshot, kiểm giao diện chung và phân công chênh lệch. |
+| Còn lại | Đối chiếu phần phụ thuộc Hot Update khi có bản xuất hợp lệ. Tiếp tục kiểm native theo từng nhánh và ngưỡng mở khóa. |
 | Giới hạn | Hot Update của BASE chưa được xác minh. Chỉ dùng nguồn có quyền. |
-| Kiểm chứng | Chưa đánh giá các tiêu chí bên dưới. Chưa có kết quả build, test hay MSI riêng của G02. |
+| Kiểm chứng | BASE 2.2.8 (7775), SHA-256 4327e8559e81… khớp snapshot MSI. Dev QA 5f1f05b1306e… và overlay 5 3bdebd4f23b7… đã kiểm chọn chủ tướng, chi tiết, hủy và ô khóa cấp 2. Xem TASKS.md và Build/G02/hero. |
 | Git và GitHub | Chưa có checkpoint, SHA hay bản đẩy riêng của G02. |
 | Chủ dự án | Chưa nghiệm thu. |
 | Kế tiếp | G03 cần G01–G02 được nghiệm thu, giao diện chung và catalog khởi tạo. |
@@ -52,7 +52,7 @@ Trạng thái hợp lệ gồm `NOT_STARTED`, `IN_PROGRESS`, `BLOCKED`, `READY_F
 - [ ] Xác nhận phiên bản, script, tài nguyên và checksum mới nhất được phép. Tái dùng Analyzer và kiểm không nhân đôi snapshot.
 - [ ] Phân loại chênh lệch theo bằng chứng và độ tin cậy, ghi từng nhánh vào ma trận với Goal đích hoặc lý do chưa rõ.
 - [ ] Kiểm manifest, phụ thuộc Lua, renderer, cache và giải phóng tài nguyên thực tế, bảo toàn atlas và timeline.
-- [ ] Tích hợp màn tải, đăng nhập, chọn nhân vật, sảnh, HUD và menu cần cho G03–G07. Giữ trạng thái khóa và thông báo thiếu hỗ trợ.
+- [ ] Tích hợp màn tải, đăng nhập, chọn nhân vật, sảnh, HUD và menu cần cho G03–G07. Giữ trạng thái khóa và thông báo thiếu hỗ trợ. Đã có native slice G02 cho Đội Hình/Bố Trận trong gói 6.
 - [ ] Kiểm trên MSI các đường vào, Back, kết nối lại, phông chữ, hiệu ứng và Việt hóa. Lưu ảnh theo bản dựng.
 
 ## [G03 — Khởi tạo người chơi, Main, đội hình và lực chiến ban đầu](G03_NEW_PLAYER_MAIN_FC.md)
@@ -149,7 +149,7 @@ Trạng thái hợp lệ gồm `NOT_STARTED`, `IN_PROGRESS`, `BLOCKED`, `READY_F
 - [ ] Ghép theo công thức, chỉ trừ mảnh khi tạo đúng một tướng. Kiểm sức chứa, quyền sở hữu, phiên bản, biên nhận, gửi lại và hoàn tác.
 - [ ] Kiểm danh sách, kỹ năng, thuộc tính, đặt, thay, đổi và rút ở ô đã mở. Bảo toàn Main, trang bị và vị trí chiến đấu.
 - [ ] Đối chiếu LC cùng trạng thái sảnh, đội hình và DB trên MSI sau mở lại và khởi động lại.
-- [ ] Phân công nâng sao, tiến cấp, thu hồi, đánh giá và nguồn đặc biệt cho G07, G09 hoặc G12.
+- [ ] Đối chiếu nguồn mảnh và ghép tướng tại G06, nâng sao và tiến cấp tự động tại G07, càn quét và thưởng tại G09, thu hồi và đánh giá tại G12.
 
 ## [G07 — Trang bị, tăng trưởng tướng và vòng lặp lực chiến](G07_EQUIPMENT_PROGRESSION_FC.md)
 
@@ -291,7 +291,7 @@ Trạng thái hợp lệ gồm `NOT_STARTED`, `IN_PROGRESS`, `BLOCKED`, `READY_F
 
 - [ ] Khóa danh sách nguồn đã xác minh như duyên, trợ trận, kỹ năng, thời trang, bảo vật, thiên phú. Nghiệm thu từng Goal con nếu đã được duyệt.
 - [ ] Kiểm nguồn nhận, quyền, trang bị, nâng cấp, tiêu hao, hết hạn, hiệu quả và lưu trạng thái từng hệ thống.
-- [ ] Xử lý nâng sao, tiến cấp tự động, thu hồi, tái sinh, hoàn trả, tẩy luyện và đánh giá theo điều kiện. Giữ Main, đội và trang bị.
+- [ ] Xử lý thu hồi, tái sinh, hoàn trả, tẩy luyện và đánh giá theo điều kiện. Đối chiếu kết quả nâng sao và tiến cấp tự động của G07. Giữ Main, đội và trang bị.
 - [ ] Đo từng nguồn và tổ hợp nguồn trong cùng bộ tính LC, so HUD với trận khi kích hoạt, thay đổi hoặc hết hạn.
 - [ ] Kiểm MSI về mở khóa, model, hiệu ứng, Việt hóa, quyền, yêu cầu lặp, làm mới, hoàn tác và hồi quy tuyến đầu.
 

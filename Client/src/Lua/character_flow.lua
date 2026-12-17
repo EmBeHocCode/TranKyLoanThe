@@ -46,7 +46,7 @@ local function flow(host)
     local show = host.loading.replace
     -- Rebuilding the town for a wardrobe change is not a new login.
     local tipsSession = {}
-    local function message(layer, title, description)
+    local function message(layer, title, description, onClose)
         local panel = host.loadLayout("UI_login_connectHintPanel")
         panel.root:setPosition(ccp(0, -64))
         panel.root:setTouchEnabled(true)
@@ -55,9 +55,17 @@ local function flow(host)
         for _, key in ipairs({"Label_show2", "Label_show3", "Label_num"}) do
             panel:getUIByName(key):setText("")
         end
-        panel:getUIByName("Button_confirm"):setTitleText("Đóng")
-        panel:addEvent({Button_confirm = function() panel.root:removeFromParentAndCleanup(true) end})
+        panel:getUIByName("Button_confirm"):setTitleText(require("scripts/vi_VN").town.close)
+        local function dismiss()
+            if not panel then return end
+            local root=panel.root
+            panel=nil
+            if onClose then onClose() end
+            root:removeFromParentAndCleanup(true)
+        end
+        panel:addEvent({Button_confirm = dismiss})
         layer:addWidget(panel.root)
+        return dismiss
     end
 
     local function profile()
@@ -118,7 +126,12 @@ local function flow(host)
         armature("hero/" .. appearance)
         local actor = assert(CCArmature:create(appearance), "Missing default character: " .. appearance)
         local controls
-        local function notify(title, status) message(layer, title, status) end
+        -- The dialog belongs to this scene. Back must not reach the panel below it.
+        local dismissNotice
+        local function notify(title, status)
+            if dismissNotice then dismissNotice() end
+            dismissNotice=message(layer,title,status,function() dismissNotice=nil end)
+        end
         local townName,renderTown,displayConfig = require("scripts/town_formation").bind(host, layer, character, current, actor, hero,
             function() return controls end, notify)
         local head = host.loadLayout("UI_main_head")
@@ -213,7 +226,9 @@ local function flow(host)
 
         local back = CCLayer:create()
         back:registerScriptKeypadHandler(function(key)
-            if key == "backClicked" and not host.loading.busy() and not controls.close() then host.restart() end
+            if key ~= "backClicked" or host.loading.busy() then return end
+            if dismissNotice then dismissNotice(); return end
+            if not controls.close() then host.restart() end
         end)
         back:setKeypadEnabled(true)
         scene:addChild(back)

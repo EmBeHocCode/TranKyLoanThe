@@ -1,5 +1,6 @@
 local data = require("scripts/client_data")
 local describeHero = require("scripts/hero_view")
+local town = require("scripts/vi_VN").town
 
 local function bind(host, layer, menu, profile, avatarPath, notify, armature, design, edgeOffset, profileOptions)
     local openPanel
@@ -108,8 +109,8 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         panel:getUIByName(name):setText(tostring(value))
     end
 
-    local function unavailable()
-        notify("Chức năng", "Mục này chưa có dữ liệu chơi offline.")
+    local function unavailable(route)
+        notify(town.routes[route] or town.feature, town.unsupported)
     end
 
     local refreshMenu
@@ -161,7 +162,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
 
     local feature
     local function jump(key)
-        if not feature or not feature[key] then unavailable(); return false end
+        if not feature or not feature[key] then unavailable(key); return false end
         feature[key]()
         return true
     end
@@ -384,6 +385,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         end
         panel:addEvent(actions)
         changeTab(selected)
+        notify(town.routes.youjian,town.mailUnavailable)
     end
 
     local profileMenu = require("scripts/profile_controls")(host, layer, layout, profile, profileOptions)
@@ -405,7 +407,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         local generation = menuGeneration
         local icon = entry[1]
         local widget
-        local click = feature[entry[3]] or unavailable
+        local click = feature[entry[3]] or function() unavailable(entry[3]) end
         if entry[3] == "bigbeibao" then click = function() toggleBag(widget) end end
         if entry[3] == "kuafuzhengba" then click = function() openCross(widget) end end
         if entry[3] == "chouka" then
@@ -419,16 +421,16 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         if node and node > 0 then
             local allowed,level=selector.gate(node)
             if allowed==false then
-                locked="Mở ở cấp " .. level .. "."
+                locked=town.level:format(level)
             elseif not allowed then
-                locked="Chưa xác minh điều kiện mở tính năng này trên máy chủ."
+                locked=town.unknownGate
             end
         end
         if entry[3]=="zhenrong" then
             campaignFormation=function(parent,visible,finished)
                 if locked then
                     if finished then finished(false) end
-                    notify("Tính năng",locked)
+                    notify(town.routes[entry[3]] or town.feature,locked)
                 elseif parent then formation.campaignLineup(parent,visible,finished)
                 else click() end
             end
@@ -507,7 +509,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
                 host.playEffect(tonumber(entry[5]))
                 if not animated and not locked then widget:setScale(0.7) end
             elseif event == TOUCH_EVENT_ENDED then
-                if locked then notify("Tính năng", locked) else
+                if locked then notify(town.routes[entry[3]] or town.feature, locked) else
                     if popup and popup == bagPopup then closeBag()
                     elseif popup and popup == crossPopup then closeCross()
                     elseif popup then closeRecruit()
@@ -640,7 +642,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
             displayMore(not moreOpen)
         end,
         Panel_mask = dismissSecondary,
-        Button_chat = function() if not dismissSecondary() then unavailable() end end,
+        Button_chat = function() if not dismissSecondary() then unavailable("liaotian") end end,
     })
 
     -- Only replace buttons created by this adapter. Keep the layout, overlays

@@ -379,6 +379,72 @@ assert(unavailable)
 slot(1)
 assert(requests[2][1] == "beginSetFormation" and requests[2][2][2] == "42")
 
+-- Starter shortcut is a Dev overlay feature. Preserve packaged-only APK checks.
+if starterShortcut then
+    local oldRequest,oldImage,oldRow=host.request,ImageView,data.row
+    ImageView=Layout
+    local before=#requests
+    local function openChoice()
+        opened.UI_heroFormation_main.events.Button_lineUp()
+        local panel=opened.UI_heroFormation_choose
+        assert(panel and not panel.root.removed)
+        assert(panel:getUIByName("Label_title").text=="Chọn chủ tướng")
+        local cell=opened.UI_heroFormation_chooseItem
+        assert(cell:getUIByName("Label_name").text=="Local")
+        assert(#panel:getUIByName("ListView_14").children==2)
+        local frame=cell:getUIByName("Image_frame")
+        assert(frame.ignoreSize==false and frame.size.width==100 and frame.size.height==100)
+        return panel,cell.events.Button_in
+    end
+    local panel,deploy=openChoice()
+    assert(controls.dismiss() and panel.root.removed)
+    deploy()
+    assert(#requests==before)
+    local first=payload.formationBoard.slots[1]
+    first.unlocked=false
+    opened.UI_heroFormation_main.events.Button_lineUp()
+    assert(notices[#notices]:find("cấp 1",1,true) and #requests==before)
+    first.unlocked=true
+    local main=table.remove(payload.roster.heroes,1)
+    controls.open()
+    before=#requests
+    opened.UI_heroFormation_main.events.Button_lineUp()
+    assert(notices[#notices]:find("Không đọc được đội hình",1,true) and #requests==before)
+    table.insert(payload.roster.heroes,1,main)
+    controls.open()
+    local callback,posted
+    host.request=function(method,args,sig,done,failed)
+        if method~="beginSetFormation" then return oldRequest(method,args,sig,done,failed) end
+        assert(args[1]==1 and args[2]=="42" and sig=="(ILjava/lang/String;)Z")
+        posted=(posted or 0)+1
+        callback=done
+    end
+    panel,deploy=openChoice()
+    deploy(); deploy()
+    assert(posted==1)
+    callback("stale_profile")
+    assert(panel.root.removed and requests[#requests][1]=="beginFormationRead")
+    panel,deploy=openChoice()
+    deploy()
+    controls.reset()
+    before=#requests
+    callback("ok")
+    assert(#requests==before and panel.root.removed)
+    controls.open()
+    panel,deploy=openChoice()
+    deploy()
+    payload.formationBoard=slots(true,"1")
+    local oldLineup=opened.UI_lineUp_main
+    callback("ok")
+    assert(panel.root.removed and opened.UI_lineUp_main~=oldLineup)
+    assert(requests[#requests][1]=="beginFormationRead" and posted==3)
+    opened.UI_lineUp_main.events.Button_back()
+    payload.formationBoard=slots(true)
+    host.request,ImageView,data.row=oldRequest,oldImage,oldRow
+    controls.open()
+    print("Starter shortcut: cancel, lock, missing main, duplicate input, stale, reset and confirmed re-read passed")
+end
+
 local first, second = "9007199254740993", "9007199254740995"
 controls.open(2,true)
 local chooser = opened.UI_heroFormation_choose
@@ -3762,24 +3828,31 @@ do
         head,resources,p,{exp_id="1"},{})
     local battle,vip=head.widgets.Panel_battle.children,head.widgets.Panel_vip.children
     assert(#battle==0 and #vip==0)
+    local pending=head.widgets.Image_bg.children[1]
+    assert(pending.visible and not pending.touch and pending.text==require("scripts/vi_VN").town.pendingPower)
+    assert(not head.widgets.Image_vip.visible)
     p.vip=0
     refresh()
     assert(#vip==1 and vip[1].frame=="VIP0.png")
+    assert(head.widgets.Image_vip.visible and pending.visible)
     p.fc,p.vip=123,7
     refresh()
     assert(#battle==3 and battle[3].frame=="battle3.png" and vip[1].removed and vip[2].frame=="VIP7.png")
+    assert(not pending.visible)
     p.fc="123"
     refresh()
     assert(#battle==3 and not battle[1].removed and #vip==2)
     p.vip=nil
     refresh()
     assert(vip[2].removed and #vip==2)
+    assert(not head.widgets.Image_vip.visible)
     p.fc="0"
     refresh()
     assert(#battle==4 and battle[1].removed and battle[2].removed and battle[3].removed and battle[4].frame=="battle0.png")
+    assert(not pending.visible)
     p.fc=nil
     refresh()
-    assert(battle[4].removed)
+    assert(battle[4].removed and pending.visible and #head.widgets.Image_bg.children==1)
     for _,invalid in ipairs({-1,1.25,"1e9",false,empty,0/0,math.huge}) do
         p.fc=invalid
         refresh()

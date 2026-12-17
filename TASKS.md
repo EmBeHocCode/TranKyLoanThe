@@ -2,11 +2,27 @@
 
 Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS`, `PARTIAL`, `BLOCKED`, `COMPLETED` áp dụng cho từng yêu cầu. Các trạng thái cấu trúc và regression chỉ mô tả lát cắt được kiểm thử. Tính năng gameplay chưa có đủ dữ liệu hoặc chưa qua client/server/database vẫn để mở.
 
-## Active Goal · Không có Goal đang chạy · 17/12/2026
+## Active Goal · Hoàn thiện Trận Ký Loạn Thế · IN_PROGRESS · 17/12/2026
+
+[Goal chính](Docs/Goals/GOAL_TranKyLoanThe.md) thay chỉ đạo tuần tự trước đây. G01–G15 giữ vai trò đối chiếu phạm vi và lịch sử. Tiếp tục cây Tướng, ưu tiên IX.5, XII, XV và vòng chơi tài khoản → đội hình → chiến đấu. Chỉ phiên chính điều khiển MSI Pie64, serial 127.0.0.1:5555.
+
+- BASE com.babeltime.sg2.zyx 2.2.8 (7775), SHA-256 bên dưới. Analyzer thu 17/12/2026 12:41:36 UTC, package Lua 1.4.2350, script 1.4.4199, SVN 454133, CSV 450878. Xác minh lại APK trên MSI. Trạng thái Hot Update xem BASE-HOT-01. Không xác nhận parity live từ dữ liệu đóng gói.
+- Dev QA vn.trankyloan.the.localdev.qa 0.4.2-localdev (3), Build/G01/dev-aligned.apk SHA-256 5f1f05b1306e9b9952ae78ca5e3d27d5e4e50e77580e432b9b0a967fc74b9fc8, host thử 5196. Dev 49 vn.trankyloan.the.localdev ca59dae9f354… là gói khác. Source đầu vào main 9de9a13 và working tree. Gói 4 9201e7df0d2c… là mốc trước tích hợp.
+- Gói 5 3bdebd4f23b7… đã kiểm chữ ký, 58 tệp Lua kể cả vi_VN, 141 layout, 115 hợp đồng widget. Gói 6 c3602256b6db… thêm khung phẩm chất/chân dung 100 × 100, gói 7 tệp 192.956 byte. Overlay LuaJIT của bộ kiểm trước đạt 141 layout, 115 widget và 209 module. MSI tải gói 6, mở Đội Hình → Bố Trận khi trống → Chọn chủ tướng → Xem chi tiết → Ra trận, kéo tướng sang ô 5, Back, đóng/mở lại. SQLite trước/sau và reopen đều quick_check OK, FK 0. Revision đổi 1 → 3, main slot 1 và battle slot 5. Màn Tướng hiển thị nhãn Đã ra trận. Ô cấp 2 báo khóa đúng. Gói này dùng lại HeroChooseItem, BaseHeroIcon, FormationPanel và resource loader. BASE live chưa được thao tác đổi dữ liệu.
+
+- Checkpoint native cây Tướng, gói 6. Ảnh tại Build/G02/hero/qa6-choose.png, qa6-info.png, qa6-draft.png, qa6-moved.png, qa6-saved.png, qa6-restored-board.png, log reopen.log và DB proof before.json, after.json, reopened.json. Người chơi đã đưa Main vào đội hình và lưu vị trí battle thật. Các tab Tiến cấp, Cách nhận nguyên liệu, Cường hóa trang bị giữ phản hồi trung thực khi backend chưa có dữ liệu hoặc nghiệp vụ. Không gọi thành công giả.
+
+### Lịch sử checkpoint G02 · 17/12/2026
+
+Chủ dự án đã kích hoạt riêng [G02](Docs/Goals/G02_CLIENT_SNAPSHOT_HUD.md) sau khi chốt G01 tại `9de9a13`. Phạm vi II.1, II.8, IX.1–5, XII.11, A2.1–3 và XV gồm đối chiếu bản đóng gói, tài nguyên, shell và HUD, đường vào G03–G07 và phân loại chênh lệch. Chỉ phiên chính điều khiển MSI và tích hợp Git. Ba phần đối chiếu độc lập gồm snapshot, ma trận và danh mục tài nguyên.
+
+Khóa BASE MSI Pie64 2.2.8 (7775), SHA-256 `4327e8559e81f449db116a23aa8ca22135987d4febee1f70e2c4e99caff875a4`, script 1.4.4199. Chưa xác minh Hot Update. Đầu vào Dev QA `5f1f05b1` và gói `054f2692c294` khác Dev 49 của báo cáo đầu. Trên QA, Back từ thông báo Hảo Hữu đưa người chơi ra màn đăng nhập. Xem ảnh 01–04 trong `Build/G02`. Kiểm lại sau khi sửa cùng các luồng sảnh, menu và kết nối lại.
+
+## G01 · COMPLETED · 17/12/2026
 
 **[G01 — Source Structure & Git](Docs/Goals/G01_SOURCE_STRUCTURE_GIT.md) · `COMPLETED`.** Chủ dự án đã [nghiệm thu](#g01-acceptance) ngày 17/12/2026 tại checkpoint [`96a7e0766dca0a8925ad802586aa89ca12416066`](https://github.com/EmBeHocCode/TranKyLoanThe/commit/96a7e0766dca0a8925ad802586aa89ca12416066) trên `main`. [Checklist](Docs/Goals/Checklist.md) ghi đủ 6/6 tiêu chí kỹ thuật đã đạt.
 
-Theo [quy tắc tuần tự](Docs/Goals/README.md), chỉ bắt đầu Goal mới khi chủ dự án kích hoạt riêng. [Master Goal cũ](Docs/Goals/Reference/MASTER_GOAL_ORIGINAL.txt) chỉ để tra cứu phạm vi. Những chỉ dẫn chạy song song hay tự tiếp tục trong lịch sử không kích hoạt công việc.
+Quy tắc kích hoạt từng Goal ở thời điểm G01 đã được Goal chính mới thay thế. [Master Goal cũ](Docs/Goals/Reference/MASTER_GOAL_ORIGINAL.txt) chỉ để tra cứu phạm vi. Những chỉ dẫn chạy song song hay tự tiếp tục trong lịch sử không kích hoạt công việc.
 
 | ID hiện có | Công việc G01 và bằng chứng cần có | Trạng thái |
 |---|---|---|
@@ -16,7 +32,7 @@ Theo [quy tắc tuần tự](Docs/Goals/README.md), chỉ bắt đầu Goal mớ
 | X.1–4, XI.1–3, XI.6–13, XIII.5 | Release, LuaJIT, HTTP, Dev QA, MSI và quay lại màn trước. Chỉ kiểm hồi quy theo phạm vi G01. | Đạt |
 | XII.11–13, XIV.1–4, A7 | Đã phân công ID, thống nhất một Goal, giữ lịch sử và điều kiện nghiệm thu. Đã đối chiếu GitHub main 76a9a2f sau khi rà diff. | Đạt |
 
-Không còn việc triển khai hay blocker bắt buộc trong G01. HOST-01 và các phần gameplay chưa đạt nằm ngoài G01. G02–G15 giữ `NOT_STARTED`.
+Không còn việc triển khai hay blocker bắt buộc trong G01. HOST-01 và các phần gameplay chưa đạt nằm ngoài G01. Tại thời điểm nghiệm thu G01, G02–G15 giữ `NOT_STARTED`.
 
 ## Phân công ID · I–XIV, A1–A7 và XV
 

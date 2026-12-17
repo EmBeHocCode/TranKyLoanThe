@@ -2,6 +2,10 @@
 
 Phạm vi quyền được quy định tại [AGENTS.md](../AGENTS.md), không tự mở rộng. Tài liệu này hướng dẫn thực thi và bằng chứng nghiệm thu; quyền hệ thống/công cụ vẫn phụ thuộc môi trường Codex thực tế.
 
+## Xác định phiên bản theo Goal chính
+
+Theo [mục 2 và 12](Goals/GOAL_TranKyLoanThe.md), phiên chính chủ động xác minh serial, package, activity foreground và mở/chuyển đúng BASE và DEV. Ghi riêng app/build, hash APK, Lua gói, manifest cập nhật đã nạp, nguồn và thời điểm. Chưa có bằng chứng Hot Update thì chỉ đối chiếu phần đóng gói. Dùng tài khoản và DB kiểm thử riêng trên DEV. BASE chỉ xem và điều hướng không đổi dữ liệu, không gọi trực tiếp API/RPC chính thức.
+
 ## 1. Phân biệt môi trường và quyền
 
 | Môi trường | Được thực hiện | Không được thực hiện |
@@ -9,7 +13,7 @@ Phạm vi quyền được quy định tại [AGENTS.md](../AGENTS.md), không t
 | DEV | Chủ động build/ký APK Dev bằng khóa hợp lệ hiện có, cài/cập nhật, mở/đóng/restart, ADB, chụp ảnh/ghi hình/logcat, tap/swipe/nhập liệu, toàn bộ gameplay thử với server/tài khoản/DB riêng | Chạm DB thật, dùng tài khoản thật, kết nối server game chính thức, triển khai host chính khi chưa có phép |
 | BASE | Quan sát/chụp ảnh khi được phép; tự chuyển tab, xem thông tin, mở/đóng menu, cuộn danh sách và điều hướng không làm đổi dữ liệu | Cài đè/gỡ/sửa game, xóa dữ liệu, giao dịch, tiêu hao, nhận thưởng, đổi trạng thái tài khoản hoặc tự động chơi. Gameplay làm đổi trạng thái cần quyền riêng cho môi trường thử phù hợp |
 
-- Không reset emulator, thay OS, registry, firewall, security, ứng dụng khác hoặc dữ liệu cá nhân. Không tự kết nối server chính thức. Nếu BASE đang mở để tham chiếu, chỉ sử dụng trạng thái được phép quan sát; tránh hành động có thể phát sinh thay đổi ngoài phạm vi. Không lấy dữ liệu đăng nhập/phiên hoặc bí mật từ BASE.
+- Không reset emulator, thay OS, registry, firewall, security, ứng dụng khác hoặc dữ liệu cá nhân. Không tự kết nối server chính thức. Khi mở BASE để tham chiếu, chỉ sử dụng trạng thái được phép quan sát; tránh hành động có thể phát sinh thay đổi ngoài phạm vi. Không lấy dữ liệu đăng nhập/phiên hoặc bí mật từ BASE.
 - Trước thao tác, xác định rõ `adb devices -l`, ADB serial, package name, role BASE/DEV và phiên bản. Dùng target serial rõ ràng cho từng lệnh; không đoán từ thứ tự cửa sổ. Kiểm đúng package trước cài/khởi chạy; nếu trùng hoặc mơ hồ thì dừng thao tác có nguy cơ nhầm và ghi blocker. Một agent điều khiển mỗi instance tại một thời điểm.
 - Kiểm DEV dùng endpoint host thử, tài khoản/DB thử riêng, đúng commit, APK signature/fingerprint, binary/schema/catalog revision. Giữ bản cũ có thể khôi phục. Không ký/phát hành gói fixture như release thật. Không gửi khóa ký qua chat/log/repo.
 - Quyền ký Dev và MSI Dev thường trực thay thế các yêu cầu phê duyệt cũ APK-01/MSI-01 trong phạm vi đã cấp. Cập nhật PENDING_USER_ACTIONS theo kết quả, không đánh dấu hoàn thành chỉ vì có quyền. HOST-01/migration thật vẫn cần phép riêng. Nếu người dùng đang dùng MSI hoặc thao tác có thể ảnh hưởng môi trường ngoài Dev, tạm hoãn và làm việc độc lập.

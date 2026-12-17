@@ -2,9 +2,9 @@
 
 ## 1. Mục tiêu và nguồn chỉ dẫn
 
-- Repo duy nhất `EmBeHocCode/TranKyLoanThe`. Tiếp nối Git và working tree hiện tại. Mỗi lần chỉ thực hiện Goal do chủ dự án kích hoạt trong [Docs/Goals](Docs/Goals/README.md). Master Goal chỉ lưu phạm vi I–XIV, A1–A7, XV. Không chạy toàn khối, không tự chuyển Goal.
-- Trước khi sửa, đọc [Checklist](Docs/Goals/Checklist.md), đặc tả Goal đang chạy và quy trình chung mục 7–8 của README Goal. Đối chiếu từng tiêu chí với bằng chứng, ghi việc cụ thể, ID và bước kế tiếp vào TASKS.md. Mọi phân công, công việc độc lập và khắc phục blocker dưới đây giới hạn ở Goal đó.
-- Duy trì C# .NET 10, Modular Monolith, SQLite tách Game Config DB/Player DB, một Client Cocos/Lua baseline 1.4.4199 và Android Java Bridge. Server quyết định nghiệp vụ và trạng thái. Ưu tiên data-driven, tái sử dụng hệ thống đang hoạt động.
+- Tiếp nối repo duy nhất `EmBeHocCode/TranKyLoanThe` theo [Goal chính](Docs/Goals/GOAL_TranKyLoanThe.md). Giữ lịch sử G01–G15 và thay đổi chưa commit. Ưu tiên hoàn thiện từng cây UI từ Tướng, đồng thời tích hợp vòng chơi thật, tự tiếp tục sau từng mốc theo mục 16.
+- Trước khi sửa, đọc checkpoint trong TASKS.md, [Checklist](Docs/Goals/Checklist.md), đặc tả nhánh và mục 7–8 của README Goal. Dùng G01–G15 để đối chiếu yêu cầu, không chờ lệnh chuyển từng nhóm. Giữ nguyên các tiêu chí nghiệm thu.
+- Duy trì C# .NET 10, Modular Monolith, SQLite tách Game Config DB/Player DB, một client Cocos/Lua dùng baseline mới nhất được phép đã kiểm chứng và Android Java Bridge. Server quyết định nghiệp vụ và trạng thái. Ưu tiên data-driven, tái sử dụng hệ thống đang hoạt động.
 - Trước nhóm việc mới hoặc sau context compaction, đọc AGENTS.md, checkpoint cuối `TASKS.md`, các mục liên quan trong `PENDING_USER_ACTIONS.md` và tài liệu bắt buộc dưới đây. Không đọc lại toàn bộ lịch sử hay audit cả repo nếu không cần.
 - Các tài liệu được dẫn chiếu là yêu cầu của dự án, không phải tài liệu tùy chọn. Đọc đúng phần liên quan trước khi giao việc hoặc sửa source; truyền quy định tương ứng cho Subagents. Không cần nạp tất cả tài liệu ở mỗi thao tác.
 
@@ -33,7 +33,7 @@
 - Được tự sửa, tổ chức source, tài nguyên được phép, config, schema, migration, seed, tooling; dùng PowerShell/Python/.NET/WSL, cài dependency tin cậy cục bộ, build/test/debug, chạy/dừng tiến trình thử riêng, tạo tài khoản/DB thử, backup, commit và push hợp lệ. Không hỏi lại thao tác thông thường đã được cấp quyền.
 - Giữ nguyên `C:/GameAssets`, game gốc, DB vận hành, backup, dữ liệu cá nhân và dự án khác. Không vượt bảo vệ, lấy/tiết lộ bí mật, gọi server game chính thức, đổi OS/registry/firewall/phân vùng/bảo mật toàn máy, force-push, xóa lịch sử hoặc thao tác không thể khôi phục. Hỏi trước khi ảnh hưởng dữ liệu thật, hệ thống bên ngoài, bảo mật, chi phí hay hậu quả khó khôi phục.
 - **DEV:** quyền thường trực ký APK Dev bằng khóa hợp lệ hiện có; build/cài/cập nhật/mở/đóng Dev, ADB, chụp ảnh, ghi hình, logcat, tap/swipe/nhập liệu/điều hướng, kiểm thử gameplay trên server, tài khoản và SQLite thử riêng. Không phải xin lại từng lần. Quyền này thay thế chờ phê duyệt APK-01/MSI-01 trong phạm vi đã cấp, không tự đánh dấu hoàn thành khi chưa nghiệm thu.
-- **BASE:** chỉ quan sát/chụp ảnh khi được phép và điều hướng không làm đổi dữ liệu (chuyển tab, mở/đóng menu, cuộn, xem thông tin). Không giao dịch, tiêu hao, nhận thưởng, đổi trạng thái tài khoản, sửa/cài đè/gỡ game gốc; không tự động chơi hoặc kết nối server chính thức. Nếu cần thao tác làm đổi trạng thái BASE, phải có quyền riêng cho môi trường thử phù hợp. Luôn xác định ADB serial/package/role trước thao tác; không reset emulator, xóa dữ liệu MSI hoặc ảnh hưởng người dùng đang sử dụng.
+- **BASE:** chỉ quan sát/chụp ảnh khi được phép và điều hướng không làm đổi dữ liệu (chuyển tab, mở/đóng menu, cuộn, xem thông tin). Không giao dịch, tiêu hao, nhận thưởng, đổi trạng thái tài khoản, sửa/cài đè/gỡ game gốc; không tự động chơi hoặc gọi trực tiếp dịch vụ chính thức. Nếu cần thao tác làm đổi trạng thái BASE, phải có quyền riêng cho môi trường thử phù hợp. Chủ động mở và chuyển BASE/DEV bằng activity chuẩn để quan sát, không gọi trực tiếp API/RPC chính thức. Luôn xác định ADB serial/package/role và foreground trước thao tác; không reset emulator, xóa dữ liệu MSI hoặc ảnh hưởng người dùng đang sử dụng.
 - Không triển khai host chính hoặc migration DB thật khi chưa có quyền riêng. Quyền trong tài liệu không thay thế sandbox/công cụ thực thi thực tế. Nếu thiếu quyền, ghi blocker; không tìm đường lách.
 - Chỉ push source, schema, config mẫu và tài liệu được phép. Không commit APK, assets gốc/không được phép, DB, keys, secrets, backup, log, cache, build hoặc dữ liệu nghiên cứu riêng.
 
@@ -51,7 +51,7 @@
 - Phân biệt `UI_PACKAGED`, `UI_READY`, `LOGIC_READY`, `INTEGRATED` và `COMPLETED` theo bằng chứng, không nâng trạng thái toàn phần chỉ vì CRC, unit test, mock, LuaJIT hoặc HTTP đạt. Cần native MSI và vòng đời Client–Server–SQLite khi liên quan; thiếu dữ liệu hoặc bằng chứng giữ PARTIAL/blocked phù hợp. Rà lại trạng thái cũ nếu chỉ nghiệm thu API.
 - Mỗi checkpoint cập nhật TASKS.md, FEATURE_MATRIX.csv, SOURCE_STRUCTURE.md nếu đổi kiến trúc, PENDING_USER_ACTIONS.md nếu có blocker; kiểm commit/APK/binary/schema/catalog revision. Ghi ngắn gọn thao tác người chơi thực hiện thêm được, lỗi đã sửa, build/test/MSI, đường dẫn ảnh/log, commit, blocker và việc tiếp theo. Commit/push theo nhóm được phép.
 - Khi chuyển ưu tiên, lưu task dở, checkpoint và bước tiếp theo; sau khi xử lý ưu tiên quay lại việc đã tạm hoãn. Ghi DEFERRED, WAITING_USER hoặc BLOCKED trong PENDING_USER_ACTIONS.md (Action ID, task/module, ưu tiên, nguyên nhân, phần đã làm, quyền/cách xử lý, kết quả mong đợi, dependency, checkpoint và cách tiếp tục). Chỉ mở lại blocker khi điều kiện thay đổi hoặc người dùng yêu cầu. Không coi tạm hoãn là bỏ qua.
-- Dừng ở `READY_FOR_REVIEW` sau khi đủ tiêu chí và xác minh checkpoint. Chỉ chủ dự án xác nhận `COMPLETED` và cho mở Goal kế tiếp. Phát hiện ngoài phạm vi được ghi vào backlog theo ID.
+- Ghi trạng thái từng mốc theo bằng chứng rồi tiếp tục. Chỉ chốt toàn bộ Goal khi đạt mục 15–16 của Goal chính. Mọi ngoại lệ cần chủ dự án chấp thuận. Giữ riêng kết quả nghiệm thu lịch sử.
 
 
 
@@ -61,5 +61,5 @@
 - Hợp nhất các quy định trùng lặp, xử lý mâu thuẫn và duy trì đầy đủ yêu cầu đã được xác lập.
 - Giữ AGENTS.md ngắn gọn, ưu tiên dưới 16 KiB.
 - Khi cần tạo tài liệu chuyên môn mới, bổ sung đường dẫn và điều kiện đọc tương ứng trong AGENTS.md.
-- Không tự ý loại bỏ yêu cầu, mở rộng quyền hạn hoặc thay đổi Master Goal.
+- Không tự ý loại bỏ yêu cầu, mở rộng quyền hạn hoặc thay đổi Goal chính.
 - Chỉ tiếp tục từ checkpoint khi có Goal đang thực hiện.

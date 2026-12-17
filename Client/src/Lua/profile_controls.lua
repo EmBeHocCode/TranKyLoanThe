@@ -118,6 +118,7 @@ local function bind(host, layer, layout, profile, options)
             end
         end
         if not stats then return end
+        stats.updatePower(profile)
         local full = limit and profile.execution >= limit
         local remaining = hud.recovery(profile, now)
         if not host.serverProfile and canRecover and last > 0 then
@@ -300,8 +301,8 @@ local function bind(host, layer, layout, profile, options)
             applied = frames.draw(host, portrait, frames.row(profile.head_frame), 0, 0, 100)
         end
         refreshPortrait()
-        hud.numberSprites(panel.root, "VIP", profile.vip, 113, -3, 343)
-        hud.numberSprites(panel:getUIByName("Panel_battle_number"), "battle", profile.fc, 1, 0)
+        local updatePower=hud.bindPower(panel:getUIByName("Image_battleBg"),panel:getUIByName("Panel_battle_number"),
+            panel:getUIByName("Image_vip"),panel.root,113,343)
         for _, row in ipairs({
             {"Label_power_naili", "Label_allPower_naili", "Label_allPowerTime_naili", "Label_max_naili", "Button_add_naili"},
             {"Label_power_rebel", "Label_allPower_rebel", "Label_allPowerTime_rebel", "Label_max_rebel", "Button_add_rebel"},
@@ -311,6 +312,7 @@ local function bind(host, layer, layout, profile, options)
             disableButton(panel:getUIByName(row[5]))
         end
         stats = {
+            updatePower = updatePower,
             power = panel:getUIByName("Label_power"), full = panel:getUIByName("Label_max_tili"),
             timer = panel:getUIByName("Label_allPowerTime"), description = panel:getUIByName("Label_allPower"),
         }

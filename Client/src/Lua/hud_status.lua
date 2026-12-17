@@ -41,7 +41,7 @@ local function numberSprites(panel, prefix, value, x, gap, y)
     return sprites
 end
 
-local function bindDigits(panel, prefix, x, gap)
+local function bindDigits(panel, prefix, x, gap, y)
     local shown, sprites
     return function(value)
         local text = digits(value)
@@ -49,7 +49,7 @@ local function bindDigits(panel, prefix, x, gap)
         if sprites then
             for _, sprite in ipairs(sprites) do sprite:removeFromParentAndCleanup(true) end
         end
-        shown, sprites = text, numberSprites(panel, prefix, text, x, gap)
+        shown, sprites = text, numberSprites(panel, prefix, text, x, gap, y)
     end
 end
 
@@ -95,20 +95,37 @@ local function staminaText(profile)
     return limit and (profile.execution .. "/" .. limit) or tostring(profile.execution)
 end
 
+local function bindPower(background, powerPanel, vipIcon, vipPanel, vipX, vipY)
+    local vip = bindDigits(vipPanel, "VIP", vipX, -3, vipY)
+    local battle = bindDigits(powerPanel, "battle", 1, 0)
+    local pending = Label:create()
+    pending:setAnchorPoint(ccp(0, 0.5))
+    pending:setPosition(ccp(powerPanel:getPositionX(), powerPanel:getPositionY()+powerPanel:getSize().height/2))
+    pending:setFontSize(18)
+    pending:setText(require("scripts/vi_VN").town.pendingPower)
+    pending:setTouchEnabled(false)
+    g.util.addLabelStroke(pending,ccc3(0,0,0))
+    background:addChild(pending)
+    return function(profile)
+        -- Missing values and an explicit zero have different meanings.
+        vipIcon:setVisible(digits(profile.vip)~=nil)
+        pending:setVisible(digits(profile.fc)==nil)
+        vip(profile.vip)
+        -- Only a server team total belongs here. Per-hero components are incomplete.
+        battle(profile.fc)
+    end
+end
+
 local function bind(host, head, resources, profile, hero, config)
     local stroke = g.util.addLabelStroke
     local outline = ccc3(0, 0, 0)
     for _, label in ipairs({"Label_name", "Label_level", "Label_exp_number"}) do
         stroke(head:getUIByName(label), outline)
     end
-    local vip = bindDigits(head:getUIByName("Panel_vip"), "VIP", 2, -3)
-    local battle = bindDigits(head:getUIByName("Panel_battle"), "battle", 1, 0)
-
+    local updatePower=bindPower(head:getUIByName("Image_bg"),head:getUIByName("Panel_battle"),
+        head:getUIByName("Image_vip"),head:getUIByName("Panel_vip"),2)
     local function refresh()
-        -- Image_vip is static. Only a supplied level may add digits beside it.
-        vip(profile.vip)
-        -- Only a server team total belongs here. Per-hero components are incomplete.
-        battle(profile.fc)
+        updatePower(profile)
         local percent = experience(profile, hero)
         head:getUIByName("Label_level"):setText("Lv" .. profile.level)
         head:getUIByName("Label_exp_number"):setText(math.floor(percent) .. "%")
@@ -149,4 +166,4 @@ local function bind(host, head, resources, profile, hero, config)
     return refresh, setEffectsHidden
 end
 
-return {bind = bind, experience = experience, numberSprites = numberSprites, staminaText = staminaText, currency = currency, recovery = recovery}
+return {bind = bind, bindPower = bindPower, experience = experience, numberSprites = numberSprites, staminaText = staminaText, currency = currency, recovery = recovery}

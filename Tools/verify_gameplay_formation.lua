@@ -3071,6 +3071,7 @@ do
     end
     local function view(name)
         local p=layout(name)
+        if name=="UI_bright_book_gift_all" then return p end
         p.root.convertToNodeSpace=identity
         p:getUIByName("CheckBox_tips_btn").addEventListenerCheckBox=noop
         at(p:getUIByName("Panel_bag"),600)
@@ -3093,6 +3094,7 @@ do
     local original=require("scripts/controller")(nil,{g=env,AudioEngine={playEffectByID=noop}})
     local function modules(key)
         local class=original(key)
+        if key=="FashionBrightBookPreviewPanel" then return class end
         if key=="FashionBrightBookPanel" then
             class.addArmature,class.removeArmature=noop,noop
         elseif key=="FashionBrightBookListItem" then
@@ -3132,6 +3134,19 @@ do
     drag(11,180)
     drag(11,570)
     assert(table.concat(drops,"/")=="1,12,89,0/1,12,0,11/1,11,0,0")
+    proxy.getActivateGift=empty
+    panel.events.Button_check()
+    local preview=opened.UI_bright_book_gift_all
+    assert(preview.widgets.Image_bg_1.touch and #preview.widgets.ListView_gift_all_show.children==0)
+    drag("bag",180)
+    panel.back()
+    assert(preview.root.removed and #drops==3)
+    proxy.getActivateGift=function() return {{icon="test"},{icon="test"}} end
+    panel.events.Button_check()
+    preview=opened.UI_bright_book_gift_all
+    assert(#preview.widgets.ListView_gift_all_show.children==2)
+    preview.root.click(preview.root,TOUCH_EVENT_ENDED)
+    assert(preview.root.removed)
     panel.pending=true
     drag("bag",180)
     panel.pending=nil
@@ -3244,4 +3259,63 @@ do
     show({id=9})
     assert(#hints==3 and hints[2]=="Unlock 1" and hints[3]=="Unlock 20")
     Label,CCLabelTTF,RichText,RichElementText=oldLabel,oldTTF,oldRich,oldElement
+end
+
+-- A synthetic quote drives the packaged controller and real widget contract.
+-- No grant or balance is written to a Dev account.
+do
+    local strength=require("scripts/fashion_strength")
+    local manifest=require("scripts/hero_visuals")
+    local models=require("scripts/hero_models")
+    local original,oldStanding,oldRelease,oldFile,oldHash=data.row,models.standing,models.releaseStanding,CCFileUtils,manifest.strengthRevision
+    local raw={strength_item_use="41|0",strength_item_num="3|0",strength_copper_num="25"}
+    local revision=string.rep("a",64)
+    manifest.strengthRevision=revision
+    local profile={revision=4,copper=100,gold=7,wardrobe={strengthLimit=2}}
+    local q={fashionId=9,configRevision=revision,level=1,limit=2,copper="100",revision="4",materialId=41,required=3,cost="25",held="3"}
+    for k,v in pairs({required=2,limit=3,cost="26",materialId=44,level=2,revision="5",copper="75",configRevision="wrong"}) do
+        local bad=setmetatable({[k]=v},{__index=q})
+        assert(not pcall(strength.check,bad,9,1,profile,revision,raw),k)
+    end
+    local record={grow_attr={{11,55}},lihui_id={"7"},strength_gift={{2,19}},name_art_effect="fixture",title_scale=1}
+    local user={sex=1,dress_info={[9]=1}}
+    local reader={getRowById=function() return record end}
+    local env={config={},mainData={userdata=user},baseJsonUI={new=function(_,key) return layout(key) end},panelNameConst={},databaseManager={
+        affixReader={getName=function() return "Attack" end},
+        herogiftReader={getRowById=function() return {name="gift",des="description"} end}}}
+    local sends,blocked,closed,released=0,0,0,0
+    env.moduleManager={open=function(key) assert(key=="bagGuidePanel");blocked=blocked+1 end}
+    env.alertSuspend={showAlert=function() blocked=blocked+1 end}
+    local modules=require("scripts/controller")({["ui.UIEffectUtil"]={playArmature=function(_,_,_,_,_,parent)
+        local node=widget();parent:addNode(node);return node end}},
+        {g=env,CCPoint=ccp,CCSize=CCSizeMake,lang=function() return "unlock %s" end})
+    data.row=function(db)
+        if db=="fashion" then return raw end
+        assert(db=="item_normal")
+        return {small_pic="item/stone",name="stone",quality="4"}
+    end
+    CCFileUtils={sharedFileUtils=function() return {fullPathForFilename=function() return "test" end} end}
+    models.standing=function() return widget(),"portrait" end
+    models.releaseStanding=function() released=released+1 end
+    local function open()
+        return strength.open({log=function() end},layout,modules,env,user,reader,profile,q,
+            function() return true end,function() closed=closed+1 end,
+            function(_,quote) assert(quote==q);sends=sends+1 end,function() blocked=blocked+1 end)
+    end
+    local view=open()
+    assert(view.widgets.Label_levelBefore.text==1 and view.widgets.Label_levelAfter.text==2)
+    assert(view.widgets.Label_attr1.text==0 and view.widgets.Label_attrNew1.text==55)
+    assert(view.widgets.Label_num1.text=="3/3" and not view.widgets.Image_item2.visible)
+    view.events.Button_strength()
+    view.events.Button_strength_auto()
+    view.events.Button_exit()
+    view.release();view.release()
+    assert(sends==1 and blocked==1 and closed==1 and released==1 and user.dress_info[9]==1)
+    q.held,q.reason="2","insufficient_materials"
+    view=open();view.events.Button_strength();view.release()
+    assert(sends==1 and blocked==2)
+    q.level,user.dress_info[9],q.reason=2,2,"strength_limit"
+    view=open();view.events.Button_strength();view.release()
+    assert(view.widgets.Label_max.visible and not view.widgets.Image_itemBg.visible and sends==1 and blocked==3)
+    data.row,models.standing,models.releaseStanding,CCFileUtils,manifest.strengthRevision=original,oldStanding,oldRelease,oldFile,oldHash
 end

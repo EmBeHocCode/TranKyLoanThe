@@ -72,7 +72,7 @@ return function(host,layout,profile,context,current,close,message,refreshAppeara
             " strength limit "..profile.wardrobe.strengthLimit.." revision "..rights.revision:sub(1,8)) end
     end
     local reader=catalog(look.sex)
-    local session,bookPanel,bookChanged,giftPanel
+    local session,bookPanel,bookChanged,giftPanel,strengthPanel
     if rights and rights.bookEffects and context.gate(186)==true and type(profile.wardrobe.brightBook)=="table" then
         local ok,value=pcall(function()
             return require("scripts/bright_book").bind(host,layout,user,reader,
@@ -142,12 +142,23 @@ return function(host,layout,profile,context,current,close,message,refreshAppeara
         giftPanel=nil
         root:removeFromParentAndCleanup(true)
     end
+    local function closeStrength()
+        if not strengthPanel then return end
+        local child=strengthPanel
+        strengthPanel=nil
+        child.root:removeFromParentAndCleanup(true)
+        child.release()
+        panel.root:setVisible(true)
+    end
     panel.back=function()
+        if panel.pending then return end
+        if strengthPanel then return closeStrength() end
         if giftPanel then return closeGift() end
         if bookPanel then return bookPanel.back() end
         state:close()
     end
     panel.onDismiss=function()
+        closeStrength()
         closeGift()
         dismissBook()
         state:removeHeroSound(); state:removeHeroView(); state:removeTime()
@@ -197,10 +208,70 @@ return function(host,layout,profile,context,current,close,message,refreshAppeara
         message(outfit.name.." · Chỉ xem thử. Chưa đồng bộ "..route..".")
     end
     -- Run the original level, ownership and worn-slot checks first. The
-    -- enhancement panel and paid rebirth still need verified settlement.
+    -- server checks the price again inside the same transaction as the debit.
     env.openSwitchConst={NODE_67=67}
     env.mainData.openSwitchData={isAlreadyOpen=function(_,node) return context.gate(node)==true end}
     env.alertSuspend={showAlert=function(_,text) if current(panel) then message(text) end end}
+    local function strengthActive(child)
+        return child and current(panel) and strengthPanel==child and not panel.pending and not host.loading.busy()
+    end
+    local function submitStrength(child,q)
+        if not strengthActive(child) or context.gate(67)~=true then return end
+        panel.pending=true
+        local function failed()
+            if not current(panel) or strengthPanel~=child then return end
+            panel.pending=nil
+            closeStrength()
+            message("Chưa xác nhận cường hóa. Hãy mở lại Đội Hình để đồng bộ.")
+        end
+        host.request("beginFashionStrength",{q.fashionId,q.level,q.revision,q.configRevision},
+            "(IILjava/lang/String;Ljava/lang/String;)Z",function(status)
+                if not current(panel) or strengthPanel~=child then return end
+                if status~="ok" then return failed() end
+                local ok=pcall(function()
+                    assert(syncProfile() and tonumber(profile.revision)==tonumber(q.revision)+1)
+                    local updated=assert(models.wardrobe(profile,look))
+                    assert(updated.levels[q.fashionId]==q.level+1)
+                    assert(tonumber(profile.copper)==tonumber(q.copper)-tonumber(q.cost))
+                end)
+                if not ok then return failed() end
+                panel.pending=nil
+                closeStrength()
+                if not refreshAppearance() then
+                    close(panel)
+                    return message("Server đã lưu cấp mới. Hãy mở lại Đội Hình để đồng bộ.")
+                end
+                message("Thời Trang đã lên cấp "..(q.level+1)..".")
+            end,failed)
+    end
+    local function openStrength(id)
+        if panel.pending or strengthPanel or host.loading.busy() or not syncProfile or not refreshAppearance then return end
+        panel.pending=true
+        local function failed()
+            if not current(panel) then return end
+            panel.pending=nil
+            message("Chưa đọc được chi phí cường hóa của bộ này. Không trừ vật liệu.")
+        end
+        host.request("beginFashionCost",{id},"(I)Z",function(status)
+            if not current(panel) then return end
+            if status~="ok" or state.current_id~=id then return failed() end
+            local ok,child=pcall(function()
+                local q=(cjson or require("cjson")).decode(host.bridge("fashionQuote",{},"()Ljava/lang/String;"))
+                assert(q.fashionId==id)
+                return require("scripts/fashion_strength").open(host,layout,modules,env,user,reader,profile,q,
+                    strengthActive,closeStrength,submitStrength,message)
+            end)
+            if not ok then
+                host.log("Fashion strength unavailable: "..tostring(child))
+                return failed()
+            end
+            panel.pending=nil
+            strengthPanel=child
+            parent:addChild(child.root,21)
+            state:removeHeroSound()
+            panel.root:setVisible(false)
+        end,failed)
+    end
     local function openGift(args)
         local gifts=reader:getRowById(args.id).strength_gift
         if #gifts==0 then return message("Bộ này không có thiên phú cường hóa.") end
@@ -245,7 +316,11 @@ return function(host,layout,profile,context,current,close,message,refreshAppeara
             end
             return
         end
-        if current(panel) then message("Chưa đồng bộ chi phí cường hóa. Không trừ vật liệu.") end
+        if name=="fashionStrengthPanel" and current(panel) then return openStrength(args) end
+        if name=="bagGuidePanel" and strengthActive(strengthPanel) then
+            return message(args.type=="res" and "Không đủ bạc để cường hóa." or "Không đủ đá cường hóa Thời Trang.")
+        end
+        unsupported()
     end}
     function state:onButtonStrength()
         if not current(panel) or panel.pending or not user.dress_info[self.current_id] then return end

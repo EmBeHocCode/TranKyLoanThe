@@ -37,7 +37,7 @@ LAYOUTS = (
     "UI_armAndTreasure_strength", "UI_armAtt_cell", "UI_armAndTreasure_mainItem",
     "UI_armAndTreasure_strength_0",
     "UI_Tips_ArmStrengthCell", "UI_Tips_ArmDesCell",
-    "UI_fashion_handbook_gift", "UI_current_introduction", "UI_bright_book_bg", "UI_bright_book_cell", "UI_bright_book_item",
+    "UI_fashion_handbook_gift", "UI_fashion_strength", "UI_current_source", "UI_current_introduction", "UI_bright_book_bg", "UI_bright_book_cell", "UI_bright_book_item",
     "UI_bright_book_attr_info_cell", "UI_bright_book_attr_tips", "UI_bright_book_line_cell",
     "UI_bright_book_slot_cell", "UI_bright_book_gift_all", "UI_bright_book_gift_all_cell",
     "UI_bright_book_gift_info_cell", "UI_bright_book_unlock_gift",
@@ -792,13 +792,13 @@ def verify(apk, assets, skill_fixture=None):
         assert guide_icons
         for icon in guide_icons:
             assert archive.read(icon) == (assets / "exported" / icon[len("assets/"):]).read_bytes()
-        lua_files.extend(["content_manifest","content_assets","hero_models","hero_visuals","town_formation","hero_visibility","fashion_view","bright_book","introduction"])
+        lua_files.extend(["content_manifest","content_assets","hero_models","hero_visuals","town_formation","hero_visibility","fashion_view","fashion_strength","bright_book","introduction"])
         for path in ("jsonUI/publicSource/big/public_big_mingjian_zuo.pvr.ccz", "database/brightBook.db"):
             assert archive.read("assets/res/"+path)==(assets/"assets/res"/path).read_bytes(),path
         for number in range(1,8):
             path=f"gameImage/icon/bright_book/line_num{number}.png"
             assert archive.read("assets/res/"+path)==(assets/"exported/res"/path).read_bytes(),path
-        for key in ("Util","shaders","IntroductionPanel","FashionGiftPanel","FashionBrightUnlockGiftPanel","FashionBrightBookData","FashionBrightBookProxy","FashionBrightBookPanel",
+        for key in ("Util","shaders","IntroductionPanel","FashionGiftPanel","FashionStrengthPanel","ResourcesFreeCombineUI","ResourcesCell","FashionBrightUnlockGiftPanel","FashionBrightBookData","FashionBrightBookProxy","FashionBrightBookPanel",
                     "FashionBrightBookLineCell","FashionBrightBookSlotItem","SlotDTO","LineDTO","BagItemDTO","GiftDTO"):
             assert "assets/scripts/controllers/"+key+".lua" in entries,key
         links=json.loads(archive.read("assets/layout-frames.json"))

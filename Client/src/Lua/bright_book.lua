@@ -447,7 +447,10 @@ local function open(host,layout,user,session,current,close,message,change,startP
     local check=field("CheckBox_tips_btn")
     check:setSelectedState(not proxy.isShowEquipped)
     check:addEventListenerCheckBox(guard(function(_,event)
-        if proxy.isShowAttrPanel then return end
+        if proxy.isShowAttrPanel or touching then
+            check:setSelectedState(not proxy.isShowEquipped)
+            return
+        end
         proxy.isShowEquipped=event~=CHECKBOX_STATE_EVENT_SELECTED
         renderBag()
         host.log("Bright Book show equipped "..tostring(proxy.isShowEquipped))
@@ -486,15 +489,23 @@ local function open(host,layout,user,session,current,close,message,change,startP
             message("Chưa đọc được hướng dẫn Minh Giám.")
         end
     end),Button_check=guard(function()
-        local gifts=proxy:getActivateGift()
-        if #gifts==0 then return message("Chưa kích hoạt thiên phú Minh Giám nào.") end
+        if touching then return end
+        -- The stock preview opens even when the active gift list is empty.
+        -- Capture interior touches so scrolling or a tap in the frame never
+        -- triggers the outside-close handler or falls through to a slot.
         local preview=layout("UI_bright_book_gift_all")
         local listView=preview:getUIByName("ListView_gift_all_show")
-        for i,entry in ipairs(gifts) do
-            local c=cell("PreviewCell")
-            c:setData(entry,i)
-            listView:pushBackCustomItem(c.root)
+        preview:getUIByName("Image_bg_1"):setTouchEnabled(true)
+        local adapter={}
+        function adapter:resetData(gifts)
+            for i,entry in ipairs(gifts) do
+                checkIcon(entry.icon)
+                local c=cell("PreviewCell")
+                c:setData(entry,i)
+                listView:pushBackCustomItem(c.root)
+            end
         end
+        modules("FashionBrightBookPreviewPanel").setData({proxy=proxy,_listViewAdapter=adapter,tabId=tabIndex})
         preview.root:setTouchEnabled(true)
         preview.root:addTouchEventListener(function(_,event)
             if event==TOUCH_EVENT_ENDED and current(panel) and popup==preview then panel.back() end

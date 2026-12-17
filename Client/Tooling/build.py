@@ -166,6 +166,9 @@ CONTROLLERS = (
     "game.modules.main.town.MainTown",
     "game.modules.fashion.FashionPanel",
     "game.modules.fashion.FashionGiftPanel",
+    "game.modules.fashion.FashionStrengthPanel",
+    "game.modules.uiModule.ResourcesFreeCombineUI",
+    "game.modules.uiModule.resourcesUI.ResourcesCell",
     "game.modules.fashion.FashionItem",
     "game.modules.fashion.FashionProxy",
     "game.modules.uiModule.IntroductionPanel",
@@ -523,7 +526,9 @@ def appearance_revisions(reader, digest):
     projection=content.default_fashion(reader,digest) if reader else {}
     source=projection.get("wardrobe")
     if not source:
-        return "",""
+        return "","",""
+    strength=projection.get("fashionStrength")
+    strength_hash=hashlib.sha256(content.canonical(strength).encode()).hexdigest() if strength else ""
     book=projection.get("brightBook")
     book_hash=hashlib.sha256(content.canonical(book).encode()).hexdigest() if book else ""
     # Match the server's typed property order, independent of JSON key order in the export.
@@ -533,7 +538,7 @@ def appearance_revisions(reader, digest):
                          for r in sorted(source["defaults"],key=lambda x:x["maleTemplateId"])],
                LevelFactor=source["levelFactor"],
                Outfits=[fields(r,("id","builtIn","seconds","canStrengthen")) for r in source["outfits"]])
-    return hashlib.sha256(json.dumps(rules,separators=(",",":")).encode()).hexdigest(),book_hash
+    return hashlib.sha256(json.dumps(rules,separators=(",",":")).encode()).hexdigest(),book_hash,strength_hash
 
 
 def appearance_resources(reader, digest):
@@ -623,7 +628,7 @@ def appearance_resources(reader, digest):
 
 
 def stage_assets(archive, probe_rules=False, pack=None, revision="", skill_reader=False, opponent_reader=False,
-                 appearance=None, wardrobe_hash="", book_hash=""):
+                 appearance=None, wardrobe_hash="", book_hash="", strength_hash=""):
     main = LUA / "entry.lua"
     for name in ("main.lua", "scripts/main.lua"):
         archive.writestr(f"assets/{name}", main.read_bytes().replace(b"\r\n",b"\n"))
@@ -655,7 +660,7 @@ def stage_assets(archive, probe_rules=False, pack=None, revision="", skill_reade
                 badges[path.stem]=True
     archive.writestr("assets/hero-models.json",content.canonical(
         {"models":models,"pending":pending,"badges":sorted(badges)}),compress_type=zipfile.ZIP_DEFLATED)
-    archive.writestr("assets/scripts/hero_visuals.lua",'return {wardrobeRevision="'+wardrobe_hash+'",brightBookRevision="'+book_hash+'",models={'+",".join(
+    archive.writestr("assets/scripts/hero_visuals.lua",'return {wardrobeRevision="'+wardrobe_hash+'",brightBookRevision="'+book_hash+'",strengthRevision="'+strength_hash+'",models={'+",".join(
         f'["{name}"]=true' for name in sorted(models))+"},badges={"+",".join(
         f'["{name}"]=true' for name in sorted(badges))+"}}\n",compress_type=zipfile.ZIP_DEFLATED)
     print(f"Hero motion groups: {len(models)} packaged, {len(pending)} pending, {len(badges)} badges")
@@ -787,7 +792,7 @@ def build(destination, abi, server_url=DEFAULT_ENDPOINT, server_ca=None, probe_r
           ui_preview_report=None, unsigned_only=False, content_pack=None, skill_reader=False, opponent_reader=False,
           appearance_reader=None, appearance_sha256=None):
     appearance=appearance_resources(appearance_reader,appearance_sha256)
-    wardrobe_hash,book_hash=appearance_revisions(appearance_reader,appearance_sha256)
+    wardrobe_hash,book_hash,strength_hash=appearance_revisions(appearance_reader,appearance_sha256)
     pack,revision=content.verified(content_pack) if content_pack else (None,"")
     if pack and (ui_preview_report or (pack["origin"]=="fixture" and not unsigned_only)):
         raise ValueError("Use the main client. Fixture builds must remain unsigned.")
@@ -855,7 +860,7 @@ def build(destination, abi, server_url=DEFAULT_ENDPOINT, server_ca=None, probe_r
                 write_archive(apk, entries, files)
                 print(json.dumps(write_report(ui_preview_report, entries, files)))
             else:
-                stage_assets(apk, probe_rules, pack, revision, skill_reader, opponent_reader, appearance, wardrobe_hash, book_hash)
+                stage_assets(apk, probe_rules, pack, revision, skill_reader, opponent_reader, appearance, wardrobe_hash, book_hash, strength_hash)
         aligned = work / "aligned.apk"
         run(tools / "zipalign.exe", "4", unsigned, aligned)
         artifact = aligned

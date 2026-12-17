@@ -36,6 +36,8 @@ final class LocalServer {
     private String assets;
     private String level;
     private String evolution;
+    private static final String FASHION_STRENGTH=PROFILE+"/fashion/strength";
+    private String fashionCost;
     private String reinforcement;
     private String refinement;
     private static final String REFINEMENT="/api/local-dev/v1/equipment/refinement";
@@ -442,6 +444,38 @@ final class LocalServer {
         return new Result("ok",null,readProfile(session));
     }
 
+    synchronized String fashionQuote() { return fashionCost; }
+
+    synchronized boolean readFashionCost(int id) {
+        String session=bearer, snapshot=profile;
+        if (session==null || snapshot==null || id<1) return false;
+        return begin(() -> {
+            JSONObject quote=request("GET",FASHION_STRENGTH+"?fashionId="+id,session,null);
+            if (quote.getInt("fashionId")!=id || quote.getLong("revision")!=new JSONObject(snapshot).getLong("revision"))
+                throw new RequestFailure("stale_profile");
+            for (String key : new String[]{"revision","held","copper","cost"})
+                quote.put(key,Long.toString(quote.getLong(key)));
+            Result result=new Result("ok",null,null);
+            result.fashionCost=quote.toString();
+            return result;
+        });
+    }
+
+    synchronized boolean strengthenFashion(int id, int level, String revision, String config) {
+        String session=bearer, snapshot=profile, cached=fashionCost;
+        if (session==null || snapshot==null || cached==null || id<1 || level<1 || revision==null || config==null)
+            return false;
+        return begin(() -> {
+            JSONObject quote=new JSONObject(cached);
+            long version=new JSONObject(snapshot).getLong("revision");
+            if (quote.getInt("fashionId")!=id || quote.getInt("level")!=level || !quote.isNull("reason") ||
+                    !revision.equals(Long.toString(version)) || quote.getLong("revision")!=version ||
+                    !config.equals(quote.getString("configRevision"))) throw new RequestFailure("stale_profile");
+            return mutate(session,FASHION_STRENGTH,new JSONObject().put("fashionId",id).put("level",level)
+                    .put("revision",version).put("configRevision",config));
+        });
+    }
+
     private static int bookOutfit(JSONArray slots, int page, int slot) throws JSONException {
         for (int i=0; i<slots.length(); i++) {
             JSONObject row=slots.getJSONObject(i);
@@ -630,6 +664,7 @@ final class LocalServer {
             if (result.level != null) level = result.level;
             if (result.growth != null) growth = result.growth;
             if (result.campaign != null) campaign = result.campaign;
+            fashionCost=result.fashionCost;
             recruitment=result.recruitment;
             if (result.evolution != null) evolution = result.evolution;
             if (result.reinforcement != null) reinforcement = result.reinforcement;
@@ -661,6 +696,7 @@ final class LocalServer {
         refinement = null;
         if (pending != null) pending.cancel(true);
         recruitment=null;
+        fashionCost=null;
         pending = null;
         if (ending != null) {
             worker.submit(() -> {
@@ -784,6 +820,7 @@ final class LocalServer {
         String campaign;
         String recruitment;
         String evolution;
+        String fashionCost;
         String reinforcement;
         String refinement;
 

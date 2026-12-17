@@ -169,7 +169,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
     assets = require("scripts/owned_assets")(host, controller, layout, open, close, notify, unavailable,
         function(panel) return panel == openPanel end, sync, profile, profileOptions.config, jump)
 
-    heroShop=require("scripts/hero_shop")(host,layout,profile,notify,function() return openPanel end)
+    heroShop=require("scripts/hero_shop")(host,layout,profile,notify,function() return openPanel end,sync)
     local function showHeroes(roster,reopenFragments)
         local panel = open("UI_Bag_heroPanel")
         panel.heroRoster=roster

@@ -64,6 +64,17 @@ return function(host,layout,parentRoot,profile,config,active,notify,close,roster
     if ok then
         host.log(("Hero shop catalogue: heroes=%d fragments=%d items=%d"):format(
             #catalog.heroes,#catalog.fragments,#catalog.items))
+        -- Only public template IDs. Never log the player's inventory or selection.
+        local treasure={}
+        for _,row in ipairs(catalog.items) do
+            if row.fragmentIcon and row.id>400000000 and row.id<=500000000 then
+                treasure[#treasure+1]=row.id
+            end
+        end
+        if #treasure>0 then
+            table.sort(treasure)
+            host.log("Hero shop treasure templates: "..table.concat(treasure,","))
+        end
     end
     local fragments={}
     for _,row in ipairs(catalog.fragments or {}) do fragments[row.id]=true end

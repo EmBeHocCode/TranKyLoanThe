@@ -1196,11 +1196,16 @@ def verify_hero_branches(sources, layouts):
         local bind=require("scripts/hero_shop_owned")
         profile.uid,profile.utid="91",501
         local hero={kind="heroes",id=501}
+        stock.items["400181001"]={owned="7",held="3"}
         local lookup=bind(stock,profile,roster)
         assert(lookup(hero)=="1" and lookup({kind="heroes",id=502})=="0")
         assert(lookup({kind="fragments",id=50001})=="7/10")
         assert(lookup({kind="items",id=10001})=="9007199254740993")
         assert(lookup({kind="items",id=10002})=="0" and lookup({kind="items",id=100001})==nil)
+        assert(lookup({kind="items",id=400181001,fragmentIcon=true})=="7")
+        assert(lookup({kind="items",id=400181002,fragmentIcon=true})==nil)
+        assert(lookup({kind="items",id=400181001})==nil)
+        assert(lookup({kind="items",id=400000000,fragmentIcon=true})==nil)
         assert(lookup({kind="fragments",id=50002})==nil)
         profile.uid="92";assert(lookup(hero)==nil)
         profile.uid,profile.revision="91","43"
@@ -1259,12 +1264,90 @@ def verify_hero_branches(sources, layouts):
             assert(cells()[1].widgets.Label_own.text==vi.unknown)
         end
         assert(reads==3 and not pending and shop.dismiss(true))
+        -- A profile tick can invalidate the bag's roster while the shop stays
+        -- open. Only the two authenticated read methods may run here.
+        local function checkShopRefresh(mode)
+            local synced,bridged,requestsMade=0,0,{}
+            local fresh={heroes={{id=main.id,isMain=true,slot=1,templateId=501,prototypeId=501,
+                level=20,evolveStep=0,attributes={ownerRevision="43"}}}}
+            local old=opened.UI_Shop_shortcutBuy_choose
+            local function sync()
+                synced=synced+1
+                assert(synced==1 and profile.uid=="91" and not pending)
+                profile.revision="43"
+                return true
+            end
+            local current=require("scripts/hero_shop")(host,layout,profile,notify,function() return parent end,sync)
+            local materialsFirst=mode=="twice" or mode=="newer"
+            profile.uid,profile.revision,stock.revision="91",materialsFirst and "42" or "43","43"
+            -- RosterView from the live bridge may carry ownerRevision only
+            -- on the entries, not on the enclosing object.
+            parent.heroRoster={heroes={main}}
+            host.request=function(method,args,sig,done)
+                assert(not pending and #requestsMade<3,mode)
+                if method=="beginFormationRead" then
+                    assert(#args==0 and sig=="()Z")
+                else
+                    assert(method=="beginShopMaterialsRead" and #args==1 and args[1]==main.id)
+                    assert(sig=="(Ljava/lang/String;)Z")
+                end
+                requestsMade[#requestsMade+1]=method
+                pending=done
+            end
+            host.bridge=function(method,args,sig)
+                assert(#args==0 and sig=="()Ljava/lang/String;" and current.active())
+                bridged=bridged+1
+                if method=="roster" then return fresh end
+                assert(method=="shopMaterials")
+                return stock
+            end
+            local function complete(method,status)
+                assert(requestsMade[#requestsMade]==method,mode)
+                local done=assert(pending)
+                pending=nil
+                done(status or "ok")
+            end
+            assert(current.open(3,active))
+            local tap=opened.UI_Shop_Panel.events.Button_shortcutBuy
+            tap();tap()
+            assert(#requestsMade==1 and opened.UI_Shop_shortcutBuy_choose==old)
+            if materialsFirst then complete("beginShopMaterialsRead",mode=="twice" and "stale_profile" or "ok") end
+            if mode=="back" then assert(current.dismiss(true))
+            elseif mode=="account" then profile.uid="92"
+            elseif mode=="replaced" then parent.heroRoster=fresh end
+            complete("beginFormationRead")
+            if mode=="back" or mode=="account" or mode=="replaced" then
+                assert(#requestsMade==1 and not pending and synced==0 and bridged==0)
+                assert(opened.UI_Shop_shortcutBuy_choose==old)
+            else
+                assert(synced==1 and parent.heroRoster==fresh and opened.UI_Shop_shortcutBuy_choose==old)
+                if mode=="late" then assert(current.dismiss(true)) end
+                complete("beginShopMaterialsRead",mode=="twice" and "stale_profile" or "ok")
+                assert(not pending and #requestsMade==(materialsFirst and 3 or 2))
+                if mode=="late" then
+                    assert(bridged==1 and opened.UI_Shop_shortcutBuy_choose==old)
+                else
+                    dialog=opened.UI_Shop_shortcutBuy_choose
+                    assert(dialog~=old and not dialog.root.removed)
+                    ui=dialog.widgets
+                    assert(cells()[1].widgets.Label_own.text==(mode=="twice" and vi.unknown or "1"))
+                    press(ui.Button_tag2)
+                    assert(cells()[1].widgets.Label_own.text==(mode=="twice" and vi.unknown or "7/10"))
+                    press(cells()[1]);dialog.events.Button_buy()
+                    assert(not pending and profile.gold==0 and stock.items["50001"].owned=="7")
+                end
+            end
+            if current.active() then assert(current.dismiss(true)) end
+        end
+        for _,mode in ipairs({"refresh","back","account","replaced","late","twice","newer"}) do
+            checkShopRefresh(mode)
+        end
         redirect=true
         host.log=function(s) assert(s:find("redirect")) end
         assert(not shop.open(3,active) and not shop.active())
     end
     """)
-    print("Hero adapters: sweep, aura, refinery menu, recycle sale, shop gates, quick selection, owned counts, limits and back passed (synthetic LuaJIT widgets)")
+    print("Hero adapters: sweep, aura, refinery menu, recycle sale, shop gates, quick selection, owned counts, bounded roster refresh, limits and back passed (synthetic LuaJIT widgets)")
 
 
 def verify(apk, assets, skill_fixture=None):

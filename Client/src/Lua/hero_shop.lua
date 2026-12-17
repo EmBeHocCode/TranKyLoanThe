@@ -30,7 +30,26 @@ local function picture(modules,id)
     return info
 end
 
-return function(host,layout,profile,notify,currentPanel)
+-- GET /roster and a profile energy tick can settle the owner's clock
+-- independently. A roster may carry its revision only on hero attributes.
+local function rosterState(roster,revision,utid)
+    if type(roster)~="table" or type(roster.heroes)~="table" then return end
+    local mainId
+    local stale=roster.revision~=nil and tostring(roster.revision)~=tostring(revision)
+    for _,hero in ipairs(roster.heroes) do
+        if type(hero)~="table" then return end
+        if hero.attributes~=nil and (type(hero.attributes)~="table" or
+                hero.attributes.ownerRevision~=tostring(revision)) then stale=true end
+        if hero.isMain==true then
+            if mainId or type(hero.id)~="string" or not hero.id:match("^[1-9]%d*$")
+                or hero.templateId~=utid then return end
+            mainId=hero.id
+        end
+    end
+    return mainId,stale
+end
+
+return function(host,layout,profile,notify,currentPanel,sync)
     local modal
     local constants=controller()("ShopConst")
     local function accepts(id) return id==constants.SHOP_TYPE_SOUL end
@@ -103,14 +122,28 @@ return function(host,layout,profile,notify,currentPanel)
             if not live() or not self.bt_quickBuy:isVisible() then return end
             if shop.if_refresh~=1 then return blocked() end
             if m.pending or (host.loading and host.loading.busy and host.loading.busy()) then return end
-            local view,roster,owner,revision=nil,parent.heroRoster,profile.uid,profile.revision
+            local view,roster,owner,revision,utid=nil,parent.heroRoster,profile.uid,profile.revision,profile.utid
             local function active() return modal==m and view~=nil and m.quick==view and currentPanel()==parent end
-            local ticket={}
-            m.pending=ticket
+            local function current()
+                return live() and profile.uid==owner and profile.utid==utid and parent.heroRoster==roster
+            end
+            local function request(method,args,signature,done)
+                local ticket={}
+                m.pending=ticket
+                local function finish(status)
+                    if m.pending~=ticket then return end
+                    m.pending=nil
+                    if current() and profile.revision==revision then done(status) end
+                end
+                host.request(method,args,signature,finish,function() finish(nil) end)
+            end
+            local function payload(name)
+                local raw=host.bridge(name,{},"()Ljava/lang/String;")
+                local ok,value=pcall((cjson or require("cjson")).decode,raw)
+                if ok and type(value)=="table" then return value end
+            end
             local function present(snapshot)
-                if m.pending~=ticket then return end
-                m.pending=nil
-                if not live() or profile.uid~=owner or profile.revision~=revision or parent.heroRoster~=roster then return end
+                if not current() or profile.revision~=revision then return end
                 local ok,result=pcall(require("scripts/hero_shop_quick"),host,layout,m.root,profile,shop,
                     active,notify,function() if active() then dismiss() end end,roster,snapshot)
                 if ok then
@@ -121,23 +154,35 @@ return function(host,layout,profile,notify,currentPanel)
                     message(vi.quickBuy.missing)
                 end
             end
-            local mainId
-            for _,hero in ipairs(roster and roster.heroes or {}) do
-                if hero.isMain==true then
-                    if mainId then return present() end
-                    mainId=hero.id
-                end
-            end
+            local mainId,stale=rosterState(roster,revision,utid)
             if not owner or not revision or not mainId then return present() end
-            host.request("beginShopMaterialsRead",{mainId},"(Ljava/lang/String;)Z",function(status)
-                local snapshot
-                if status=="ok" then
-                    local raw=host.bridge("shopMaterials",{},"()Ljava/lang/String;")
-                    local ok,value=pcall((cjson or require("cjson")).decode,raw)
-                    if ok then snapshot=value end
-                end
-                present(snapshot)
-            end,function() present() end)
+            local readMaterials,refreshed
+            local function refresh()
+                if refreshed or not sync then return present() end
+                refreshed=true
+                -- One coherent profile + roster read, never relabel old rows.
+                request("beginFormationRead",{},"()Z",function(status)
+                    if status~="ok" then return present() end
+                    local fresh=payload("roster")
+                    if not fresh or not sync() then return present() end
+                    if not current() or not profile.revision then return end
+                    revision=profile.revision
+                    local id,mismatch=rosterState(fresh,revision,utid)
+                    if id~=mainId or mismatch then return present() end
+                    parent.heroRoster,roster=fresh,fresh
+                    if host.log then host.log("Hero shop roster synchronized") end
+                    readMaterials()
+                end)
+            end
+            readMaterials=function()
+                request("beginShopMaterialsRead",{mainId},"(Ljava/lang/String;)Z",function(status)
+                    if status=="stale_profile" then return refresh() end
+                    local stock=status=="ok" and payload("shopMaterials") or nil
+                    if stock and stock.revision~=tostring(revision) then return refresh() end
+                    present(stock)
+                end)
+            end
+            if stale then refresh() else readMaterials() end
         end
         local multi=shop.if_refresh==1 and multiLevel~=nil and profile.level>=multiLevel
         function m:_select()

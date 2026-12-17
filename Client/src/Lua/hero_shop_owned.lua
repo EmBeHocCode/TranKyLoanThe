@@ -74,6 +74,14 @@ local function bind(snapshot,profile,roster)
             end
             return (items[id] or "0").."/"..needs[id]
         end
+        -- ItemFactory / TreasureFragmentInfoReader. The shop catalog sets
+        -- fragmentIcon after resolving item_treasure_fragment. BagData counts
+        -- these by template, without the hero-fragment recipe denominator.
+        -- V4 can report observed stacks + lots, but does not yet cover the
+        -- complete treasure bag. An absent balance must stay unknown.
+        if row.kind=="items" and row.fragmentIcon==true and id>400000000 and id<=500000000 then
+            return items[id]
+        end
         -- Equipment instances and other specialised inventories are not
         -- represented by the material endpoint. Missing is not zero there.
         if row.kind=="items" and (data.itemTable(id) or id>3100000 and id<=3200000) then

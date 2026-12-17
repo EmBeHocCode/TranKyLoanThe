@@ -135,13 +135,13 @@ Chỉ đánh dấu mục có bằng chứng đúng phiên bản. Theo dõi riên
 
 | Theo dõi | Ghi nhận |
 |---|---|
-| Trạng thái | `NOT_STARTED` · Bắt đầu — · Hoàn thành — |
+| Trạng thái | `PARTIAL` · Bắt đầu 18/12/2026 · Hoàn thành — |
 | TASKS | VI.1d–f, IX.5, XII.3–4, XII.15, A3.2 |
 | Đã làm trước Goal | QA54 gói 2 đã mở Mảnh Tướng trống, tới chương 1001 và quay về đúng tab. |
-| Còn lại | Đạt vòng kiếm đủ mảnh, ghép tướng, xếp đội và cập nhật LC. |
+| Còn lại | Tự kiếm đủ mảnh, kiểm giới hạn ghép, thay/rút và đối chiếu LC sau khi xếp đội. |
 | Giới hạn | Cần nguồn mảnh và ô hợp lệ. Điều hướng thành công chưa chứng minh vật phẩm rơi. |
-| Kiểm chứng | Chưa đánh giá các tiêu chí bên dưới. Chưa có kết quả build, test hay MSI riêng của G06. |
-| Git và GitHub | Chưa có checkpoint, SHA hay bản đẩy riêng của G06. |
+| Kiểm chứng | MSI QA 12, DB sao 5197. Cấp thử 10 mảnh 50001, ghép một Đinh Nguyên, đặt ô 2, bố trận ô 6. Restart app và server giữ nguyên revision 9, một biên nhận ghép và Main ô 5. Bằng chứng trong TASKS.md và frag-restored.json. |
+| Git và GitHub | Source QA 12 `4415d34` đã đối chiếu origin/main. Chưa nghiệm thu toàn nhánh. |
 | Chủ dự án | Chưa nghiệm thu. |
 | Kế tiếp | G07 cần G06 được nghiệm thu, tài khoản có tướng và nguồn tài nguyên. |
 

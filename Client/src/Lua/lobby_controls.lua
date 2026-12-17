@@ -106,6 +106,11 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
             end)
             if not ok or not look then return false end
         end
+        if profile.wardrobe and not value.wardrobe then return false end
+        if profile.wardrobe and value.wardrobe.serverTime==profile.wardrobe.serverTime then
+            value.wardrobe.observedAt=profile.wardrobe.observedAt
+        end
+        profile.wardrobe=value.wardrobe
         profile.defaultAppearance=value.defaultAppearance
         profile.levelUnlocks=value.levelUnlocks
         for key, field in pairs(value) do profile[key] = field end
@@ -212,7 +217,13 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
     end
 
     formation = require("scripts/formation_controls")(
-        host, open, layout, close, profile, avatarPath, notify, unavailable, sync, jump)
+        host, open, layout, close, profile, avatarPath, notify, unavailable, sync, jump,
+        function()
+            if not sync() then return false end
+            close()
+            profileOptions.refreshAppearance(profile,true)
+            return true
+        end)
 
     local equipment = assets.equipment
 
@@ -530,6 +541,34 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
     timedGift.root:setVisible(false)
     layer:addWidget(timedGift.root)
 
+    local checkingExpiry,nextExpiryCheck=false,0
+    local function tick()
+        profileMenu.tick()
+        local w=profile.wardrobe
+        if checkingExpiry or not w or not w.observedAt or os.time()<nextExpiryCheck or
+            not host.serverProfile or host.loading.busy() then return end
+        local estimated=w.serverTime+math.max(0,os.time()-w.observedAt)
+        for _,entry in ipairs(w.owned) do
+            if type(entry.expiresAt)=="number" and estimated>entry.expiresAt then
+                checkingExpiry=true
+                local function failed()
+                    checkingExpiry=false
+                    nextExpiryCheck=os.time()+5
+                end
+                host.request("beginProfileRead",{},"()Z",function(status)
+                    if status~="ok" or not sync() then failed(); return end
+                    checkingExpiry=false
+                    for _,right in ipairs(profile.wardrobe.owned) do
+                        if right.fashionId==entry.fashionId then return end
+                    end
+                    close()
+                    profileOptions.refreshAppearance(profile,false)
+                end,failed)
+                return
+            end
+        end
+    end
+
     return {close = function()
             if closeRecruit(true) then return true end
             if openPanel and openPanel.dismissReward and openPanel.dismissReward() then return true end
@@ -542,7 +581,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
             if moreOpen then displayMore(false); return true end
         end,
         profile = function() close(); profileMenu.show() end,
-        stamina = profileMenu.stamina, tickProfile = profileMenu.tick,
+        stamina = profileMenu.stamina, tickProfile = tick,
         formation = feature.zhenrong, equipment = equipment, unavailable = unavailable,
         resumeGuide = function()
             local ok, problem = xpcall(guideIntro, debug.traceback)

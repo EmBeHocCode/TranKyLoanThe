@@ -63,6 +63,7 @@ local function flow(host)
         assert(response, "Could not read the server profile")
         local value = json.decode(response)
         assert(value.status == "ok" or value.status == "missing", value.status)
+        if type(value.wardrobe)=="table" then value.wardrobe.observedAt=os.time() end
         return value
     end
 
@@ -97,14 +98,14 @@ local function flow(host)
         atlas("UI_main", "main_headBg.png")
     end
 
-    local function openLobby(character)
+    local function openLobby(character,refreshLook)
         local scene, layer = sceneWithLayer()
         local design = CCEGLView:sharedOpenGLView():getDesignResolutionSize()
         local edgeOffset = (math.max(640, design.height) - 640) / 2
         local music = townBackground(layer)
         local current = data.row("current_config", "current_config", 1)
         local hero = data.row("hero", "hero", character.utid)
-        local outfit = assert(require("scripts/hero_models").defaultFashion(hero,character.utid,character,current),
+        local outfit = assert(require("scripts/hero_models").activeFashion(hero,character.utid,character,current),
             "Default appearance and character catalog differ")
         local appearance = outfit.model
         assert(require("scripts/hero_visuals").models[appearance], "Missing verified protagonist motion")
@@ -167,6 +168,7 @@ local function flow(host)
                 serverId = serverId, config = current, hero = hero, musicId = music, avatarPath = iconPath,
                 notify = notify, read = profile, refresh = refreshProfile, names = creationNames[outfit.sex == 1 and 1 or 0],
                 setHudEffectsHidden = setHudEffectsHidden,
+                refreshAppearance = function(nextProfile,returnToTeam) openLobby(nextProfile,returnToTeam) end,
             })
         head:addEvent({Panel_touch = controls.profile, Button_change = controls.unavailable})
         resources:addEvent({Image_bg1 = controls.stamina, Image_bg2 = controls.unavailable, Image_bg3 = controls.unavailable})
@@ -182,7 +184,8 @@ local function flow(host)
             CCDelayTime:create(1), CCCallFunc:create(controls.tickProfile))))
         show(scene)
         if music then host.playMusic(music) end
-        if character.guide_id == 10601 then controls.resumeGuide() end
+        if refreshLook then controls.formation()
+        elseif refreshLook==nil and character.guide_id == 10601 then controls.resumeGuide() end
         host.log("Local Dev lobby loaded from server profile")
         host.log("Original town protagonist: " .. appearance .. "; portrait: " .. iconPath)
     end

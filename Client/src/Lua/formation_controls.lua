@@ -3,7 +3,7 @@ local controllers = require("scripts/controller")
 local models = require("scripts/hero_models")
 local visibility = require("scripts/hero_visibility")
 
-local function bind(host, open, layout, closePanel, profile, avatarPath, notify, unavailable, syncProfile, jump)
+local function bind(host, open, layout, closePanel, profile, avatarPath, notify, unavailable, syncProfile, jump, refreshAppearance)
     local controller = controllers()
     local choice = controller("HeroChoosePanel")
     local item = controller("HeroChooseItem")
@@ -730,7 +730,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                 local function current(child) return active() and chooser==child end
                 local function close(child) if current(child) then dismiss() end end
                 local ok,child=pcall(function()
-                    return require("scripts/fashion_view")(host,layout,profile,context,current,close,message)
+                    return require("scripts/fashion_view")(host,layout,profile,context,current,close,message,refreshAppearance)
                 end)
                 if not ok or not child then
                     if host.log then host.log("Fashion panel unavailable: "..tostring(child)) end

@@ -442,6 +442,26 @@ final class LocalServer {
         return new Result("ok",null,readProfile(session));
     }
 
+    synchronized boolean setFashionVisual(int fashionId, String catalogRevision) {
+        String session=bearer;
+        String snapshot=profile;
+        if (session==null || snapshot==null || fashionId<=0 || catalogRevision==null) return false;
+        return begin(() -> {
+            JSONObject owner=new JSONObject(snapshot);
+            JSONObject wardrobe=owner.getJSONObject("wardrobe");
+            if (!catalogRevision.equals(wardrobe.getString("revision")))
+                throw new RequestFailure("stale_wardrobe");
+            JSONObject input=new JSONObject().put("fashionId",fashionId).put("slot","visual")
+                    .put("revision",owner.getLong("revision")).put("catalogRevision",catalogRevision);
+            JSONObject result=request("PUT",PROFILE+"/fashion",session,input);
+            JSONObject updated=result.getJSONObject("wardrobe");
+            if (result.getLong("uid")!=owner.getLong("uid") || updated.getInt("visualId")!=fashionId
+                    || !catalogRevision.equals(updated.getString("revision")))
+                throw new RequestFailure("stale_profile");
+            return new Result("ok",null,checkedProfile(result));
+        });
+    }
+
     synchronized boolean setFrame(int frameId) {
         String session = bearer;
         String snapshot = profile;

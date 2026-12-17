@@ -14,7 +14,15 @@ from resource_index import packaged_hud
 
 # Observations are tied to an installed binary. Packaging another APK cannot
 # transfer acceptance to a different build, even when layout names match.
+WARDROBE_READ_APKS = {"0676c575ae5e7dc74dc09e750d754468e779c6cb49bd238f069ec4e07b48797d"}
 MSI_OBSERVATIONS = {
+    "0676c575ae5e7dc74dc09e750d754468e779c6cb49bd238f069ec4e07b48797d": {
+        "scene:mainScene": "Level 1 sign-in, default protagonist and slot locks. Returned after preview.",
+        "scene:formationScene": "Default model, original stats and wardrobe navigation observed again after test host restart.",
+        "module:main/heroFormation": "Level 1 protagonist and slot locks. No multi-hero acceptance.",
+        "module:main/fashion": "Read visual 1, attribute 1 and no additional rights. HTTP rejected unowned 122. Writes fixture-only.",
+        "panel:fashionPanel": "Both default badges, preview 122, source notice and reopen at 1. No earned outfit or attribute transaction.",
+    },
     "a39ad735c47badaeca95e4e96e52610dd80b609dd6397675281d5a7c84bf863a": {
         "scene:mainScene": "Signed in at level 1 and returned to the lobby with the same protagonist.",
         "scene:formationScene": "Opened the wardrobe from the main hero. Returned with the same model and stats.",
@@ -422,7 +430,10 @@ def main():
                     axes["UI_READY"] = "NATIVE_PARTIAL"
                     axes["INTEGRATED"] = "NATIVE_SAVE_PARTIAL" if row["id"] == "panel:formationPanel" else "NATIVE_READ_PARTIAL"
                     if row["id"] in {"panel:fashionPanel","module:main/fashion"}:
-                        axes["INTEGRATED"] = "PREVIEW_ONLY"
+                        if apk_hash in WARDROBE_READ_APKS:
+                            axes["LOGIC_READY"] = "FIXTURE_VERIFIED_PARTIAL"
+                        else:
+                            axes["INTEGRATED"] = "PREVIEW_ONLY"
             axes["HUD_ASSET"] = hud.get(row["id"], "")
             if not axes["HUD_ASSET"]:
                 states=set().union(*(atlas_states.get(name,set()) for name in names))

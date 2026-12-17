@@ -177,6 +177,10 @@ public final class LoginActivity extends Cocos2dxActivity {
         return server.itemBag();
     }
 
+    public static boolean beginSetFashionVisual(int fashionId, String revision) {
+        return server.setFashionVisual(fashionId, revision);
+    }
+
     public static boolean beginSetHeadFrame(int frameId) {
         return server.setFrame(frameId);
     }

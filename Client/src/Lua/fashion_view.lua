@@ -1,5 +1,5 @@
--- Read-only wardrobe. The profile certifies only the built-in look. Neither
--- browsing nor the grid's selection grants an item or applies its attributes.
+-- Preview never changes ownership. Only a confirmed visual selection reloads
+-- the lobby model, portrait and formation from the same server profile.
 local data=require("scripts/client_data")
 local models=require("scripts/hero_models")
 local attributes=require("scripts/hero_attributes")
@@ -41,7 +41,7 @@ local function catalog(sex)
     return reader
 end
 
-return function(host,layout,profile,context,current,close,message)
+return function(host,layout,profile,context,current,close,message,refreshAppearance)
     if not profile.defaultAppearance or not context.info or not context.info.isProtagonist
         or context.gate(67)~=true then return end
     local cfg=data.row("current_config","current_config",1)
@@ -51,7 +51,16 @@ return function(host,layout,profile,context,current,close,message)
     assert(defaults[look.id])
     local user={sex=look.sex,utid=profile.utid,default_fashion_id=look.id,default_fashion_ids=defaults,
         dress_id=look.id,dress_info={[look.id]=1},dress_new={},dress_expire={}}
-    -- attr_dress_id stays unknown until an authoritative wardrobe is available.
+    local rights=models.wardrobe(profile,look)
+    if profile.wardrobe and not rights then
+        message("Dữ liệu Thời Trang khác phiên bản. Chỉ có thể xem thử.")
+    end
+    if rights then
+        user.dress_id,user.attr_dress_id=rights.visual,rights.attr
+        user.dress_info,user.dress_expire=rights.levels,rights.expiry
+        if host.log then host.log("Wardrobe confirmed "..rights.visual.."/"..rights.attr..
+            " strength limit "..profile.wardrobe.strengthLimit.." revision "..rights.revision:sub(1,8)) end
+    end
     local reader=catalog(look.sex)
     local env={databaseManager={fashionReader=reader,heroReader={getRowById=function() return {sex=look.sex} end},
         currentConfigReader={getConfig=function() return cfg end}},
@@ -73,7 +82,7 @@ return function(host,layout,profile,context,current,close,message)
         button:setTouchEnabled(value)
     end
     local function unsupported()
-        if current(panel) then message("Chỉ xem thử. Chưa đồng bộ quyền và giao dịch Thời Trang.") end
+        if current(panel) then message("Thao tác này chưa được hỗ trợ trong Thời Trang.") end
     end
     local state=setmetatable({panel=panel,proxy=proxy,hero_isLihui=false},{__index=base})
     function state:close() close(panel) end
@@ -81,6 +90,33 @@ return function(host,layout,profile,context,current,close,message)
     panel.onDismiss=function() state:removeHeroSound(); state:removeHeroView(); state:removeTime() end
     for _,key in ipairs({"EquipLooks","EquipAttr","Strength","Reborn","Huoqu","Card","Qiehuan"}) do
         state["onButton"..key]=unsupported
+    end
+    function state:onButtonEquipLooks()
+        if not current(panel) or panel.pending or not rights or not refreshAppearance then return end
+        local id=self.current_id
+        if not user.dress_info[id] or id==user.dress_id or context.gate(67)~=true then return end
+        local raw=data.row("fashion","fashion",id)
+        local head=data.fields(raw.head_pic or "",",")[look.sex]
+        if not require("scripts/hero_visuals").models[reader:getRowById(id).model[look.sex]]
+            or not require("scripts/hero_portraits")[head] then
+            message("Bộ này chưa đủ mô hình và ảnh đại diện để mặc.")
+            return
+        end
+        local function failed()
+            if not current(panel) then return end
+            panel.pending=nil
+            message("Chưa xác nhận thay đổi. Hãy mở lại Đội Hình để đồng bộ.")
+        end
+        panel.pending=true
+        host.request("beginSetFashionVisual",{id,rights.revision},"(ILjava/lang/String;)Z",function(status)
+            if not current(panel) then return end
+            if status=="ok" then
+                if not refreshAppearance() then failed() end
+            else failed() end
+        end,failed)
+    end
+    function state:onButtonEquipAttr()
+        if current(panel) then message("Chưa đồng bộ Minh Giám và thuộc tính chiến đấu. Chưa đổi bộ thuộc tính.") end
     end
     function state:onButtonHuoqu()
         if not current(panel) then return end
@@ -151,17 +187,25 @@ return function(host,layout,profile,context,current,close,message)
         self.armature:setScale(1.38)
         self.panel_location:addNode(self.armature)
     end
+    -- The scene owns one clock. Closing the panel removes the countdown with
+    -- the node. Server time decides expiry even if the device clock is changed.
+    function state:initTimer()
+        local expiry=user.dress_expire[self.current_id]
+        if not expiry then return end
+        local left=math.max(0,expiry-profile.wardrobe.serverTime-math.max(0,os.time()-profile.wardrobe.observedAt))
+        field("Label_timeNum"):setText(string.format("%d ngày %02d:%02d:%02d",
+            math.floor(left/86400),math.floor(left/3600)%24,math.floor(left/60)%60,left%60))
+    end
     function state:update()
         base.update(self)
         local selected=self.current_id
-        local builtIn=selected==look.id
-        -- Never imply a selectable attribute slot or an equippable item from a preview.
-        show("Button_equip_attr",false)
-        show("Button_equip_looks",false)
-        show("Button_huoqu",not builtIn)
+        local owned=user.dress_info[selected]~=nil
+        show("Button_equip_attr",rights~=nil and owned and selected~=user.attr_dress_id)
+        show("Button_equip_looks",rights~=nil and owned and selected~=user.dress_id)
+        show("Button_huoqu",not owned)
         for _,key in ipairs({"strength","reborn","equip"}) do
             local button=self["button_"..key]
-            button:setTouchEnabled(builtIn and button:isVisible())
+            button:setTouchEnabled(owned and button:isVisible())
         end
         for i=1,4 do
             attributes.fitLabel(self["label_attrName"..i],self["label_attr"..i])
@@ -170,6 +214,10 @@ return function(host,layout,profile,context,current,close,message)
         if host.log then host.log("Fashion preview "..selected.." default "..look.id) end
     end
     state:initFashionItem()
-    state:onSelectItem(look.id)
+    if rights and next(rights.expiry) then
+        panel.root:runAction(CCRepeatForever:create(CCSequence:createWithTwoActions(CCDelayTime:create(1),
+            CCCallFunc:create(function() if current(panel) then state:initTimer() end end))))
+    end
+    state:onSelectItem(user.dress_id)
     return panel
 end

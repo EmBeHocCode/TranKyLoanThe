@@ -232,6 +232,31 @@ do
     local owner={utid=14,defaultAppearance=expectedLook}
     local look=assert(models.defaultFashion(upgraded,14,owner))
     assert(look.head=="hero/woman" and look.model=="nvzhu" and look.id==6)
+    do
+        local visuals=require("scripts/hero_visuals")
+        local previous=visuals.wardrobeRevision
+        visuals.wardrobeRevision=string.rep("e",64)
+        local right={fashionId=8,level=1,expiresAt=50,visual=true,attribute=false}
+        local w={revision=visuals.wardrobeRevision,serverTime=50,visualId=8,attributeId=6,
+            strengthLimit=4,owned={right}}
+        owner.wardrobe=w
+        local state=assert(models.wardrobe(owner,look))
+        assert(state.levels[6]==1 and state.levels[8]==1 and state.visual==8 and state.attr==6)
+        w.serverTime=51
+        assert(not models.wardrobe(owner,look))
+        w.serverTime=49
+        w.attributeId=8
+        assert(not models.wardrobe(owner,look))
+        right.attribute=true
+        assert(models.wardrobe(owner,look).attr==8)
+        w.owned[2]=right
+        assert(not models.wardrobe(owner,look))
+        w.owned[2]=nil
+        w.revision=string.rep("a",64)
+        assert(not models.wardrobe(owner,look))
+        owner.wardrobe=nil
+        visuals.wardrobeRevision=previous
+    end
     assert(models.defaultFashion({init_quality="6",sex=1},13).head=="hero/man")
     assert(not models.defaultFashion(upgraded,13) and not models.defaultFashion({init_quality=6},14))
     assert(not models.defaultFashion(upgraded,15) and not models.defaultFashion(upgraded,13,owner))

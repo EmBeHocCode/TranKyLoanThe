@@ -1,6 +1,8 @@
 local activity = "vn/trankyloan/the/offline/nativeui/LoginActivity"
 local bridge = CCLuaJavaBridge.callStaticMethod
 local effects = {}
+-- Keep the packaged fallback for all unchanged scripts after a data overlay.
+CCFileUtils:sharedFileUtils():addSearchPath("")
 local data = require("scripts/client_data")
 local loadedArmatures = {}
 
@@ -158,7 +160,7 @@ local function startSound(scene)
     end
 end
 
-local function openLogin()
+local function openLogin(logout)
     CCDirector:sharedDirector():getScheduler():setTimeScale(1)
     local revision = TRAN_KY_DEV_ROOT and TRAN_KY_DEV_ROOT:match("/rev%-(%x+)$")
     log(revision and ("Starting Lua with DEV " .. revision:sub(1, 8)) or "Lua login entry reached")
@@ -223,29 +225,40 @@ local function openLogin()
     }, {__index = originalPanel})
     local session
     local refreshSelection
-    local function showForm()
-        bridge(activity, "signOut", {}, "()V")
+    local retryResume
+    local vi=require("scripts/vi_VN").login
+    local function showForm(text)
         session = nil
+        panel.idInputField:setText("")
         panel.passwardInputField:setText("")
-        panel.panel:getUIByName("Label_info"):setText("Dùng tài khoản thử trên máy chủ cục bộ")
+        panel.panel:getUIByName("Label_info"):setText(text or vi.prompt)
         panel.panel.root:setVisible(true)
         log("Local account form opened")
     end
+    local function signOut()
+        if loading.busy() then return end
+        retryResume=nil
+        local ok=bridge(activity, "signOut", {}, "()V")
+        showForm(not ok and vi.storage or nil)
+    end
     local function authResult(self, username, result)
         local messages = {
-            invalid_username = "Tài khoản cần 3–24 ký tự chữ, số hoặc _",
-            invalid_password_length = "Mật khẩu cần 10–128 ký tự",
-            invalid_credentials = "Sai tài khoản hoặc mật khẩu",
-            username_taken = "Tài khoản đã tồn tại trên máy chủ cục bộ",
-            storage_error = "Không đọc hoặc lưu được tài khoản thử",
-            server_unavailable = "Không kết nối được máy chủ cục bộ",
+            invalid_username = vi.username,
+            invalid_password_length = vi.password,
+            invalid_credentials = vi.credentials,
+            device_storage_error = vi.storage,
+            username_taken = vi.taken,
+            storage_error = vi.accountError,
+            server_unavailable = vi.unavailable,
         }
         log("Local authentication result: " .. tostring(result))
         if result == "registered" then
             self.passwardInputField:setText("")
-            self.panel:getUIByName("Label_info"):setText("Đăng ký thành công. Hãy đăng nhập.")
+            self.panel:getUIByName("Label_info"):setText(vi.registered)
         elseif result == "signed_in" then
-            session = username
+            session = true
+            retryResume=nil
+            self.idInputField:setText("")
             self.passwardInputField:setText("")
             self.panel.root:setVisible(false)
             if refreshSelection then refreshSelection() end
@@ -258,6 +271,10 @@ local function openLogin()
         if loading.busy() then return end
         local username = self.idInputField:getText():match("^%s*(.-)%s*$")
         local password = self.passwardInputField:getText()
+        if retryResume then
+            if not register and username=="" and password=="" then retryResume(); return end
+            signOut()
+        end
         local ok, started = bridge(activity, "beginAuthentication", {username, password, register},
             "(Ljava/lang/String;Ljava/lang/String;Z)Z")
         if not ok or not started then authResult(self, username, "storage_error"); return end
@@ -270,8 +287,15 @@ local function openLogin()
 
     originalPanel.ctor(panel)
     localize(panel.panel.root, labels.UI_login_login())
-    showForm()
-    background:getUIByName("Label_version"):setText(revision and ("DEV " .. revision:sub(1, 8)) or "1.4.4199 · LOCAL DEV")
+    panel.panel.root:setVisible(false)
+    local updateOk,updateInfo=bridge(activity,"dataUpdateStatus",{},"()Ljava/lang/String;")
+    local overlay=updateOk and type(updateInfo)=="string" and updateInfo:match("/rev%-(%x+)$")
+    local buildLabel=revision and ("DEV " .. revision:sub(1, 8)) or "1.4.4199 · LOCAL DEV"
+    if overlay then
+        buildLabel="DEV · "..overlay:sub(1,8)
+        log("Loaded signed gameplay data "..overlay:sub(1,12))
+    end
+    background:getUIByName("Label_version"):setText(buildLabel)
     if revision then log("Applied development revision " .. revision:sub(1, 12)) end
     local function request(method, arguments, signature, done, failed)
         if loading.busy() then return end
@@ -294,7 +318,8 @@ local function openLogin()
     })
     refreshSelection = require("scripts/login_controls")({
         background = background, layer = layer, loadLayout = loadLayout, onClick = onClick,
-        findWidget = findWidget, showForm = showForm, session = function() return session end,
+        findWidget = findWidget, showForm = function() showForm() end, signOut = signOut,
+        session = function() return session end,
         log = log, activity = activity, bridge = bridge, enterGame = characters.enter,
     })
     if director:getRunningScene() then director:replaceScene(scene) else director:runWithScene(scene) end
@@ -302,6 +327,26 @@ local function openLogin()
     local animated, animationError = pcall(startBackground, background)
     if not animated then log("Background animation: " .. tostring(animationError)) end
     startSound(scene)
+    local function resume()
+        if loading.busy() then return end
+        panel.panel.root:setVisible(false)
+        local function retry()
+            bridge(activity,"cancelResumeSession",{},"()V")
+            retryResume=resume
+            showForm(vi.resumeFailed)
+        end
+        request("beginResumeSession",{},"()Z",function(status)
+            log("Device session: "..tostring(status))
+            if status=="signed_in" then authResult(panel,nil,status)
+            elseif status=="no_device" then showForm()
+            elseif status=="device_revoked" then showForm(vi.revoked)
+            elseif status=="device_unreadable" then showForm(vi.unreadable)
+            else retry() end
+        end,retry)
+    end
+    -- loading.data attaches to the running scene, after the transition.
+    if logout==true then signOut()
+    else scene:runAction(CCCallFunc:create(resume)) end
 end
 
 local ok, problem = xpcall(openLogin, debug.traceback)

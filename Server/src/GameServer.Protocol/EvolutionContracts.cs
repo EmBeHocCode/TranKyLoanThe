@@ -23,10 +23,13 @@ public sealed record EvolutionMaterial(int Slot, int TemplateId, int Required,
     [JsonNumberHandling(JsonNumberHandling.WriteAsString)]
     public decimal Owned { get; init; } = Held;
 }
+// A spending preview only. Each accepted step still has its own authoritative receipt.
+public sealed record EvolutionPlan(int[] RuleIds, int Copper, EvolutionCost[] Items);
 public sealed record EvolutionQuote(long Revision, string ConfigRevision, int TemplateId, int Step,
     int RuleId, int RequiredLevel, int Copper, int NewTemplateId, EvolutionMaterial[] Materials, string? Reason)
 {
     public bool Eligible => Reason is null;
+    public EvolutionPlan? Automatic { get; init; }
 }
 public sealed record EvolveHero(long HeroId, int RuleId, long Revision, string ConfigRevision, Guid RequestId);
 public sealed record EvolutionResult(long Revision, long HeroId, int NewStep, int TemplateId,

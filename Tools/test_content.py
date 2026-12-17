@@ -405,6 +405,13 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(133,match[1]["node"])
             self.assertEqual(before,hashlib.sha256(db.read_bytes()).digest())
             self.assertEqual(b"\xfe"*4,original.read_bytes())
+            validation=resource_index.validate_index(db)
+            self.assertTrue(validation["structurallyValid"])
+            self.assertFalse(validation["ok"])
+            self.assertGreater(validation["counts"]["issues"],0)
+            self.assertIn("extension_mismatch", validation["issues"])
+            with self.assertRaisesRegex(ValueError,"release-ready"):
+                resource_index.validate_index(db,strict=True)
             with self.assertRaises(ValueError):
                 search(limit=0)
             with sqlite3.connect(db) as conn:

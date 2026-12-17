@@ -14,6 +14,14 @@ function Get-GamePath([string]$Path) {
     return [IO.Path]::GetFullPath($Path, $gameRoot)
 }
 
+function Get-GameAssetRoot {
+    if ($env:TRANKY_ASSET_ROOT) { return Get-GamePath $env:TRANKY_ASSET_ROOT }
+    $local = Get-GamePath 'Resources/Baseline'
+    if (Test-Path -LiteralPath $local -PathType Container) { return $local }
+    $sources = Get-Content -LiteralPath (Get-GamePath 'Resources/sources.json') -Raw | ConvertFrom-Json
+    return Get-GamePath $sources.assetRoot
+}
+
 function Invoke-GameDotnet([string[]]$Arguments) {
     Push-Location $gameServerRoot
     try {

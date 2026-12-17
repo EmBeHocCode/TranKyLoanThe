@@ -222,8 +222,8 @@ local function flow(host)
             CCDelayTime:create(1), CCCallFunc:create(controls.tickProfile))))
         show(scene)
         if music then host.playMusic(music) end
-        if refreshLook then controls.formation()
-        elseif refreshLook==nil and character.guide_id == 10601 then controls.resumeGuide() end
+        -- Enter the lobby directly. Never advance the tutorial as a side effect.
+        if refreshLook then controls.formation() end
         host.log("Local Dev lobby loaded from server profile")
         host.log("Original town protagonist: " .. appearance .. "; portrait: " .. iconPath)
     end

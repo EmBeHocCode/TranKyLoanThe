@@ -271,6 +271,7 @@ function map.render(host,layout,chapter,record,level,active,leave,message,unavai
         popup=child
     end
     local point=modules("CopyPointItem")
+    local labels=require("scripts/vi_VN").campaign
     local anchors={}
     env.guideManager={register=function(_,item)
         -- Local view anchors only. No account guide state is written.
@@ -283,6 +284,8 @@ function map.render(host,layout,chapter,record,level,active,leave,message,unavai
         local item=setmetatable({root=root,addChild=function(_,ui) root:addChild(ui.root) end,
             setPosition=function(_,pos) root:setPosition(pos) end},{__index=point})
         item:_initLayout()
+        -- Label_combat_num is a child of Label_combat. Keep their layout-relative anchors.
+        item.lb_combat:setText(labels.suggestedPower)
         function item:_refreshStarLbl()
             if self._dto.stars~=nil then point._refreshStarLbl(self) end
         end
@@ -299,7 +302,7 @@ function map.render(host,layout,chapter,record,level,active,leave,message,unavai
                 elseif event==TOUCH_EVENT_CANCELED then self:_runHeadNormalAction()
                 elseif event==TOUCH_EVENT_ENDED then
                     self:_runHeadNormalAction()
-                    if level<p.levelLimit then message("Mở ở cấp "..p.levelLimit..".")
+                    if level<p.levelLimit then message(labels.unlockLevel:format(p.levelLimit))
                     else inspect(p) end
                 end
             end)

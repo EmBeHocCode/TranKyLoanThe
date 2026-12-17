@@ -45,18 +45,47 @@ public sealed class SqliteAccountStore(string databasePath)
 
     public SessionView CreateSession(PlayerView player)
     {
+        var session=IssueSession(player, false);
+        return new SessionView(session.Token,session.ExpiresAt,player);
+    }
+
+    public DeviceSession IssueSession(PlayerView player, bool remember)
+    {
         string token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+        string? device = remember ? Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32)) : null;
         var expiry = DateTimeOffset.UtcNow.AddHours(12);
         using var db = database.Open();
         using var transaction = db.BeginTransaction(deferred: false);
-        using (var prune = Command(db, transaction, "DELETE FROM sessions WHERE expires_at<=$now", ("$now", Now)))
+        using (var prune = Command(db, transaction, "DELETE FROM sessions WHERE expires_at<=$now AND device_hash IS NULL", ("$now", Now)))
             prune.ExecuteNonQuery();
         using (var insert = Command(db, transaction,
-                   "INSERT INTO sessions(token_hash,player_id,expires_at) VALUES($hash,$id,$expiry)",
+                   "INSERT INTO sessions(token_hash,player_id,expires_at,device_hash) VALUES($hash,$id,$expiry,$device)",
+                   ("$device", device is null ? null : TokenHash(device)),
                    ("$hash", TokenHash(token)), ("$id", player.Id), ("$expiry", expiry.ToUnixTimeSeconds())))
             insert.ExecuteNonQuery();
         transaction.Commit();
-        return new SessionView(token, expiry, player);
+        return new DeviceSession(token, expiry, device);
+    }
+
+    // The device credential is never accepted as gameplay authorization.
+    // A lost response can be retried, replacing only this device's access token.
+    public DeviceSession ResumeDevice(string device)
+    {
+        string token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+        var expiry = DateTimeOffset.UtcNow.AddHours(12);
+        using var db=database.Open();
+        using var update=Command(db,null,"""
+            UPDATE sessions SET token_hash=$access,expires_at=$expiry WHERE device_hash=$device
+            """,("$access",TokenHash(token)),("$expiry",expiry.ToUnixTimeSeconds()),("$device",TokenHash(device)));
+        if (update.ExecuteNonQuery()!=1) throw new GameFault(401,"invalid_session");
+        return new DeviceSession(token,expiry,null);
+    }
+
+    public void ForgetDevice(string device)
+    {
+        using var db=database.Open();
+        using var delete=Command(db,null,"DELETE FROM sessions WHERE device_hash=$device",("$device",TokenHash(device)));
+        delete.ExecuteNonQuery();
     }
 
     public string? Authenticate(string token)

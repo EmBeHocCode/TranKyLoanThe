@@ -9,9 +9,10 @@ import sys
 from collections import Counter, defaultdict
 from contextlib import closing
 from pathlib import Path
+import content
 
 ap = argparse.ArgumentParser(description=__doc__)
-ap.add_argument('--assets', type=Path, default=Path(r'C:\GameAssets'))
+ap.add_argument('--assets', type=Path, default=content.root())
 ap.add_argument('--output', type=Path, required=True)
 opt = ap.parse_args()
 root, out = opt.assets.resolve(), opt.output.resolve()

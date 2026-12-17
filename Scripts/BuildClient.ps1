@@ -7,6 +7,8 @@ param(
     [string]$AppearanceSha256,
     [string]$UiPreviewReport,
     [switch]$Unsigned,
+    [switch]$IsolatedQA,
+    [string]$UpdatePublicKey,
     [switch]$SkillReader,
     [switch]$OpponentReader,
     [ValidateSet('arm64-v8a','armeabi-v7a')][string]$Abi = 'arm64-v8a'
@@ -24,6 +26,8 @@ if ($AppearanceReader -or $AppearanceSha256) {
 }
 if ($UiPreviewReport) { $buildArgs += @('--ui-preview-report',(Get-GamePath $UiPreviewReport)) }
 if ($Unsigned) { $buildArgs += '--unsigned' }
+if ($IsolatedQA) { $buildArgs += '--isolated-qa' }
+if ($UpdatePublicKey) { $buildArgs += @('--update-public-key',(Get-GamePath $UpdatePublicKey)) }
 if ($SkillReader) { $buildArgs += '--skill-reader' }
 if ($OpponentReader) { $buildArgs += '--opponent-reader' }
 & python @buildArgs

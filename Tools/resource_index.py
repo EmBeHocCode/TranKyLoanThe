@@ -605,3 +605,88 @@ def lookup(path,template=None,key=None,asset=None,category=None,name=None,module
         return {"metadata":metadata,"matches":rows}
     finally:
         db.close()
+
+
+def validate_index(path, *, strict=False):
+    """Validate an asset index without touching the source asset trees.
+
+    The index deliberately records unresolved, opaque and unsupported resources
+    as evidence.  They are returned in ``issues`` instead of being promoted to
+    a ready state.  ``strict`` is for release gates and raises when any such
+    issue exists.  This checks the manifest itself, including SQLite integrity,
+    digest shape, safe paths and link targets.  It cannot prove native rendering
+    or re-hash source bytes that are not supplied to this read-only call.
+    """
+    from contextlib import closing
+
+    path = Path(path).resolve(strict=True)
+    if not path.is_file() or path.suffix.lower() not in (".db", ".sqlite", ".sqlite3"):
+        raise ValueError("asset index must be a SQLite file")
+    required = {"metadata", "resources", "links", "bindings", "issues"}
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        integrity = db.execute("PRAGMA integrity_check").fetchone()[0]
+        if integrity != "ok":
+            raise ValueError("asset index integrity check failed")
+        tables = {r[0] for r in db.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'")}
+        missing = sorted(required - tables)
+        if missing:
+            raise ValueError("asset index missing tables: " + ", ".join(missing))
+        metadata = dict(db.execute("SELECT key,value FROM metadata"))
+        absent_meta = sorted(k for k in ("baseline", "library_revision")
+                             if not metadata.get(k))
+        violations = ["missing_metadata:" + k for k in absent_meta]
+        valid_layers = {"baseline", "processed", "local"}
+        resource_paths = set()
+        rows = db.execute(
+            "SELECT layer,path,bytes,sha256,status FROM resources ORDER BY layer,path")
+        resources = 0
+        for layer, item, size, digest, status in rows:
+            resources += 1
+            if layer not in valid_layers:
+                violations.append("invalid_layer:" + str(layer))
+            if not safe(item):
+                violations.append("unsafe_resource_path:" + str(item))
+            resource_paths.add(item)
+            if type(size) is not int or size < 0:
+                violations.append("invalid_size:" + str(item))
+            if digest is not None and not re.fullmatch(r"[0-9a-f]{64}", digest):
+                violations.append("invalid_sha256:" + str(item))
+            if status not in {"indexed", "opaque", "empty", "unverified",
+                              "inspection_failed", "header_only", "parsed",
+                              "png_checked", "extension_mismatch"}:
+                violations.append("unsupported_status:" + str(item))
+        link_count = 0
+        for parent, target, kind, detail in db.execute(
+                "SELECT parent,target,kind,detail FROM links ORDER BY parent,target,kind,detail"):
+            link_count += 1
+            if not safe(parent) or not safe(target):
+                violations.append("unsafe_link:" + str(parent))
+            if parent not in resource_paths:
+                violations.append("missing_link_parent:" + str(parent))
+            if target not in resource_paths:
+                violations.append("missing_link_target:" + str(target))
+        issue_counts = dict(db.execute(
+            "SELECT reason,count(*) FROM issues GROUP BY reason ORDER BY reason"))
+        has_duplicate_view = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='view' AND name='duplicate_streams'"
+        ).fetchone()
+        duplicate_streams = dict(db.execute(
+            ("SELECT sha256,copies FROM duplicate_streams ORDER BY sha256" if has_duplicate_view
+             else "SELECT sha256,count(*) FROM resources WHERE bytes>0 AND sha256 IS NOT NULL "
+                  "GROUP BY sha256 HAVING count(*)>1 ORDER BY sha256")))
+        result = {"ok": not violations and not issue_counts,
+                  "structurallyValid": not violations,
+                  "runtimeVerified": False,
+                  "metadata": metadata,
+                  "counts": {"resources": resources, "links": link_count,
+                             "issues": sum(issue_counts.values()),
+                             "duplicates": sum(duplicate_streams.values())},
+                  "issues": issue_counts,
+                  "duplicates": duplicate_streams,
+                  "violations": sorted(set(violations))}
+        if strict and not result["ok"]:
+            problems = result["violations"] + ["issue:" + k for k in issue_counts]
+            raise ValueError("asset index is not release-ready: " + ", ".join(problems[:8]))
+        return result

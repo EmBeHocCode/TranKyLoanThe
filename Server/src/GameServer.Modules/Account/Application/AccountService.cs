@@ -25,7 +25,12 @@ public sealed class AccountService(SqliteAccountStore db, IPasswordHashes hashes
     public string? Authenticate(string token) => db.Authenticate(token);
     public void Revoke(string token) => db.Revoke(token);
 
-    public SessionView Login(Credentials input)
+    public SessionView Login(Credentials input) => db.CreateSession(Verify(input));
+    public DeviceSession Remember(Credentials input) => db.IssueSession(Verify(input), true);
+    public DeviceSession Resume(string device) => db.ResumeDevice(device);
+    public void Forget(string device) => db.ForgetDevice(device);
+
+    private PlayerView Verify(Credentials input)
     {
         string username = Username(input);
         string password = Password(input);
@@ -33,7 +38,7 @@ public sealed class AccountService(SqliteAccountStore db, IPasswordHashes hashes
         var verified = hashes.Verify(username, account?.PasswordHash ?? dummyHash, password);
         if (account == null || !verified)
             throw new GameFault(401, "invalid-credentials");
-        return db.CreateSession(account.Player);
+        return account.Player;
     }
 
     static string Username(Credentials input)

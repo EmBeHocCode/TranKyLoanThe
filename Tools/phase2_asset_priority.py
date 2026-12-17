@@ -5,11 +5,12 @@ import json
 import zipfile
 from collections import Counter
 from pathlib import Path
+import content
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('apk', type=Path)
-parser.add_argument('--root', default=Path(r'C:\GameAssets'), type=Path)
-parser.add_argument('--output', default=Path(r'C:\GameRebuild\Reports'), type=Path)
+parser.add_argument('--root', default=content.root(), type=Path)
+parser.add_argument('--output', default=content.ROOT / 'Reports', type=Path)
 args = parser.parse_args()
 baseline = args.root / 'reports/audit_1.4.4199_2026-12-16'
 

@@ -4,7 +4,7 @@ namespace TranKyLoanThe.GameServer.Persistence;
 
 internal static class AccountMigration
 {
-    private const int SchemaVersion = 2;
+    private const int SchemaVersion = 3;
     public static void Apply(SqliteDatabase database, string databasePath)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
@@ -24,7 +24,8 @@ internal static class AccountMigration
             throw new InvalidOperationException("Unsupported game database version.");
         if (version == 0) Execute(db, transaction, SqlMigration.Read("001-account-initial.sql"));
 
-        Execute(db, transaction, SqlMigration.Read("002-account-profile.sql"));
+        if (version < 2) Execute(db, transaction, SqlMigration.Read("002-account-profile.sql"));
+        Execute(db, transaction, SqlMigration.Read("003-account-device-session.sql"));
         transaction.Commit();
     }
 

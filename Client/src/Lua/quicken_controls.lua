@@ -125,7 +125,7 @@ local function bind(host,layer,profile,options,subpanel,hasChild,close)
         logout=function()
             effect.quicken:setVisible(false)
             scheduler:setTimeScale(1)
-            host.restart()
+            host.restart(true)
         end,
     }
 end

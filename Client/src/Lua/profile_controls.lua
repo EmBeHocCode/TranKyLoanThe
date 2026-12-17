@@ -381,7 +381,7 @@ local function bind(host, layer, layout, profile, options)
         styleButton(panel:getUIByName("Button_clean"), 26, "Kiểm tra")
         styleButton(panel:getUIByName("Button_out"), 26)
         panel:addEvent({
-            Button_out = quicken and quicken.logout or host.restart,
+            Button_out = quicken and quicken.logout or function() host.restart(true) end,
             Button_quicken = openSpeed,
             Button_clean = host.checkAssets,
             Button_display = displaySettings,

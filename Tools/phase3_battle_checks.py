@@ -3,10 +3,11 @@ import argparse
 import json
 import re
 from pathlib import Path
+import content
 from lupa.luajit21 import LuaRuntime
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--assets', type=Path, default=Path('/mnt/c/GameAssets/assets/scripts'))
+parser.add_argument('--assets', type=Path, default=content.root() / content.SOURCES["referenceLua"])
 parser.add_argument('--output', type=Path, required=True)
 options = parser.parse_args()
 assets, output = options.assets, options.output

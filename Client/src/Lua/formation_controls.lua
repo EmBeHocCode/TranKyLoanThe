@@ -636,6 +636,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             heroInfo=context.info}
         local progressPage,infoPage,auxPage
         function state:_tabBtnsHandler(page)
+            if progressPage and progressPage.back() then return end
             if infoOnly then
                 if sourceGuide~=panel or page~=base.PAGE_INFO then return end
             elseif chooser~=panel then return
@@ -709,6 +710,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             return chooser==panel or sourceGuide==panel
         end,unavailable)
         actions.Button_back = function()
+            if progressPage and progressPage.back() then return end
             if collapse() then return end
             if infoOnly then
                 if sourceGuide==panel then closeGuide() end
@@ -733,7 +735,8 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                     end
                 end
                 local function move(handler)
-                    if chooser==panel and not sourceGuide and not levelPending then handler(state) end
+                    if chooser==panel and not sourceGuide and not levelPending
+                        and not (progressPage and progressPage.back()) then handler(state) end
                 end
                 for _,key in ipairs({"Button_left","Button_right"}) do
                     field(key):setVisible(true)

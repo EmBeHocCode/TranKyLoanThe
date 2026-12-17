@@ -399,6 +399,175 @@ local function showMap(host,layout,modules,env,proxy,parent,view,kind,message,ac
     return page
 end
 
+-- Both the chapter chooser and LinkTargetManager._linkTypeCopy enter the
+-- same native CopyPanel. Only their return destination differs.
+local function chapterNavigation(host,layout,panel,view,profile,active,message,unavailable,sync,formation,options)
+    local detail
+    local page,blocked,close,reload=options.page,options.blocked,options.close,options.reload
+    local abort,mounted=options.abort,options.mounted
+    local function enter(chapter,record,back,records,old)
+        if detail~=old or blocked() or not active() then return end
+        local origin=page()
+        local function live() return active() and page()==origin end
+        local function render()
+            if not live() or detail~=old or blocked() then
+                if not old and abort then abort() end
+                return
+            end
+            if not old and options.beforeMount and not options.beforeMount() then return end
+            local scene
+            local function showing() return scene and detail==scene and live() end
+            local function leave()
+                if not showing() then return end
+                detail=nil
+                scene.root:removeFromParentAndCleanup(true)
+                back()
+            end
+            local function adjacent(id)
+                if not records[id] then return end
+                for _,other in ipairs(view.chapters) do
+                    if other.id==id and other.kind==chapter.kind and other.open==true then return other end
+                end
+            end
+            local function navigate(id)
+                local other=adjacent(id)
+                if showing() and other then enter(other,records[id],back,records,scene) end
+            end
+            local function route(parent,visible,finish)
+                if not showing() then return end
+                if not formation then
+                    if finish then finish(false) end
+                    unavailable()
+                elseif not parent then formation()
+                else
+                    formation(parent,visible,function(changed,savedFrom)
+                        if not showing() or not visible() then return end
+                        if not changed then finish(false); return end
+                        if not sync or not sync() then close(); message("Cần tải lại hồ sơ."); return end
+                        -- Only a confirmed lineup mutation at this exact revision can
+                        -- retain the stage dialog. Reject stale or unrelated snapshots.
+                        if savedFrom==view.revision and profile.level==view.level then
+                            campaign.read(host,function(fresh)
+                                if not showing() or not visible() then return end
+                                if fresh and fresh.revision==tostring(profile.revision)
+                                    and fresh.configRevision==view.configRevision and fresh.level==view.level
+                                    and fresh.sweepRevision==view.sweepRevision
+                                    and fresh.attemptsValidUntil==view.attemptsValidUntil
+                                    and fresh.completed==view.completed then
+                                    view.revision=fresh.revision
+                                    finish(false)
+                                    scene.refreshAttempts()
+                                else
+                                    finish(true)
+                                    reload()
+                                end
+                            end)
+                            return
+                        end
+                        finish(true)
+                        reload()
+                    end)
+                end
+            end
+            local ok,result=pcall(require("scripts/campaign_map").render,host,layout,
+                chapter,record,view.level,showing,leave,message,unavailable,adjacent,navigate,route)
+            if not ok then
+                host.log("Campaign chapter "..chapter.id..": "..tostring(result))
+                if not old and abort then abort() end
+                message("Chưa đủ dữ liệu hoặc tài nguyên bản đồ chương.")
+                return
+            end
+            scene=result
+            if panel.dismissReward then panel.dismissReward() end
+            panel.root:addChild(scene.root,100)
+            detail=scene
+            if mounted then mounted(scene,chapter.id) end
+            if old then old.root:removeFromParentAndCleanup(true); old=nil end
+        end
+        host.loading.switch(render,function()
+            if not live() then
+                if not old and abort then abort() end
+                return
+            end
+            if not old and abort then abort() end
+            message("Không tải được bản đồ chương.")
+        end)
+    end
+    return enter,function() return detail end
+end
+
+-- Link 1 goes straight to the last open normal chapter, preserving the
+-- exact empty-bag tab. Do not select a locked preview or create a battle.
+function campaign.openLinked(host,layout,panel,valid,profile,notify,unavailable,sync,formation)
+    if panel.dismissChapter or not valid() or (host.loading.busy and host.loading.busy()) then return end
+    local uid,utid=profile.uid,profile.utid
+    local strings=require("scripts/vi_VN").bag
+    local function message(text) notify(strings.campaignTitle,text) end
+    local current,back
+    local function active()
+        return panel.dismissChapter==back and profile.uid==uid and profile.utid==utid and valid()
+    end
+    local function release()
+        if panel.dismissChapter==back then panel.dismissChapter=nil end
+    end
+    local function close()
+        local scene=current and current()
+        release()
+        if scene then scene.root:removeFromParentAndCleanup(true) end
+    end
+    back=function()
+        local scene=current and current()
+        if scene and active() then scene.back() else release() end
+        return true
+    end
+    panel.dismissChapter=back
+    local function readFailed()
+        local live=active()
+        release()
+        if live then message(strings.campaignMissing) end
+    end
+    local function received(view)
+        if not active() then release(); return end
+        if not view or view.level~=profile.level or view.revision~=tostring(profile.revision)
+            or #view.configRevision~=64 or not view.configRevision:match("^%x+$") then return readFailed() end
+        local ok,visible,last,records,opened=pcall(chapterData,view,1)
+        if not ok or not last or not opened[last] or not records[last] then
+            if host.log then host.log("Linked campaign: no verified normal chapter") end
+            return readFailed()
+        end
+        local chapter
+        for _,entry in ipairs(view.chapters) do
+            if entry.id==last and entry.kind==1 and entry.open==true then
+                if chapter then return readFailed() end
+                chapter=entry
+            end
+        end
+        if not chapter then return readFailed() end
+        local function reload()
+            if not active() then return end
+            close()
+            campaign.openLinked(host,layout,panel,valid,profile,notify,unavailable,sync,formation)
+        end
+        local function mounted(scene,id)
+            if host.log then host.log("Linked campaign: normal chapter "..id) end
+            campaign.watchAttempts(host,scene.root,view,function()
+                return active() and current()==scene
+            end,scene.refreshAttempts,message)
+        end
+        local enter
+        enter,current=chapterNavigation(host,layout,panel,view,profile,active,message,unavailable,sync,formation,{
+            page=function() return panel end,blocked=function() return false end,
+            close=close,reload=reload,abort=release,mounted=mounted,
+            beforeMount=function()
+                if view.level==profile.level and view.revision==tostring(profile.revision) then return true end
+                readFailed()
+                return false
+            end})
+        enter(chapter,records[last],release,records)
+    end
+    if not pcall(campaign.read,host,received) then readFailed() end
+end
+
 function campaign.open(host,layout,open,close,current,profile,notify,unavailable,sync,previous,formation)
     local function message(text) notify("Phó bản",text) end
     campaign.read(host,function(view)
@@ -500,90 +669,21 @@ function campaign.open(host,layout,open,close,current,profile,notify,unavailable
             end
             local tabs=setmetatable({_playTouchBeginSound=function() host.playEffect(2) end},
                 {__index=require("scripts/ui/TabButtonList")})
-            local page,selected,detail,generation
+            local page,selected,generation
+            local dispatch=env.moduleManager.open
+            local enter,currentChapter=chapterNavigation(host,layout,panel,view,profile,active,message,
+                unavailable,sync,formation,{page=function() return page end,blocked=function() return pending end,
+                    close=close,reload=function()
+                        campaign.open(host,layout,open,close,current,profile,notify,unavailable,sync,panel,formation)
+                    end})
             function panel.dismissChapter()
+                local detail=currentChapter()
                 if not detail then return false end
                 detail.back()
                 return true
             end
-            local dispatch=env.moduleManager.open
-            local function enter(chapter,record,back,records,old)
-                if detail~=old or pending or not active() then return end
-                local origin=page
-                local function live() return active() and page==origin end
-                local function render()
-                    if not live() or detail~=old or pending then return end
-                    local scene
-                    local function showing() return scene and detail==scene and live() end
-                    local function leave()
-                        if not showing() then return end
-                        detail=nil
-                        scene.root:removeFromParentAndCleanup(true)
-                        back()
-                    end
-                    local function adjacent(id)
-                        if not records[id] then return end
-                        for _,other in ipairs(view.chapters) do
-                            if other.id==id and other.kind==chapter.kind and other.open==true then return other end
-                        end
-                    end
-                    local function navigate(id)
-                        local other=adjacent(id)
-                        if showing() and other then enter(other,records[id],back,records,scene) end
-                    end
-                    local function route(parent,visible,finish)
-                        if not showing() then return end
-                        if not formation then
-                            if finish then finish(false) end
-                            unavailable()
-                        elseif not parent then formation()
-                        else
-                            formation(parent,visible,function(changed,savedFrom)
-                                if not showing() or not visible() then return end
-                                if not changed then finish(false); return end
-                                if not sync or not sync() then close(); message("Cần tải lại hồ sơ."); return end
-                                -- Only a confirmed lineup mutation at this exact revision can
-                                -- retain the stage dialog. Reject stale or unrelated snapshots.
-                                if savedFrom==view.revision and profile.level==view.level then
-                                    campaign.read(host,function(fresh)
-                                        if not showing() or not visible() then return end
-                                        if fresh and fresh.revision==tostring(profile.revision)
-                                            and fresh.configRevision==view.configRevision and fresh.level==view.level
-                                            and fresh.sweepRevision==view.sweepRevision
-                                            and fresh.attemptsValidUntil==view.attemptsValidUntil
-                                            and fresh.completed==view.completed then
-                                            view.revision=fresh.revision
-                                            finish(false)
-                                            scene.refreshAttempts()
-                                        else
-                                            finish(true)
-                                            campaign.open(host,layout,open,close,current,profile,notify,unavailable,sync,panel,formation)
-                                        end
-                                    end)
-                                    return
-                                end
-                                finish(true)
-                                campaign.open(host,layout,open,close,current,profile,notify,unavailable,sync,panel,formation)
-                            end)
-                        end
-                    end
-                    local ok,result=pcall(require("scripts/campaign_map").render,host,layout,
-                        chapter,record,view.level,showing,leave,message,unavailable,adjacent,navigate,route)
-                    if not ok then
-                        host.log("Campaign chapter "..chapter.id..": "..tostring(result))
-                        message("Chưa đủ dữ liệu hoặc tài nguyên bản đồ chương.")
-                        return
-                    end
-                    scene=result
-                    panel.dismissReward()
-                    panel.root:addChild(scene.root,100)
-                    detail=scene
-                    if old then old.root:removeFromParentAndCleanup(true); old=nil end
-                end
-                host.loading.switch(render,function() if live() then message("Không tải được bản đồ chương.") end end)
-            end
             local function selectKind(kind,button)
-                if not active() or detail then return end
+                if not active() or currentChapter() then return end
                 if panel.dismissReward then panel.dismissReward() end
                 if kind==2 and not gate(nil,21) or kind==3 and not gate(nil,27) then
                     tabs:setDefaultSelect(selected); return
@@ -604,7 +704,7 @@ function campaign.open(host,layout,open,close,current,profile,notify,unavailable
                 env.moduleManager.open=dispatch
                 generation={}
                 local identity=generation
-                local function tabActive() return active() and generation==identity and not detail end
+                local function tabActive() return active() and generation==identity and not currentChapter() end
                 local ok,result=pcall(showMap,host,layout,modules,env,proxy,field("Panel_bg"),view,kind,message,tabActive,enter)
                 if ok and result then page=result
                 else
@@ -619,6 +719,7 @@ function campaign.open(host,layout,open,close,current,profile,notify,unavailable
             panel:addTouchBeginSoundMap(state:_createSoundTab())
             selectKind(1,normal)
             campaign.watchAttempts(host,panel.root,view,active,function()
+                local detail=currentChapter()
                 if detail then detail.refreshAttempts() end
             end,message)
         end,function() close(); message("Không tải được giao diện phụ bản.") end)

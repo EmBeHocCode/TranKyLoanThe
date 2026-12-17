@@ -2402,6 +2402,64 @@ do
     assert(detail.root.removed and requests[#requests-1][1]=="beginFormationRead")
 end
 do
+    -- Synthetic ordinary steps. A preview is not a debit. Each step needs
+    -- its own receipt, and cancelling or replaying callbacks must be harmless.
+    local oldRow,oldRequest,oldQuote=data.row,host.request,payload.evolutionQuote
+    data.row=function(db,kind,id)
+        if db=="hero_progress" and (id==701 or id==702) then
+            local row=oldRow(db,kind,701)
+            row.progress_hero_cost,row.progress_new_item_id="",""
+            return row
+        end
+        local row=oldRow(db,kind,id)
+        if db=="hero" and id==795 then row.progress_id="701|702" end
+        return row
+    end
+    for _,outcome in ipairs({"ok","stale_profile","timeout"}) do
+        local plan={ruleIds={701,702},copper=20,items={{templateId=10010,count=4}}}
+        payload.evolutionQuote={revision="42",configRevision=string.rep("e",64),ruleId=701,templateId=795,
+            newTemplateId=795,step=1,copper=10,requiredLevel=5,eligible=true,automatic=plan,
+            materials={{slot=1,templateId=10010,table="item_normal",held="4",required=2}}}
+        opened.UI_heroFormation_hero3.events.Panel_touch()
+        local detail=opened.UI_heroDetail_main
+        press(detail:getUIByName("Button_jinJie"))
+        local page=opened.UI_heroDetail_progress
+        local sent={}
+        host.request=function(method,args,sig,done,failed)
+            if method~="beginEvolveHero" then return oldRequest(method,args,sig,done,failed) end
+            sent[#sent+1]={args=args,done=done,failed=failed}
+        end
+        plan.copper=19
+        page.events.Button_auto()
+        assert(notices[#notices]:find("chưa khớp",1,true) and #sent==0)
+        plan.copper=20
+        page.events.Button_auto()
+        local modal=opened.UI_current_buy
+        assert(modal:getUIByName("Label_content1").text:find("20 bạc",1,true))
+        assert(modal:getUIByName("Label_content2").text:find("×4",1,true))
+        page.events.Button_progress()
+        detail.events.Button_back()
+        modal.events.Button_confirm()
+        assert(modal.root.removed and not detail.root.removed and #sent==0)
+        page.events.Button_auto()
+        local accept=opened.UI_current_buy.events.Button_confirm
+        local loading=host.loading
+        host.loading={busy=function() return true end}
+        accept()
+        assert(#sent==0 and not opened.UI_current_buy.root.removed and notices[#notices]:find("Đang xử lý",1,true))
+        host.loading=loading
+        accept();accept();page.events.Button_auto();detail.events.Button_back()
+        assert(not detail.root.removed and #sent==1 and sent[1].args[2]==701 and sent[1].args[3]=="42")
+        sent[1].done("ok");sent[1].done("ok")
+        assert(#sent==2 and sent[2].args[1]==first and sent[2].args[2]==702 and sent[2].args[3]=="43")
+        if outcome=="timeout" then sent[2].failed() else sent[2].done(outcome) end
+        assert(#sent==2 and detail.root.removed)
+        assert(notices[#notices]:find(outcome=="ok" and "2 bậc" or "1/2",1,true))
+        host.request=oldRequest
+    end
+    data.row,payload.evolutionQuote=oldRow,oldQuote
+end
+do
     opened.UI_heroFormation_hero3.events.Panel_touch()
     local parent=opened.UI_heroDetail_main
     press(parent:getUIByName("Button_levelUp"))

@@ -150,6 +150,22 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
             local link={name=assert(source.name),link_des=assert(source.link_des),icon=source.icon,
                 link_type=assert(tonumber(source.link_type)),link_id=ids(source.link_id),function_node=tonumber(source.function_node)}
             node.linkDb=link
+            if host.log and (node.id==18 or node.id==22 or node.id==23) then
+                -- Catalog identifiers only, never log an inventory or an owner.
+                local first,second=tonumber(link.link_id[1]) or 0,tonumber(link.link_id[2]) or 0
+                host.log(string.format("Guide route: link=%d type=%d target=%d arg=%d gate=%d",
+                    node.id,link.link_type,first,second,link.function_node or 0))
+                local shopId=link.link_type==const.LINK_SHOP and first
+                    or (link.link_type==const.LINK_FUNCTION and first==41 and second)
+                if shopId and shopId>0 then
+                    local found,shop=pcall(data.row,"shop","shop_config",shopId)
+                    if found and shop then
+                        host.log(string.format("Guide shop: id=%d type=%d gate=%d redirect=%d",
+                            tonumber(shop.id) or 0,tonumber(shop.shop_type) or 0,
+                            tonumber(shop.function_node_id) or 0,tonumber(shop.shop_link_target_id) or 0))
+                    end
+                end
+            end
             if link.link_type==const.LINK_FUNCTION then
                 node.specialFun={}
                 if link.function_node and openNode(nil,link.function_node)==nil then node.unknown=true

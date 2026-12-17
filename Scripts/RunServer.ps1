@@ -6,6 +6,7 @@ param(
     [string]$PlayerDatabase,
     [string]$CatalogDatabase,
     [string]$CatalogRevision,
+    [string]$ClientUpdateBundle,
     [string]$ContentPack,
     [string]$GameplayRules,
     [string]$GameplayRulesSha256,
@@ -119,6 +120,12 @@ if ($LanIp) {
     $url = "https://${LanIp}:$Port"
 }
 $runArgs = @($serverDll,'--SettingsFile',$settings,'--environment',$Environment,'--urls',$url)
+if ($ClientUpdateBundle) {
+    if ($Environment -eq 'Standalone') { throw 'Use the packaged Standalone server settings for client updates.' }
+    $bundleFile=Get-GamePath $ClientUpdateBundle
+    if (-not (Test-Path -LiteralPath $bundleFile -PathType Leaf)) { throw 'Missing client data bundle.' }
+    $runArgs += @('--ClientUpdates:Bundle',$bundleFile)
+}
 if ($ExecutionRules) {
     $runArgs += @('--Catalog:ExecutionRulesPath',$executionFile,'--Catalog:ExecutionRulesSha256',$ExecutionRulesSha256)
 }
@@ -146,9 +153,7 @@ if ($LanIp) {
 }
 if ($ImportBaseline) {
     $sources = Get-Content -LiteralPath (Get-GamePath 'Resources/sources.json') -Raw | ConvertFrom-Json
-    $assetRoot = if ($env:TRANKY_ASSET_ROOT) { $env:TRANKY_ASSET_ROOT }
-        elseif (Test-Path -LiteralPath (Get-GamePath 'Resources/Baseline')) { Get-GamePath 'Resources/Baseline' }
-        else { $sources.assetRoot }
+    $assetRoot = Get-GameAssetRoot
     $runArgs += @('--Catalog:RuntimeConfig',(Join-Path $assetRoot $sources.runtimeUnlockExport))
     $runArgs += @('--Catalog:AssetDatabaseDirectory',(Join-Path $assetRoot "$($sources.referenceResources)/database"))
 }

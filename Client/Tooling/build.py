@@ -39,7 +39,7 @@ LAYOUTS = (
     "UI_Decompose_RefinerySelectCell",
     "UI_login_main", "UI_login_login", "UI_login_serverPanel_new",
     "UI_login_serverItem_new", "UI_login_serverListItem_new", "UI_login_loginedServerItem",
-    "UI_login_connectHintPanel",
+    "UI_login_connectHintPanel", "UI_login_download",
     "UI_story_special", "UI_createUser", "UI_main_head", "UI_main_resource", "UI_main_bottom",
     "UI_main_name","UI_main_name2", "UI_main_flex", "UI_main_more",
     "UI_head_bg", "UI_head_formation", "UI_head_settings", "UI_head_setButton", "UI_head_quicken", "UI_emptyBag_Cell",
@@ -705,8 +705,8 @@ def appearance_resources(reader, digest):
 
 
 def stage_assets(archive, probe_rules=False, pack=None, revision="", skill_reader=False, opponent_reader=False,
-                 appearance=None, wardrobe_hash="", book_hash="", strength_hash=""):
-    main = LUA / "entry.lua"
+                 appearance=None, wardrobe_hash="", book_hash="", strength_hash="", update_gate=False):
+    main = Path(__file__).with_name("bootstrap.lua") if update_gate else LUA / "entry.lua"
     for name in ("main.lua", "scripts/main.lua"):
         archive.writestr(f"assets/{name}", main.read_bytes().replace(b"\r\n",b"\n"))
     archive.writestr("assets/scripts/login_sounds.lua", sound_script())
@@ -807,7 +807,7 @@ def stage_assets(archive, probe_rules=False, pack=None, revision="", skill_reade
             archive.writestr("assets/" + name, lua, compress_type=zipfile.ZIP_DEFLATED)
             continue
         # Only normalize the project's Lua sources. Baseline resource bytes stay intact.
-        if file.parent==LUA and file.suffix==".lua":
+        if (file.parent==LUA or name=="scripts/vi_VN.lua") and file.suffix==".lua":
             archive.writestr("assets/"+name,file.read_bytes().replace(b"\r\n",b"\n"),
                              compress_type=zipfile.ZIP_DEFLATED)
             continue
@@ -867,7 +867,13 @@ def checked_endpoint(value):
 
 def build(destination, abi, server_url=DEFAULT_ENDPOINT, server_ca=None, probe_rules=False,
           ui_preview_report=None, unsigned_only=False, content_pack=None, skill_reader=False, opponent_reader=False,
-          appearance_reader=None, appearance_sha256=None):
+          appearance_reader=None, appearance_sha256=None, isolated_qa=False, update_public_key=None):
+    if update_public_key and (ui_preview_report or probe_rules or content_pack):
+        raise ValueError("Data updates require a gameplay build without content overrides.")
+    server_url = checked_endpoint(server_url)
+    if isolated_qa and (not server_url.startswith("http://127.0.0.1:") or ui_preview_report
+                        or probe_rules or content_pack or server_ca):
+        raise ValueError("QA requires the main local gameplay client, loopback and no content overrides.")
     appearance=appearance_resources(appearance_reader,appearance_sha256)
     wardrobe_hash,book_hash,strength_hash=appearance_revisions(appearance_reader,appearance_sha256)
     pack,revision=content.verified(content_pack) if content_pack else (None,"")
@@ -879,8 +885,8 @@ def build(destination, abi, server_url=DEFAULT_ENDPOINT, server_ca=None, probe_r
         raise ValueError("The UI preview uses the passive bootstrap only.")
     if not unsigned_only and not os.environ.get("TRANKY_DEV_KEYSTORE_PASSWORD"):
         raise RuntimeError("Set TRANKY_DEV_KEYSTORE_PASSWORD for the local signing keystore.")
-    server_url = checked_endpoint(server_url)
-    sdk = Path(os.environ["LOCALAPPDATA"]) / "TranKyLoanThe/android-build"
+    sdk = (REBUILD / os.environ["TRANKY_ANDROID_BUILD"]).resolve() if os.environ.get("TRANKY_ANDROID_BUILD") else (
+        Path(os.environ["LOCALAPPDATA"]) / "TranKyLoanThe/android-build")
     platform = only_file(sdk / "platform-35", "android.jar")
     tools = only_file(sdk / "build-tools-35", "aapt2.exe").parent
     java = shutil.which("java")
@@ -908,7 +914,15 @@ def build(destination, abi, server_url=DEFAULT_ENDPOINT, server_ca=None, probe_r
             *sorted((classes / "vn/trankyloan/the/offline/nativeui").glob("*.class")))
         unsigned = work / "unsigned.apk"
         manifest = ANDROID / "AndroidManifest.xml"
-        if ui_preview_report:
+        if isolated_qa:
+            source = manifest.read_text(encoding="utf-8")
+            package = 'package="vn.trankyloan.the.localdev"'
+            if source.count(package) != 1 or source.count("Trận Ký Loạn Thế Local Dev") != 1:
+                raise ValueError("Unexpected Dev manifest. Cannot isolate QA.")
+            source = source.replace(package, 'package="vn.trankyloan.the.localdev.qa"')
+            manifest = work / "AndroidManifest.xml"
+            manifest.write_text(source.replace("Trận Ký Loạn Thế Local Dev", "Trận Ký Loạn Thế QA"), encoding="utf-8")
+        elif ui_preview_report:
             source = manifest.read_text(encoding="utf-8")
             source = source.replace('package="vn.trankyloan.the.localdev"',
                                     'package="vn.trankyloan.the.localdev.preview"')
@@ -937,7 +951,16 @@ def build(destination, abi, server_url=DEFAULT_ENDPOINT, server_ca=None, probe_r
                 write_archive(apk, entries, files)
                 print(json.dumps(write_report(ui_preview_report, entries, files)))
             else:
-                stage_assets(apk, probe_rules, pack, revision, skill_reader, opponent_reader, appearance, wardrobe_hash, book_hash, strength_hash)
+                stage_assets(apk, probe_rules, pack, revision, skill_reader, opponent_reader, appearance, wardrobe_hash, book_hash, strength_hash, bool(update_public_key))
+                if update_public_key:
+                    key=update_public_key.read_bytes()
+                    if len(key)!=422 or not key.startswith(bytes.fromhex("308201a2300d06092a864886f70d01010105000382018f00")):
+                        raise ValueError("Expected an RSA SubjectPublicKeyInfo DER file.")
+                    apk.writestr("assets/update-public.der",key)
+                    fingerprint=hashlib.sha256()
+                    for info in apk.infolist():
+                        fingerprint.update(f"{info.filename}:{info.file_size}:{info.CRC}\n".encode())
+                    apk.writestr("assets/update-base.txt",fingerprint.hexdigest())
         aligned = work / "aligned.apk"
         run(tools / "zipalign.exe", "4", unsigned, aligned)
         artifact = aligned
@@ -968,7 +991,10 @@ if __name__ == "__main__":
     parser.add_argument("--probe-rules", action="store_true", help="Log three allow-listed numeric config fields in a fixture APK.")
     parser.add_argument("--ui-preview-report", type=Path, help="Build the isolated passive UI variant and write its dependency report.")
     parser.add_argument("--unsigned", action="store_true", help="Package an aligned APK for inspection without a signing key.")
+    parser.add_argument("--isolated-qa", action="store_true", help="Use a separate loopback-only gameplay package alongside Dev.")
+    parser.add_argument("--update-public-key", type=Path, help="Pin the client-data signing public key and require a verified startup manifest.")
     arguments = parser.parse_args()
     build(arguments.destination.resolve(), arguments.abi, arguments.server_url, arguments.server_ca,
           arguments.probe_rules, arguments.ui_preview_report, arguments.unsigned, arguments.content_pack,
-          arguments.skill_reader, arguments.opponent_reader, arguments.appearance_reader, arguments.appearance_sha256)
+          arguments.skill_reader, arguments.opponent_reader, arguments.appearance_reader, arguments.appearance_sha256,
+          arguments.isolated_qa, arguments.update_public_key)

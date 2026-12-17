@@ -22,26 +22,34 @@ local function treasureChapter()
 end
 
 local function treasureCleared(view,chapter,revision,level)
-    if type(view)~="table" or view.status~="ok" or view.revision~=revision or view.level~=level
-        or type(view.configRevision)~="string" or #view.configRevision~=64
-        or not view.configRevision:match("^%x+$") or type(view.chapters)~="table" then return end
+    if type(view)~="table" or view.status~="ok" then return nil,"campaign_read" end
+    if view.revision~=revision or view.level~=level then return nil,"profile_mismatch" end
+    if type(view.configRevision)~="string" or #view.configRevision~=64
+        or not view.configRevision:match("^%x+$") then return nil,"catalog_revision" end
+    if type(view.chapters)~="table" then return nil,"chapter_list" end
     local found
     for _,entry in ipairs(view.chapters) do
         if entry.id==1005 then
-            if found or entry.kind~=1 or entry.open~=true or type(entry.stages)~="table"
-                or #entry.stages~=10 or type(entry.passed)~="number" or entry.passed%1~=0
-                or entry.passed<0 or entry.passed>10 then return end
-            -- An open stage is visible before victory. Only the cleared
-            -- prefix of the same ordered chapter is evidence of completion.
-            for i=1,10 do
-                local expected=tonumber(chapter["strongh_"..i])
-                if not expected or entry.stages[i].id~=expected then return end
-            end
-            if entry.passed<10 then return false end
-            found=true
+            if found then return nil,"duplicate_chapter" end
+            found=entry
         end
     end
-    return found
+    if not found then return nil,"missing_chapter" end
+    if found.kind~=1 or type(found.open)~="boolean" or type(found.stages)~="table"
+        or #found.stages~=10 or type(found.passed)~="number" or found.passed%1~=0
+        or found.passed<0 or found.passed>10 then return nil,"chapter_state" end
+    -- CampaignService.Evaluate includes locked chapters. A missing peak
+    -- force can yield null, which is deliberately distinct from false.
+    if not found.open and found.passed~=0 then return nil,"closed_progress" end
+    for i=1,10 do
+        local expected=tonumber(chapter["strongh_"..i])
+        local stage=found.stages[i]
+        if not expected or type(stage)~="table" or stage.id~=expected then return nil,"stage_order" end
+        if type(stage.open)~="boolean" or (not found.open and stage.open)
+            or (i<=found.passed and not stage.open) then return nil,"stage_state" end
+    end
+    -- The first not-yet-cleared stage can already be visible.
+    return found.open and found.passed==10
 end
 
 local function candidates(roster,profile,avatarPath)
@@ -305,10 +313,12 @@ return function(host,parent,layout,active,notify,profile,config,roster,avatarPat
                 guarded(function()
                     selector.refresh()
                     if selector.gate(49)~=true then message(vi.missing); return end
-                    local valid,passed=pcall(treasureCleared,view,chapter,ticket.revision,ticket.level)
+                    local valid,passed,reason=pcall(treasureCleared,view,chapter,ticket.revision,ticket.level)
                     if valid and passed then cleared=ticket end
                     if host.log then
-                        local gate=cleared and "open" or (valid and passed==false and "locked" or "unverified")
+                        -- Only fixed diagnostic codes, never a raw Lua error or response.
+                        local gate=cleared and "open" or (valid and passed==false and "locked"
+                            or "unverified reason="..(valid and reason or "malformed_view"))
                         host.log("Hero recycle gate 51: "..gate)
                     end
                     render(count)

@@ -23,6 +23,21 @@ internal static class AccountRoutes
         })
             .AllowAnonymous().RequireRateLimiting("credentials");
 
+        if (useLocalDev)
+        {
+            api.MapPost("/sessions/device", (Credentials input, AccountService accounts) =>
+                Results.Ok(accounts.Remember(input))).AllowAnonymous().RequireRateLimiting("credentials");
+            api.MapPost("/sessions/resume", (HttpRequest request, AccountService accounts) =>
+                SessionAuthentication.ReadToken(request) is { } device
+                    ? Results.Ok(accounts.Resume(device)) : Results.Unauthorized())
+                .AllowAnonymous().RequireRateLimiting("credentials");
+            api.MapDelete("/sessions/device", (HttpRequest request, AccountService accounts) =>
+            {
+                if (SessionAuthentication.ReadToken(request) is { } device) accounts.Forget(device);
+                return Results.NoContent();
+            }).AllowAnonymous().RequireRateLimiting("credentials");
+        }
+
         api.MapDelete("/sessions/current", (HttpRequest request, AccountService accounts) =>
         {
             accounts.Revoke(SessionAuthentication.ReadToken(request)!);

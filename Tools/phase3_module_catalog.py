@@ -4,6 +4,7 @@ import csv
 import json
 from collections import Counter, defaultdict
 from pathlib import Path
+import content
 
 # Each operation is anchored to a reviewed base branch callsite.
 OPERATIONS = """login|Đăng nhập tài khoản|LoginProxy|980|Xác thực và lấy quyền vào world.
@@ -73,7 +74,7 @@ PHASE2 = {'login','prelogin','enter','create','formation-read','formation-place'
 
 ap = argparse.ArgumentParser(description=__doc__)
 ap.add_argument('reports', type=Path)
-ap.add_argument('--assets', type=Path, default=Path(r'C:\GameAssets'))
+ap.add_argument('--assets', type=Path, default=content.root())
 args = ap.parse_args()
 reports = args.reports.resolve()
 

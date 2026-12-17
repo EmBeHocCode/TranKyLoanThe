@@ -18,7 +18,10 @@ app.MapGet("/health", () => Results.Ok(new { status = "ready", game = "trankyloa
 
 app.MapAccounts(mode.UseLocalDev);
 if (mode.UseLocalDev)
+{
     app.MapLocalProfiles();
+    app.MapClientUpdates();
+}
 else
     app.MapPreview();
 

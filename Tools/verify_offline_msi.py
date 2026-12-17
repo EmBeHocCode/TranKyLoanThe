@@ -9,8 +9,8 @@ from contextlib import closing
 from pathlib import Path
 from urllib.request import ProxyHandler, build_opener
 
-ROOT = Path(r"C:\GameRebuild")
-ADB = Path(r"C:\Program Files\BlueStacks_msi5\HD-Adb.exe")
+ROOT = Path(__file__).resolve().parents[1]
+ADB = Path(os.environ.get("TRANKY_ADB", Path(os.environ["ProgramFiles"]) / "BlueStacks_msi5/HD-Adb.exe"))
 DOTNET = Path(os.environ["LOCALAPPDATA"]) / "TranKyLoanThe/dotnet/dotnet.exe"
 SERVER = ROOT / "Build/Phase2Artifacts/bin/TranKyLoanThe.Server/release/TranKyLoanThe.Server.dll"
 DB = ROOT / "Data/phase2-msi.sqlite3"
@@ -30,7 +30,7 @@ if not PASSWORD.isalnum():
 
 
 def adb(*args):
-    return subprocess.check_output([str(ADB), "-s", "emulator-5554", *args], text=True, timeout=10)
+    return subprocess.check_output([str(ADB), "-s", os.environ.get("TRANKY_ADB_SERIAL", "emulator-5554"), *args], text=True, timeout=10)
 
 
 def tap(x, y):

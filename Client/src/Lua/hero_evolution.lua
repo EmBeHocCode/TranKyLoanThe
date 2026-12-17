@@ -50,18 +50,6 @@ function evolution.project(tid,record)
     return rows
 end
 
-local reasons={
-    hero_level_required="Tướng chưa đủ cấp.",
-    evolution_gate_unverified="Chưa xác minh điều kiện tiến cấp đặc biệt.",
-    ambiguous_hero_cost="Có nhiều tướng nguyên liệu phù hợp. Chưa xác minh thứ tự chọn.",
-    insufficient_heroes="Thiếu tướng nguyên liệu chưa đầu tư và chưa ra trận.",
-    insufficient_copper="Không đủ bạc.",
-    insufficient_materials="Không đủ vật phẩm tiến cấp.",
-    evolution_unverified="Chưa có cấu hình tiến cấp đã xác minh.",
-    stale_profile="Hồ sơ đã thay đổi. Hãy mở lại thông tin tướng.",
-    catalog_changed="Cấu hình đã thay đổi. Hãy mở lại thông tin tướng."
-}
-
 local function verify(hero,record,view)
     assert(view.templateId==hero.templateId and view.step==(hero.evolve or 0)+1)
     assert(type(view.revision)=="string" and type(view.configRevision)=="string" and #view.configRevision==64)
@@ -82,8 +70,51 @@ local function verify(hero,record,view)
     return expected
 end
 
--- HeroAttrInfo.initGiftMap and HeroInfo.getNextGift use the next evolution
--- step as a key, not the index in the (potentially sparse) gift list.
+-- Price the displayed prefix a second time against the local catalog. Never
+-- silently consume a hero, swap templates or introduce a new material type.
+local function preview(hero,record,quote,vi)
+    local plan=quote.automatic
+    local rules,keys=plan.ruleIds,ids(record)
+    assert(type(rules)=="table" and #rules>0 and rules[1]==quote.ruleId)
+    assert(quote.revision:match("^[1-9]%d*$") and quote.configRevision:match("^%x+$"))
+    local payments,labels,seen={}, {}, {}
+    local copper=0
+    for i,id in ipairs(rules) do
+        local step=quote.step+i-1
+        assert(id==positive(keys[step]))
+        local row=rule(hero.templateId,record,step,id)
+        assert(not row.hero and not row.advancedGate and (not row.mainOnly or hero.isMain)
+            and (not row.newTemplateId or row.newTemplateId==hero.templateId) and hero.level>=row.requiredLevel)
+        copper=copper+row.copper
+        for _,cost in ipairs({row.item,row.extra}) do
+            payments[cost.templateId]=(payments[cost.templateId] or 0)+cost.count
+        end
+    end
+    assert(copper==plan.copper and #plan.items==#quote.materials)
+    for _,cost in ipairs(plan.items) do
+        assert(payments[cost.templateId]==cost.count and not seen[cost.templateId])
+        seen[cost.templateId]=true
+    end
+    for _,m in ipairs(quote.materials) do
+        local id=m.templateId
+        assert(seen[id] and m.slot~=2 and tonumber(m.held)>=payments[id])
+        local item=data.row(m.table=="item_normal" and m.table or "item",m.table,id)
+        assert(type(item.name)=="string" and item.name~="")
+        labels[#labels+1]=vi.cost:format(item.name,payments[id])
+        payments[id]=nil
+    end
+    assert(not next(payments))
+    return vi.summary:format(quote.step-1,quote.step+#rules-1,copper),table.concat(labels," · ")
+end
+
+-- SQLite revisions are decimal strings across JNI, including values above 2^53.
+local function successor(revision)
+    local prefix,last,nines=revision:match("^(.-)([0-8])(9*)$")
+    if not last then return "1"..string.rep("0",#revision) end
+    return prefix..(tonumber(last)+1)..string.rep("0",#nines)
+end
+
+-- Gifts use the next step as a key, not the index in a potentially sparse list.
 local function nextGift(get,record,level,adapter,environment)
     local id
     for entry in (record.gift_ids or ""):gmatch("[^,]+") do
@@ -126,7 +157,9 @@ function evolution.open(host,layout,parent,hero,record,modules,environment,decod
     parent.root:addChild(page.root)
     local adapter=modules("HeroProgressUIAdapter")
     local function get(key) return page:getUIByName(key) end
+    local currentStatus
     local function status(text)
+        currentStatus=text
         get("Label_full"):setVisible(text~=nil)
         get("Label_full"):setText(text or "")
     end
@@ -143,12 +176,91 @@ function evolution.open(host,layout,parent,hero,record,modules,environment,decod
             current:setVisible(true)
         end
     end
-    local pending,ready
+    local pending,ready,dialog
+    local vi=require("scripts/vi_VN").heroEvolution
+    local reasons=vi.reasons
+    local function busy()
+        return host.loading and host.loading.busy and host.loading.busy()
+    end
+    local function dismiss()
+        if not dialog then return false end
+        dialog.root:removeFromParentAndCleanup(true)
+        dialog=nil
+        return true
+    end
+    function page.back()
+        return pending or dismiss()
+    end
+    local function automatic()
+        if not active() or pending or dialog then return end
+        if not ready then notify(currentStatus or vi.missing); return end
+        if type(ready.automatic)~="table" then notify(vi.manual); return end
+        local quote=ready
+        local ok,summary,cost=pcall(preview,hero,record,quote,vi)
+        if not ok then notify(vi.mismatch); return end
+        local modal=layout("UI_current_buy")
+        local function field(key) return modal:getUIByName(key) end
+        field("Label_title"):setText(vi.title)
+        field("Label_content1"):setText(summary)
+        local detail=field("Label_content2")
+        detail:setText(cost)
+        if detail.getVirtualRenderer then
+            local width=detail:getVirtualRenderer():getContentSize().width
+            if width>448 then detail:setScale(448/width) end
+        end
+        field("Button_cancel"):setTitleText(vi.cancel)
+        field("Button_confirm"):setTitleText(vi.confirm)
+        field("Panel_check_0"):setVisible(false)
+        local function confirm()
+            if not active() or dialog~=modal or ready~=quote or pending then return end
+            if busy() then notify(vi.busy); return end
+            dismiss()
+            local rules=quote.automatic.ruleIds
+            local count,revision=0,quote.revision
+            ready=nil
+            local function finish(reason)
+                pending=nil
+                if not active() then return end
+                local text=reason and vi.stopped:format(count,#rules,reason) or vi.complete:format(count)
+                refresh()
+                notify(text)
+            end
+            local function send()
+                if not active() then return end
+                if busy() then finish(vi.busy); return end
+                local ticket={}
+                pending=ticket
+                status(vi.running:format(count+1,#rules))
+                -- Every step uses the existing server receipt. No retry or extra
+                -- debit after a timeout, stale profile or changed catalog.
+                local function result(code)
+                    if pending~=ticket or not active() then return end
+                    pending=nil
+                    if code~="ok" then finish(reasons[code] or vi.uncertain); return end
+                    count=count+1
+                    if count==#rules then finish(); return end
+                    revision=successor(revision)
+                    send()
+                end
+                host.request("beginEvolveHero",{hero.id,rules[count+1],revision,quote.configRevision},
+                    "(Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;)Z",result,function() result("unknown") end)
+            end
+            send()
+        end
+        local handlers=setmetatable({close=function() if dialog==modal then dismiss() end end,
+            _sureBtnHandler=confirm},{__index=modules("SpendGoldPanel")})
+        modal:addEvent(handlers:_createEvents())
+        modal:addTouchBeginSoundMap(handlers:createTabSound())
+        modal.root:setTouchEnabled(true)
+        dialog=modal
+        parent.root:addChild(modal.root,100)
+    end
     local function submit()
-        if not active() or pending then return end
-        if not ready then notify("Chưa đủ điều kiện tiến cấp."); return end
+        if not active() or pending or dialog then return end
+        if not ready then notify(vi.missing); return end
+        if busy() then notify(vi.busy); return end
         pending=true
-        local function failed() pending=false; if active() then notify("Chưa xác nhận tiến cấp. Hãy tải lại hồ sơ.") end end
+        local function failed() pending=false; if active() then notify(vi.retry) end end
         host.request("beginEvolveHero",{hero.id,ready.ruleId,ready.revision,ready.configRevision},
             "(Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;)Z",function(code)
                 pending=false
@@ -156,15 +268,15 @@ function evolution.open(host,layout,parent,hero,record,modules,environment,decod
                 if code=="ok" then ready=nil; refresh()
                 else
                     if code=="stale_profile" or code=="catalog_changed" then ready=nil end
-                    notify(reasons[code] or "Máy chủ chưa xác nhận tiến cấp.")
+                    notify(reasons[code] or vi.failed)
                 end
             end,failed)
     end
-    local binding={onButtonProgress=submit,onButtonProgressAuto=unavailable,heroInfo={htid=hero.templateId}}
+    local binding={onButtonProgress=submit,onButtonProgressAuto=automatic,heroInfo={htid=hero.templateId}}
     for i=1,3 do
         local touch=adapter["onTouchSlot"..i]
         binding["onTouchSlot"..i]=function(self)
-            if not active() or pending or not self.progress_record then return end
+            if not active() or pending or dialog or not self.progress_record then return end
             touch(self)
         end
     end
@@ -269,7 +381,7 @@ function evolution.open(host,layout,parent,hero,record,modules,environment,decod
             get("Label_full"):setColor(ccc3(0xdc,0x37,0x37))
         elseif readOnly then status(reasons.evolution_unverified)
         elseif view.eligible==true then ready=view; status(nil)
-        else status(reasons[view.reason] or "Chưa đủ điều kiện tiến cấp.") end
+        else status(reasons[view.reason] or vi.missing) end
     end
     if type(record.progress_id)~="string" then status(reasons.evolution_unverified); return page end
     local level=hero.evolve or 0
@@ -281,7 +393,7 @@ function evolution.open(host,layout,parent,hero,record,modules,environment,decod
     end
     local shown,why=pcall(nextGift,get,record,level,adapter,environment)
     if not shown and host.log then host.log("Next evolution gift: "..tostring(why)) end
-    status("Đang kiểm tra nguyên liệu…")
+    status(vi.checking)
     local function failed()
         if active() then status(reasons.evolution_unverified) end
     end
@@ -289,7 +401,7 @@ function evolution.open(host,layout,parent,hero,record,modules,environment,decod
         if not active() then return end
         if code~="ok" and code~="materials_only" then failed(); return end
         local ok=pcall(render,decode("evolutionQuote"),code=="materials_only")
-        if not ok then ready=nil; status("Dữ liệu tiến cấp chưa khớp với client.") end
+        if not ok then ready=nil; status(vi.invalid) end
     end,failed)
     return page
 end

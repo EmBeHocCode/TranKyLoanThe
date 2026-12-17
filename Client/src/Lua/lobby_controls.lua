@@ -2,7 +2,6 @@ local data = require("scripts/client_data")
 local describeHero = require("scripts/hero_view")
 
 local function bind(host, layer, menu, profile, avatarPath, notify, armature, design, edgeOffset, profileOptions)
-    local defaults = CCUserDefault:sharedUserDefault()
     local openPanel
     local formation, assets, heroes, heroShop
     local tabMethods = require("scripts/ui/TabButtonList")
@@ -255,7 +254,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         end
         function tabs:onBtnCallback()
             if openPanel~=panel then return end
-            if heroShop.active() then return end
+            if heroShop.active() or panel.dismissChapter then return end
             if panel.dismissRecycle then while panel.dismissRecycle() do end end
             if panel.dismissSale then panel.dismissSale(true) end
             if panel.dismissSweep then panel.dismissSweep(true) end
@@ -288,7 +287,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         tabs:initBtnInfo()
         if reopenFragments then tabs.tabButtons:setDefaultSelect(tabs.btnSoulFragment) end
         tabs:onBtnCallback()
-        local function canSweep() return not panel.dismissSale and onTab(fragments) and sweepOpen() end
+        local function canSweep() return not panel.dismissChapter and not panel.dismissSale and onTab(fragments) and sweepOpen() end
         local function sweep()
             if not canSweep() then return end
             if not panel.openSweep then
@@ -308,12 +307,13 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
             panel.openRecycle()
         end
         actions.Button_sell=function()
-            local function active() return onTab(fragments) and not (panel.sweepActive and panel.sweepActive()) end
+            local function active() return not panel.dismissChapter and onTab(fragments) and not (panel.sweepActive and panel.sweepActive()) end
             if active() then require("scripts/item_sales").openFragments(host,panel,layout,active,notify) end
         end
         -- The tutorial service is not mounted in gameplay. Do not advance it on close.
         actions.Button_back = function()
             if openPanel~=panel then return end
+            if panel.dismissChapter and panel.dismissChapter() then return end
             if panel.dismissRecycle and panel.dismissRecycle() then return end
             if panel.dismissSale and panel.dismissSale() then return end
             if not (panel.dismissSweep and panel.dismissSweep()) then close() end
@@ -386,58 +386,14 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         changeTab(selected)
     end
 
-    local function guideIntro()
-        local gate = data.row("smallGame", "smallgame", 1)
-        if tonumber(gate.newplayer) ~= 1 then return end
-        local config = data.row("smallGame", "smallgame_config", 1)
-        package.preload["game.modules.smallGame.enterView.EnterViewProxy"] = function() return {} end
-        local original = require("scripts/game/modules/smallGame/enterView/EnterViewMainPanel")
-        local panel = open("UI_gofood_intro")
-        local key = "tranky.offline.guide.cartoon." .. profile.uid
-        local positions = {}
-        for index = 1, 4 do
-            local pair = data.fields(config["manga_situation" .. index], ",")
-            positions["manga_situation" .. index] = {}
-            for side = 1, 2 do
-                local values = data.fields(pair[side], "|")
-                positions["manga_situation" .. index][side] = {tonumber(values[1]), tonumber(values[2])}
-            end
-        end
-        local animation = setmetatable({
-            isPlayAct = defaults:getBoolForKey(key) and 1 or 0,
-            smallGameConfig = {positions}, Button_back = panel:getUIByName("Button_back"),
-            setPlayActState = function(_, state) defaults:setBoolForKey(key, state == 1); defaults:flush() end,
-        }, {__index = original})
-        for index = 1, 4 do animation["Image_comic" .. index] = panel:getUIByName("Image_comic" .. index) end
-        g.guideManager = {register = function() end, unregister = function() end}
-
-        local function stages()
-            local selector = open("UI_gofood_chose")
-            local list = selector:getUIByName("ListView_item")
-            local stage = layout("UI_gofood_chosecell")
-            text(stage, "Label_name", gate.name)
-            text(stage, "Label_limit", gate.des)
-            stage:getUIByName("Image_lock"):setVisible(false)
-            stage:getUIByName("Button_start"):setVisible(true)
-            stage:addEvent({Button_start = function()
-                notify(gate.name, "Phần chơi mini game đang được nối. Tiến độ tân thủ vẫn được giữ.")
-            end})
-            list:pushBackCustomItem(stage.root)
-            selector.root:addTouchEventListener(function(_, event)
-                if event == TOUCH_EVENT_ENDED then close() end
-            end)
-            host.log("Original tutorial stage selector opened")
-        end
-        panel:addEvent({Button_back = close, Button_more = function() notify(gate.name, gate.des) end, Button_start = stages})
-        original.initCartoonPos(animation)
-        host.log("Original tutorial introduction opened for incomplete guide")
-    end
-
     local profileMenu = require("scripts/profile_controls")(host, layer, layout, profile, profileOptions)
 
     local selector=require("scripts/lobby_menu")(profile)
     local items = require("scripts/item_bag")(host, open, layout, close, notify, unavailable, profileOptions.config, assets,
-        function(panel) return panel==openPanel end,sync,profile,jump,selector.gate,selector.entries,heroShop)
+        function(panel) return panel==openPanel end,sync,profile,jump,selector.gate,selector.entries,heroShop,
+        function(panel,valid)
+            require("scripts/campaign").openLinked(host,layout,panel,valid,profile,notify,unavailable,sync,campaignFormation)
+        end)
     feature = {beibao = items, zhenrong = formation.open, wujiang = heroes, zhuangbeibeibao = equipment,
         fuben = campaign, youjian = mail}
     feature.huodong = require("scripts/growth_rewards")(host,open,layout,close,
@@ -823,11 +779,8 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         end,
         profile = function() close(); profileMenu.show() end,
         stamina = profileMenu.stamina, tickProfile = tick,
-        formation = feature.zhenrong, equipment = equipment, unavailable = unavailable,
-        resumeGuide = function()
-            local ok, problem = xpcall(guideIntro, debug.traceback)
-            if not ok then close(); host.log("Tutorial introduction: " .. tostring(problem)) end
-        end}
+        formation = feature.zhenrong, equipment = equipment, unavailable = unavailable}
+
 end
 
 return bind

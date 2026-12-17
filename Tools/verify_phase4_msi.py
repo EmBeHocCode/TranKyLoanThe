@@ -1,5 +1,6 @@
 """Exercise Dev 03 over ADB reverse. Only the dedicated fixture host and Dev package are changed."""
 import argparse
+import os
 import json
 import re
 import secrets
@@ -29,7 +30,7 @@ if not re.fullmatch(r'[a-zA-Z0-9-]{1,24}', app.run):
     raise ValueError('Invalid run ID.')
 
 root = Path(__file__).resolve().parent.parent
-adb_path = Path(r'C:\Program Files\BlueStacks_msi5\HD-Adb.exe')
+adb_path = Path(os.environ.get("TRANKY_ADB", Path(os.environ.get("ProgramFiles",".")) / "BlueStacks_msi5/HD-Adb.exe"))
 package = 'vn.trankyloan.the.localdev'
 activity = package + '/vn.trankyloan.the.offline.nativeui.LoginActivity'
 apk = app.apk.resolve(strict=True)
@@ -52,7 +53,7 @@ run_folder = root / 'Build' / ('Phase4Msi-' + app.run)
 run_folder.mkdir(exist_ok=False)
 
 def adb(*args, timeout=10, binary=False):
-    return subprocess.check_output([str(adb_path), '-s', 'emulator-5554', *args],
+    return subprocess.check_output([str(adb_path), '-s', os.environ.get('TRANKY_ADB_SERIAL', 'emulator-5554'), *args],
                                    text=not binary, timeout=timeout, stderr=subprocess.PIPE)
 
 def http(method, path, data=None, token=None):

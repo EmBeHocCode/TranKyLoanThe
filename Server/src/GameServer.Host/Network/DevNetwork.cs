@@ -19,6 +19,8 @@ internal static class DevNetwork
         const string slots = "/api/local-dev/v1/formation/slots";
         const string replay = "/api/local-dev/v1/campaign/replays/";
         return path is "/health" or "/api/accounts" or "/api/sessions" or "/api/sessions/current"
+            or "/api/sessions/device" or "/api/sessions/resume"
+            or "/api/local-dev/v1/updates/manifest" or "/api/local-dev/v1/updates/file"
             or "/api/local-dev/v1/profile" or "/api/local-dev/v1/profile/name"
             or "/api/local-dev/v1/profile/execution"
             or "/api/local-dev/v1/shop/execution"

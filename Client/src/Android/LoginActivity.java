@@ -16,6 +16,7 @@ import org.cocos2dx.lib.Cocos2dxActivity;
 public final class LoginActivity extends Cocos2dxActivity {
     static { LocalServer.contentRevision = DevEndpoint.CONTENT; }
     private static final LocalServer server = new LocalServer();
+    private static ClientUpdates updates;
     private static String apkPath;
     private static String catalogDirectory;
 
@@ -32,6 +33,8 @@ public final class LoginActivity extends Cocos2dxActivity {
     @Override
     protected void onCreate(Bundle state) {
         traceLifecycle("create restored=" + (state != null));
+        server.deviceStore(new DeviceSessionStore(getApplicationContext()));
+        if (updates==null) updates=new ClientUpdates(getApplicationContext());
         apkPath = getPackageCodePath();
         java.io.File external = getExternalFilesDir(null);
         if (external != null) catalogDirectory = external.getAbsolutePath() + "/";
@@ -76,6 +79,9 @@ public final class LoginActivity extends Cocos2dxActivity {
     public static String developmentRoot() {
         return "";
     }
+
+    public static boolean beginDataUpdate() { return updates.start(); }
+    public static String dataUpdateStatus() { return updates.status(); }
 
     public static String catalogDirectory() { return catalogDirectory; }
     public static boolean beginLevelCheck(String hero) { return server.levelCheck(hero); }
@@ -122,6 +128,9 @@ public final class LoginActivity extends Cocos2dxActivity {
     public static String pollAuthentication() {
         return server.poll();
     }
+
+    public static boolean beginResumeSession() { return server.resumeSession(); }
+    public static void cancelResumeSession() { server.cancelResume(); }
 
     public static void signOut() {
         server.signOut();

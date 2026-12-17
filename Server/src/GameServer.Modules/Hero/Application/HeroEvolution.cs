@@ -10,7 +10,44 @@ public sealed class HeroEvolution(SqliteAssetRepository assets, AssetCatalog cat
     public EvolutionQuote Quote(string account,long heroId)
     {
         if (heroId<1) throw new GameFault(400,"invalid_hero");
-        return assets.ReadEvolution(account,heroId,catalog.Evolution(),Evaluate);
+        var policy=catalog.Evolution();
+        return assets.ReadEvolution(account,heroId,policy,state =>
+        {
+            var quote=Evaluate(state);
+            return quote.Eligible ? quote with { Automatic=Plan(state,policy!) } : quote;
+        });
+    }
+
+    // Only repeat ordinary steps against the exact stacks shown on this page.
+    // Changing template, sacrificing a hero or introducing an unseen material
+    // requires a fresh manual decision. No write is performed by the preview.
+    private static EvolutionPlan? Plan(EvolutionInputs state, EvolutionPolicy policy)
+    {
+        var rule=state.Rule;
+        var remaining=new Dictionary<int,long>(state.Items);
+        var rules=new List<int>();
+        var totals=new Dictionary<int,int>();
+        int copper=0;
+        while (rule.Hero is null && (rule.NewTemplateId??rule.TemplateId)==rule.TemplateId
+               && rule.PrototypeId==state.Rule.PrototypeId && rule.Copper is >=0
+               && rule.Copper.Value<=int.MaxValue-copper)
+        {
+            var step=Evaluate(state with { Rule=rule, Items=remaining, Copper=state.Copper-copper });
+            if (!step.Eligible || step.Materials.Any(m=>m.Required>int.MaxValue-totals.GetValueOrDefault(m.TemplateId)))
+                break;
+            rules.Add(rule.RuleId);
+            copper+=step.Copper;
+            foreach (var material in step.Materials)
+            {
+                int id=material.TemplateId;
+                remaining[id]-=material.Required;
+                totals[id]=totals.GetValueOrDefault(id)+material.Required;
+            }
+            if (rule.Step==int.MaxValue || !policy.Rules.TryGetValue((rule.TemplateId,rule.Step+1),out rule))
+                break;
+        }
+        return rules.Count==0 ? null : new(rules.ToArray(),copper,
+            totals.Select(p=>new EvolutionCost(p.Key,p.Value)).ToArray());
     }
 
     public EvolutionResult Evolve(string account,EvolveHero request)

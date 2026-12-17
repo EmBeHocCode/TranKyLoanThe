@@ -8,4 +8,5 @@ public sealed record JoinRequest(string? Code);
 public sealed record PlayerView(string Id, string Username, int Coins, string[] Lineup,
     string DisplayName, int Level, int Stamina, int StaminaLimit, int Gold);
 public sealed record SessionView(string Token, DateTimeOffset ExpiresAt, PlayerView Player);
+public sealed record DeviceSession(string Token, DateTimeOffset ExpiresAt, string? DeviceToken);
 public sealed record StoredAccount(PlayerView Player, string PasswordHash);

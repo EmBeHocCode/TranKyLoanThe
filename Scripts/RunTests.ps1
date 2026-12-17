@@ -13,13 +13,13 @@ if ($LuaParity) {
     $generated = Join-Path $testDirectory 'battle-from-luajit.json'
     $winDrive = $generated.Substring(0,1).ToLowerInvariant()
     $wslOutput = '/mnt/' + $winDrive + ($generated.Substring(2).Replace('\','/'))
-    $assetRoot = if ($env:TRANKY_ASSET_ROOT) { Get-GamePath $env:TRANKY_ASSET_ROOT } else {
-        (Get-Content -LiteralPath (Get-GamePath 'Resources/sources.json') -Raw | ConvertFrom-Json).assetRoot
-    }
-    $assetsWsl = '/mnt/' + $assetRoot.Substring(0,1).ToLowerInvariant() + $assetRoot.Substring(2).Replace('\','/').TrimEnd('/') + '/assets/scripts'
+    $assetRoot = Get-GameAssetRoot
+    $sources = Get-Content -LiteralPath (Get-GamePath 'Resources/sources.json') -Raw | ConvertFrom-Json
+    $rootWsl = '/mnt/' + $assetRoot.Substring(0,1).ToLowerInvariant() + $assetRoot.Substring(2).Replace('\','/').TrimEnd('/')
+    $assetsWsl = $rootWsl + '/' + $sources.referenceLua.Replace('\','/')
     $toolWin = Get-GamePath 'Tools/verify_phase4_battle.py'
     $toolWsl = '/mnt/' + $toolWin.Substring(0,1).ToLowerInvariant() + $toolWin.Substring(2).Replace('\','/')
-    $luaPythonPath = if ($env:TRANKY_LUAJIT_PYTHONPATH) { $env:TRANKY_LUAJIT_PYTHONPATH } else { '/mnt/c/GameAssets/work/audit_14199_lua' }
+    $luaPythonPath = if ($env:TRANKY_LUAJIT_PYTHONPATH) { $env:TRANKY_LUAJIT_PYTHONPATH } else { "$rootWsl/work/audit_14199_lua" }
     & wsl -d Ubuntu -- env "PYTHONPATH=$luaPythonPath" python3 $toolWsl --assets $assetsWsl --output $wslOutput
     if ($LASTEXITCODE -ne 0) { throw 'LuaJIT reference execution failed.' }
     $fixture = Get-GamePath 'Server/tests/GameServer.BattleTests/Fixtures/battle-luajit-4199.json'

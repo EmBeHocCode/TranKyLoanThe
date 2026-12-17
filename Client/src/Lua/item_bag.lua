@@ -107,7 +107,7 @@ end
 
 -- Empty bags use bag.link, not the item-specific drop or crafting lists.
 -- The original cell dispatches only the first link ID and handles no purchase.
-local function emptySources(host,layout,view,info,valid,notify,session,heroFragments)
+local function emptySources(host,layout,view,info,valid,notify,session,heroFragments,linkedChapter)
     if not info.link or info.link=="" or info.link=="0" then return end
     local ids=data.fields(info.link:gsub("|",","),",")
     local env={
@@ -147,7 +147,13 @@ local function emptySources(host,layout,view,info,valid,notify,session,heroFragm
             if check(shop.function_node_id) then explain(vi.shop:format(link.name)) end
             return
         end
-        local route=routes[targets.TARGET_TYPE_IDS[link.link_id[1]]]
+        local target=targets.TARGET_TYPE_IDS[link.link_id[1]]
+        -- BagEmptyCell dispatches _linkTypeCopy directly, independent of the
+        -- lobby's chapter selector. Honor the source node checked above.
+        if link.link_type==kind.LINK_FUNCTION and target==targets.TARGET_TYPE_COPY and linkedChapter then
+            return linkedChapter()
+        end
+        local route=routes[target]
         if not route or not session.jump or not session.entries then
             return explain(vi.unavailable:format(link.name))
         end
@@ -688,7 +694,7 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
     state:_startMotion()
 end
 
-return function(host, open, layout, close, notify, unsupported, config, assets, active, sync,profile,jump,gate,entries,heroShop)
+return function(host, open, layout, close, notify, unsupported, config, assets, active, sync,profile,jump,gate,entries,heroShop,openLinked)
     local session={jump=jump,gate=gate,entries=entries,heroShop=heroShop}
     -- BaseBagPanel.emptyStatus uses the selected bag tag for both the
     -- description and navigation links, including the hero fragments tab.
@@ -700,9 +706,11 @@ return function(host, open, layout, close, notify, unsupported, config, assets, 
         local description=view:getUIByName("Label_info")
         description:setText(heroFragments and vi.emptyHeroFragments or info.des)
         fitBagLabel(description,view:getUIByName("Image_bg"),12)
+        local function live() return active and active(panel) and visible(view) end
+        local function linkedChapter() openLinked(panel,live) end
         local loaded,reason=pcall(emptySources,host,layout,view,info,function()
-            return active and active(panel) and visible(view) and (not host.loading.busy or not host.loading.busy())
-        end,notify,session,heroFragments)
+            return live() and not panel.dismissChapter and (not host.loading.busy or not host.loading.busy())
+        end,notify,session,heroFragments,heroFragments and openLinked and linkedChapter or nil)
         if not loaded then
             if host.log then host.log("BagEmptyPanel: "..tostring(reason)) end
             notify("Túi",vi.missing)

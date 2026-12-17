@@ -678,7 +678,7 @@ def verify_recruitment(assets, projection, data_source):
 def verify_widget_return(archive):
     # Native addNode rejects a second result passed as zOrder by a trailing
     # getUIByName call. Exercise the packaged function, not a replacement.
-    entry=archive.read("assets/main.lua").decode("utf8")
+    entry=archive.read("assets/scripts/entry.lua").decode("utf8")
     start=entry.index("local function loadLayout(name)")
     end=entry.index("local function startBackground",start)
     LuaRuntime().execute("""
@@ -1057,7 +1057,7 @@ def verify_hero_branches(sources, layouts):
         local gateLog
         host.log=function(text)
             if text:match("quick menu entries [12]$") then return end
-            gateLog=assert(text:match("^Hero recycle gate 51: (%a+)$"),text)
+            gateLog=assert(text:match("^Hero recycle gate 51: (.+)$"),text)
         end
         local user={uid="91",revision="42",level=10,levelUnlocks={level=10,
             revision=require("scripts/content_manifest").unlockRevision,open={49}}}
@@ -1080,7 +1080,7 @@ def verify_hero_branches(sources, layouts):
             local done=pending
             pending=nil
             done(status or "ok")
-            assert(gateLog==(expectedGate or (unlocked and "open" or "unverified")),gateLog)
+            assert(gateLog==(expectedGate or (unlocked and "open" or "locked")),gateLog)
             local tabs=opened.UI_Decompose_ListCell.widgets
             assert(shown() and tabs.Button_hero.visible)
             for _,button in ipairs({tabs.Button_treasureReborn,tabs.Button_treasureCompose}) do
@@ -1109,12 +1109,28 @@ def verify_hero_branches(sources, layouts):
         check(false,nil,"locked")
         progress.passed=10
         check(true)
-        campaign.revision="41";check(false);campaign.revision="42"
-        progress.stages[10].id=100509;check(false);progress.stages[10].id=100510
-        progress.open=false;check(false);progress.open=true
-        campaign.configRevision="bad";check(false)
+        local function unknown(reason,status) check(false,status,"unverified reason="..reason) end
+        campaign.revision="41";unknown("profile_mismatch");campaign.revision="42"
+        progress.stages[10].id=100509;unknown("stage_order");progress.stages[10].id=100510
+        progress.stages[10].open=false;unknown("stage_state");progress.stages[10].open=true
+        campaign.chapters={};unknown("missing_chapter")
+        campaign.chapters={progress,progress};unknown("duplicate_chapter")
+        campaign.chapters={progress}
+        progress.open=nil;unknown("chapter_state")
+        -- An internally contradictory chapter must never unlock Node 51.
+        -- The server contract requires chapter.open=true before passed=10
+        -- can be treated as evidence. Check both closed/empty and closed/
+        -- apparently complete snapshots with every stage closed.
+        progress.open=false
+        for i=1,10 do progress.stages[i].open=false end
+        progress.passed=0;check(false,"ok","locked")
+        progress.stages[1].open=true;unknown("stage_state");progress.stages[1].open=false
+        progress.passed=10;unknown("closed_progress")
+        progress.open=true
+        for i=1,10 do progress.stages[i].open=true end
+        campaign.configRevision="bad";unknown("catalog_revision")
         campaign.configRevision=string.rep("b",64)
-        check(false,"server_unavailable")
+        unknown("campaign_read","server_unavailable")
         check(true)
         data.row,host.request,campaign,data.ids,host.log=source,request,oldView,ids,logger
     end
@@ -1499,6 +1515,94 @@ def verify_hero_branches(sources, layouts):
     end
     """)
     print("Hero adapters: sweep, aura, refinery node 51, quick menu, fragment catalogue and sale, shop gates, quick selection, owned counts, bounded roster refresh, limits and back passed (synthetic LuaJIT widgets)")
+    verify_linked_campaign(sources)
+
+
+def verify_linked_campaign(sources):
+    """Link 1 opens a chapter over the fragment bag. Use the APK's CopyProxy ordering."""
+    vm=LuaRuntime()
+    for name, source in sources.items():
+        if name.startswith("controllers/") or name in {"controller","client_data","campaign","vi_VN"}:
+            vm.execute(f'package.preload["scripts/{name}"] = assert(loadstring(...))',source)
+    suite=Path(__file__).with_suffix(".lua").read_text(encoding="utf-8")
+    vm.execute(suite[:suite.index("local nativeRow=data.row")] + """
+    g={util={},soundConst={}}
+    local campaign=require("scripts/campaign")
+    local map={}
+    package.loaded["scripts/campaign_map"]=map
+    function data.row(db,t,id)
+        if db=="current_config" then return {current_version_copy="1010|1000|1001|1002|1003"} end
+        assert(db=="copy" and t=="copy" and id~=2001)
+        return {id=id,copy_type="1",chapter=tostring(id),name="fixture",is_show=id==1003 and "0" or "1",
+            next_copy=id==1001 and "1002" or nil,pre_copy=id==1001 and "1000" or nil,
+            icon="chapter",image_name_word="title",icon_offset="0|0",level_require="1"}
+    end
+    local function check(mode)
+        local profile={uid=91,utid=501,level=20,revision=42}
+        local panel={root=widget()}
+        local live,pending,transition=true
+        local reads,notices,renders=0,0,0
+        local popup,scene=true
+        local function valid() return live end
+        local function notify() notices=notices+1 end
+        local view={status="ok",level=20,revision="42",configRevision=string.rep("a",64),chapters={}}
+        if mode=="revision" then view.revision="41"
+        elseif mode=="level" then view.level=19
+        elseif mode=="config" then view.configRevision=string.rep("x",64) end
+        -- Neither array order nor largest ID gives the correct answer.
+        for _,id in ipairs({1001,1002,1000,1010,1003,2001}) do
+            view.chapters[#view.chapters+1]={id=id,kind=id==2001 and 2 or 1,passed=0,
+                open=id~=1002 and (mode~="locked" or id==2001),stages={{id=id*10,open=true}}}
+        end
+        local host={log=function() end,loading={busy=function() return false end,
+            switch=function(work,failed) assert(not transition);transition=mode=="switchFail" and failed or work end}}
+        function host.request(method,args,sig,done)
+            assert(method=="beginCampaignRead" and #args==0 and sig=="()Z" and reads==0)
+            reads,pending=reads+1,done
+        end
+        function host.bridge(method,args,sig)
+            assert(method=="campaignProgress" and #args==0 and sig=="()Ljava/lang/String;")
+            if mode~="nilProgress" then return view end
+        end
+        function map.render(_,_,chapter,record,level,active,leave)
+            renders=renders+1
+            assert(chapter.id==1001 and chapter.kind==1 and chapter.open and record.id==1001 and level==20)
+            scene={root=widget(),active=active,back=function()
+                if popup then popup=false else leave() end
+            end}
+            return scene
+        end
+        local function forbidden() error("Link 1 cannot open the lobby selector or issue a mutation") end
+        campaign.openLinked(host,forbidden,panel,valid,profile,notify,notify,function() return true end,forbidden)
+        assert(reads==1 and pending and panel.dismissChapter)
+        campaign.openLinked(host,forbidden,panel,valid,profile,notify,notify,function() return true end,forbidden)
+        if mode=="pendingBack" then assert(panel.dismissChapter())
+        elseif mode=="owner" then profile.uid=92
+        elseif mode=="tab" then live=false
+        elseif mode=="relogin" then live=false;profile.uid=92 end
+        pending("ok")
+        if mode=="transitionBack" then assert(transition and panel.dismissChapter()) end
+        if mode=="transitionTab" then assert(transition);live=false end
+        if mode=="transitionRevision" then assert(transition);profile.revision=43 end
+        if mode=="transitionOwner" then assert(transition);profile.uid=92 end
+        if transition then transition() end
+        if mode=="open" then
+            assert(transition and renders==1 and scene and scene.active() and notices==0)
+            assert(panel.dismissChapter() and not popup and scene.active() and not scene.root.removed)
+            assert(panel.dismissChapter() and scene.root.removed and not scene.active())
+            assert(not panel.dismissChapter or not panel.dismissChapter())
+        elseif mode=="nilProgress" or mode=="locked" or mode=="revision" or mode=="level" or mode=="config"
+            or mode=="transitionRevision" or mode=="switchFail" then
+            assert(renders==0 and notices>0 and not panel.dismissChapter,mode)
+        else assert(renders==0 and notices==0,mode) end
+        assert(not panel.root.removed and not panel.dismissChapter and reads==1,mode)
+    end
+    for _,mode in ipairs({"open","pendingBack","owner","tab","transitionBack","transitionTab",
+        "nilProgress","locked","revision","level","config","transitionRevision","transitionOwner","switchFail","relogin"}) do
+        check(mode)
+    end
+    """)
+    print("Linked campaign: 15 LuaJIT cases for chapter priority, Back, stale owner/tab, revision and relogin")
 
 
 def verify(apk, assets, skill_fixture=None):

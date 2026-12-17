@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import HTTPCookieProcessor, ProxyHandler, Request, build_opener
 
-workspace = Path(r'C:\GameRebuild')
+workspace = Path(__file__).resolve().parents[1]
 audit = workspace / 'Build/Audit'
 copied = audit / 'source-copy'
 dotnet = Path(os.environ['LOCALAPPDATA']) / 'TranKyLoanThe/dotnet/dotnet.exe'

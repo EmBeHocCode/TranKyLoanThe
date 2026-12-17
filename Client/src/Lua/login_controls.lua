@@ -117,13 +117,13 @@ local function bind(options)
     background:getUIByName("Button_QAserver"):setVisible(false)
     background:addEvent({
         Image_server = showServers,
-        Button_changeAccount = options.showForm,
+        Button_changeAccount = options.signOut,
         Button_removeRes = verifyAssets,
         Button_agreement = rules,
         Image_xieyi = rules,
         Image_yinsi = function()
             message("Bảo vệ riêng tư", {"Tài khoản thử lưu trong SQLite trên máy chủ cục bộ.",
-                "Server lưu mật khẩu đã băm. Client giữ phiên đăng nhập trong bộ nhớ."})
+                require("scripts/vi_VN").login.privacy})
         end,
         Image_children_protect = function()
             message("Bảo vệ trẻ em", {"Hãy chơi cùng sự hướng dẫn của người giám hộ."})

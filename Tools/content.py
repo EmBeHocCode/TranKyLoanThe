@@ -27,7 +27,11 @@ COLUMNS = ["version", "origin", "kind", "templateId", "name", "quality", "key", 
 def root():
     configured = os.environ.get("TRANKY_ASSET_ROOT")
     local = ROOT / "Resources/Baseline"
-    return Path(configured or (local if local.is_dir() else SOURCES["assetRoot"])).resolve()
+    # Match Scripts/Common.ps1 even when called from another working directory.
+    path = Path(configured or (local if local.is_dir() else SOURCES["assetRoot"]))
+    if os.name != "nt" and re.match(r"^[A-Za-z]:[/\\]", str(path)):
+        path = Path("/mnt") / str(path)[0].lower() / str(path)[3:].replace("\\", "/")
+    return (ROOT / path).resolve()
 
 
 def require(ok, text):

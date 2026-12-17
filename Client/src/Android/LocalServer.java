@@ -47,7 +47,46 @@ final class LocalServer {
     private String campaign;
     private String recruitment;
 
+    interface DeviceStore {
+        String read() throws Exception;
+        void save(String token) throws Exception;
+        void clear();
+    }
+    private DeviceStore devices;
+    private boolean restoring;
+    private long loginEpoch;
+
+    synchronized void deviceStore(DeviceStore store) { devices=store; }
+
+    synchronized boolean resumeSession() {
+        if (pending!=null || devices==null) return false;
+        final DeviceStore store=devices;
+        restoring=true;
+        return begin(() -> {
+            String device;
+            try { device=store.read(); }
+            catch (Exception failure) { return new Result("device_unreadable",null,null); }
+            if (device==null) return new Result("no_device",null,null);
+            try {
+                String signed=request("POST","/api/sessions/resume",device,null).getString("token");
+                return new Result("signed_in",signed,readProfile(signed));
+            } catch (RequestFailure failure) {
+                if (!"invalid_session".equals(failure.code)) throw failure;
+                return new Result("device_revoked",null,null);
+            }
+        });
+    }
+
+    synchronized void cancelResume() {
+        if (!restoring) return;
+        if (pending!=null) pending.cancel(true);
+        pending=null;
+        restoring=false;
+    }
+
     synchronized boolean authenticate(String username, String password, boolean register) {
+        final DeviceStore store=devices;
+        final long epoch=loginEpoch;
         return begin(() -> {
             JSONObject credentials = new JSONObject().put("username", username).put("password", password);
             if (register) {
@@ -55,9 +94,17 @@ final class LocalServer {
                 return new Result("registered", null, null);
             }
 
-            String signed = request("POST", "/api/sessions", null, credentials).getString("token");
+            JSONObject session = request("POST", store==null ? "/api/sessions" : "/api/sessions/device", null, credentials);
+            String signed = session.getString("token");
             try {
                 String data = readProfile(signed);
+                if (store!=null) {
+                    synchronized (this) {
+                        if (epoch!=loginEpoch) throw new RequestFailure("login_cancelled");
+                        try { store.save(session.getString("deviceToken")); }
+                        catch (Exception failure) { throw new RequestFailure("device_storage_error"); }
+                    }
+                }
                 return new Result("signed_in", signed, data);
             } catch (IOException | JSONException | RequestFailure failure) {
                 try { request("DELETE", "/api/sessions/current", signed, null); }
@@ -669,7 +716,9 @@ final class LocalServer {
         if (!pending.isDone()) return "pending";
         try {
             Result result = pending.get();
-            if ("invalid_session".equals(result.status) || result.bearer != null) {
+            boolean rejected="device_revoked".equals(result.status);
+            if (rejected && devices!=null) devices.clear();
+            if (rejected || "invalid_session".equals(result.status) || result.bearer != null) {
                 bearer = null;
                 profile = null;
                 roster = null;
@@ -709,10 +758,19 @@ final class LocalServer {
             return "server_unavailable";
         } finally {
             pending = null;
+            restoring = false;
         }
     }
 
     synchronized void signOut() {
+        loginEpoch++;
+        restoring=false;
+        String saved=null;
+        if (devices!=null) {
+            try { saved=devices.read(); } catch (Exception ignored) { }
+            devices.clear();
+        }
+        final String device=saved;
         String ending = bearer;
         bearer = null;
         profile = null;
@@ -731,9 +789,12 @@ final class LocalServer {
         shopMaterials=null;
         fashionCost=null;
         pending = null;
-        if (ending != null) {
+        if (device != null || ending != null) {
             worker.submit(() -> {
-                try { request("DELETE", "/api/sessions/current", ending, null); }
+                try {
+                    if (device!=null) request("DELETE","/api/sessions/device",device,null);
+                    else request("DELETE", "/api/sessions/current", ending, null);
+                }
                 catch (IOException | JSONException | RequestFailure ignored) { }
             });
         }

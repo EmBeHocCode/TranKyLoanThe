@@ -14,9 +14,16 @@ public sealed record FashionRight(int FashionId,int Level,long? ExpiresAt,bool V
 {
     [JsonIgnore] public string? GrantRevision { get; init; }
     [JsonIgnore] public long AcquiredAt { get; init; }
+    [JsonIgnore] public BrightBookSlot? Placement { get; init; }
 }
 public sealed record WardrobeSnapshot(string Revision,long ServerTime,int VisualId,int AttributeId,
-    int StrengthLimit,IReadOnlyList<FashionRight> Owned);
+    int StrengthLimit,IReadOnlyList<FashionRight> Owned)
+{
+    // Absent means locked or unavailable. An empty array is a verified empty book.
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<BrightBookSlot>? BrightBook { get; init; }
+}
+public sealed record BrightBookSlot(int BookId,int SlotId,int FashionId);
 public sealed record ChangeFashion(int FashionId,string Slot,long Revision,string CatalogRevision);
 
 public sealed record LocalProfile(long Uid, [property: JsonPropertyName("uname")] string Name,

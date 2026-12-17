@@ -32,7 +32,15 @@ public sealed class Wardrobe(SqliteCharacterRepository repository, AssetCatalog 
         if (!MatchesCatalog(live)) return result;
         var visual=live.SingleOrDefault(r=>r.Visual)?.FashionId??builtIn.FashionId;
         var attr=live.SingleOrDefault(r=>r.Attribute)?.FashionId??builtIn.FashionId;
-        return result with {Wardrobe=new(policy.Revision,now,visual,attr,policy.StrengthLimit(profile.Level),live)};
+        // Read placements in the profile transaction. No grant, activation or combat
+        // modifier can originate from a client-side selection or an empty list.
+        BrightBookSlot[]? book=null;
+        if (schedule.RequiredLevel(186) is int bookLevel && profile.Level>=bookLevel &&
+            !profile.FashionRights.Any(r=>r.Placement!=null && (r.Attribute || r.ExpiresAt!=null)))
+            book=live.Where(r=>r.Placement!=null).Select(r=>r.Placement!)
+                .OrderBy(x=>x.BookId).ThenBy(x=>x.SlotId).ToArray();
+        return result with {Wardrobe=new(policy.Revision,now,visual,attr,policy.StrengthLimit(profile.Level),live)
+            {BrightBook=book}};
     }
 
     public LocalProfile Select(string accountId,ChangeFashion request)

@@ -16,7 +16,9 @@ public sealed partial class OwnedAssetTests
     [Fact]
     public void WardrobeIsOwnerBoundAndExpirationDoesNotRestoreAnOldChoice()
     {
-        ImportGate(67,2);
+        File.WriteAllText(path+".gate.json",
+            """{"version":"1.4.4199","function_node":[{"id":67,"require_lv":2},{"id":186,"require_lv":3}]}""");
+        new ConfigCatalog(path+".catalog.sqlite3").Initialize(path+".gate.json");
         var config=new ConfigCatalog(path+".catalog.sqlite3");
         var store=new SqliteDatabase(path+".catalog.sqlite3");
         const string pair="""[{"MaleTemplateId":1,"FemaleTemplateId":2,"InitialQuality":2,"FashionId":7}]""";
@@ -48,6 +50,9 @@ public sealed partial class OwnedAssetTests
         Assert.Equal(7,empty.VisualId);
         Assert.Equal(7,empty.AttributeId);
         Assert.Equal(4,empty.StrengthLimit);
+        Assert.Null(empty.BrightBook);
+        Change("UPDATE characters SET level=3 WHERE id=$id");
+        Assert.Empty(Read().Wardrobe!.BrightBook!);
         var settlement=new RewardSettlement(new SqliteRewardRepository(database,clock),catalog);
         bool Grant(string source,params int[] ids)=>settlement.Grant(id,new("test",source,"once"),
             new([new("gold",1)],[],FashionIds:ids));
@@ -63,7 +68,20 @@ public sealed partial class OwnedAssetTests
         Assert.Empty(second.Wardrobe!.Owned);
         Reject("fashion_unavailable",()=>wardrobe.Select(other,new(8,"visual",second.Revision,rev)));
         Assert.Equal(second.Revision,repo.Read(other)!.Revision);
+        Change("INSERT INTO bright_book_slots VALUES($id,1,1004,9,'test','first','once')");
+        var placement=new BrightBookSlot(1,1004,9);
+        Assert.Equal(placement,Assert.Single(Read().Wardrobe!.BrightBook!));
+        Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(()=>
+            Change("INSERT INTO bright_book_slots VALUES($id,2,1016,9,'test','first','once')"));
+        Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(()=>
+            Change("INSERT INTO bright_book_slots SELECT id,1,1004,9,'test','first','once' FROM characters WHERE id<>$id"));
+        Change("UPDATE characters SET level=3 WHERE id<>$id");
+        Assert.Empty(wardrobe.ForClient(repo.Read(other)!).Wardrobe!.BrightBook!);
+        Change("UPDATE wardrobe_grants SET equipped_attribute=1 WHERE character_id=$id AND fashion_id=9");
+        Assert.Null(Read().Wardrobe!.BrightBook);
+        Change("UPDATE wardrobe_grants SET equipped_attribute=0 WHERE character_id=$id");
         var json=System.Text.Json.JsonSerializer.Serialize(Read().Wardrobe);
+        Assert.DoesNotContain("Placement",json);
         Assert.DoesNotContain("GrantRevision",json);
         Assert.DoesNotContain("AcquiredAt",json);
         var before=Read().Revision;
@@ -85,6 +103,7 @@ public sealed partial class OwnedAssetTests
         Reject("stale_profile",()=>wardrobe.Select(account,wear with {FashionId=9}));
         CharacterMigration.Apply(database);
         wardrobe=Start();
+        Assert.Equal(placement,Assert.Single(Read().Wardrobe!.BrightBook!));
         clock.Now+=20;
         Assert.Equal(8,Read().Wardrobe!.VisualId);
         Assert.Equal(10020,Read().Wardrobe!.Owned.Single(x=>x.FashionId==8).ExpiresAt);

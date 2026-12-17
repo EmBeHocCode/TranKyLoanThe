@@ -13,7 +13,11 @@ public sealed partial class SqliteCharacterRepository
         using var doc=JsonDocument.Parse(json);
         return doc.RootElement.EnumerateArray().Select(r=>new FashionRight(r[0].GetInt32(),r[1].GetInt32(),
             r[2].ValueKind==JsonValueKind.Null ? null : r[2].GetInt64(),r[3].GetInt32()==1,r[4].GetInt32()==1)
-            {GrantRevision=r[5].GetString()!,AcquiredAt=r[6].GetInt64()})
+            {
+                GrantRevision=r[5].GetString()!,AcquiredAt=r[6].GetInt64(),
+                Placement=r[7].ValueKind==JsonValueKind.Null ? null :
+                    new BrightBookSlot(r[7].GetInt32(),r[8].GetInt32(),r[0].GetInt32())
+            })
             .OrderBy(r=>r.FashionId).ToArray();
     }
 

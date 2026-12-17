@@ -171,8 +171,11 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database,Ti
                      JOIN hero_instances t ON t.character_id=s.character_id AND t.id=s.hero_instance_id
                      WHERE s.character_id=c.id AND s.mode='main' AND s.slot BETWEEN 2 AND 6 AND t.is_main=0
                      ORDER BY s.slot)),
-                (SELECT json_group_array(json_array(fashion_id,level,expires_at,equipped_visual,equipped_attribute,catalog_revision,acquired_at))
-                    FROM wardrobe_grants WHERE character_id=c.id ORDER BY fashion_id)
+                (SELECT json_group_array(json_array(w.fashion_id,w.level,w.expires_at,w.equipped_visual,
+                        w.equipped_attribute,w.catalog_revision,w.acquired_at,b.book_id,b.slot_id))
+                    FROM wardrobe_grants w LEFT JOIN bright_book_slots b
+                      USING(character_id,fashion_id,source_kind,source_key,period_key)
+                    WHERE w.character_id=c.id)
             FROM characters c
             LEFT JOIN hero_instances h ON h.character_id=c.id AND h.is_main=1
             LEFT JOIN formation_slots f ON f.character_id=c.id AND f.hero_instance_id=h.id AND f.mode='main'

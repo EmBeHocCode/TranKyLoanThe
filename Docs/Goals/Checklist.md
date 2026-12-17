@@ -12,13 +12,13 @@ Trạng thái hợp lệ gồm `NOT_STARTED`, `IN_PROGRESS`, `BLOCKED`, `READY_F
 
 | Theo dõi | Ghi nhận |
 |---|---|
-| Trạng thái | `IN_PROGRESS` · Bắt đầu 2026-12-17 · Hoàn thành — |
+| Trạng thái | `READY_FOR_REVIEW` · Bắt đầu 2026-12-17 · Hoàn thành — |
 | TASKS | I.1–2, II.1–8, III.1–6, IV.1–5, V.1–5, VI.5, VIII.1–5, IX.1–4, X.1–5, XI.1–13, XIII.1–6, XIV.1–4, A1.1–2, A3.1, A7 |
 | Đã làm | Đối chiếu 12 vùng, gỡ đường dẫn bắt buộc, giữ QA54 và lộ trình. 126 ID bảng, XV, các mã liên quan và 3.631 ID tính năng có nơi phụ trách. |
-| Còn lại | Chốt GitHub và trình chủ dự án kiểm tra. G02 chưa chạy. |
+| Còn lại | Chờ quyết định nghiệm thu G01. G02 chưa chạy. |
 | Giới hạn | MSI dùng QA loopback 5196, kiểm giao dịch và gameplay mới thuộc các Goal sau. Không đổi host hay DB vận hành. |
-| Kiểm chứng | Release 155/155, LuaParity khớp. Dev ký v2/v3 `5f1f05b1`, gói `054f2692c294`. MSI xác nhận khôi phục phiên, thanh tải, sảnh, Mảnh Tướng, chương 1001 và Back. SQLite khớp dữ liệu qua migration, restart, phục hồi và rollback. Xem [checkpoint](../../TASKS.md#g01-evidence). |
-| Git và GitHub | Đầu vào `main` tại `5d603b8`, GitHub `36f0468`. Commit source `ed27fe9`, đang chốt quy trình và xác minh push. |
+| Kiểm chứng | 6/6 tiêu chí kỹ thuật đạt. Release 155/155, LuaParity khớp, Tools 31/31, Analyzer 18/18. Dev ký v2/v3 `5f1f05b1`, gói `054f2692c294`. MSI xác nhận khôi phục phiên, thanh tải, sảnh, Mảnh Tướng, chương 1001 và Back. SQLite khớp dữ liệu qua migration, restart, phục hồi và rollback. Xem [checkpoint](../../TASKS.md#g01-evidence). |
+| Git và GitHub | Đầu vào `main` tại `5d603b8`, GitHub `36f0468`. Đã đẩy [source ed27fe9](https://github.com/EmBeHocCode/TranKyLoanThe/commit/ed27fe9648378ab3e421a19e44d132c52ec0b5c7) và [checkpoint 76a9a2f](https://github.com/EmBeHocCode/TranKyLoanThe/commit/76a9a2f7b13835b62558403a1ee2cd15c0f0db5f). Đã đối chiếu SHA trên GitHub main. |
 | Chủ dự án | Chưa nghiệm thu. |
 | Kế tiếp | G02 cần chủ dự án nghiệm thu G01, kích hoạt riêng, checkpoint nguồn và snapshot hợp lệ. |
 
@@ -29,7 +29,7 @@ Trạng thái hợp lệ gồm `NOT_STARTED`, `IN_PROGRESS`, `BLOCKED`, `READY_F
 - [x] Build Server và Dev độc lập, kiểm hồi quy, tích hợp và các luồng MSI đã chạy trước đó.
 - [x] Kiểm DB mới, config tách player, migration, dữ liệu trước/sau và khôi phục bản sao.
 - [x] Thống nhất một Goal, một phiên ghi và phân công mọi ID.
-- [ ] Kiểm diff, commit, push, đối chiếu SHA GitHub và bàn giao.
+- [x] Kiểm diff, commit, push, đối chiếu SHA GitHub và bàn giao.
 
 ## [G02 — Đối chiếu client mới nhất truy cập hợp lệ, cập nhật shell/HUD và lập backlog](G02_CLIENT_SNAPSHOT_HUD.md)
 

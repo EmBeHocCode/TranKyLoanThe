@@ -132,15 +132,66 @@ local function bind(host, layer, layout, profile, options)
     end
 
     local function stamina()
+        if host.loading.busy() then return end
         local panel = subpanel("UI_Shop_Buy")
-        panel:getUIByName("Label_title"):setText("Mua thể lực")
-        text(panel, "Label_name", vi.pill)
-        text(panel, "Label_todayNum", vi.shop)
-        hide(panel, {"Image_icon", "Image_gold", "Label_own", "Label_ownNum", "Label_cost", "Label_costNum",
-            "Label_num", "Image_numBg", "Button_confirm", "Button_add", "Button_add10",
-            "Button_reduce", "Button_reduce10", "Button_min", "Button_max"})
-        panel:getUIByName("Button_cancel"):setTitleText("Đóng")
-        panel:addEvent({Button_cancel = close})
+        text(panel,"Label_title",vi.title)
+        text(panel,"Label_name",vi.pill)
+        text(panel,"Label_own",vi.owned)
+        text(panel,"Label_ownNum","—")
+        text(panel,"Label_todayNum",vi.unavailable)
+        hide(panel,{"Image_icon","Image_gold","Label_cost","Label_costNum","Label_num","Image_numBg",
+            "Button_confirm","Button_add","Button_add10","Button_reduce","Button_reduce10","Button_min","Button_max"})
+        -- public_button_quxiao already contains the cancel caption.
+        local cancel=panel:getUIByName("Button_cancel")
+        cancel:setPositionX(panel:getUIByName("Image_bg"):getPositionX())
+        panel:addEvent({Button_cancel=close})
+        local ok,pill=pcall(data.row,"item","item_direct",22102)
+        if not ok or not pill or not pill.name or not pill.small_pic then return end
+        text(panel,"Label_name",pill.name)
+        local path="gameImage/icon/"..pill.small_pic..".png"
+        if pill.small_pic:match("^item/[%w_-]+$") and CCFileUtils:sharedFileUtils():fullPathForFilename(path)~=path then
+            local icon=panel:getUIByName("Image_icon")
+            local box=icon:getSize()
+            icon:loadTexture(path)
+            local size=icon:getSize()
+            icon:setScale(math.min(1,box.width/math.max(1,size.width),box.height/math.max(1,size.height)))
+            icon:setVisible(true)
+        end
+        local found,offer=pcall(data.row,"shop","gold_ware",1)
+        if found and offer and offer.item_id_num=="4|22102|1" then
+            local required=tonumber((offer.ware_limit or ""):match("^1|(%d+)$"))
+            local gold=(offer.item_price or ""):match("^2|(%d+)$")
+            if required and gold then
+                -- Show the base price only. Neither a quote nor a purchase authorization.
+                text(panel,"Label_cost",vi.base)
+                text(panel,"Label_costNum",gold)
+                local label,coin,amount=panel:getUIByName("Label_cost"),panel:getUIByName("Image_gold"),panel:getUIByName("Label_costNum")
+                local half=coin:getSize().width/2
+                label:setAnchorPoint(ccp(1,0.5))
+                label:setPositionX(coin:getPositionX()-half-8)
+                amount:setPositionX(coin:getPositionX()+half+8)
+                for _,key in ipairs({"Label_cost","Label_costNum","Image_gold"}) do
+                    panel:getUIByName(key):setVisible(true)
+                end
+                text(panel,"Label_todayNum",profile.level<required and vi.gate:format(required) or vi.shop)
+            end
+        end
+        if not host.serverProfile then return end
+        host.request("beginBagRead",{},"()Z",function(status)
+            if child~=panel or status~="ok" then return end
+            local raw=host.bridge("itemBag",{},"()Ljava/lang/String;")
+            local valid,bag=pcall((cjson or require("cjson")).decode,raw)
+            if not valid or type(bag)~="table" or type(bag.items)~="table" then return end
+            local count=0
+            for _,item in ipairs(bag.items) do
+                if item.templateId==22102 then
+                    local n=tonumber(item.quantity)
+                    if not n or n<0 or n%1~=0 or n>9007199254740991-count then return end
+                    count=count+n
+                end
+            end
+            text(panel,"Label_ownNum",string.format("%.0f",count))
+        end,function() end)
     end
 
     local function rename()

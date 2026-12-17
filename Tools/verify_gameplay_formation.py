@@ -12,7 +12,7 @@ from lupa.luajit21 import LuaRuntime
 
 
 LAYOUTS = (
-    "UI_head_quicken",
+    "UI_head_quicken", "UI_Shop_Buy",
     "UI_cuplicate_main", "UI_cuplicate_judian",
     "UI_cuplicate_InfoPanel", "UI_cuplicate_InfoPanel_common", "UI_cuplicate_InfoPanel_elite",
     "UI_cuplicate_starReward",
@@ -759,6 +759,27 @@ def verify(apk, assets, skill_fixture=None):
             assert "assets/res/" + path in entries
             metadata = json.loads((assets / "exported/ui_layouts" / (path + ".json")).read_bytes())
             layout_names[name] = runtime.table_from({widget: True for widget in names(metadata["widgetTree"])})
+        # These Vietnamese button textures already contain the complete caption.
+        # UI_current_buy and login use blank buttons and still need their titles.
+        for dialog, script, keys in (
+            ("UI_Shop_Buy", "profile_controls", {"Button_cancel":"quxiao","Button_confirm":"queding"}),
+            ("UI_Bag_ItemChoose", "item_choice", {"Button_confirm":"queding"}),
+        ):
+            root = json.loads((assets / f"exported/ui_layouts/jsonUI/{dialog}.pb.json").read_bytes())["widgetTree"]
+            buttons, pending = {}, [root]
+            while pending:
+                node = pending.pop()
+                pending.extend(node.get("children", ()))
+                option = node["options"]
+                if option["name"] in keys:
+                    assert option["name"] not in buttons
+                    buttons[option["name"]] = option
+            source = archive.read(f"assets/scripts/{script}.lua").decode("utf-8")
+            for key, suffix in keys.items():
+                resource = f"publicSource/button/public_button_{suffix}.png"
+                assert buttons[key]["normalData"]["path"] == resource and not buttons[key].get("text")
+                assert archive.read("assets/res/jsonUI/" + resource) == (assets / "exported/res/jsonUI" / resource).read_bytes()
+                assert not re.search(r'getUIByName\(["\x27]' + key + r'["\x27]\)\s*:setTitleText\(', source), (script, key)
         lua_files = ["vi_VN", "quicken_controls", "loading", "formation_controls", "formation_candidates", "formation_unions", "battle_lineup", "union_icons", "hero_view", "hero_portraits", "controller", "lobby_controls", "lobby_menu",
                      "item_bag", "item_sales", "item_boxes", "item_choice", "reward_icon", "profile_frames", "ui/TabButtonList", "client_data",
                      "owned_assets", "feature_catalog_export", "version", "growth_rewards", "hud_status", "recruitment",

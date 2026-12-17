@@ -101,6 +101,9 @@ local function skill(_,id)
         return "—"
     end)
     desc=desc:gsub("—[ \t]*%%","—"):gsub("—[ \t]*％","—"):gsub("[ \t]+([,%.!%?])","%1")
+    -- Translate only observed complete sentences, after resolving the original placeholders.
+    local key=desc:gsub("%s+",""):gsub("％","%%"):gsub("。$","")
+    desc=vi.skillDescriptions[key] or desc
     if total>0 and not inspected[id] then
         inspected[id]=true
         local kind=handler=="array" and "array" or "other"

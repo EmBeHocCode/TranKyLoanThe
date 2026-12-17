@@ -1796,6 +1796,46 @@ local mutation=requests[#requests-2]
 assert(requests[#requests-1][1]=="beginRosterRead" and requests[#requests][1]=="beginAssetsRead")
 assert(mutation[1]=="beginCompose" and mutation[2][1]==50001 and mutation[2][2]==2)
 assert(mutation[2][3]=="42" and mutation[2][4]==payload.ownedAssets.configRevision and refreshes==1)
+do
+    local oldRequest,oldReady=host.request,host.loading.ready
+    local stack=payload.ownedAssets.fragments[1]
+    local oldSets=stack.sets
+    stack.sets="1"
+    local posts,reads,late,failed,ready=0,0,nil,nil,false
+    host.loading.ready=function() return ready end
+    host.request=function(method,args,sig,done,fail)
+        if method=="beginCompose" then
+            posts=posts+1
+            late,failed=done,fail
+        elseif method=="beginProfileRead" then
+            reads=reads+1
+            if reads==1 then fail() else done("ok") end
+        else oldRequest(method,args,sig,done,fail) end
+    end
+    local tap=opened.UI_Bag_heroFragmentCell.events.Button_use
+    local n=#requests
+    tap(); tap()
+    assert(posts==1 and reads==0)
+    failed(); late("ok"); tap()
+    assert(posts==1 and reads==0 and #requests==n and refreshes==1)
+    ready=true
+    tap()
+    assert(posts==1 and reads==1 and #requests==n)
+    tap(); late("ok"); tap()
+    assert(posts==1 and reads==2 and refreshes==2 and #requests==n+2)
+    assert(requests[n+1][1]=="beginRosterRead" and requests[n+2][1]=="beginAssetsRead")
+    tap=opened.UI_Bag_heroFragmentCell.events.Button_use
+    tap()
+    local uid=profile.uid
+    profile.uid=uid+1
+    late("ok")
+    profile.uid=uid
+    assert(posts==2 and reads==2 and refreshes==2)
+    tap(); late("stale_profile"); late("ok")
+    assert(posts==3 and reads==3 and refreshes==3 and #requests==n+4)
+    stack.sets=oldSets
+    host.request,host.loading.ready=oldRequest,oldReady
+end
 rosterPanel=opened.UI_Bag_heroPanel
 assert(rosterPanel:getUIByName("ListView_show2").visible)
 press(rosterPanel:getUIByName("Button_hero"))
@@ -2369,9 +2409,22 @@ do
     assert(lobby.close())
     data.row=read
     before=before+1
-    payload.campaignProgress={status="ok",level=1,revision="42",configRevision=string.rep("a",64),
+    local savedRevision=profile.revision
+    profile.revision=42
+    payload.campaignProgress={status="ok",level=profile.level,revision="42",configRevision=string.rep("a",64),
         chapters={{id=11,kind=1,stages={{id=2,open=false,limit=3,remaining=0}}},
             {id=12,kind=2,stages={{id=6,open=true,limit=3,remaining=2}}}}}
+    for _,invalid in ipairs({{"revision","41"},{"level",profile.level+1},{"configRevision",string.rep("z",64)}}) do
+        local view=payload.campaignProgress
+        local key,old=invalid[1],view[invalid[1]]
+        view[key]=invalid[2]
+        levels.events.Image_exp1()
+        local list=opened.UI_guide_panel:getUIByName("ListView_show").children
+        assert(not list[6].widgets.Image_go.visible and not list[7].widgets.Image_go.visible)
+        assert(lobby.close())
+        view[key]=old
+        before=before+1
+    end
     levels.events.Image_exp1()
     press(rows[1])
     assert(#requests==before+2 and opened.UI_guide_panel:getUIByName("Label_ownNum").text=="0")
@@ -2383,7 +2436,12 @@ do
     campaign.open=function() calls=calls+1 end
     press(refreshed[7])
     assert(calls==0 and not opened.UI_guide_panel.root.removed)
+    profile.revision=43
+    press(refreshed[6])
+    assert(calls==0 and not opened.UI_guide_panel.root.removed)
+    profile.revision=42
     press(refreshed[6]); press(refreshed[6])
+    profile.revision=savedRevision
     campaign.open=open
     assert(calls==1 and #requests==before+2 and opened.UI_guide_panel.root.removed)
     payload.campaignProgress=nil

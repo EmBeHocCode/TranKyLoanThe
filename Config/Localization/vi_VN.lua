@@ -89,6 +89,10 @@ return {
               "Trùng sinh Thần Binh","Thu hồi Thần Binh","Trùng sinh Thần Thú","Thu hồi Thần Thú","Trùng sinh Cẩm Nang",
               "Thu hồi Cẩm Nang","Thu hồi Diễn Võ","Trùng sinh TB Quân Sư","Trùng sinh Hồn Thạch","Trùng sinh Hồn Ngọc","Trùng sinh Huyền Thú"}},
     heroInfo={auraTitle="Hào quang",baseSkillTitle="Kỹ năng gốc",
+        skillDescriptions={
+            ["对敌方单体造成100%攻击的伤害"]="Gây sát thương bằng 100% tấn công lên 1 kẻ địch.",
+            ["对敌方单体造成250%攻击的伤害"]="Gây sát thương bằng 250% tấn công lên 1 kẻ địch.",
+        },
         -- 1.4.4199, Tinh Nguyệt Ngọc. Match the complete observed description.
         giftDescriptions={
             ["怒气技能变为:对敌方随机3人造成180%攻击的伤害"]=

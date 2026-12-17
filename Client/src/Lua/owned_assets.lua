@@ -121,7 +121,40 @@ return function(host, controller, layout, open, close, notify, unavailable, curr
     end
 
     local function compose(panel, snapshot, stack, target, refresh)
-        if not current(panel) or popup then return end
+        local uid,tab=profile.uid,panel.soulRead
+        local function active()
+            return current(panel) and profile.uid==uid and panel.soulRead==tab
+        end
+        local function busy()
+            return panel.composePending or (host.loading and host.loading.busy and host.loading.busy())
+        end
+        local function finish(ticket)
+            if panel.composePending~=ticket then return false end
+            panel.composePending=nil
+            return active()
+        end
+        -- Never spend against the same quote after an uncertain response. If the
+        -- bridge still owns the timed-out request the next tap is read-only.
+        local function reconcile()
+            panel.composeStale=snapshot
+            if host.loading and host.loading.ready and not host.loading.ready() then
+                notify("Ghép mảnh","Đang chờ máy chủ. Bấm lại để kiểm tra kết quả.")
+                return
+            end
+            local ticket={}
+            panel.composePending=ticket
+            local function received(status)
+                if not finish(ticket) then return end
+                if status~="ok" or not sync() then
+                    notify("Ghép mảnh","Chưa tải được kết quả. Bấm lại để kiểm tra.")
+                    return
+                end
+                refresh()
+            end
+            host.request("beginProfileRead",{},"()Z",received,function() received(nil) end)
+        end
+        if not active() or popup or busy() then return end
+        if panel.composeStale==snapshot then reconcile(); return end
         if not stack.ready or type(stack.required) ~= "number" or stack.required <= 0
             or type(snapshot.configRevision) ~= "string" then
             notify("Ghép mảnh", "Chưa xác minh định mức ghép hoặc sức chứa túi.")
@@ -140,23 +173,32 @@ return function(host, controller, layout, open, close, notify, unavailable, curr
         end
         if stack.freeSlots==0 then notify("Ghép mảnh","Túi đã đầy."); return end
         local function apply(count)
-            if not current(panel) then return end
+            if not active() or busy() then return end
+            if panel.composeStale==snapshot then reconcile(); return end
             if type(stack.freeSlots)=="number" and count>stack.freeSlots then
                 notify("Ghép mảnh","Túi chỉ còn "..stack.freeSlots.." ô trống.")
                 return
             end
+            local ticket={}
+            panel.composePending=ticket
+            local function received(status)
+                if not finish(ticket) then return end
+                if status=="ok" then
+                    panel.composeStale=snapshot
+                    if sync() then refresh() else reconcile() end
+                    return
+                end
+                local errors={bag_full="Túi đã đầy.",insufficient_fragments="Chưa đủ mảnh.",
+                    stale_profile="Hồ sơ đã thay đổi.",catalog_changed="Cấu hình đã thay đổi."}
+                notify("Ghép mảnh",errors[status] or "Máy chủ chưa xác nhận giao dịch.")
+                if status=="stale_profile" or not errors[status] then reconcile()
+                elseif status~="bag_full" then
+                    panel.composeStale=snapshot
+                    refresh()
+                end
+            end
             host.request("beginCompose", {stack.templateId, count, snapshot.revision, snapshot.configRevision},
-                "(IILjava/lang/String;Ljava/lang/String;)Z", function(status)
-                    if not current(panel) then return end
-                    if status == "ok" and not sync() then failure(); return end
-                    if status ~= "ok" then
-                        local errors = {bag_full = "Túi đã đầy.", insufficient_fragments = "Chưa đủ mảnh.",
-                            stale_profile = "Hồ sơ đã thay đổi.", catalog_changed = "Cấu hình đã thay đổi."}
-                        notify("Ghép mảnh", errors[status] or "Máy chủ chưa xác nhận giao dịch.")
-                    end
-                    if status == "ok" or status == "stale_profile" or status == "catalog_changed"
-                        or status == "insufficient_fragments" then refresh() end
-                end, failure)
+                "(IILjava/lang/String;Ljava/lang/String;)Z",received,function() received(nil) end)
         end
         if maximum == 1 then apply(1); return end
         local dialog = layout("UI_Bag_hecheng")

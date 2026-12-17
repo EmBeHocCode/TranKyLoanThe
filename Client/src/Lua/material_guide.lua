@@ -144,7 +144,13 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
     },{g=env,CCSize=CCSizeMake,AudioEngine={playEffectByID=host.playEffect},
         sendNotification=function(note) if note=="close" and routed and active() then close() end end})
     local dto=localController("LinkDto")
-    local campaignStages={}
+    local owner=profile.uid
+    local campaignStages,stageView={},nil
+    local function matches(view)
+        return view and owner==profile.uid and view.level==profile.level
+            and view.revision==tostring(profile.revision)
+            and #view.configRevision==64 and view.configRevision:match("^%x+$")
+    end
     local function loadLink(node)
         if node.linkType==const.LINK_TYPE1 then
             local source=data.row("link_config","link_config",node.id)
@@ -236,6 +242,7 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
         local obj=setmetatable({addChild=function() end,setSize=function() end},{__index=cell})
         function obj:selected(sender,event)
             if not active() or event~=TOUCH_EVENT_ENDED then return end
+            if owner~=profile.uid then return end
             if node.gate then
                 -- The snapshot can expire while the source popup is open.
                 selector.refresh()
@@ -245,6 +252,7 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
             end
             if node.copyData then
                 if node.unknown then unsupported()
+                elseif not matches(stageView) then message(strings.campaignMissing)
                 elseif not node.isOpen then message("Ải chưa mở.")
                 elseif jump and jump("fuben") then close()
                 else unsupported() end
@@ -354,14 +362,17 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
     local function refresh()
         if #info.strongh_link==0 or not active() then return end
         require("scripts/campaign").read(host,function(view)
-            if not view or not active() then return end
+            if not active() or not matches(view) then return end
             local ok,problem=pcall(function()
                 selector.refresh()
+                local nextStages={}
                 for _,chapter in ipairs(view.chapters) do
                     for _,stage in ipairs(chapter.stages) do
-                        campaignStages[stage.id]={chapter=chapter.id,kind=chapter.kind,stage=stage}
+                        assert(not nextStages[stage.id],"duplicate campaign stage")
+                        nextStages[stage.id]={chapter=chapter.id,kind=chapter.kind,stage=stage}
                     end
                 end
+                campaignStages,stageView=nextStages,view
                 local rows=state:checkStronghLink(info)
                 list:removeAllItems()
                 state._listViewAdapter:resetData(rows)

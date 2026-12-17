@@ -159,13 +159,13 @@ Chỉ đánh dấu mục có bằng chứng đúng phiên bản. Theo dõi riên
 
 | Theo dõi | Ghi nhận |
 |---|---|
-| Trạng thái | `NOT_STARTED` · Bắt đầu — · Hoàn thành — |
+| Trạng thái | `PARTIAL` · Bắt đầu 18/12/2026 · Hoàn thành — |
 | TASKS | VI.1e–f, VI.2a, XII.5–7, A2.3, A3.2 |
 | Đã làm trước Goal | QA54 đã thử tiến cấp +2 bằng fixture và kiểm thiếu vật phẩm. Chưa xác nhận giao dịch tự nhiên trên MSI. |
 | Còn lại | Đo LC trước và sau tăng trưởng có tiêu hao thật, dùng đội mạnh hơn để đánh tiếp. |
 | Giới hạn | Cần định mức và nguồn LC được duyệt. Các nhánh mở muộn thuộc G12. |
-| Kiểm chứng | Chưa đánh giá các tiêu chí bên dưới. Chưa có kết quả build, test hay MSI riêng của G07. |
-| Git và GitHub | Chưa có checkpoint, SHA hay bản đẩy riêng của G07. |
+| Kiểm chứng | 18/12/2026 · PARTIAL · MSI QA gói 10, Hủy và xác nhận tự động +0 → +1, lưu sau restart app và server. Chỉ 50 viên cấp thử trên DB riêng. Xem TASKS.md. |
+| Git và GitHub | Source db6324b. Xem lịch sử main cho tài liệu nghiệm thu từng phần. |
 | Chủ dự án | Chưa nghiệm thu. |
 | Kế tiếp | G08 cần G07 được nghiệm thu và cơ chế vật phẩm, tướng, trang bị đã kiểm. |
 

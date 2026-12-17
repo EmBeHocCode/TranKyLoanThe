@@ -204,18 +204,37 @@ return function(host,layout,modules,proxy,point,kind,level,visible,dismiss,messa
         elseif not remaining then message("Chưa xác minh số lượt còn lại.")
         else
             if busy() then return end
+            local function deploymentMessage(code)
+                local messages={
+                    invalid_stage="Mã ải không hợp lệ.",
+                    campaign_unavailable="Chưa tải được tiến độ ải.",
+                    stage_locked="Ải chưa mở.",
+                    stage_level_locked="Cấp nhân vật chưa đủ để vào ải.",
+                    stage_terms_unverified="Chưa xác minh đủ chi phí và giới hạn của ải.",
+                    no_attempts="Đã hết lượt khiêu chiến.",
+                    insufficient_execution="Không đủ thể lực.",
+                    arrangement_unverified="Chưa xác minh được lịch vị trí chiến đấu.",
+                    formation_policy_unavailable="Chưa tải được điều kiện ô chiến đấu.",
+                    battle_lineup_changed="Đội hình chiến đấu đã thay đổi, hãy tải lại.",
+                    formation_changed="Đội hình đã thay đổi, hãy tải lại.",
+                    slot_locked="Ô chiến đấu chưa mở ở cấp hiện tại.",
+                    starter_required="Đội hình chưa có chủ tướng.",
+                    opponents_unverified="Chưa xác minh được đội quái của ải.",
+                    hero_skills_unverified="Chưa xác minh được kỹ năng của tướng.",
+                    battle_catalog_unverified="Catalog trận đấu chưa được xác minh.",
+                    battle_grid_unverified="Trận đấu chưa đủ cấu hình lưới đã xác minh.",
+                    player_reward_unverified="Chưa xác minh được EXP thưởng của ải.",
+                    player_curve_unverified="Chưa xác minh được đường cấp nhân vật.",
+                }
+                return messages[code] or "Chưa chuẩn bị được trận đấu."
+            end
             -- The formation button remains a separate, real mutation flow.
             -- A challenge must preflight the current server lineup directly,
             -- so a stale local panel can never be treated as a battle start.
             host.request("beginCampaignDeployment",{point.id},"(I)Z",function(code)
                 if not active() then return end
                 if code~="ok" then
-                    message(code=="stage_locked" and "Ải chưa mở." or
-                        code=="insufficient_execution" and "Không đủ thể lực." or
-                        code=="formation_changed" and "Đội hình đã thay đổi, hãy tải lại." or
-                        code=="opponents_unverified" and "Chưa xác minh được đội quái của ải." or
-                        code=="battle_grid_unverified" and "Trận đấu chưa đủ cấu hình xác minh." or
-                        "Chưa chuẩn bị được trận đấu.")
+                    message(deploymentMessage(code))
                     return
                 end
                 local raw=host.bridge("campaignDeployment",{},"()Ljava/lang/String;")

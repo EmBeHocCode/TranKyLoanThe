@@ -87,13 +87,13 @@ Chỉ đánh dấu mục có bằng chứng đúng phiên bản. Theo dõi riên
 
 | Theo dõi | Ghi nhận |
 |---|---|
-| Trạng thái | `NOT_STARTED` · Bắt đầu — · Hoàn thành — |
+| Trạng thái | `PARTIAL` · Bắt đầu 2026-12-18 · Hoàn thành — |
 | TASKS | VI.1c–d, VI.2c, VII.1–4, VII.2a–d, XII.9–10, A3.3 |
-| Đã làm trước Goal | QA54 mở được chương 1001. Các thử nghiệm mô phỏng riêng chưa chứng minh trận có thưởng. |
+| Đã làm trước Goal | QA54 mở được chương 1001. Campaign deployment preflight đã nối CampaignService → HTTP → Android Bridge → Lua và kiểm tra đội hình, ô, đối thủ, thể lực, catalog. |
 | Còn lại | Khóa tuyến đầu, đánh thật và lưu thưởng, phí, sao cùng tiến trình. |
-| Giới hạn | Ải 100101 còn thiếu dữ liệu lưới và kỹ năng đã xác minh. Quy tắc tự thiết kế cần phê duyệt. |
-| Kiểm chứng | Chưa đánh giá các tiêu chí bên dưới. Chưa có kết quả build, test hay MSI riêng của G04. |
-| Git và GitHub | Chưa có checkpoint, SHA hay bản đẩy riêng của G04. |
+| Giới hạn | Ải 100101 còn thiếu dữ liệu lưới, chỉ số wave và ánh xạ kỹ năng đã xác minh. Payload battle của APK BASE là opaque. Quy tắc tự thiết kế cần phê duyệt. |
+| Kiểm chứng | Source preflight đã kiểm bằng diff và đối chiếu contract. Chưa build native hoặc kiểm MSI gói mới vì thiếu .NET SDK/ADB trong môi trường hiện tại. |
+| Git và GitHub | Checkpoint hiện tại ghi tại TASKS.md; thay đổi UI mapping đang chờ commit. |
 | Chủ dự án | Chưa nghiệm thu. |
 | Kế tiếp | G05 cần G04 được nghiệm thu và nguồn vật phẩm kiếm được trong trận. |
 

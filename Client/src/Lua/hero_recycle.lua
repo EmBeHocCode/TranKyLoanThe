@@ -4,6 +4,45 @@
 local vi=require("scripts/vi_VN").heroRecycle
 local describe=require("scripts/hero_view")
 local tabs=require("scripts/ui/TabButtonList")
+local data=require("scripts/client_data")
+
+-- OpenSwitchData.copyChangeHandler unlocks node 51 on a clear. Verify the
+-- 4199 forward and reverse links before requesting any campaign progress.
+local function treasureChapter()
+    local node=data.row("function_node","function_node",51)
+    if tonumber(node.id)~=51 or tonumber(node.require_strongh_id)~=100510
+        or tonumber(node.require_lv) or tonumber(node.require_mission_id) or tonumber(node.vip) then return end
+    local stage=data.row("copy","strongh",100510)
+    if tonumber(stage.id)~=100510 or tonumber(stage.at_copy_id)~=1005 then return end
+    local chapter=data.row("copy","copy",1005)
+    if tonumber(chapter.id)==1005 and tonumber(chapter.copy_type)==1
+        and tonumber(chapter.strongh_number)==10 and tonumber(chapter.strongh_10)==100510 then
+        return chapter
+    end
+end
+
+local function treasureCleared(view,chapter,revision,level)
+    if type(view)~="table" or view.status~="ok" or view.revision~=revision or view.level~=level
+        or type(view.configRevision)~="string" or #view.configRevision~=64
+        or not view.configRevision:match("^%x+$") or type(view.chapters)~="table" then return end
+    local found
+    for _,entry in ipairs(view.chapters) do
+        if entry.id==1005 then
+            if found or entry.kind~=1 or entry.open~=true or type(entry.stages)~="table"
+                or #entry.stages~=10 or type(entry.passed)~="number" or entry.passed%1~=0
+                or entry.passed<0 or entry.passed>10 then return end
+            -- An open stage is visible before victory. Only the cleared
+            -- prefix of the same ordered chapter is evidence of completion.
+            for i=1,10 do
+                local expected=tonumber(chapter["strongh_"..i])
+                if not expected or entry.stages[i].id~=expected then return end
+            end
+            if entry.passed<10 then return false end
+            found=true
+        end
+    end
+    return found
+end
 
 local function candidates(roster,profile,avatarPath)
     local rows,seen={},{}
@@ -34,11 +73,21 @@ local function candidates(roster,profile,avatarPath)
 end
 
 return function(host,parent,layout,active,notify,profile,config,roster,avatarPath,heroShop)
-    local panel,picker
+    local panel,picker,pending,cleared
     local selector=require("scripts/lobby_menu")(profile)
+    local levelGate=selector.gate
+    local function matches(ticket)
+        return ticket.uid==profile.uid and ticket.revision==tostring(profile.revision) and ticket.level==profile.level
+    end
+    function selector.gate(id)
+        if id~=51 then return levelGate(id) end
+        return cleared~=nil and matches(cleared) and levelGate(49)==true
+    end
     local function message(text) notify(vi.title,text) end
     local function dismiss()
-        if panel and panel.dismissSale then
+        if pending then
+            pending=nil
+        elseif panel and panel.dismissSale then
             -- Back dismisses one layer (filter/confirmation, then preview).
             -- Tab changes retire the parent first. Force disposal in that
             -- case because the sale modal rejects inactive callbacks.
@@ -48,7 +97,7 @@ return function(host,parent,layout,active,notify,profile,config,roster,avatarPat
             picker=nil
         elseif panel then
             panel.root:removeFromParentAndCleanup(true)
-            panel=nil
+            panel,cleared=nil,nil
         else return false end
         return true
     end
@@ -232,15 +281,42 @@ return function(host,parent,layout,active,notify,profile,config,roster,avatarPat
         panel=root
     end
     local function open()
-        if panel or not active() then return end
+        if panel or pending or not active() then return end
         guarded(function()
             selector.refresh()
             local allowed,required=selector.gate(49)
             if allowed==false then message(string.format(vi.locked,required)); return end
             local threshold=tonumber(config.recover_ten_limit_lv)
             if not allowed or not threshold or threshold<1 then message(vi.missing); return end
-            render(profile.level>=threshold and 10 or 5)
+            local count=profile.level>=threshold and 10 or 5
+            cleared=nil
+            local ticket={uid=profile.uid,revision=tostring(profile.revision),level=profile.level}
+            local ok,chapter=pcall(treasureChapter)
+            if not ok or not chapter or not tostring(ticket.uid):match("^[1-9]%d*$")
+                or not ticket.revision:match("^[1-9]%d*$") then
+                if host.log then host.log("Hero recycle gate 51: missing chapter link or profile") end
+                return render(count)
+            end
+            pending=ticket
+            local function finish(view)
+                if pending~=ticket then return end
+                pending=nil
+                if not active() or not matches(ticket) then return end
+                guarded(function()
+                    selector.refresh()
+                    if selector.gate(49)~=true then message(vi.missing); return end
+                    local valid,passed=pcall(treasureCleared,view,chapter,ticket.revision,ticket.level)
+                    if valid and passed then cleared=ticket end
+                    if host.log then
+                        local gate=cleared and "open" or (valid and passed==false and "locked" or "unverified")
+                        host.log("Hero recycle gate 51: "..gate)
+                    end
+                    render(count)
+                end)
+            end
+            -- A failed campaign read must not lock the unrelated hero tab.
+            if not pcall(function() require("scripts/campaign").read(host,finish) end) then finish(nil) end
         end)
     end
-    return open,dismiss,function() return panel~=nil end
+    return open,dismiss,function() return panel~=nil or pending~=nil end
 end

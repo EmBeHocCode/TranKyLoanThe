@@ -810,22 +810,29 @@ def verify_hero_branches(sources, layouts):
         function node:getAnimation() return {play=function(_,name) assert(name==key) end} end
         return node
     end}
-    local baseLayout=layout
+    local baseLayout,saleCells=layout,{}
     layout=function(name)
         local view=baseLayout(name)
+        if name=="UI_Bag_SellCell" then saleCells[#saleCells+1]=view end
         local get=view.getUIByName
         function view:getUIByName(key)
             local w=get(self,key)
+            -- These buttons start visible and touchable in UI_Decompose_ListCell.
+            if name=="UI_Decompose_ListCell" and w.visible==nil and
+                (key=="Button_hero" or key=="Button_treasureReborn" or key=="Button_treasureCompose") then
+                w.visible,w.touch=true,true
+            end
             function w:addEventListenerCheckBox(cb) self.check=cb end
             function w:setTitleOffsetY(y) self.offset=y end
             return w
         end
         return view
     end
-    local bag={revision="42",fragments={{kind="hero",templateId=50001,targetId=501,required=10,quantity="4"}}}
+    local bag={revision="42",configRevision=string.rep("a",64),
+        fragments={{kind="hero",templateId=50001,targetId=501,required=10,quantity="4"}}}
     local campaign
     local host={loading={busy=function() return false end},armature=function() end,playEffect=function() end,
-        log=function(why) error(why) end,
+        log=function(why) assert(why=="Hero recycle gate 51: missing chapter link or profile",why) end,
         request=function(name,_,sig,done)
             assert(name=="beginAssetsRead" and sig=="()Z" and not pending,name)
             requests[#requests+1]=name
@@ -968,6 +975,150 @@ def verify_hero_branches(sources, layouts):
         assert(not pending and #requests==4 and back() and not shown() and not back())
     end
     do
+        local texts=strings.bag.sale.fragments
+        local owner=layout("UI_Bag_heroPanel")
+        local function show()
+            saleCells={}
+            require("scripts/item_sales").openFragments(host,owner,layout,active,notify)
+            assert(pending)
+            finish()
+        end
+        local source,good,catalog=data.row,bag.fragments[1],bag.configRevision
+        bag.fragments,bag.configRevision={},nil
+        show()
+        assert(not owner.dismissSale and notices[#notices]==texts.catalogMissing)
+        bag.configRevision=string.rep("x",64)
+        show()
+        assert(not owner.dismissSale and notices[#notices]==texts.catalogMissing)
+        bag.configRevision=catalog
+        show()
+        assert(not owner.dismissSale and notices[#notices]==texts.none)
+        data.row=function(db,kind,id)
+            if kind=="item_soul" and id==50002 then
+                local row=source(db,kind,50001)
+                row.name="Mismatch"
+                return row
+            end
+            return source(db,kind,id)
+        end
+        local bad={kind="hero",templateId=50002,targetId=502,required=10,quantity="3"}
+        bag.fragments={bad,good,{kind="hero",templateId=50003,targetId=501,required=10,quantity="1"}}
+        show()
+        assert(#saleCells==2 and notices[#notices]==texts.invalidRows)
+        local rows={}
+        for _,view in ipairs(saleCells) do rows[view.widgets.Label_name.text]=view end
+        local wrong,valid=assert(rows.Mismatch),assert(rows.Shard)
+        local sale=opened.UI_Bag_fragmentSellPanel
+        assert(wrong.widgets.Label_priceNum.text=="—" and wrong.widgets.Label_numEnough.text=="3/—")
+        wrong.events.Panel_36()
+        assert(notices[#notices]==texts.missing and not wrong.widgets.Image_choose.visible)
+        valid.events.Panel_36()
+        assert(tonumber(sale.widgets.Label_priceNum.text)==20)
+        local reads=#requests
+        sale.events.Button_sell()
+        local preview=assert(opened.UI_current_buy)
+        assert(preview.widgets.Label_content1.text==texts.preview:format(4,20))
+        preview.events.Button_confirm()
+        assert(notices[#notices]==texts.blocked and #requests==reads and not pending)
+        assert(owner.dismissSale() and sale.root.removed)
+        bad.targetId,bad.required=501,9
+        bag.fragments={bad}
+        show()
+        local mismatch=assert(saleCells[1])
+        mismatch.events.Panel_36()
+        assert(notices[#notices]==texts.missing and not mismatch.widgets.Image_choose.visible)
+        assert(mismatch.widgets.Label_priceNum.text=="—" and owner.dismissSale())
+        bag.fragments={good,good}
+        show()
+        assert(not owner.dismissSale and notices[#notices]==texts.invalidRows)
+        data.row,bag.fragments=source,{good}
+    end
+    do
+        -- OpenSwitchData node 51 depends on clearing the last stage, not
+        -- merely opening it. Node 49 must remain usable without that proof.
+        local source,request,oldView,ids,logger=data.row,host.request,campaign,data.ids,host.log
+        local chapter={id="1005",copy_type="1",strongh_number="10"}
+        local progress={id=1005,kind=1,open=true,passed=9,stages={}}
+        for i=1,10 do
+            chapter["strongh_"..i]=tostring(100500+i)
+            progress.stages[i]={id=100500+i,open=true}
+        end
+        data.row=function(db,kind,id)
+            if kind=="function_node" and id==51 then return {id="51",require_strongh_id="100510"} end
+            if db=="copy" and kind=="strongh" and id==100510 then return {id=id,at_copy_id="1005"} end
+            if db=="copy" and kind=="copy" and id==1005 then return chapter end
+            if db=="refine_menu" and kind==db then
+                return {id=id,type="1",point=id==1 and "49" or "51",pic="test",
+                    target=id,ui_button=id==1 and "Button_hero" or "Button_treasureCompose"}
+            end
+            return source(db,kind,id)
+        end
+        data.ids=function(db,kind) assert(db=="refine_menu" and kind==db);return {1,2} end
+        local gateLog
+        host.log=function(text)
+            if text:match("quick menu entries [12]$") then return end
+            gateLog=assert(text:match("^Hero recycle gate 51: (%a+)$"),text)
+        end
+        local user={uid="91",revision="42",level=10,levelUnlocks={level=10,
+            revision=require("scripts/content_manifest").unlockRevision,open={49}}}
+        campaign={status="ok",revision="42",configRevision=string.rep("b",64),level=10,chapters={progress}}
+        local reads=0
+        host.request=function(name,args,sig,done)
+            assert(name=="beginCampaignRead" and #args==0 and sig=="()Z" and not pending)
+            pending,reads=done,reads+1
+        end
+        local open,back,shown=require("scripts/hero_recycle")(host,parent,layout,active,notify,user,
+            {recover_ten_limit_lv="11"},{heroes={}},"")
+        local function enter()
+            local before=reads
+            open();open()
+            assert(shown() and pending and reads==before+1)
+        end
+        local function check(unlocked,status,expectedGate)
+            gateLog=nil
+            enter()
+            local done=pending
+            pending=nil
+            done(status or "ok")
+            assert(gateLog==(expectedGate or (unlocked and "open" or "unverified")),gateLog)
+            local tabs=opened.UI_Decompose_ListCell.widgets
+            assert(shown() and tabs.Button_hero.visible)
+            for _,button in ipairs({tabs.Button_treasureReborn,tabs.Button_treasureCompose}) do
+                assert(button.visible==unlocked and button.touch==unlocked)
+            end
+            opened.UI_Decompose_RefineryPanel.events.Button_more()
+            local menu=opened.UI_Decompose_more
+            assert(menu.widgets.Panel_1_1 and (menu.widgets.Panel_1_2~=nil)==unlocked)
+            if unlocked then
+                user.revision="43"
+                opened.UI_Decompose_more_cell.events.Button_1()
+                assert(menu.root.removed and notices[#notices]==strings.heroRecycle.missing)
+                user.revision="42"
+            else assert(back() and menu.root.removed) end
+            assert(back() and not shown())
+        end
+        local old=opened.UI_Decompose_MainPanel
+        enter();assert(back() and not shown());finish()
+        assert(opened.UI_Decompose_MainPanel==old)
+        enter();user.revision="43";finish()
+        assert(not shown() and opened.UI_Decompose_MainPanel==old)
+        user.revision="42"
+        enter();user.uid="92";finish()
+        assert(not shown() and opened.UI_Decompose_MainPanel==old)
+        user.uid="91"
+        check(false,nil,"locked")
+        progress.passed=10
+        check(true)
+        campaign.revision="41";check(false);campaign.revision="42"
+        progress.stages[10].id=100509;check(false);progress.stages[10].id=100510
+        progress.open=false;check(false);progress.open=true
+        campaign.configRevision="bad";check(false)
+        campaign.configRevision=string.rep("b",64)
+        check(false,"server_unavailable")
+        check(true)
+        data.row,host.request,campaign,data.ids,host.log=source,request,oldView,ids,logger
+    end
+    do
         -- Synthetic refine_menu rows distinguish group, close flag and node.
         -- Each click is dispatched by the real RefineryCollectCell controller.
         local source,ids,logger=data.row,data.ids,host.log
@@ -985,7 +1136,7 @@ def verify_hero_branches(sources, layouts):
             if name=="refine_menu" then assert(db==name);return assert(options[id]) end
             return source(db,name,id)
         end
-        host.log=function(text) assert(text:match("quick menu entries [13]$"),text) end
+        host.log=function(text) assert(text:match("quick menu entries [13]$") or text=="Hero recycle gate 51: missing chapter link or profile",text) end
         local user={level=10,pet_close=true,levelUnlocks={level=10,open={49},
             revision=require("scripts/content_manifest").unlockRevision}}
         local selector=require("scripts/lobby_menu")(user)
@@ -1347,7 +1498,7 @@ def verify_hero_branches(sources, layouts):
         assert(not shop.open(3,active) and not shop.active())
     end
     """)
-    print("Hero adapters: sweep, aura, refinery menu, recycle sale, shop gates, quick selection, owned counts, bounded roster refresh, limits and back passed (synthetic LuaJIT widgets)")
+    print("Hero adapters: sweep, aura, refinery node 51, quick menu, fragment catalogue and sale, shop gates, quick selection, owned counts, bounded roster refresh, limits and back passed (synthetic LuaJIT widgets)")
 
 
 def verify(apk, assets, skill_fixture=None):

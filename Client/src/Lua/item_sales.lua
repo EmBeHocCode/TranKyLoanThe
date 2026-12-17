@@ -73,42 +73,70 @@ function sales.openFragments(host,bag,layout,active,notify)
     local function show()
         local snapshot=(cjson or require("cjson")).decode(host.bridge("ownedAssets",{},"()Ljava/lang/String;"))
         assert(type(snapshot)=="table" and type(snapshot.revision)=="string" and type(snapshot.fragments)=="table")
-        local stacks={}
-        for _,stack in ipairs(snapshot.fragments) do
-            if stack.kind=="hero" then stacks[#stacks+1]=stack end
+        -- /inventory/owned projects only stacks covered by the active
+        -- fragment catalog. Without that catalog an empty list proves nothing.
+        local revision=snapshot.configRevision
+        if type(revision)~="string" or #revision~=64 or not revision:match("^%x+$") then
+            closed(); notice(strings.catalogMissing); return
         end
-        if #stacks==0 then closed(); notice(strings.none); return end
+        local stacks,seen,invalid={},{},false
+        for _,stack in ipairs(snapshot.fragments) do
+            if type(stack)~="table" or type(stack.kind)~="string" then invalid=true
+            elseif stack.kind=="hero" then
+                local id=stack.templateId
+                if type(id)~="number" or id<=50000 or id>60000 or id%1~=0 then invalid=true
+                elseif seen[id] then seen[id]="duplicate"; invalid=true
+                else seen[id]=true; stacks[#stacks+1]=stack end
+            end
+        end
+        if #stacks==0 then closed(); notice(invalid and strings.invalidRows or strings.none); return end
         local data=require("scripts/client_data")
         local limit=tonumber(data.row("current_config","current_config",1).sell_item_limit)
         assert(limit and limit>=1 and limit%1==0 and limit<=2147483647)
-        local types=controllers()("PriceTypeConst")
-        local rows,seen,total={}, {},0
-        for _,stack in ipairs(stacks) do
+        local module=controllers()
+        local types=module("PriceTypeConst")
+        local colours=module("QualityColourConst").colourTable
+        local rows,total={},0
+        local function add(stack)
             local id=stack.templateId
             local soul=data.row("item","item_soul",id)
-            local target=tonumber(soul.composit_hero_id)
-            assert(target and target==stack.targetId and not seen[id])
-            seen[id]=true
-            local hero=data.row("hero","hero",target)
-            local count=tonumber(hero.frag_count)
-            assert(count and count>0 and (type(stack.required)~="number" or stack.required==count))
+            local quality=tonumber(soul.quality)
+            assert((not soul.id or tonumber(soul.id)==id) and colours[quality] and type(soul.name)=="string" and soul.name~="")
+            assert(type(stack.quantity)=="string" and stack.quantity:match("^[1-9]%d*$"))
             local amount=tonumber(stack.quantity)
             assert(amount and amount>0 and amount%1==0 and amount<=9007199254740991)
+            -- A divergent recipe still has an identifiable stack. Show it,
+            -- but give neither manual selection nor the quality filter a price.
+            local target=tonumber(soul.composit_hero_id)
+            local count,country
+            if target and target==stack.targetId and target>0 and target%1==0 then
+                local ok,hero=pcall(data.row,"hero","hero",target)
+                if ok and type(hero)=="table" and (not hero.id or tonumber(hero.id)==target) then
+                    local required=tonumber(hero.frag_count)
+                    if required and required>0 and required%1==0 and required==stack.required then
+                        count,country=required,tonumber(hero.country)
+                    end
+                end
+            end
             local raw=soul.refinery_reward
             if not raw or raw=="" then raw=soul.hero_refinery_reward end
-            local kind,price=(raw or ""):match("^([1-9]%d*)|0|([1-9]%d*)$")
+            local kind,price=(type(raw)=="string" and raw or ""):match("^([1-9]%d*)|0|([1-9]%d*)$")
             price=tonumber(price)
             local reward
-            if tonumber(kind)==types.HERO_SOUL and price and price<=2147483647 then
+            if count and tonumber(kind)==types.HERO_SOUL and price and price<=2147483647 then
                 total=total+price*amount
-                if total>9007199254740991 then closed(); notice(vi.overflow); return end
                 reward={{types.HERO_SOUL,0,price}}
             end
-            rows[#rows+1]={id=id,num=amount,quantity=stack.quantity,frag_count=count,text={},
-                heroDbItem={country=tonumber(hero.country)},dbItem={id=id,quality=assert(tonumber(soul.quality)),
-                    name=assert(soul.name),refinery_reward=reward}}
+            rows[#rows+1]={id=id,num=amount,quantity=stack.quantity,frag_count=count or "—",text={},
+                heroDbItem={country=country},dbItem={id=id,quality=quality,name=soul.name,refinery_reward=reward}}
         end
+        for _,stack in ipairs(stacks) do
+            if seen[stack.templateId]==true and not pcall(add,stack) then invalid=true end
+        end
+        if total>9007199254740991 then closed(); notice(vi.overflow); return end
+        if #rows==0 then closed(); notice(strings.invalidRows); return end
         panel=showSale(host,bag,layout,snapshot,rows,nil,current,closed,notify,limit,nil,nil,true)
+        if invalid then notice(strings.invalidRows) end
     end
     local function finish(status)
         if not current() then closed(); return end

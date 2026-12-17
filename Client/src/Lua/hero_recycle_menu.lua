@@ -4,6 +4,7 @@ local data=require("scripts/client_data")
 local vi=require("scripts/vi_VN").heroRecycle
 
 return function(host,layout,parentRoot,profile,selector,modulesContext,active,notify,close,choose)
+    local owner,revision,level=profile.uid,profile.revision,profile.level
     local ids=data.ids("refine_menu","refine_menu")
     local rows={}
     for _,id in ipairs(ids) do
@@ -46,7 +47,7 @@ return function(host,layout,parentRoot,profile,selector,modulesContext,active,no
         if finished or not active() or note~=env.noteConst.NOTE_REFINERY_COLLECT then return end
         -- Re-evaluate gates on release in case the profile changed while open.
         selector.refresh()
-        if selector.gate(49)==true then
+        if profile.uid==owner and profile.revision==revision and profile.level==level and selector.gate(49)==true then
             for _,group in ipairs(proxy:getCollectData()) do
                 for _,entry in ipairs(group) do
                     if entry.target==payload.tag and entry.ui_button==payload.name then

@@ -85,6 +85,8 @@ return {
             stale_profile="Dữ liệu nhân vật đã thay đổi. Đang tải lại Túi.",
             balance_limit="Không thể mở vì số dư sẽ vượt giới hạn."},
         sale={fragments={title="Bán mảnh tướng",none="Không có mảnh tướng để bán.",
+            catalogMissing="Máy chủ chưa nạp danh mục mảnh tướng.",
+            invalidRows="Có dữ liệu mảnh tướng chưa xác minh được nên không thể hiển thị.",
             missing="Chưa xác minh được giá bán mảnh tướng.",select="Hãy chọn mảnh tướng cần bán.",
             preview="Dự kiến %.0f mảnh đổi %.0f tướng hồn.",blocked="Chưa hỗ trợ bán mảnh tướng trên máy chủ."},
             title="Bán vật phẩm",priceMissing="Máy chủ chưa có bảng giá bán đã xác minh.",

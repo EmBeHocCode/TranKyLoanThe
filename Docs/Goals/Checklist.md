@@ -93,7 +93,7 @@ Chỉ đánh dấu mục có bằng chứng đúng phiên bản. Theo dõi riên
 | Còn lại | Khóa tuyến đầu, đánh thật và lưu thưởng, phí, sao cùng tiến trình. |
 | Giới hạn | Ải 100101 còn thiếu dữ liệu lưới, chỉ số wave và ánh xạ kỹ năng đã xác minh. Payload battle của APK BASE là opaque. Quy tắc tự thiết kế cần phê duyệt. |
 | Kiểm chứng | Source preflight đã kiểm bằng diff và đối chiếu contract. Chưa build native hoặc kiểm MSI gói mới vì thiếu .NET SDK/ADB trong môi trường hiện tại. |
-| Git và GitHub | Checkpoint hiện tại ghi tại TASKS.md; thay đổi UI mapping đang chờ commit. |
+| Git và GitHub | Commit `e9d4019` đã ghi checkpoint UI mapping và được push lên GitHub `main`. |
 | Chủ dự án | Chưa nghiệm thu. |
 | Kế tiếp | G05 cần G04 được nghiệm thu và nguồn vật phẩm kiếm được trong trận. |
 

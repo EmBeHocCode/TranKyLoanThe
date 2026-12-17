@@ -1,6 +1,7 @@
 """Build an isolated local APK to check the existing Cocos login layout on MSI."""
 
 import argparse
+import hashlib
 import ipaddress
 import json
 import os
@@ -158,6 +159,9 @@ def layout_images(widget):
 # Complete, locally supplied controllers. Only register modules with reviewed
 # entry points. The build never follows arbitrary network/SDK dependencies.
 CONTROLLERS = (
+    "game.modules.fashion.FashionPanel",
+    "game.modules.fashion.FashionItem",
+    "game.modules.fashion.FashionProxy",
     "game.modules.formation.FormationPanel",
     "game.modules.formation.FormationSlot",
     "game.modules.formation.FormationSlotLock",
@@ -461,7 +465,53 @@ def sound_script():
     return "return {" + ",".join(f'["{path}"]=true' for path in GAMEPLAY_SOUNDS) + "}\n"
 
 
-def stage_assets(archive, probe_rules=False, pack=None, revision="", skill_reader=False, opponent_reader=False):
+def appearance_resources(reader, digest):
+    if not reader and not digest:
+        return {}
+    if not reader or not digest:
+        raise ValueError("Both appearance reader and SHA-256 are required")
+    raw=reader.read_bytes()
+    if hashlib.sha256(raw).hexdigest()!=digest.lower():
+        raise ValueError("Appearance reader SHA-256 mismatch")
+    doc=json.loads(raw,object_pairs_hook=content.unique)
+    if doc.get("version")!=SOURCES["baselineVersion"] or doc.get("missing") not in ([],{}) or "error" in doc:
+        raise ValueError("Incomplete or incompatible appearance reader")
+    result={}
+    metadata=WORKSPACE/SOURCES["processedMetadata"]/"ArmatureRes/common"
+    names={r["name_art_effect"] for r in doc["tables"]["fashion"] if r.get("name_art_effect")}
+    files={p.name for p in (RES_RAW/"ArmatureRes/common").iterdir() if p.is_file()}
+    for name in sorted(names):
+        if not re.fullmatch(r"[A-Za-z0-9_-]+",name):
+            raise ValueError("Invalid fashion title key")
+        clips=json.loads((metadata/(name+".xmlb.json")).read_bytes())["animations"]
+        if not any(a["name"]==name and any(m["name"]==name and m["duration"]>0
+                   for m in a["movements"]) for a in clips):
+            raise ValueError("Missing fashion title clip: "+name)
+        for ext in ("xmlb","plistb","pvr.ccz"):
+            path=f"ArmatureRes/common/{name}.{ext}"
+            source=RES_RAW/path
+            if source.name not in files or not source.stat().st_size:
+                raise ValueError("Missing fashion title resource: "+path)
+            result["res/"+path]=source
+    wanted={int(v) for row in doc["tables"]["fashion"] for v in row.get("default_sound","").split(",") if v}
+    sound_files={p.name:p for p in (RES_RAW/"sound").glob("*.mp3")}
+    for row in doc["tables"].get("sound",[]):
+        key=row["resource"]
+        if row["id"] not in wanted or not re.fullmatch(r"AUDIO_[A-Za-z0-9_-]+",key):
+            raise ValueError("Invalid fashion voice reference")
+        voice=sound_files.get(key+".mp3")
+        if voice:
+            with voice.open("rb") as stream:
+                header=stream.read(3)
+            if header!=b"ID3" and not header.startswith(bytes.fromhex("fffb")):
+                raise ValueError("Unknown voice format: "+key)
+            result["res/sound/"+voice.name]=voice
+    print(f"Fashion title effects: {len(names)} from {digest[:12]}")
+    return result
+
+
+def stage_assets(archive, probe_rules=False, pack=None, revision="", skill_reader=False, opponent_reader=False,
+                 appearance=None):
     main = LUA / "entry.lua"
     for name in ("main.lua", "scripts/main.lua"):
         archive.writestr(f"assets/{name}", main.read_bytes().replace(b"\r\n",b"\n"))
@@ -470,6 +520,7 @@ def stage_assets(archive, probe_rules=False, pack=None, revision="", skill_reade
     hud_paths = {path for entry in hud["entries"].values() for path in entry["paths"]}
     layout_frames={}
     staged_files = dict(asset_files(stage_controllers(archive), hud_paths, layout_frames))
+    staged_files.update(appearance or {})
     archive.writestr("assets/layout-frames.json",content.canonical(layout_frames),compress_type=zipfile.ZIP_DEFLATED)
     missing = sorted(p for p in hud_paths if "res/"+p not in staged_files)
     if missing:
@@ -509,7 +560,7 @@ def stage_assets(archive, probe_rules=False, pack=None, revision="", skill_reade
         for image in sorted((RES_OUTPUT / folder).glob("*.png")):
             if re.fullmatch(r"[A-Za-z0-9_.-]+",image.stem) and image.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
                 staged_files[f"res/{folder}/{image.name}"]=image
-    for icon in sorted(path for folder in ("item", "ArmSmall", "EquipSmall", "activity", "lead", "shop", "heroLegend")
+    for icon in sorted(path for folder in ("item", "ArmSmall", "EquipSmall", "activity", "lead", "shop", "heroLegend", "fashion")
                        for path in (RES_OUTPUT / "gameImage/icon" / folder).glob("*.png")):
         if not re.fullmatch(r"[A-Za-z0-9_.-]+", icon.stem):
             continue
@@ -621,13 +672,15 @@ def checked_endpoint(value):
 
 
 def build(destination, abi, server_url=DEFAULT_ENDPOINT, server_ca=None, probe_rules=False,
-          ui_preview_report=None, unsigned_only=False, content_pack=None, skill_reader=False, opponent_reader=False):
+          ui_preview_report=None, unsigned_only=False, content_pack=None, skill_reader=False, opponent_reader=False,
+          appearance_reader=None, appearance_sha256=None):
+    appearance=appearance_resources(appearance_reader,appearance_sha256)
     pack,revision=content.verified(content_pack) if content_pack else (None,"")
     if pack and (ui_preview_report or (pack["origin"]=="fixture" and not unsigned_only)):
         raise ValueError("Use the main client. Fixture builds must remain unsigned.")
     if destination.exists():
         raise FileExistsError(destination)
-    if ui_preview_report and (server_ca or probe_rules or skill_reader or opponent_reader):
+    if ui_preview_report and (server_ca or probe_rules or skill_reader or opponent_reader or appearance):
         raise ValueError("The UI preview uses the passive bootstrap only.")
     if not unsigned_only and not os.environ.get("TRANKY_DEV_KEYSTORE_PASSWORD"):
         raise RuntimeError("Set TRANKY_DEV_KEYSTORE_PASSWORD for the local signing keystore.")
@@ -689,7 +742,7 @@ def build(destination, abi, server_url=DEFAULT_ENDPOINT, server_ca=None, probe_r
                 write_archive(apk, entries, files)
                 print(json.dumps(write_report(ui_preview_report, entries, files)))
             else:
-                stage_assets(apk, probe_rules, pack, revision, skill_reader, opponent_reader)
+                stage_assets(apk, probe_rules, pack, revision, skill_reader, opponent_reader, appearance)
         aligned = work / "aligned.apk"
         run(tools / "zipalign.exe", "4", unsigned, aligned)
         artifact = aligned
@@ -710,6 +763,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
     parser.add_argument("--content-pack",type=Path)
+    parser.add_argument("--appearance-reader",type=Path)
+    parser.add_argument("--appearance-sha256")
     parser.add_argument("--skill-reader", action="store_true", help="Include optional local skill projection and its table in the Dev client.")
     parser.add_argument("--opponent-reader", action="store_true", help="Include local opponent projection and its tables in the Dev client.")
     parser.add_argument("--abi", choices=("arm64-v8a", "armeabi-v7a"), default="arm64-v8a")
@@ -721,4 +776,4 @@ if __name__ == "__main__":
     arguments = parser.parse_args()
     build(arguments.destination.resolve(), arguments.abi, arguments.server_url, arguments.server_ca,
           arguments.probe_rules, arguments.ui_preview_report, arguments.unsigned, arguments.content_pack,
-          arguments.skill_reader, arguments.opponent_reader)
+          arguments.skill_reader, arguments.opponent_reader, arguments.appearance_reader, arguments.appearance_sha256)

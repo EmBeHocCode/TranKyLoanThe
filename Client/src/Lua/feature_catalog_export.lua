@@ -640,6 +640,32 @@ local function appearance(folder)
     else
         result.missing[#result.missing+1]="effect/reader"
     end
+    -- LevelLimitReader reads row 1, not current_config or the garment's curve length.
+    local ok,limit=pcall(data.row,"level_limit","level_limit",1)
+    local factor=ok and limit and limit.fashion_enhance_lv_factor
+    if factor and factor:match("^%d+[,|]%-?%d+[,|]%d+$") then
+        result.tables.level_limit={{id=1,fashion_enhance_lv_factor=factor}}
+    else
+        result.missing[#result.missing+1]="level_limit/fashion_enhance_lv_factor"
+    end
+    local voices,seenVoices={},{}
+    for _,item in ipairs(result.tables.fashion or {}) do
+        for raw in (item.default_sound or ""):gmatch("%d+") do
+            local id=tonumber(raw)
+            if id>0 and not seenVoices[id] then
+                seenVoices[id]=true
+                local found,sound=pcall(data.row,"sound","sound",id)
+                local track=found and sound and sound.resource and sound.resource:match("^([%w_.-]+)")
+                if track and track~="empty" and not track:find("..",1,true) then
+                    voices[#voices+1]={id=id,resource=track,is_loop=sound.is_loop,delay_time=sound.delay_time}
+                else
+                    result.missing[#result.missing+1]="sound/"..id
+                end
+            end
+        end
+    end
+    table.sort(voices,function(a,b) return a.id<b.id end)
+    result.tables.sound=voices
     -- Resolve only the hero gift IDs referenced by the appearance tables.
     local ids,seen={},{}
     local function add(value)

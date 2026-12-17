@@ -664,6 +664,24 @@ def verify_recruitment(assets, projection, data_source):
     print("Recruitment projection and display counters:",len(samples["cases"]),"LuaJIT cases")
 
 
+def verify_widget_return(archive):
+    # Native addNode rejects a second result passed as zOrder by a trailing
+    # getUIByName call. Exercise the packaged function, not a replacement.
+    entry=archive.read("assets/main.lua").decode("utf8")
+    start=entry.index("local function loadLayout(name)")
+    end=entry.index("local function startBackground",start)
+    LuaRuntime().execute("""
+        local parent={}
+        local GUIReader={shareReader=function(s) return s end,widgetFromJsonFile=function() return {} end}
+        local function findWidget(_,key) if key=="Image_bg" then return parent end end
+        """ + entry[start:end] + """
+        local panel=loadLayout("UI_fashion_main")
+        local function effect(node,zOrder) assert(node==parent and zOrder==nil) end
+        effect(panel:getUIByName("Image_bg"))
+        assert(not pcall(panel.getUIByName,panel,"missing"))
+    """)
+
+
 def verify(apk, assets, skill_fixture=None):
     verify_stage_quotes(assets)
     verify_box_callbacks(assets)
@@ -674,6 +692,7 @@ def verify(apk, assets, skill_fixture=None):
         entries = archive.namelist()
         assert len(entries) == len(set(entries)), "Duplicate APK entries"
         assert archive.testzip() is None, "An APK member failed CRC"
+        verify_widget_return(archive)
         verify_recruitment(assets,archive.read("assets/scripts/feature_catalog_export.lua").decode("utf-8-sig"),
                            archive.read("assets/scripts/client_data.lua").decode("utf-8-sig"))
         assert "assets/scripts/ui_preview_index.lua" not in entries
@@ -769,7 +788,7 @@ def verify(apk, assets, skill_fixture=None):
         assert guide_icons
         for icon in guide_icons:
             assert archive.read(icon) == (assets / "exported" / icon[len("assets/"):]).read_bytes()
-        lua_files.extend(["content_manifest","content_assets","hero_models","hero_visuals","town_formation","hero_visibility"])
+        lua_files.extend(["content_manifest","content_assets","hero_models","hero_visuals","town_formation","hero_visibility","fashion_view"])
         links=json.loads(archive.read("assets/layout-frames.json"))
         reward=links["jsonUI/UI_cuplicate_InfoPanel_elite.pb"]["jsonUI/uiSource/cuplicate/cuplicate_bg_reward.png"]
         assert reward["plist"]=="jsonUI/uiSourcePkg/UI_cuplicate.plist" and reward["frame"]=="cuplicate_bg_reward.png"

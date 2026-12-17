@@ -128,7 +128,7 @@ function visibility.detail(panel,state,base,context,actions,current,unavailable)
     end
 end
 
-function visibility.position(view,context,modules,actions,active,unavailable,message,layout,attach,dismiss)
+function visibility.position(view,context,modules,actions,active,unavailable,message,layout,attach,dismiss,openFashion)
     local function field(k) return view:getUIByName(k) end
     local info,env=context.info,context.env
     local group=modules("HeroArmSlotGroup")
@@ -185,7 +185,8 @@ function visibility.position(view,context,modules,actions,active,unavailable,mes
     actions.Button_fashionChange=function()
         if not active() or not fashion:isVisible() then return end
         local open,level=context.gate(67)
-        if open then message("Chưa đồng bộ danh sách Thời Trang sở hữu.")
+        if open and info and info.isProtagonist and openFashion then openFashion()
+        elseif open then message("Chưa đồng bộ danh sách Thời Trang sở hữu.")
         elseif open==false then message("Mở ở cấp "..level..".")
         else message("Chưa xác minh được điều kiện mở Thời Trang.") end
     end

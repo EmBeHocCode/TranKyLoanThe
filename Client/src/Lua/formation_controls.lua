@@ -725,7 +725,21 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             unavailable,message,layout,function(child)
                 chooser=child
                 parent.root:addChild(child.root,20)
-            end,function(child) if active() and chooser==child then dismiss() end end)
+            end,function(child) if active() and chooser==child then dismiss() end end,function()
+                if not active() or chooser or not hero or not hero.isMain then return end
+                local function current(child) return active() and chooser==child end
+                local function close(child) if current(child) then dismiss() end end
+                local ok,child=pcall(function()
+                    return require("scripts/fashion_view")(host,layout,profile,context,current,close,message)
+                end)
+                if not ok or not child then
+                    if host.log then host.log("Fashion panel unavailable: "..tostring(child)) end
+                    message("Chưa đọc được dữ liệu Thời Trang của chủ tướng.")
+                    return
+                end
+                chooser=child
+                parent.root:addChild(child.root,20)
+            end)
         for i=1,9 do
             local key="Image_slot"..i
             local exposed=i<=6 or i==7 and context.preview(55) or i==8 and context.preview(74)

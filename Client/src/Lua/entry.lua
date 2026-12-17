@@ -70,8 +70,10 @@ local function loadLayout(name)
     return {
         root = root,
         sounds = {},
+        -- Lua assert returns all arguments. A trailing key would become a
+        -- native zOrder when a controller passes this call as its final argument.
         getUIByName = function(_, key)
-            return assert(findWidget(root, key), key)
+            return (assert(findWidget(root, key), key))
         end,
         addEvent = function(self, handlers)
             for key, handler in pairs(handlers) do

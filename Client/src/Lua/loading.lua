@@ -35,7 +35,7 @@ local function create(loadArmature, log)
 
     local function armature(name)
         loadArmature("common/" .. name)
-        return assert(CCArmature:create(name), name)
+        return (assert(CCArmature:create(name), name))
     end
 
     local function data(read, done, failed)

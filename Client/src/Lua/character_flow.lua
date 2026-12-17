@@ -26,7 +26,7 @@ local function spineNode(folder, jsonName, atlasName)
         cache:setSkeletonDataToCache(id, root .. jsonName .. ".json", root .. atlasName .. ".atlas", 1)
     end
     assert(cache:hasSkeletonData(id), "Original Spine skeleton missing: " .. id)
-    return assert(cache:createFromCache(id), id)
+    return (assert(cache:createFromCache(id), id))
 end
 
 local function protagonist(template)

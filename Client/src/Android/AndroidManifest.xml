@@ -7,7 +7,7 @@
     <application android:label="Trận Ký Loạn Thế Local Dev" android:icon="@drawable/ic_launcher" android:allowBackup="false"
         android:networkSecurityConfig="@xml/local_network_security" android:extractNativeLibs="true" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
         <activity android:name="vn.trankyloan.the.offline.nativeui.LoginActivity" android:exported="true" android:screenOrientation="landscape"
-            android:configChanges="keyboardHidden|orientation|screenSize">
+            android:launchMode="singleTop" android:configChanges="keyboardHidden|orientation|screenSize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

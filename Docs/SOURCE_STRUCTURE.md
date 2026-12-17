@@ -72,3 +72,9 @@ BuildClient.ps1 nhận cặp tùy chọn -AppearanceReader và -AppearanceSha256
 ### V4 wardrobe
 
 Migration 018 stores earned rights against reward receipts and visual selection retries in the player database. Built-in looks stay in the template catalog. The separate config database pins wardrobe_rules and default_fashion. Character/Application/Wardrobe projects both the profile and formation snapshot. Only the visual slot is writable via PUT /api/local-dev/v1/profile/fashion. Expiry is checked on read and in the write transaction. Grant history is retained. Catalog mismatches require reconciliation. No public grant endpoint or attribute settlement is enabled.
+
+### V4 · Đồng hồ thể lực và Việt hóa
+
+Migration 021 lưu mốc hồi tại execution_clock của DB người chơi. Testing nhận -ExecutionRules và -ExecutionRulesSha256 cùng ImportBaseline. Thời gian và số dư do C# chốt trong transaction của hồ sơ, đội hình, ví, chiến thắng hoặc dùng đan. Tốc độ Cocos chỉ ảnh hưởng hoạt ảnh. Module Shop đối chiếu giá từ reader, chưa cho phép thanh toán.
+
+Config/Localization/vi_VN.lua bổ sung cho Properties và UILang gốc. Client/Tooling/build.py đóng gói trực tiếp thành scripts/vi_VN.lua. Ưu tiên PNG Việt có sẵn. Với nút đã in chữ như public_button_quxiao, giữ nguyên ảnh và callback. Chỉ gán tiêu đề cho nút nền trống. Kiểm trên MSI cả hộp thoại mở từ sảnh và từ Hồ sơ.

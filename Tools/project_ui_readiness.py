@@ -17,12 +17,30 @@ from resource_index import packaged_hud
 DEV_BOOK = "bf3c3a926f2729d4ceb775802e44f858d14ac111260349b1a5c6feac4a8fbefd"
 DEV_DISPLAY = "51a36741eb21a1ac56d270e8124aca428fb37cac47453228f98204761403b343"
 DEV_TALENTS = "97ac158e8209247307dade605376ec57fb2b997ab30b8963eddfc85904cd25dd"
+DEV_WALLET = "b54e840b00de9af12fa0ce92e1286345419d1da5fcb883a7075c736f80ac36d8"
 WARDROBE_READ_APKS = {
+    DEV_WALLET,
     DEV_BOOK, DEV_DISPLAY, DEV_TALENTS,
     "0676c575ae5e7dc74dc09e750d754468e779c6cb49bd238f069ec4e07b48797d",
     "da9d1a569a95185a98e26ae39d62ab967425ef77c964dc341938e61e4dab602c",
 }
 MSI_OBSERVATIONS = {
+    DEV_WALLET: {
+        "scene:mainScene": "Testing level 230. Vietnamese deploy artwork, currency read and tap on main hero.",
+        "scene:formationScene": "Main hero, additional slots, attribute view and return from wardrobe.",
+        "module:main/heroFormation": "Only protagonist equipped with default appearance. No multi-hero or gear write.",
+        "panel:formationHeroDetail": "Roster and formation both showed 7270, 727, 244, 244. No team score.",
+        "panel:bagItemPanel": "Vietnamese empty item bag and source link 11 to shop 8. No spend.",
+        "module:main/fashion": "Default appearance. Opened first empty book page.",
+        "panel:fashionPanel": "Default outfit from Formation and return. No purchase or change of rights.",
+        "module:main/fashionBrightBook": "Opened first page without an owned outfit.",
+        "panel:fashionBrightBookPanel": "First page, eight empty slots. No placement.",
+        "panel:userInfoPanel": "Level 230 and server stamina timer. Returned to the profile after cancelling.",
+        "module:main/userInfo": "Profile, settings and retained speed preference after restarting Dev.",
+        "panel:quickenPanel": "Opened via settings at level 230. Gear 10 persisted across Dev update.",
+        "module:main/quicken": "Native speed helper on a level 230 Testing character. No combat acceptance.",
+        "panel:buyItemPopupPanel": "Two entry points. Stock read from bag, base price only, baked cancel caption. No payment.",
+    },
     DEV_TALENTS: {
         "scene:mainScene": "Standing to compact, restored standing via formation. One protagonist only.",
         "scene:formationScene": "Compact to standing, then wardrobe and return.",
@@ -498,6 +516,10 @@ def main():
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = "LuaJIT line gain and gift callback only. No native activation."
                 axes["LOGIC_READY"] = "FIXTURE_VERIFIED_PARTIAL"
+            if row["id"] in {"operation:shop", "module:main/shop"}:
+                row["milestone2_status"] = "PARTIAL"
+                row["milestone2_evidence"] = "Shop 8 price bands and quota projection only. No live shop state or charge."
+                axes["LOGIC_READY"] = "FIXTURE_VERIFIED_PARTIAL"
             if row["id"] in observed and axes["GAMEPLAY_LAYOUT_COUNT"]:
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = f"MSI V4 {apk_hash[:8]}. " + observed[row["id"]]
@@ -507,7 +529,12 @@ def main():
                 else:
                     axes["UI_READY"] = "NATIVE_PARTIAL"
                     axes["INTEGRATED"] = "NATIVE_SAVE_PARTIAL" if row["id"] == "panel:formationPanel" else "NATIVE_READ_PARTIAL"
-                    if apk_hash in {DEV_BOOK, DEV_DISPLAY, DEV_TALENTS}:
+                    if apk_hash == DEV_WALLET and row["id"] in {"panel:quickenPanel","module:main/quicken",
+                            "panel:buyItemPopupPanel","panel:userInfoPanel","module:main/userInfo"}:
+                        axes["LOGIC_READY"] = "FIXTURE_VERIFIED_PARTIAL"
+                        if row["id"] in {"panel:quickenPanel","module:main/quicken"}:
+                            axes["INTEGRATED"] = "LOCAL_ONLY_PARTIAL"
+                    if apk_hash in {DEV_BOOK, DEV_DISPLAY, DEV_TALENTS, DEV_WALLET}:
                         if row["id"] == "panel:fashionBrightBookPanel":
                             axes["LOGIC_READY"] = "FIXTURE_VERIFIED_PARTIAL"
                         if row["id"] in {"panel:introductionPanel","panel:activityPanel","panel:fashionGiftPanel"}:

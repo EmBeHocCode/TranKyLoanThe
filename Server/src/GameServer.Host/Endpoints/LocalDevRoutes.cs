@@ -33,6 +33,12 @@ internal static class LocalDevRoutes
             Results.Ok(service.Read(UserId(user))));
         api.MapGet("/campaign/opponents/{stageId:int}", (int stageId,ClaimsPrincipal user, CampaignService service) =>
             Results.Ok(service.Opponents(UserId(user),stageId)));
+        // Deployment is a server-side preflight. It exposes only the reviewed
+        // roster, placement and catalog revisions needed by the client to
+        // prepare a fight. It does not accept a client verdict or settle a
+        // battle, so missing wave stats remain an explicit blocker.
+        api.MapGet("/campaign/deployment/{stageId:int}", (int stageId,ClaimsPrincipal user, CampaignService service) =>
+            Results.Ok(service.PrepareDeployment(UserId(user),stageId)));
         api.MapGet("/campaign/replays/{battleId:guid}", (Guid battleId,ClaimsPrincipal user,CampaignService service) =>
             Results.Ok(service.Replay(UserId(user),battleId)));
         api.MapGet("/campaign/victories/{stageId:int}", (int stageId,ClaimsPrincipal user, CampaignService service) =>

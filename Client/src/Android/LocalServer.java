@@ -45,6 +45,7 @@ final class LocalServer {
     private static final String REINFORCEMENT="/api/local-dev/v1/equipment/reinforcement";
     private String growth;
     private String campaign;
+    private String campaignDeployment;
     private String recruitment;
 
     interface DeviceStore {
@@ -310,6 +311,7 @@ final class LocalServer {
     }
     synchronized String growthResult() { return growth; }
     synchronized String campaignProgress() { return campaign; }
+    synchronized String campaignDeployment() { return campaignDeployment; }
     synchronized String takeRecruitment() {
         String snapshot=recruitment;
         recruitment=null;
@@ -352,6 +354,28 @@ final class LocalServer {
             view.put("revision",Long.toString(view.getLong("revision")));
             Result result=new Result("ok",null,null);
             result.campaign=view.toString();
+            return result;
+        });
+    }
+    synchronized boolean readCampaignDeployment(int stageId) {
+        String session=bearer;
+        if (session==null || stageId<1) return false;
+        campaignDeployment=null;
+        return begin(() -> {
+            JSONObject value=request("GET","/api/local-dev/v1/campaign/deployment/"+stageId,session,null);
+            if (value.getLong("characterId")<1 || value.getLong("revision")<1 ||
+                    value.getInt("stageId")!=stageId || !value.has("heroes"))
+                throw new RequestFailure("invalid_deployment");
+            value.put("characterId",Long.toString(value.getLong("characterId")));
+            value.put("revision",Long.toString(value.getLong("revision")));
+            JSONArray heroes=value.getJSONArray("heroes");
+            for (int index=0; index<heroes.length(); index++) {
+                JSONObject entry=heroes.getJSONObject(index);
+                JSONObject hero=entry.getJSONObject("hero");
+                hero.put("id",Long.toString(hero.getLong("id")));
+            }
+            Result result=new Result("ok",null,null);
+            result.campaignDeployment=value.toString();
             return result;
         });
     }
@@ -728,6 +752,7 @@ final class LocalServer {
                 level = null;
                 growth = null;
                 campaign = null;
+                campaignDeployment = null;
                 evolution = null;
                 reinforcement = null;
                 refinement = null;
@@ -736,6 +761,7 @@ final class LocalServer {
             if (result.profile != null) {
                 profile = result.profile;
                 campaign = null;
+                campaignDeployment = null;
             }
             if (result.roster != null) roster = result.roster;
             if (result.formation != null) formation = result.formation;
@@ -744,6 +770,7 @@ final class LocalServer {
             if (result.level != null) level = result.level;
             if (result.growth != null) growth = result.growth;
             if (result.campaign != null) campaign = result.campaign;
+            if (result.campaignDeployment != null) campaignDeployment = result.campaignDeployment;
             fashionCost=result.fashionCost;
             recruitment=result.recruitment;
             shopMaterials=result.shopMaterials;
@@ -781,6 +808,7 @@ final class LocalServer {
         level = null;
         growth = null;
         campaign = null;
+        campaignDeployment = null;
         evolution = null;
         reinforcement = null;
         refinement = null;
@@ -912,6 +940,7 @@ final class LocalServer {
         String level;
         String growth;
         String campaign;
+        String campaignDeployment;
         String recruitment;
         String evolution;
         String shopMaterials;

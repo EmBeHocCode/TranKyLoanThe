@@ -6,6 +6,8 @@
 
 Chỉ đánh dấu mục có bằng chứng đúng phiên bản. Theo dõi riêng UI_PACKAGED, UI_READY, LOGIC_READY, INTEGRATED và COMPLETED. Chỉ chốt toàn bộ Goal theo mục 15–16 của tài liệu chính. “—” là chưa có ngày tương ứng.
 
+**Checkpoint thực thi 2026-12-18.** Goal chính vẫn `ACTIVE`. Campaign/Battle đã nối server deployment preflight qua Android Bridge và Lua, nhưng chưa có `WaveStart`, kết quả trận hoặc thưởng thật. Giữ G04 ở `PARTIAL`, không tự đánh dấu G02–G04 hoàn thành. Xem [TASKS.md](../../TASKS.md#checkpoint-18122026--goal-chính--campaign-deployment-preflight--partial).
+
 ## [G01 — Chuẩn hóa source, cấu trúc và Git checkpoint](G01_SOURCE_STRUCTURE_GIT.md)
 
 - [x] G01 - Source Structure & Git

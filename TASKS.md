@@ -850,3 +850,14 @@ Chủ dự án xác nhận nghiệm thu **G01 — Source Structure & Git** tại
 **Giới hạn nghiệm thu.** MSI Dev QA xác nhận các luồng hồi quy đã ghi ở trên. Hot Update của BASE, trận đấu trọn vẹn, giao dịch, nhận thưởng thật và tiến độ nhân vật mới chưa được xác minh. Còn cảnh báo Java 8, 131 nhóm chuyển động và nền nhân vật nam 64. Giữ nguyên trạng thái tính năng, lịch sử kiểm thử và các việc thuộc Goal sau.
 
 **Dừng tại G01.** G02 chưa được kích hoạt. Chờ lệnh riêng của chủ dự án.
+
+## Checkpoint · 18/12/2026 · Goal chính · Campaign deployment preflight · PARTIAL
+
+- Giữ baseline đã xác minh: BASE `com.babeltime.sg2.zyx` 2.2.8/7775, packaged Lua `1.4.2350` với script `1.4.4199`, Hot Update BASE chưa xác minh. DEV QA `vn.trankyloan.the.localdev.qa` 0.4.2-localdev/versionCode 3, gói G02-7 SHA-256 `E8EA899F953888E9D292707BDB3F61055D025C0155203D0C986939CE52C27890`. Không coi Lua đóng gói là toàn bộ runtime.
+- Tận dụng hai thread chat phụ `task-sp1` và `task-sp2` ở chế độ read-only theo quyền chủ dự án. Cả hai đã hoàn tất đối chiếu và xác nhận Battle Engine, giao dịch SQLite và blocker hợp đồng client/server. Không giao thêm subagent reconnect cũ.
+- Server đã thêm `GET /api/local-dev/v1/campaign/deployment/{stageId}` gọi `CampaignService.PrepareDeployment`. Preflight kiểm ải mở, thể lực, đội hình, vị trí, catalog kỹ năng/lưới, đối thủ đã có revision và không tiêu hao dữ liệu.
+- Android Bridge đã thêm `beginCampaignDeployment(int)` và `campaignDeployment()`. Lua `campaign_info.lua` gọi preflight thật từ nút Khiêu chiến, xử lý các mã lỗi chính và chỉ báo rõ “Engine trận đấu đang chờ nối dữ liệu wave”. Chưa giả lập thắng, sao, thưởng hoặc trừ thể lực.
+- FEATURE_MATRIX giữ `panel:copyPanel` ở `PARTIAL`; ghi `SERVER_PREFLIGHT_WIRED` với bằng chứng source. Không nâng `UI_READY`, `LOGIC_READY`, `INTEGRATED` hay `COMPLETED`.
+- Kiểm tra đã đạt: `git diff --check`, đối chiếu source route/bridge/Lua, không có reset hoặc xóa dữ liệu. Chưa build native vì máy hiện không có .NET SDK, Gradle/ADB hay LuaJIT CLI. Native MSI chưa kiểm gói mới.
+- Kiểm catalog offline gần nhất `Build/MSI/V4-ef5cfd1/appearance/r39/catalog.sqlite3`: battle revision `61ba8725367f2a331da332df0c8ff5a30a33642c00e431cb54777911673d05f0`, chỉ có 1 skill và damage rules, chưa có `battleGrid`/hero attack mapping; campaign opponents có 5 stage (`100101`, `100102`, `100103`, `100105`, `100106`). Đây là bằng chứng chính xác cho `battle_grid_unverified`, không phải lỗi UI.
+- Blocker tiếp theo: cần nguồn đã xác minh để tạo `WaveStart` gồm chỉ số hai phe, vị trí/lưới, kỹ năng, seed, luật sao và thưởng rơi; sau đó mới nối endpoint bắt đầu/kết quả và vòng `mở ải → chiến đấu → thưởng → lưu → vào lại`. Không bịa công thức từ fixture.

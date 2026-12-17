@@ -202,7 +202,34 @@ return function(host,layout,modules,proxy,point,kind,level,visible,dismiss,messa
         elseif not quote.affordable then message("Không đủ thể lực.")
         elseif reset then message("Đã hết lượt khiêu chiến.")
         elseif not remaining then message("Chưa xác minh số lượt còn lại.")
-        else message("Chưa hỗ trợ vào trận.") end
+        else
+            if busy() then return end
+            -- The formation button remains a separate, real mutation flow.
+            -- A challenge must preflight the current server lineup directly,
+            -- so a stale local panel can never be treated as a battle start.
+            host.request("beginCampaignDeployment",{point.id},"(I)Z",function(code)
+                if not active() then return end
+                if code~="ok" then
+                    message(code=="stage_locked" and "Ải chưa mở." or
+                        code=="insufficient_execution" and "Không đủ thể lực." or
+                        code=="formation_changed" and "Đội hình đã thay đổi, hãy tải lại." or
+                        code=="opponents_unverified" and "Chưa xác minh được đội quái của ải." or
+                        code=="battle_grid_unverified" and "Trận đấu chưa đủ cấu hình xác minh." or
+                        "Chưa chuẩn bị được trận đấu.")
+                    return
+                end
+                local raw=host.bridge("campaignDeployment",{},"()Ljava/lang/String;")
+                local ok,view=pcall((cjson or require("cjson")).decode,raw)
+                if not ok or type(view)~="table" or type(view.deploymentRevision)~="string" or
+                    type(view.heroes)~="table" or #view.heroes<1 then
+                    message("Dữ liệu đội hình trận chưa hợp lệ.")
+                    return
+                end
+                -- This is a real server preflight. Wave stats and result
+                -- settlement are still separate, so do not claim victory.
+                message("Đội hình đã xác minh. Engine trận đấu đang chờ nối dữ liệu wave.")
+            end,function() if active() then message("Không kết nối được máy chủ.") end end)
+        end
     end
     local function sweepReason(quick)
         if not active() or not sweep or (quick and (not normal or limit~=99)) then return end

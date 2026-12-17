@@ -389,7 +389,10 @@ function evolution.open(host,layout,parent,hero,record,modules,environment,decod
             get("Label_full"):setColor(ccc3(0xdc,0x37,0x37))
         elseif readOnly then status(reasons.evolution_unverified)
         elseif view.eligible==true then ready=view; status(nil)
-        else status(reasons[view.reason] or vi.missing) end
+        else
+            status(reasons[view.reason] or vi.missing)
+            get("Label_full"):setColor(ccc3(0xdc,0x37,0x37))
+        end
     end
     if type(record.progress_id)~="string" then status(reasons.evolution_unverified); return page end
     local level=hero.evolve or 0

@@ -376,7 +376,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             local current
             local function active() return current~=nil and sourceGuide==current end
             local ok,view,refreshGuide=pcall(require("scripts/material_guide"),host,layout,modules,profile,args,stock,
-                active,closeGuide,jump,message,unavailable)
+                active,closeGuide,jump,function(text) notify(require("scripts/vi_VN").bag.sources,text) end,unavailable)
             if not ok then
                 host.log("Material guide: "..tostring(view))
                 message("Chưa đọc được thông tin nguồn nguyên liệu.")

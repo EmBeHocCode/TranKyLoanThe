@@ -107,15 +107,12 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
                 [bags.DB_BAG_ARM]="zhuangbeibeibao"})[link[2]]
         end
     end
-    local gates={}
+    local selector=require("scripts/lobby_menu")(profile)
+    local strings=require("scripts/vi_VN").bag
+    selector.refresh()
     local function openNode(_,id)
         if id==120 then return nil end -- huntDeerData has its own switch
-        local record=gates[id] or data.row("function_node","function_node",id)
-        gates[id]=record
-        local level=tonumber(record.require_lv)
-        if level and profile.level<level then return false end
-        if not level or tonumber(record.require_strongh_id) or tonumber(record.vip) then return nil end
-        return true
+        return selector.gate(id)
     end
     local routed=false
     local env=setmetatable({
@@ -172,8 +169,13 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
             end
             if link.link_type==const.LINK_FUNCTION then
                 node.specialFun={}
-                if link.function_node and openNode(nil,link.function_node)==nil then node.unknown=true
-                else dto.setFunction(node) end
+                node.gate=link.function_node
+                if node.gate then
+                    local allowed,level=openNode(nil,node.gate)
+                    node.unknown=allowed==nil
+                    node.requiredLevel=allowed==false and level or nil
+                end
+                if not node.unknown then dto.setFunction(node) end
                 node.route=destination(link.link_id)
             elseif link.link_type==const.LINK_SHOP then
                 -- ShopConfigReader and LinkDto.setShop gate on function_node_id.
@@ -181,7 +183,11 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
                 node.unknown=true
                 local found,shop=pcall(data.row,"shop","shop_config",link.link_id[1])
                 local gate=found and tonumber(shop.function_node_id)
-                if gate and openNode(nil,gate)==false then node.unknown=false end
+                if gate then
+                    local allowed,level=openNode(nil,gate)
+                    node.gate=gate
+                    if allowed==false then node.unknown=false; node.requiredLevel=level end
+                end
             elseif link.link_type==const.LINK_NOT_JUMP then dto.setOpen(node,true)
             elseif link.link_type==const.LINK_NOT_OPEN then dto.setOpen(node,false)
             else node.unknown=true end
@@ -230,6 +236,13 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
         local obj=setmetatable({addChild=function() end,setSize=function() end},{__index=cell})
         function obj:selected(sender,event)
             if not active() or event~=TOUCH_EVENT_ENDED then return end
+            if node.gate then
+                -- The snapshot can expire while the source popup is open.
+                selector.refresh()
+                local allowed,level=openNode(nil,node.gate)
+                if allowed==false and level then message(strings.locked:format(level)); return end
+                if allowed~=true or node.requiredLevel then message(strings.unknown); return end
+            end
             if node.copyData then
                 if node.unknown then unsupported()
                 elseif not node.isOpen then message("Ải chưa mở.")
@@ -264,6 +277,9 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
         if node.unknown or (node.isOpen and node.linkDb.link_type==const.LINK_FUNCTION and not node.route) then
             obj.img_go:setVisible(false)
             obj.img_lock:setVisible(false)
+        end
+        if node.requiredLevel then
+            obj.lb_copyName:setText(strings.locked:format(node.requiredLevel))
         end
         list:pushBackCustomItem(root)
     end
@@ -340,6 +356,7 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
         require("scripts/campaign").read(host,function(view)
             if not view or not active() then return end
             local ok,problem=pcall(function()
+                selector.refresh()
                 for _,chapter in ipairs(view.chapters) do
                     for _,stage in ipairs(chapter.stages) do
                         campaignStages[stage.id]={chapter=chapter.id,kind=chapter.kind,stage=stage}

@@ -2339,9 +2339,36 @@ do
     assert(rows[7].widgets.Label_title.text=="Elite -- Stage 6" and rows[7].widgets.Label_battleName.text=="Tinh anh  ?/3")
     assert(not rows[7].widgets.Image_go.visible and not rows[7].widgets.Image_lock.visible)
     assert(rows[8].widgets.Label_title.text=="Chapter 11 -- Stage 8")
+    assert(rows[3].widgets.Label_battleName.text=="Mở ở cấp 80.")
+    assert(rows[5].widgets.Label_battleName.text=="Mở ở cấp 80.")
+    press(rows[3])
+    assert(notices.title=="Nguồn nhận" and notices[#notices]=="Mở ở cấp 80.")
+    local savedUnlocks=profile.levelUnlocks
+    profile.levelUnlocks={level=profile.level,revision="stale",open={4}}
+    press(rows[1])
+    assert(notices[#notices]==require("scripts/vi_VN").bag.unknown and not guide.root.removed)
+    profile.levelUnlocks=savedUnlocks
     press(rows[2]);press(rows[3]);press(rows[4]);press(rows[5]);press(rows[6]);press(rows[8])
     assert(#requests==before+1 and requests[#requests][1]=="beginCampaignRead" and not guide.root.removed)
     assert(lobby.close() and guide.root.removed and not detail.root.removed)
+    local read=data.row
+    data.row=function(db,kind,id)
+        if db=="function_node" and id==4 then return {require_lv="1",require_mission_id="8001"} end
+        return read(db,kind,id)
+    end
+    levels.events.Image_exp1()
+    -- checkStronghLink groups open sources first. Find the same link even when it moved.
+    local blocked
+    for _,row in ipairs(opened.UI_guide_panel:getUIByName("ListView_show").children) do
+        if row.widgets.Label_title.text=="Source 3" then blocked=row end
+    end
+    assert(blocked and not blocked.widgets.Image_go.visible and not blocked.widgets.Image_lock.visible)
+    local previousCount=#notices
+    press(blocked)
+    assert(#notices==previousCount+1 and notices[#notices]==require("scripts/vi_VN").bag.unknown,notices[#notices])
+    assert(lobby.close())
+    data.row=read
+    before=before+1
     payload.campaignProgress={status="ok",level=1,revision="42",configRevision=string.rep("a",64),
         chapters={{id=11,kind=1,stages={{id=2,open=false,limit=3,remaining=0}}},
             {id=12,kind=2,stages={{id=6,open=true,limit=3,remaining=2}}}}}

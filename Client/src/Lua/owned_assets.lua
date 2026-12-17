@@ -208,30 +208,72 @@ return function(host, controller, layout, open, close, notify, unavailable, curr
         list:jumpToTop()
     end
 
+    -- BaseBagProxy.sortSoulFragmentBagData only reads these HeroFragment
+    -- methods. Neither partner slots nor union requirements are in OwnedAssets.
+    local soulOrder={}
+    function soulOrder:isComposeHero() return self.enough end
+    function soulOrder:getFormationPos() return self.deployed end
+    function soulOrder:getPartnerPos() return nil end
+    function soulOrder:getJiBan() return nil end
+
     local function fragments(panel, list, kind, snapshot, refresh)
         local hero = kind == "hero"
-        local values = {}
+        local values,point = {},false
+        local ticket=panel.soulRead
         for _, stack in ipairs(snapshot.fragments) do
-            if stack.kind == kind then values[#values+1] = stack end
+            if stack.kind == kind then
+                local source=lookup("item",hero and "item_soul" or "item_fragment",stack.templateId)
+                local target=lookup(hero and "hero" or "item",hero and "hero" or "item_arm",stack.targetId)
+                local count=type(stack.required)=="number" and stack.required>0 and stack.required or nil
+                local localCount=tonumber((hero and target or source).frag_count)
+                local localTarget=tonumber(hero and source.composit_hero_id or source.composit_id)
+                local matched=localTarget==stack.targetId and localCount and localCount>0
+                local verified=matched and count==localCount
+                if not count and matched then count=localCount end
+                local entry={stack=stack,source=source,target=target,count=count,verified=verified}
+                if hero then
+                    -- Only a matched recipe may mark a stack as composable.
+                    -- A full roster blocks the action, not BagData.checkSoulPoint.
+                    if not matched or count~=localCount then entry.count=nil end
+                    entry.enough=entry.count~=nil and tonumber(stack.quantity)>=entry.count
+                    entry.deployed=localTarget==stack.targetId and stack.onFormation==true
+                    entry.templateId=stack.templateId
+                    entry.dbItem={quality=tonumber(source.quality) or 0}
+                    -- The original comparator only compares num. Equal-width
+                    -- decimal keys keep the Int64 ordering exact in LuaJIT.
+                    local digits=tostring(stack.quantity)
+                    entry.num=string.rep("0",math.max(0,19-#digits))..digits
+                    setmetatable(entry,{__index=soulOrder})
+                    point=point or entry.enough
+                end
+                values[#values+1]=entry
+            end
+        end
+        if hero and #values>1 then
+            local proxy=require("scripts/controller")({["core.BaseProxy"]={}},{g={}})("BaseBagProxy")
+            proxy:sortSoulFragmentBagData(values)
         end
         if type(snapshot.configRevision) ~= "string" then notify("Túi", "Máy chủ chưa nạp danh mục mảnh.") end
-        grid(list, values, hero and 133 or 135, function(stack)
-            local source = lookup("item",hero and "item_soul" or "item_fragment",stack.templateId)
-            local target = lookup(hero and "hero" or "item",hero and "hero" or "item_arm",stack.targetId)
+        grid(list, values, hero and 133 or 135, function(entry)
+            local stack,source,target=entry.stack,entry.source,entry.target
             local view = layout(hero and "UI_Bag_heroFragmentCell" or "UI_Bag_ArmFragmentCell")
             local function field(key) return view:getUIByName(key) end
             field("Label_name"):setText(source.name or ("#" .. stack.templateId))
             icon(field(hero and "Image_icon" or "Image_item"),source.small_pic or target.head_pic or target.small_pic)
-            local count = type(stack.required) == "number" and stack.required or nil
-            local localCount=tonumber((hero and target or source).frag_count)
-            local localTarget=tonumber(hero and source.composit_hero_id or source.composit_id)
-            local verified=count and count==localCount and localTarget==stack.targetId
-            if not count and localCount and localCount>0 and localTarget==stack.targetId then count=localCount end
+            local count,verified=entry.count,entry.verified
             local qty = tonumber(stack.quantity)
             if hero then
                 local status=field("Image_inTeam")
-                status:setVisible(stack.onFormation==true)
-                if stack.onFormation==true then status:loadTexture("gameImage/heroBag/yishangzhen.png") end
+                status:setVisible(entry.deployed)
+                if entry.deployed then status:loadTexture("gameImage/heroBag/yishangzhen.png") end
+                local colours=controller("QualityColourConst")
+                local quality=entry.dbItem.quality
+                if colours.colourTable[quality] then field("Label_name"):setColor(ccc3(colours.getColourByQualityId(quality))) end
+                g.util.addLabelStroke(field("Label_name"),ccc3(0,0,0))
+                field("Label_numEnough"):setColor(ccc3(0xff,0xff,0xff))
+                field("Label_num"):setColor(ccc3(0xbf,0xa2,0x75))
+                field("Button_use"):enableTitleStroke(ccc3(0x5c,0x33,0x20),1,true)
+                if field("Button_use").setTitleOffsetY then field("Button_use"):setTitleOffsetY(1) end
             end
             local button = field(hero and "Button_use" or "Button_show")
             local cell = controller(hero and "BagSoulFragmentCell" or "BagFragmentCell")
@@ -259,6 +301,8 @@ return function(host, controller, layout, open, close, notify, unavailable, curr
             end
             local function select()
                 if not current(panel) or popup then return end
+                if hero and (panel.soulRead~=ticket or not list:isVisible() or panel.dismissSale
+                    or (panel.sweepActive and panel.sweepActive())) then return end
                 if count and qty < count then showSource(panel,kind,stack); return end
                 if not verified then notify("Ghép mảnh","Chưa xác minh định mức ghép với máy chủ."); return end
                 compose(panel,snapshot,stack,target,refresh)
@@ -272,11 +316,18 @@ return function(host, controller, layout, open, close, notify, unavailable, curr
             view:addTouchBeginSoundMap(cell.createTabSound())
             return view
         end)
+        return #values,point
     end
 
-    local function souls(panel, list, reload)
+    local function souls(panel, list, reload, empty, updatePoint)
+        local ticket={}
+        panel.soulRead=ticket
         read(function(snapshot)
-            if current(panel) then fragments(panel,list,"hero",snapshot,reload) end
+            if panel.soulRead~=ticket or not current(panel) or not list:isVisible() then return end
+            local size,point=fragments(panel,list,"hero",snapshot,reload)
+            if type(snapshot.configRevision)~="string" then return end
+            if updatePoint then updatePoint(point) end
+            if size==0 then empty() end
         end)
     end
 

@@ -32,10 +32,11 @@ end
 
 local function guide(host,layout,modules,profile,args,stock,active,close,jump,message,unsupported)
     local hero=args.type=="hero"
+    local inline=hero and args.inlineHero==true
     local stack=type(args.data)=="table" and args.data or nil
     local tid=stack and stack.templateId or args.data
     local row=data.row(hero and "hero" or stock.table=="item_normal" and "item_normal" or "item",stock.table,tid)
-    assert(row.name and row.name~="" and type(stock.owned)=="string" and stock.owned:match("^%d+$"))
+    assert(row.name and row.name~="" and (inline or type(stock.owned)=="string" and stock.owned:match("^%d+$")))
     local owned=stock.owned
     if args.fixNum==-1 then
         assert(hero and tonumber(owned)>0 and tonumber(owned)<=2147483647)
@@ -43,7 +44,7 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
     end
     local info={name=row.name,quality=tonumber(row.quality),init_quality=tonumber(row.init_quality),
         link=ids(row.link),strongh_link=ids(row.strongh_link),hero_legend_link=ids(row.hero_legend_link)}
-    local panel=layout("UI_guide_panel")
+    local panel=layout(inline and "UI_Bag_heroGuidePanel" or "UI_guide_panel")
     local function field(name) return panel:getUIByName(name) end
     local list=field("ListView_show")
     local const=modules("LinkGuideConst")
@@ -154,13 +155,14 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
         return node
     end
     local base=localController("BaseGuideCell")
-    local cell=localController("BagGuideCell")
-    local original=localController("BagGuidePanel")
+    local cell=localController(inline and "HeroFragmentGuideCell" or "BagGuideCell")
+    local original=localController(inline and "HeroGuideUIAdapter" or "BagGuidePanel")
+    local cellLayout=inline and "UI_Bag_heroGuideCell" or "UI_Guide_Cell"
     local function add(node,index)
-        local view=layout("UI_Guide_Cell")
+        local view=layout(cellLayout)
         local root=view.root
         env.baseJsonUI={new=function(_,name)
-            assert(name=="UI_Guide_Cell")
+            assert(name==cellLayout)
             return {getUIByName=function(_,key) return view:getUIByName(key) end,
                 setTouchEnabled=function(_,v) root:setTouchEnabled(v) end,getSize=function() return root:getSize() end,
                 addTouchEventListener=function(_,fn) root:addTouchEventListener(fn) end}
@@ -194,9 +196,13 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
                 local path=env.resPathConst.Icon..key..".png"
                 if CCFileUtils:sharedFileUtils():fullPathForFilename(path)~=path then base.setIcon(self); return end
             end
+            if type(key)=="string" and key:match("^[%w_/-]+$") then
+                host.log("Guide icon missing "..node.id.." "..key)
+            end
             self.img_icon:setVisible(false)
         end
         obj:ctor()
+        if inline then root:setTouchEnabled(true); base.setTouch(obj,false) end
         if node.missing then
             obj.lb_title:setText("Chưa đọc được nguồn #"..node.id)
             obj.lb_copyName:setText("")
@@ -208,60 +214,66 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
         end
         list:pushBackCustomItem(root)
     end
-    local state=setmetatable({panel=panel,lb_name=field("Label_name"),lb_have=field("Label_ownNum"),
-        img_icon=field("Image_icon"),_fixNum=0,_oneKeySweepBtn=field("Button_yijian"),_oneKeyResetBtn=field("Button_reset"),
-        _listViewAdapter={resetData=function(_,links)
+    local state=setmetatable({panel=panel,_listViewAdapter={resetData=function(_,links)
             for i,node in ipairs(links) do add(node,i) end
             list:jumpToTop()
         end}},{__index=original})
-    local function icon()
-        local quality=hero and info.init_quality or info.quality
-        local path
-        if hero then path=require("scripts/hero_portraits")[row.head_pic]
-        elseif row.small_pic and row.small_pic:match("^[%w_]+/[%w_.-]+$") then
-            path="gameImage/icon/"..row.small_pic..".png"
-        end
-        if not path or CCFileUtils:sharedFileUtils():fullPathForFilename(path)==path then
+    if inline then
+        list:setItemsMargin(2)
+        state._listViewAdapter:resetData(state:checkStronghLink(info))
+    else
+        state.lb_name,state.lb_have=field("Label_name"),field("Label_ownNum")
+        state.img_icon,state._fixNum=field("Image_icon"),0
+        state._oneKeySweepBtn,state._oneKeyResetBtn=field("Button_yijian"),field("Button_reset")
+        local function icon()
+            local quality=hero and info.init_quality or info.quality
+            local path
+            if hero then path=require("scripts/hero_portraits")[row.head_pic]
+            elseif row.small_pic and row.small_pic:match("^[%w_]+/[%w_.-]+$") then
+                path="gameImage/icon/"..row.small_pic..".png"
+            end
+            if not path or CCFileUtils:sharedFileUtils():fullPathForFilename(path)==path then
+                state.img_icon:setVisible(false)
+                host.log("Missing guide icon for template "..tid)
+                return
+            end
+            local picture=setmetatable({},{__index=modules("BaseItemIcon")})
+            picture:ctor()
+            picture:setItemInfo({dbItem={quality=quality},small_pic=path,templateId=tid,num=1},100)
+            picture.lblIconNum:setVisible(false)
+            picture.root:setPosition(ccp(state.img_icon:getPositionX(),state.img_icon:getPositionY()))
             state.img_icon:setVisible(false)
-            host.log("Missing guide icon for template "..tid)
-            return
+            panel.root:addChild(picture.root)
         end
-        local picture=setmetatable({},{__index=modules("BaseItemIcon")})
-        picture:ctor()
-        picture:setItemInfo({dbItem={quality=quality},small_pic=path,templateId=tid,num=1},100)
-        picture.lblIconNum:setVisible(false)
-        picture.root:setPosition(ccp(state.img_icon:getPositionX(),state.img_icon:getPositionY()))
-        state.img_icon:setVisible(false)
-        panel.root:addChild(picture.root)
+        state.addHeroIcon,state.addItemIcon=icon,icon
+        env.mainData.herosData={getHtidNum=function() return tonumber(owned) end}
+        env.mainData.bagData={getNumByTempId=function() return tonumber(owned) end}
+        if stack then
+            local types=env.itemConsts
+            local kind=types.ITEM_TYPE_NORMAL
+            info.id=tid
+            if stock.table=="item_soul" then
+                kind=types.ITEM_TYPE_HEROFRAGMENT
+                info.composit_hero_id=assert(tonumber(row.composit_hero_id))
+                local target=data.row("hero","hero",info.composit_hero_id)
+                info.frag_count=assert(tonumber(target.frag_count))
+            elseif stock.table=="item_fragment" then
+                kind=types.ITEM_TYPE_FRAGMENT
+                info.frag_count=assert(tonumber(row.frag_count))
+            else assert(stock.table=="item_normal") end
+            state:setItemInfo({dbItem=info,num=tonumber(owned),tempItemType=kind})
+        elseif hero then state:setHeroInfoById(tid) else state:setItemInfoById(tid) end
+        state.lb_have:setText(owned..(info.frag_count and ("/"..info.frag_count) or ""))
+        state:_setItemId(not hero and tid or nil,info)
+        for _,button in ipairs({state._oneKeySweepBtn,state._oneKeyResetBtn}) do
+            button:enableTitleStroke(ccc3(0x82,0x24,0x0f),1,true)
+        end
+        if g.util and g.util.addLabelStroke then g.util.addLabelStroke(state.lb_name,ccc3(0,0,0)) end
+        panel:addEvent({Button_yijian=unsupported,Button_reset=unsupported})
+        panel:addTouchBeginSoundMap(state:createTabSound())
+        panel.root:setTouchEnabled(true)
+        panel.root:addTouchEventListener(function(_,event) if active() and event==TOUCH_EVENT_ENDED then close() end end)
     end
-    state.addHeroIcon,state.addItemIcon=icon,icon
-    env.mainData.herosData={getHtidNum=function() return tonumber(owned) end}
-    env.mainData.bagData={getNumByTempId=function() return tonumber(owned) end}
-    if stack then
-        local types=env.itemConsts
-        local kind=types.ITEM_TYPE_NORMAL
-        info.id=tid
-        if stock.table=="item_soul" then
-            kind=types.ITEM_TYPE_HEROFRAGMENT
-            info.composit_hero_id=assert(tonumber(row.composit_hero_id))
-            local target=data.row("hero","hero",info.composit_hero_id)
-            info.frag_count=assert(tonumber(target.frag_count))
-        elseif stock.table=="item_fragment" then
-            kind=types.ITEM_TYPE_FRAGMENT
-            info.frag_count=assert(tonumber(row.frag_count))
-        else assert(stock.table=="item_normal") end
-        state:setItemInfo({dbItem=info,num=tonumber(owned),tempItemType=kind})
-    elseif hero then state:setHeroInfoById(tid) else state:setItemInfoById(tid) end
-    state.lb_have:setText(owned..(info.frag_count and ("/"..info.frag_count) or ""))
-    state:_setItemId(not hero and tid or nil,info)
-    for _,button in ipairs({state._oneKeySweepBtn,state._oneKeyResetBtn}) do
-        button:enableTitleStroke(ccc3(0x82,0x24,0x0f),1,true)
-    end
-    if g.util and g.util.addLabelStroke then g.util.addLabelStroke(state.lb_name,ccc3(0,0,0)) end
-    panel:addEvent({Button_yijian=unsupported,Button_reset=unsupported})
-    panel:addTouchBeginSoundMap(state:createTabSound())
-    panel.root:setTouchEnabled(true)
-    panel.root:addTouchEventListener(function(_,event) if active() and event==TOUCH_EVENT_ENDED then close() end end)
     local function refresh()
         if #info.strongh_link==0 or not active() then return end
         require("scripts/campaign").read(host,function(view)

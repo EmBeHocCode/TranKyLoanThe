@@ -44,6 +44,8 @@ end
 local function flow(host)
     local armature = host.armature
     local show = host.loading.replace
+    -- Rebuilding the town for a wardrobe change is not a new login.
+    local tipsSession = {}
     local function message(layer, title, description)
         local panel = host.loadLayout("UI_login_connectHintPanel")
         panel.root:setPosition(ccp(0, -64))
@@ -64,6 +66,8 @@ local function flow(host)
         assert(response, "Could not read the server profile")
         local value = json.decode(response)
         assert(value.status == "ok" or value.status == "missing", value.status)
+        if type(value.vip)~="number" then value.vip=nil end
+        if type(value.rebelReminder)~="table" then value.rebelReminder=nil end
         if type(value.execution_server_time)=="number" then value.execution_observed_at=os.time() end
         if type(value.wardrobe)=="table" then value.wardrobe.observedAt=os.time() end
         return value
@@ -188,7 +192,7 @@ local function flow(host)
             host, layer, menu, character, iconPath, notify, armature, design, edgeOffset, {
                 serverId = serverId, config = current, hero = hero, musicId = music, avatarPath = iconPath,
                 notify = notify, read = profile, refresh = refreshProfile, names = creationNames[outfit.sex == 1 and 1 or 0],
-                setHudEffectsHidden = setHudEffectsHidden, refreshTown=refreshTown,
+                setHudEffectsHidden = setHudEffectsHidden, refreshTown=refreshTown, tipsSession=tipsSession,
                 refreshAppearance = function(nextProfile,returnToTeam) openLobby(nextProfile,returnToTeam) end,
             })
         head:addEvent({Panel_touch = controls.profile, Button_change = function()
@@ -355,6 +359,7 @@ local function flow(host)
             if status ~= "ok" then failed(); return end
             local ok, character = xpcall(profile, debug.traceback)
             if not ok then host.log(tostring(character)); failed(); return end
+            tipsSession = {}
             if character.status == "missing" then
                 host.loading.switch(openPrologue, failed)
             else

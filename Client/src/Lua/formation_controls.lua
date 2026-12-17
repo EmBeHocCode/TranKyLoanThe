@@ -87,11 +87,11 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         if not sourceGuide then return false end
         if sourceGuide.onDismiss then sourceGuide.onDismiss() end
         sourceGuide.root:removeFromParentAndCleanup(true)
-        sourceGuide=nil
+        sourceGuide=sourceGuide.parentGuide
         return true
     end
     local function dismiss()
-        closeGuide()
+        while closeGuide() do end
         if not chooser then return false end
         if chooser.onDismiss then chooser.onDismiss() end
         chooser.root:removeFromParentAndCleanup(true)
@@ -264,7 +264,8 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         end
     end
 
-    detail=function(parent, hero, snapshot, slot, heroes, refreshRoster, infoOnly)
+    local inspect
+    detail=function(parent, hero, snapshot, slot, heroes, refreshRoster, infoOnly, roster, requestedPage)
         if not infoOnly then dismiss() end
         local tabs = require("scripts/ui/TabButtonList")
         local data = require("scripts/client_data")
@@ -278,6 +279,10 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         -- No verified upgrade_level in the local profile yet. Keep wash locked.
         local policy = context.policy
         local modules = controllers({["game.modules.hero.HeroProxy"]=policy,
+            -- The guide loads its own controller with local chapter and shop
+            -- bindings in material_guide. Never instantiate its network proxies
+            -- while importing HeroDetailPanel's adapter map.
+            ["game.modules.heroFormation.component.HeroGuideUIAdapter"]=require("scripts/material_guide"),
             ["game.modules.heroFormation.AttrCalculateUtil"]={getAttr=function(_,info,id) return info:getAttr(id) end},
             ["ui.TabButtonList"]={new=function()
             return setmetatable({_playTouchBeginSound=function() host.playEffect(5) end},{__index=tabs})
@@ -337,12 +342,10 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         local levelPanel,levelRequest,materialNodes=nil,0,{}
         local sources,levelIds={},{}
         environment.panelNameConst={bagGuidePanel="bagGuidePanel"}
-        environment.moduleManager={open=function(route,args)
-            if chooser~=panel or sourceGuide then return end
-            local stock=args and sources[args.data]
+        local function showGuide(route,args,stock)
             if route~="bagGuidePanel" or not stock or args.type~=stock.kind then unavailable(); return end
             local current
-            local function active() return chooser==panel and current~=nil and sourceGuide==current end
+            local function active() return current~=nil and sourceGuide==current end
             local ok,view,refreshGuide=pcall(require("scripts/material_guide"),host,layout,modules,profile,args,stock,
                 active,closeGuide,jump,message,unavailable)
             if not ok then
@@ -350,9 +353,46 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                 message("Chưa đọc được thông tin nguồn nguyên liệu.")
                 return
             end
+            if infoOnly then view.parentGuide=panel end
             current,sourceGuide=view,view
             panel.root:addChild(view.root,100)
             refreshGuide()
+        end
+        environment.moduleManager={open=function(route,args)
+            if chooser~=panel or sourceGuide then return end
+            showGuide(route,args,args and sources[args.data])
+        end}
+        local readingTreasure=false
+        environment.awakeGuide={playEffectByID=host.playEffect,open=function(route,args,kind)
+            local request=levelRequest
+            local function visible()
+                return request==levelRequest and ((infoOnly and sourceGuide==panel)
+                    or (not infoOnly and chooser==panel and not sourceGuide))
+            end
+            if readingTreasure or not visible() then return end
+            local revision=snapshot and snapshot.revision or type(hero.attributes)=="table" and hero.attributes.ownerRevision
+            local function present(inventory)
+                readingTreasure=false
+                if not visible() then return end
+                if not inventory or type(inventory.revision)~="string" or type(inventory.equipment)~="table"
+                    or (revision and inventory.revision~=revision) then
+                    message("Túi và đội hình chưa đồng bộ. Hãy mở lại đội hình.")
+                    return
+                end
+                -- BagData.getNumByTempId counts only items still in the bag.
+                local count=0
+                for _,gear in ipairs(inventory.equipment) do
+                    if gear.templateId==args.data and type(gear.heroId)~="string" then count=count+1 end
+                end
+                showGuide(route,args,{kind="item",table=kind,owned=tostring(count)})
+            end
+            if snapshot and snapshot.inventory then present(snapshot.inventory); return end
+            -- The roster has no inventory snapshot. Ignore late reads after a
+            -- tab, hero or screen change instead of adding a popup to stale UI.
+            readingTreasure=true
+            host.request("beginAssetsRead",{},"()Z",function(status)
+                present(status=="ok" and decode("ownedAssets"))
+            end,function() present(nil) end)
         end}
         local levelQuote,levelPending
         local function refreshDetail()
@@ -541,20 +581,42 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             is_show_only_page_info=infoOnly,
             button_evaluate=field("Button_evaluate"),setTabBtnListVisible=base.setTabBtnListVisible,
             heroInfo=context.info}
-        local progressPage,infoPage
+        local progressPage,infoPage,auxPage
         function state:_tabBtnsHandler(page)
             if infoOnly then
                 if sourceGuide~=panel or page~=base.PAGE_INFO then return end
             elseif chooser~=panel then return
             else closeGuide() end
             self:refreshMenu(page)
+            self.button_evaluate:setTouchEnabled(self.button_evaluate:isVisible() and page~=base.PAGE_EVALUATE)
             sources,levelIds={},{}
             levelRequest=levelRequest+1
             levelQuote=nil
             if infoPage then infoPage.root:setVisible(page==base.PAGE_INFO) end
             if levelPanel then levelPanel.root:setVisible(false) end
             if progressPage then progressPage.root:removeFromParentAndCleanup(true); progressPage=nil end
+            if auxPage then auxPage.root:removeFromParentAndCleanup(true); auxPage=nil end
             if page == base.PAGE_LEVELUP then checkLevel()
+            elseif page==base.PAGE_GUIDE and not hero.isMain then
+                local request=levelRequest
+                local function active() return chooser==panel and request==levelRequest end
+                local success,view,refresh=pcall(require("scripts/material_guide"),host,layout,modules,profile,
+                    {type="hero",data=hero.templateId,inlineHero=true},{table="hero"},
+                    active,dismiss,jump,message,unavailable)
+                if success then
+                    auxPage=view
+                    panel.root:addChild(view.root)
+                    refresh()
+                else
+                    host.log("Hero sources: "..tostring(view))
+                    message(require("scripts/vi_VN").heroGuideMissing)
+                end
+            elseif page==base.PAGE_EVALUATE and not infoOnly and state.button_evaluate:isVisible() then
+                local request=levelRequest
+                local function active() return chooser==panel and request==levelRequest end
+                auxPage=require("scripts/hero_evaluate").open(layout,panel,context.info,modules,profile,active,message)
+            elseif page==base.PAGE_DENSITY then
+                auxPage=require("scripts/hero_star").open(layout,panel,hero,record,modules,profile,unavailable,message,avatarPath)
             elseif page == base.PAGE_PROGRESS then
                 local request=levelRequest
                 local function active() return chooser==panel and request==levelRequest end
@@ -599,11 +661,48 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                 if sourceGuide==panel then closeGuide() end
             elseif chooser==panel then dismiss() end
         end
+        -- BagSoulCell supplies the ordered instance IDs, never template IDs.
+        -- Formation and read-only selectors do not supply a queue.
+        if roster then
+            local ids,entries={},{}
+            for _,entry in ipairs(roster) do
+                if not entry.id or entries[entry.id] then entries={}; break end
+                ids[#ids+1],entries[entry.id]=entry.id,entry
+            end
+            if entries[hero.id] then
+                local queue=setmetatable({},{__index=modules("CircularQueue")})
+                queue:init(ids,hero.id)
+                state.queue=queue
+                function state:touchChangeHero()
+                    local target=entries[self.queue.currentItem.value]
+                    if target and target.id~=hero.id then
+                        inspect(parent,target,refreshRoster,roster,self.currentAdapterPage)
+                    end
+                end
+                local function move(handler)
+                    if chooser==panel and not sourceGuide and not levelPending then handler(state) end
+                end
+                for _,key in ipairs({"Button_left","Button_right"}) do
+                    field(key):setVisible(true)
+                    field(key):setTouchEnabled(true)
+                end
+                actions.Button_left=function() move(base.onTouchLeft) end
+                actions.Button_right=function() move(base.onTouchRight) end
+            end
+        end
         panel.back=actions.Button_back
         panel:addEvent(actions)
         panel:addTouchBeginSoundMap(base.createTabSound())
         base.initTabButtons(state,base.PAGE_INFO)
-        state:_tabBtnsHandler(base.PAGE_INFO)
+        local page=base.PAGE_INFO
+        if requestedPage==base.PAGE_EVALUATE and state.button_evaluate:isVisible() then
+            page=requestedPage
+            state.tabButtons:setDefaultSelect(state.button_evaluate)
+        elseif requestedPage and state.btnList[requestedPage] and state.btnList[requestedPage]:isVisible() then
+            page=requestedPage
+            base.changeTabButtonsDefaultSelect(state,page)
+        end
+        state:_tabBtnsHandler(page)
     end
 
     -- Keep the original formation view, selector, slot order and touch dispatch.
@@ -1082,16 +1181,18 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         end,failed)
     end
 
+    inspect=function(parent,hero,refreshRoster,roster,page)
+        local name, _, _, _, qualification = describeHero(hero,profile,avatarPath)
+        detail(parent,{id=hero.id,name=name,level=hero.level,isMain=hero.isMain,qualification=qualification,
+            templateId=hero.templateId,evolve=hero.evolveStep,attributes=hero.attributes,slot=hero.slot},
+            nil,nil,nil,refreshRoster,false,roster,page)
+    end
     return {campaignLineup=campaignLineup,open = function(slot,fromTown) load(slot, fromTown and "town" or slot ~= nil) end, dismiss = function()
             if closeGuide() then return true end
             if chooser and chooser.back then chooser.back(); return true end
             return dismiss()
         end, reset = reset,
-        inspect = function(parent,hero,refreshRoster)
-            local name, _, _, _, qualification = describeHero(hero,profile,avatarPath)
-            detail(parent,{id=hero.id,name=name,level=hero.level,isMain=hero.isMain,qualification=qualification,
-                templateId=hero.templateId,evolve=hero.evolveStep,attributes=hero.attributes},nil,nil,nil,refreshRoster)
-        end}
+        inspect=inspect}
 end
 
 return bind

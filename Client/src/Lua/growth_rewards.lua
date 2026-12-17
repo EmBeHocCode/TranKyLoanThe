@@ -5,6 +5,17 @@ local controllers = require("scripts/controller")
 local rewardIcon=require("scripts/reward_icon")
 local vi=require("scripts/vi_VN").growthRewards
 
+local function renderedWidth(node)
+    local renderer=node.getVirtualRenderer and node:getVirtualRenderer()
+    local size=renderer and renderer:getContentSize() or node:getSize()
+    return size.width*node:getScaleX()
+end
+
+local function fitLabel(label,available)
+    local width=renderedWidth(label)
+    if available>0 and width>available then label:setScale(label:getScaleX()*available/width) end
+end
+
 -- A blocked read can still include verified, invariant reward rows. A
 -- per-row variant must never be inferred from the client clock or level.
 local function blocked(view,tier,level)
@@ -39,6 +50,14 @@ return function(host,open,layout,close,current,sync,notify,profile)
         local base,tab,cell=mod("ActivityPanel"),mod("ActivityListBtnCell"),mod("ActivityGrowUpCell")
         CCSpriteFrameCache:sharedSpriteFrameCache():addSpriteFramesWithFile("jsonUI/uiSourcePkg/UI_activity.plist")
         local panel=open("UI_activity_commonMenu")
+        -- Panel_top puts the original title immediately after Button_exit.
+        -- The localized texture is wider than the design-time image. Keep its
+        -- left edge clear of the button without moving the button or hitbox.
+        local back=panel:getUIByName("Button_exit")
+        local heading=panel:getUIByName("Image_systemName")
+        local right=back:getPositionX()+(1-back:getAnchorPoint().x)*back:getSize().width*back:getScaleX()
+        local minX=right+heading:getAnchorPoint().x*renderedWidth(heading)
+        if heading:getPositionX()<minX then heading:setPositionX(minX) end
         panel:addEvent(base.createTabEvent({close=close}))
         panel:addTouchBeginSoundMap(base.createTabSound())
         -- Keep the real activity route and page visible when the reviewed
@@ -59,6 +78,9 @@ return function(host,open,layout,close,current,sync,notify,profile)
         local icon=choice:getUIByName("Image_19")
         if info.icon and info.icon:match("^activity/[%w_-]+$") then icon:loadTexture("gameImage/icon/"..info.icon..".png") end
         local menu={data=info,image_red=choice:getUIByName("Image_red")}
+        local iconRight=icon:getPositionX()+(1-icon:getAnchorPoint().x)*renderedWidth(icon)
+        local dotLeft=menu.image_red:getPositionX()-menu.image_red:getAnchorPoint().x*renderedWidth(menu.image_red)
+        fitLabel(title,2*math.min(title:getPositionX()-iconRight,dotLeft-title:getPositionX()))
         tab.setRedPointVisible(menu,false)
         choice:getUIByName("Button_activity"):setBright(false)
         choice:addEvent(tab.createTabEvent({cellSelectedBySelf=function() if not pending and current(panel) then show(panel) end end}))
@@ -100,7 +122,7 @@ return function(host,open,layout,close,current,sync,notify,profile)
                 end,function() pending=false; if current(panel) then failure() end end)
         end
         local price=mod("PriceIcon")
-        function factory:createIconByTable(prize,style)
+        local function drawReward(prize,style)
             if prize.type==env.priceTypeConst.ITWM_HEAD_FRAME then
                 local frame=require("scripts/profile_frames").row(prize.templateId)
                 assert(frame.id==prize.templateId and tonumber(frame.avatar_box_class)==env.headFrameConst.HEADFRAME_TYPE_ACTIVITY)
@@ -125,7 +147,21 @@ return function(host,open,layout,close,current,sync,notify,profile)
                 model:setData(frame.id,style,true)
                 return node
             end
-            return rewardIcon(factory,price,prize,style)
+            return rewardIcon(factory,price,prize,style,host)
+        end
+        -- ActivityGrowUpCell builds its rewards synchronously. Reserve only
+        -- the failed slot and keep every other verified reward in its place.
+        local currentTier
+        function factory:createIconByTable(prize,style)
+            local ok,icon=pcall(drawReward,prize,style)
+            if ok and icon then return icon end
+            currentTier.missing=true
+            if host.log then host.log("Growth level "..currentTier.level.." missing icon "..tostring(prize.templateId)) end
+            local empty=Layout:create()
+            local width=env.priceTypeConst.getIconWidthByType(style)
+            empty:setSize(CCSizeMake(width,width))
+            empty:setTouchEnabled(false)
+            return empty
         end
         for _, tier in ipairs(view.entries) do
             local item=layout("UI_activity_levelGiftCell")
@@ -153,7 +189,9 @@ return function(host,open,layout,close,current,sync,notify,profile)
             item:addTouchBeginSoundMap(state:createTabSound())
             local rewards=not tier.rewardUnverified and type(tier.reward)=="table" and tier.reward or {}
             tier.missing=#rewards==0
+            currentTier=tier
             local ok,err=pcall(state.setData,state,{lv=tier.level,reward=rewards})
+            currentTier=nil
             if not ok then
                 tier.missing=true
                 state:closeItems()
@@ -171,7 +209,12 @@ return function(host,open,layout,close,current,sync,notify,profile)
                 label:setText(reason)
                 label:setAnchorPoint(ccp(0,0.5))
                 label:setFontSize(20)
-                label:setPosition(tier.missing and ccp(20,60) or ccp(215,142))
+                local empty=#rewards==0 or not ok
+                local x=empty and 20 or 215
+                label:setPosition(ccp(x,empty and button:getPositionY() or label:getPositionY()))
+                local limit=empty and button:getPositionX()-button:getAnchorPoint().x*button:getSize().width
+                    or item.root:getSize().width
+                fitLabel(label,limit-x-15)
                 if tier.level<=profile.level then env.util:shader(button,1) end
                 button:setTouchEnabled(false)
             else

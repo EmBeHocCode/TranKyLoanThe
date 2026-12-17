@@ -27,7 +27,8 @@ function visibility.bind(profile,hero,record)
     end
     local function preview(id) return ahead()>=threshold(nil,id).require_lv end
     local user={level=profile.level,getButtonShowPreLevel=ahead,isOpenHeroAwake=function()
-        return profile.level>=(tonumber(cfg.awake_open_lv) or math.huge)
+        return profile.awake_close~=true and tonumber(profile.awake_close)~=1
+            and profile.level>=(tonumber(cfg.awake_open_lv) or math.huge)
     end}
     local env={mainData={userdata=user,openSwitchData={isAlreadyOpen=open},
         heroDressData={dress_new={}},jointSkillData={getJointSkillItem=function() end}},

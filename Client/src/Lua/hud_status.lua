@@ -105,7 +105,8 @@ local function bind(host, head, resources, profile, hero, config)
     local battle = bindDigits(head:getUIByName("Panel_battle"), "battle", 1, 0)
 
     local function refresh()
-        vip(profile.vip or 0)
+        -- Image_vip is static. Only a supplied level may add digits beside it.
+        vip(profile.vip)
         -- Only a server team total belongs here. Per-hero components are incomplete.
         battle(profile.fc)
         local percent = experience(profile, hero)

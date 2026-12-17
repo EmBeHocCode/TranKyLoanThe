@@ -300,7 +300,7 @@ local function bind(host, layer, layout, profile, options)
             applied = frames.draw(host, portrait, frames.row(profile.head_frame), 0, 0, 100)
         end
         refreshPortrait()
-        hud.numberSprites(panel.root, "VIP", profile.vip or 0, 113, -3, 343)
+        hud.numberSprites(panel.root, "VIP", profile.vip, 113, -3, 343)
         hud.numberSprites(panel:getUIByName("Panel_battle_number"), "battle", profile.fc, 1, 0)
         for _, row in ipairs({
             {"Label_power_naili", "Label_allPower_naili", "Label_allPowerTime_naili", "Label_max_naili", "Button_add_naili"},

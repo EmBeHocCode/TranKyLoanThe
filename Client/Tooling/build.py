@@ -33,7 +33,10 @@ RES_OUTPUT = WORKSPACE / SOURCES["processedResources"]
 LAYOUTS_OUTPUT = WORKSPACE / SOURCES["processedLayouts"]
 LUA_REFERENCE = WORKSPACE / SOURCES["referenceLua"]
 LAYOUTS = (
-    "UI_heroDetail_skill",
+    "UI_heroDetail_skill", "UI_main_paomadeng",
+    "UI_Decompose_MainPanel", "UI_Decompose_ListCell", "UI_Decompose_RefineryPanel",
+    "UI_Decompose_Slot5", "UI_Decompose_Slot10", "UI_Decompose_RefinerySelectPanel",
+    "UI_Decompose_RefinerySelectCell",
     "UI_login_main", "UI_login_login", "UI_login_serverPanel_new",
     "UI_login_serverItem_new", "UI_login_serverListItem_new", "UI_login_loginedServerItem",
     "UI_login_connectHintPanel",
@@ -114,6 +117,13 @@ for effect in ("nvzhuchuchangTX_zi", "nanzhuchuchangTX_zi", "dengluxuanjueTX_01"
                              for extension in ("pvr.ccz", "plistb", "xmlb"))
 for loading_effect in ("shuaxindaiji", "chuchangyunTX", "loadingjindutiaoTX", "loadingjindutiaoTX_guangbiao"):
     RUNTIME_RESOURCES.update(f"ArmatureRes/common/{loading_effect}.{ext}" for ext in ("pvr.ccz", "plistb", "xmlb"))
+# Native SpiritItemIcon consumes complete original triplets via CCArmatureDataManager.
+for effect in sorted((RES_RAW / "ArmatureRes/spirit").glob("*.xmlb")):
+    group = [effect.with_suffix("." + ext) for ext in ("xmlb", "plistb", "pvr.ccz")]
+    if all(part.is_file() and part.stat().st_size for part in group):
+        RUNTIME_RESOURCES.update(part.relative_to(RES_RAW).as_posix() for part in group)
+for effect in ("baowuhecheng_languang_1", "baowuhecheng_fazhen_1"):
+    RUNTIME_RESOURCES.update(f"ArmatureRes/decompose/{effect}.{ext}" for ext in ("pvr.ccz", "plistb", "xmlb"))
 RUNTIME_RESOURCES.update(f"ArmatureRes/bag/hechenganniuTX.{ext}" for ext in ("pvr.ccz", "plistb", "xmlb"))
 RUNTIME_RESOURCES.update(f"gameImage/copyRoad/road_bg{i}.jpg" for i in range(1,6))
 RUNTIME_RESOURCES.update(p.relative_to(RES_RAW).as_posix()
@@ -263,6 +273,9 @@ CONTROLLERS = (
     "game.modules.main.menu.FuncMenu",
     "game.modules.main.menu.FuncMenuProxy",
     "game.modules.main.activityMenu.ActivityMenu",
+    "game.modules.main.activityMenu.SecondaryPageLayout",
+    "game.modules.main.broadcast.BroadcastViewTop",
+    "game.struct.itemIcon.SpiritItemIcon",
     "game.modules.activity.ActivityPanel",
     "game.modules.activity.btn.ActivityListBtnCell",
     "game.modules.activity.cell.ActivityRewardCell",
@@ -276,7 +289,7 @@ CONTROLLERS = (
     "game.modules.userInfo.item.UserSetItem",
     "ui.BaseNumberImage",
     "game.modules.bag.BagConst.BagConsts",
-    "game.modules.bag.BaseBagPanel",
+    "game.modules.bag.BaseBagPanel", "game.modules.bag.BaseBagProxy",
     "game.modules.uiModule.spendGold.SpendGoldPanel",
     "game.modules.bag.bagItem.BagItemPanel",
     "game.modules.bag.bagItem.BagItemOneClickTipsPanel",
@@ -307,7 +320,19 @@ CONTROLLERS = (
     "game.modules.copy.common.DropItemCell_noName",
     "game.modules.copy.copyInfo.StarConditionCell",
     "game.dbReader.CopyStarConditionReader",
-    "lib.BitArray",
+    "lib.BitArray", "lib.CircularQueue",
+    "game.modules.decompose.DecomposePanel", "game.modules.decompose.buttonCell.DecomposeButtonsCell",
+    "game.modules.decompose.decomposeConst.DecomposeConst",
+    "game.modules.decompose.refinery.RefineryItemPanel", "game.modules.decompose.refinery.RefinerySlot",
+    "game.modules.decompose.refinery.RefinerySelectPanel",
+    "game.modules.main.menu.MainTipsMoreItem",
+    "game.modules.bag.bagSoul.sweep.BagSoulFragmentSweepPanel",
+    "game.modules.bag.bagSoul.sweep.BagSoulFragmentSweepCell",
+    "game.modules.heroFormation.component.HeroStarUpUIAdapter",
+    "game.dbReader.HeroDestinyReader",
+    "game.modules.heroFormation.component.HeroGuideUIAdapter",
+    "game.modules.heroFormation.component.HeroEvaluateUIAdapter",
+    "ui.itemsTipsUI.soul.components.HeroFragmentGuideCell",
     "game.struct.copy.CopyChapterDto",
     "game.dbReader.CurrentConfigReader",
     "game.modules.copy.CopyFresherRewardPanel",
@@ -429,6 +454,11 @@ def asset_files(layouts, hud_paths, layout_frames):
         "database/spine.db",
         "database/common.db",
         "database/current_config.db",
+        "database/mission.db",
+        "database/achievement.db",
+        "database/main_pop.db",
+        "jsonUI/publicSource/bg/public_bg_legend.png",
+        "jsonUI/publicSource/icon/public_icon_zhanhunbag.png",
         "database/fashion.db",
         "database/skin.db",
         "database/hero_model.db",
@@ -436,7 +466,7 @@ def asset_files(layouts, hud_paths, layout_frames):
         "database/player_title.db",
         "database/brightBook.db",
         "database/activity_yuanxiao.db",
-        "database/hero.db",
+        "database/hero.db", "database/hero_destiny.db",
         "database/hero_progress.db",
         "database/hero_interface.db",
         "database/affix.db",
@@ -518,6 +548,10 @@ def asset_files(layouts, hud_paths, layout_frames):
     avatar_folder = RES_RAW / "jsonUI/publicSource/avatar_box"
     resources.update(f"jsonUI/publicSource/avatar_box/{icon.name}" for icon in avatar_folder.glob("*.png"))
     resources.update(f"gameImage/frame/frame_{number}.png" for number in range(1, 14))
+    resources.update(f"jsonUI/uiSource/heroDetail/heroDetail_starBg{i}.png" for i in range(1,6))
+    resources.add("jsonUI/publicSource/main_button/function_bianjie.png")
+    resources.add("jsonUI/publicSource/word/public_word_wujianghuishou.png")
+    resources.add("jsonUI/publicSource/button/public_button_shop_hunYu.png")
     resources.add("gameImage/frame/frame_9Accessories.png")
     resources.update(f"gameImage/frame/frame_treasure_{number}.png" for number in range(10,14))
     resources.add("jsonUI/publicSource/icon/public_icon_fazhen2.png")

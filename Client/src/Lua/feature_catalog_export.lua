@@ -735,8 +735,116 @@ local function appearance(folder)
     assert(os.rename(target..".tmp",target))
 end
 
+-- Separate opt-in and output keep the existing appearance and gameplay
+-- revisions independent of the mission catalog. No network or player state.
+-- folder comes from LoginActivity.catalogDirectory() for the running package.
+local function taskCatalog(folder)
+    local request=io.open(folder.."task_catalog.request","rb")
+    if not request then return end
+    local nonce=request:read(33)
+    request:close()
+    if not nonce or #nonce~=32 or not nonce:match("^[a-f0-9]+$") then return end
+    local target=folder.."task-catalog-"..nonce..".json"
+    for _,path in ipairs({target,target..".tmp"}) do
+        local previous=io.open(path,"rb")
+        if previous then previous:close(); return end
+    end
+    local result={version=require("scripts/version").script,tables={},missing={}}
+    if result.version~="1.4.4199" then return end
+    local data=require("scripts/client_data")
+    -- TaskListItem and AchievementListItem pass icon[1] to PriceIconFactory.
+    -- BaseDBReader_client.array uses commas between rows, pipes between
+    -- numeric fields. PriceIconFactory accepts type|id with optional quantity.
+    local function isPriceIcon(value)
+        for entry in (value..","):gmatch("(.-),") do
+            if not (entry:match("^%d+|%d+$") or entry:match("^%d+|%d+|%d+$")) then return false end
+        end
+        return true
+    end
+    local function read(db,name,columns,onlyId)
+        local ids=onlyId and {onlyId} or data.ids(db,name)
+        assert(#ids>0)
+        local rows={}
+        for _,id in ipairs(ids) do
+            local raw=data.row(db,name,id)
+            assert(tonumber(raw.id)==id and id>0)
+            if name=="main_pop" then assert(tonumber(raw.type)) end
+            -- BroadcastViewTop.initData + BroadcastViewProxy's Android banIds.
+            -- Never copy a server message or a template for a server push.
+            if name~="main_pop" or (tonumber(raw.type)==1 and id~=17 and id~=19 and id~=22) then
+                local row={id=id}
+                local function copy(key)
+                    local value=raw[key]
+                    if not value or value=="" then return end
+                    if key=="icon" and (name=="mission_daily" or name=="achievement") then
+                        if isPriceIcon(value) then row.icon=value
+                        else result.missing[#result.missing+1]=name.."/"..id.."/icon" end
+                        return
+                    end
+                    local lower=value:lower()
+                    local image=key=="icon" or key=="small_pic"
+                    if lower:find("//",1,true) or lower:find("www.",1,true)
+                        or lower:match("%a[%w+.-]*:") or lower:match("%w+%.[%a][%a]+[/#?]")
+                        or (not image and lower:match("%w+%.%a%a+"))
+                        or (image and (lower:find("..",1,true) or not lower:match("^[%w_./%-]+$"))) then
+                        result.missing[#result.missing+1]=name.."/"..id.."/"..key
+                        return
+                    end
+                    row[key]=value
+                end
+                for key in columns:gmatch("%S+") do copy(key) end
+                -- DayTaskPointReader chooses a reward tier by the refresh level.
+                if name=="active_point" then
+                    for key in pairs(raw) do
+                        if key:match("^reward[1-9]%d*$") then copy(key) end
+                    end
+                end
+                if name=="current_config" then
+                    assert(row.main_push and row.main_push:match("^[%d,|]+$"))
+                    local limit=raw.mission_daily_limit
+                    if limit and limit:match("^%d+$") then row.mission_daily_limit=limit
+                    else result.missing[#result.missing+1]="current_config/1/mission_daily_limit" end
+                end
+                rows[#rows+1]=row
+            end
+        end
+        return rows
+    end
+    local function selectTable(db,name,columns,onlyId)
+        local ok,rows=pcall(read,db,name,columns,onlyId)
+        if ok then result.tables[name]=rows else result.missing[#result.missing+1]=name end
+    end
+    selectTable("mission","mission_daily","name description icon lv_require arrange_priority "..
+        "mission_complete_type type mission_complete_data mission_complete_id mission_complete_strongh "..
+        "link_target_id link_target_data mission_reward mission_active_point superCheckInScore time_open time_close exp_reward")
+    selectTable("mission","active_point","point level_range")
+    selectTable("achievement","achievement","name des icon arrange_priority main_type type target_num "..
+        "link_target_id link_target_data reward score fore_achievement back_achievement proto_id is_show")
+    selectTable("achievement","achievement_point","point reward")
+    selectTable("main_pop","main_pop","type icon content")
+    selectTable("current_config","current_config","main_push",1)
+    -- The two level 56 gift templates resolve via SpiritInfoReader.
+    -- Never enumerate item.db or infer ownership from template presence.
+    local spirits={}
+    for _,id in ipairs({200003,203006}) do
+        local ok,rows=pcall(read,"item","item_spirit","quality small_pic name effect_name",id)
+        if ok then spirits[#spirits+1]=rows[1]
+        else result.missing[#result.missing+1]="item_spirit/"..id end
+    end
+    result.tables.item_spirit=spirits
+    local payload=(cjson or require("cjson")).encode(result)
+    local output=assert(io.open(target..".tmp","wb"))
+    assert(output:write(payload))
+    assert(output:close())
+    assert(os.rename(target..".tmp",target))
+end
+
 return function(revision, folder)
-    if folder then appearance(folder); return project(folder) end
+    if folder then
+        appearance(folder)
+        taskCatalog(folder)
+        return project(folder)
+    end
     local marker = directory .. "feature_catalog.request"
     local request = io.open(marker, "rb")
     if not request then return end

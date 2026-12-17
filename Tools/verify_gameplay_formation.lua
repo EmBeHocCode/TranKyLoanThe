@@ -28,6 +28,8 @@ local function widget()
     function node:setZOrder() end
     function node:setTitleFontSize(size) self.fontSize=size end
     function node:setFontSize(size) self.fontSize=size end
+    function node:setFontName(font) self.font=font end
+    function node:setTextAreaSize(area) self.area=area end
     function node:setTextHorizontalAlignment() end
     function node:getScale() return 1 end
     function node:loadTextureNormal(path) self.normal=path end
@@ -51,6 +53,7 @@ local function widget()
     function node:stopAllActions() self.stopped=true end
     function node:addNode(child) self:addChild(child) end
     function node:getContentSize() return self:getSize() end
+    function node:getVirtualRenderer() return self end
     function node:setTouchEnabled(value) self.touch = value end
     function node:loadTexture(value) self.portrait = value end
     function node:removeFromParentAndCleanup() self.removed = true end
@@ -146,6 +149,15 @@ seeall = function() return function() end end
 ccc3 = function(r, g, b) return {r,g,b} end
 CCSprite = {create = widget,createWithSpriteFrameName=widget}
 Label = {create=widget}
+RichElementText={create=function(_,_,_,_,text) return {text=assert(text)} end}
+RichElementCustomNode={create=function(_,_,_,_,node) return assert(node) end}
+RichText={create=function()
+    local view=widget()
+    function view:pushBackElement(element) self:addChild(assert(element)) end
+    function view:formatText() self.formatted=true end
+    function view:getTextHeight() assert(self.formatted); return 24 end
+    return view
+end}
 CCFileUtils = {sharedFileUtils = function() return {fullPathForFilename = function(_, path) return "/" .. path end} end}
 CCSequence = {createWithTwoActions = function(_, _, cb) return cb end}
 CCRepeatForever = {create = function(_,tick) return function() tick(); tick() end end}
@@ -1402,7 +1414,7 @@ do
     assert(recovery(p,151)==nil)
     p.exp=19
     refresh()
-    assert(head.widgets.Label_exp_number.text=="90%" and #head.widgets.Panel_vip.children==1)
+    assert(head.widgets.Label_exp_number.text=="90%" and #head.widgets.Panel_vip.children==0)
     CCUserDefault.sharedUserDefault=defaults
 end
 payload.roster.heroCapacity=5
@@ -1631,6 +1643,29 @@ local rows = rosterPanel:getUIByName("ListView_show").children
 assert(#rows == 2 and #rows[1].children == 2 and #rows[2].children == 1)
 assert(rows[1].size.width == 928 and rows[1].children[2].position.x == 468)
 assert(rosterPanel:getUIByName("Label_limitNum2").text=="/5")
+do
+    -- Open the last cell, wrap through the protagonist and check a stale arrow.
+    opened.UI_Bag_heroCell.events.Panel_2()
+    local last=assert(opened.UI_heroDetail_main)
+    assert(last:getUIByName("Button_right").touch and last:getUIByName("Label_levelValue").text=="3")
+    last.events.Button_right()
+    local main=opened.UI_heroDetail_main
+    assert(main~=last and last.root.removed and main:getUIByName("Label_levelValue").text=="10")
+    last.events.Button_left()
+    assert(opened.UI_heroDetail_main==main)
+    main.events.Button_right()
+    local other=opened.UI_heroDetail_main
+    assert(other:getUIByName("Label_levelValue").text=="6")
+    press(other:getUIByName("Button_huoqutujing"))
+    assert(opened.UI_Bag_heroGuidePanel and not opened.UI_Bag_heroGuidePanel.root.removed)
+    press(other:getUIByName("Button_information"))
+    assert(opened.UI_Bag_heroGuidePanel.root.removed)
+    other.events.Button_left()
+    local first=opened.UI_heroDetail_main
+    assert(first:getUIByName("Label_levelValue").text=="10" and opened.UI_Bag_heroGuidePanel.root.removed)
+    first.events.Button_back()
+    assert(first.root.removed and not rosterPanel.root.removed)
+end
 rosterPanel.events.Button_addLimit()
 assert(not opened.UI_current_buy and notices[#notices]:find("Chưa xác minh",1,true))
 local heroQuote={bag="hero",step=2,purchases=1,limit=2,gold=5,policyRevision=string.rep("a",64)}
@@ -1691,10 +1726,12 @@ fragment.events.Button_use()
 dialog=opened.UI_Bag_hecheng
 dialog.events.Button_add()
 dialog.events.Button_use()
-local mutation=requests[#requests-1]
+local mutation=requests[#requests-2]
+assert(requests[#requests-1][1]=="beginRosterRead" and requests[#requests][1]=="beginAssetsRead")
 assert(mutation[1]=="beginCompose" and mutation[2][1]==50001 and mutation[2][2]==2)
 assert(mutation[2][3]=="42" and mutation[2][4]==payload.ownedAssets.configRevision and refreshes==1)
 rosterPanel=opened.UI_Bag_heroPanel
+assert(rosterPanel:getUIByName("ListView_show2").visible)
 press(rosterPanel:getUIByName("Button_hero"))
 assert(rosterPanel:getUIByName("ListView_show").visible)
 do
@@ -2152,6 +2189,8 @@ assert(detail:getUIByName("Image_career").portrait=="gameImage/career/career_3.p
 assert(detail:getUIByName("Image_career").visible and detail:getUIByName("Image_country").visible)
 assert(opened.UI_heroDetail_attr:getUIByName("Label_attr1").text==139)
 assert(opened.UI_heroDetail_attr:getUIByName("Label_name7").text=="Attribute 6")
+assert(opened.UI_heroDetail_detailBg:getUIByName("ListView_3").children[2],
+    "missing Union section in hero 795")
 local initialInfoRows=#opened.UI_heroDetail_detailBg:getUIByName("ListView_3").children
 assert(initialInfoRows>=1)
 assert(detail:getUIByName("Button_levelUp").visible)
@@ -3664,13 +3703,19 @@ do
     local refresh=require("scripts/hud_status").bind({armature=function() error("no render") end,log=function() end},
         head,resources,p,{exp_id="1"},{})
     local battle,vip=head.widgets.Panel_battle.children,head.widgets.Panel_vip.children
-    assert(#battle==0 and #vip==1)
+    assert(#battle==0 and #vip==0)
+    p.vip=0
+    refresh()
+    assert(#vip==1 and vip[1].frame=="VIP0.png")
     p.fc,p.vip=123,7
     refresh()
     assert(#battle==3 and battle[3].frame=="battle3.png" and vip[1].removed and vip[2].frame=="VIP7.png")
     p.fc="123"
     refresh()
     assert(#battle==3 and not battle[1].removed and #vip==2)
+    p.vip=nil
+    refresh()
+    assert(vip[2].removed and #vip==2)
     p.fc="0"
     refresh()
     assert(#battle==4 and battle[1].removed and battle[2].removed and battle[3].removed and battle[4].frame=="battle0.png")

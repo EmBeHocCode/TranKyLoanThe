@@ -28,7 +28,11 @@ LAYOUTS = (
     "UI_main_name", "UI_main_name2", "UI_main_head", "UI_main_resource", "UI_main_bottom", "UI_main_flex", "UI_main_more",
     "UI_Bag_ArmPanel", "UI_Bag_ArmCell", "UI_Bag_heroFragmentCell", "UI_Bag_hecheng",
     "UI_heroDetail_main", "UI_heroDetail_levelUpBg", "UI_heroDetail_progress",
-    "UI_heroDetail_detailBg", "UI_heroDetail_attr", "UI_heroDetail_skill",
+    "UI_heroDetail_detailBg", "UI_heroDetail_attr", "UI_heroDetail_skill", "UI_main_paomadeng",
+    "UI_heroDetail_evaluate", "UI_Decompose_MainPanel", "UI_Decompose_ListCell", "UI_Decompose_RefineryPanel",
+    "UI_Decompose_Slot5", "UI_Decompose_Slot10", "UI_Decompose_RefinerySelectPanel", "UI_Decompose_RefinerySelectCell",
+    "UI_heroDetail_star", "UI_Bag_heroGuidePanel", "UI_Bag_heroGuideCell", "UI_main_tipsMore",
+    "UI_Bag_fragment_sweep_panel", "UI_Bag_fragment_sweep_cell",
     "UI_heroFormation_hero3", "UI_heroFormation_armChoose", "UI_heroFormation_armChooseItem",
     "UI_heroFormation_hero3_train_cell", "UI_heroFormation_hero3_equip_cell",
     "UI_heroFormation_hero3_list_cell", "UI_heroFormation_hero_union", "UI_heroFormation_unionPop", "UI_heroFormation_unionItem",
@@ -783,7 +787,7 @@ def verify(apk, assets, skill_fixture=None):
         lua_files = ["profile_controls", "vi_VN", "quicken_controls", "loading", "formation_controls", "formation_candidates", "formation_unions", "battle_lineup", "union_icons", "hero_view", "hero_portraits", "controller", "lobby_controls", "lobby_menu",
                      "item_bag", "item_sales", "item_boxes", "item_choice", "reward_icon", "profile_frames", "ui/TabButtonList", "client_data",
                      "owned_assets", "feature_catalog_export", "version", "growth_rewards", "hud_status", "recruitment",
-                     "game/dbReader/LevelUpExpReader", "hero_evolution", "hero_attributes", "hero_info", "equipment_detail",
+                     "game/dbReader/LevelUpExpReader", "hero_star", "hero_evaluate", "hero_recycle", "hero_fragment_sweep", "hero_evolution", "hero_attributes", "hero_info", "equipment_detail",
                      "equipment_refinement", "material_guide", "campaign", "ui/UIEffectUtil"]
         lua_files.extend(["campaign_map","campaign_info"])
         backgrounds = sorted((assets / "assets/res/gameImage/copyBg").glob("*.jpg"))
@@ -803,7 +807,7 @@ def verify(apk, assets, skill_fixture=None):
                 source = effect.with_suffix(ext)
                 assert archive.read(source.relative_to(assets).as_posix()) == source.read_bytes(), source.name
         print("Campaign scene effect triplets:", len(effects), "byte-matched")
-        for db in ("link_config", "copy", "copy_small", "heroLegend", "shop", "background", "picture_offset","raffle"):
+        for db in ("mission","achievement","main_pop","link_config", "copy", "copy_small", "heroLegend", "shop", "background", "picture_offset","raffle"):
             path = f"res/database/{db}.db"
             original = assets / "exported" / path
             if not original.is_file():

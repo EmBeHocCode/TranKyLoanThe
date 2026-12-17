@@ -1,6 +1,40 @@
 -- Read-only sections of HeroAttrUIAdapter. Each entry owns its measured
 -- ListView row, so long translated descriptions do not cover the next row.
 local data=require("scripts/client_data")
+local vi=require("scripts/vi_VN").heroInfo
+
+-- Cocos splits normal RichElementText at character boundaries. The original
+-- ADV_TEXT path lays out one Label as a unit, keeping colours and native heights.
+local function wordRuns(runs,defaults,types)
+    local result={}
+    local previous
+    for _,run in ipairs(runs) do
+        local kind=run.type or defaults.type or types.TYPE_NORMAL_TEXT
+        local text=run.text
+        if kind~=types.TYPE_NORMAL_TEXT or not text or text:find("[\r\n]") then
+            result[#result+1]=run
+            previous=nil
+        else
+            text=text:gsub(",([^%s%d])",", %1"):gsub("(%d)%s+%%","%1%%")
+            if previous and (text:match("^%s") or previous.text:match("%)$") and text:match("^%S")) then
+                previous.text=previous.text:gsub("%s*$","").." "
+            end
+            local first=#result+1
+            for word,space in text:gmatch("(%S+)(%s*)") do
+                -- Preserve the label and its signed bonus together, e.g. HP +7.5%.
+                if #result>=first and (word:match("^%+%d") or word:match("^＋%d")) then
+                    previous.text=previous.text..word..space
+                else
+                    previous={type=types.TYPE_ADV_TEXT,text=word..space,
+                        fontName=run.fontName or defaults.fontName or "FZYHK--GBK1-0.ttf",
+                        fontSize=run.fontSize or defaults.fontSize or 20,color=run.color or defaults.color}
+                    result[#result+1]=previous
+                end
+            end
+        end
+    end
+    return result
+end
 
 local function numbers(text)
     local result={}
@@ -27,15 +61,51 @@ end
 
 local function gift(_,id)
     local row=data.row("herogift","herogift",id)
-    return {name=assert(nonempty(row.name)),des=nonempty(row.des),special_gift=tonumber(row.special_gift)}
+    local desc=nonempty(row.des)
+    if desc then
+        local key=desc:gsub("%s+",""):gsub("：",":"):gsub("％","%%"):gsub("。$","")
+        desc=vi.giftDescriptions[key] or desc
+    end
+    return {name=assert(nonempty(row.name)),des=desc,special_gift=tonumber(row.special_gift)}
 end
 
+-- AttrItemSkill.getSkillDes indexes des_replace from one. Accept only a
+-- literal assignment, never dynamically evaluate code from the database.
+-- The template excludes replacement skills, Story and Bright Book bonuses.
+local inspected={}
 local function skill(_,id)
-    local row=data.row("skill","skill",id)
+    local handlers={}
+    local row=data.row("skill","skill",id,handlers)
     assert(tonumber(row.id)==id)
-    -- des_replace contains Lua expressions. A template view has no verified
-    -- active skill / story / Bright Book snapshot. Never execute DB strings.
-    local desc=(row.desc or ""):gsub("%[data%d+%]","—")
+    local values={}
+    local raw=(row.des_replace or ""):gsub("\\~",",")
+    local handler=handlers.des_replace
+    local shape=raw=="" and "missing" or "expression"
+    if handler=="array" and #raw<=4096 then
+        for index,entry in ipairs(data.fields(raw,",")) do
+            -- An empty element can change the original array's indices.
+            if not entry:find("%S") then break end
+            local literal=entry:match("^%s*data%s*=%s*(%-?%d+%.?%d*)%s*;?%s*$")
+            local value=literal and tonumber(literal)
+            if value and math.abs(value)<math.huge then
+                values[index]=tostring(value)
+                if index==1 then shape="literal" end
+            end
+        end
+    end
+    local found,total=0,0
+    local desc=(row.desc or ""):gsub("%[data(%d+)%]",function(index)
+        total=total+1
+        local value=values[tonumber(index)]
+        if value then found=found+1; return value end
+        return "—"
+    end)
+    desc=desc:gsub("—[ \t]*%%","—"):gsub("—[ \t]*％","—"):gsub("[ \t]+([,%.!%?])","%1")
+    if total>0 and not inspected[id] then
+        inspected[id]=true
+        local kind=handler=="array" and "array" or "other"
+        print("Hero skill template "..id.." "..kind.." "..shape.." resolved "..found.."/"..total)
+    end
     return {id=id,name=assert(nonempty(row.name)),desc=desc}
 end
 
@@ -50,10 +120,10 @@ local function treasure(_,id)
         or id>300000 and id<=400000 and "item_jewel"
     local row=data.row("item",assert(kind,"unknown treasure type"),id)
     assert(tonumber(row.id)==id,"treasure mismatch")
-    return {name=assert(nonempty(row.name)),quality=assert(tonumber(row.quality)),small_pic=row.small_pic}
+    return {name=assert(nonempty(row.name)),quality=assert(tonumber(row.quality)),small_pic=row.small_pic,sourceTable=kind}
 end
 
-return function(list,layout,hero,row,owned)
+return function(list,layout,hero,row,owned,guide)
     local env={util=g.util,resPathConst={PublicWordSource="jsonUI/publicSource/word/",PublicSourceIcon="jsonUI/publicSource/icon/"},
         databaseManager={skillReader={getRowById=skill},heroUnionReader={getRowById=union},
             herogiftReader={getRowById=gift}},itemFactory={getRecord=treasure},mainData={userdata={}},
@@ -62,9 +132,14 @@ return function(list,layout,hero,row,owned)
             function panel:getSize() return self.root:getSize() end
             return panel
         end}}
-    local modules=require("scripts/controller")(nil,{g=env,CCSize=CCSizeMake,CCPoint=ccp})
+    local modules=require("scripts/controller")(nil,{g=env,CCSize=CCSizeMake,CCPoint=ccp,AudioEngine=guide})
     env.richTextConst=modules("RichTextConst")
-    env.richTextUtil=modules("RichTextUtil")
+    local rich=modules("RichTextUtil")
+    env.richTextUtil=setmetatable({}, {__index=rich})
+    function env.richTextUtil:createRichTextFromTable(runs,size,defaults)
+        local words=wordRuns(runs,defaults or {},env.richTextConst)
+        return rich.createRichTextFromTable(self,words,size,defaults)
+    end
     env.colorConst=modules("ColorConst")
     env.qualityColourConst=modules("QualityColourConst")
 
@@ -86,7 +161,7 @@ return function(list,layout,hero,row,owned)
         item.titlePanel:setTouchEnabled(false)
         item._container:setTouchEnabled(false)
         local title=item.panel:getUIByName("Label_title")
-        title:setText(lang("hero_attr_title_"..name:lower()))
+        title:setText(name=="Skill" and vi.baseSkillTitle or lang("hero_attr_title_"..name:lower()))
         title:setVisible(true)
         item.panel:getUIByName("Image_title"):setVisible(false)
         load(item)
@@ -115,6 +190,15 @@ return function(list,layout,hero,row,owned)
                 icon:ctor()
                 icon:setItemInfo({dbItem=meta,templateId=id,small_pic=path,num=1},90)
                 icon.lblIconNum:setVisible(false)
+                if guide then
+                    -- AttrItemAwake owns the tap, sound and item route. Skill and
+                    -- union descriptions in this detail view are plain labels.
+                    env.panelNameConst={bagGuidePanel="bagGuidePanel"}
+                    env.moduleManager={open=function(route,args)
+                        if args.data==id then guide.open(route,args,meta.sourceTable) end
+                    end}
+                    self:addIconEvnet(icon.root,id,"item")
+                end
                 return icon.root
             end
             item:setRecord({awake_arm=numbers(row.awake_arm),awake_gift=numbers(row.awake_gift)})

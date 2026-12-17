@@ -64,6 +64,8 @@ local reasons={
 
 local function verify(hero,record,view)
     assert(view.templateId==hero.templateId and view.step==(hero.evolve or 0)+1)
+    assert(type(view.revision)=="string" and type(view.configRevision)=="string" and #view.configRevision==64)
+    if type(hero.attributes)=="table" then assert(view.revision==hero.attributes.ownerRevision) end
     local id=positive(ids(record)[view.step])
     local expected=rule(hero.templateId,record,view.step,id)
     assert(view.ruleId==id and view.copper==expected.copper and view.requiredLevel==expected.requiredLevel)
@@ -80,6 +82,45 @@ local function verify(hero,record,view)
     return expected
 end
 
+-- HeroAttrInfo.initGiftMap and HeroInfo.getNextGift use the next evolution
+-- step as a key, not the index in the (potentially sparse) gift list.
+local function nextGift(get,record,level,adapter,environment)
+    local id
+    for entry in (record.gift_ids or ""):gmatch("[^,]+") do
+        local step,value=entry:match("^(%d+)|(%d+)$")
+        if tonumber(step)==level+1 then id=positive(value) end
+    end
+    if not id then return end
+    local row=data.row("herogift","herogift",id)
+    assert(row.name and row.name~="" and row.des and row.des~="")
+    local key=row.des:gsub("%s+",""):gsub("：",":"):gsub("％","%%"):gsub("。$","")
+    local desc=require("scripts/vi_VN").heroInfo.giftDescriptions[key] or row.des
+    local state={heroInfo={evolve_level=level,isProgressMax=function() return false end,
+        getNextGift=function() return id end},image_gift=get("Image_giftUnlock"),
+        panel_herogift=get("Panel_herogift"),label_herogift=get("Label_herogift")}
+    local previous=environment.databaseManager
+    environment.databaseManager={herogiftReader={getRowById=function(_,requested)
+        assert(requested==id)
+        return {name=row.name,des=desc}
+    end}}
+    local ok,why=pcall(adapter.updateGift,state)
+    environment.databaseManager=previous
+    if not ok then state.panel_herogift:setVisible(false); error(why) end
+    state.image_gift:setVisible(true)
+end
+
+local function heroBadge(id,row)
+    local env={databaseManager={heroReader={getRowById=function(_,requested)
+        assert(requested==id)
+        return {name=row.name,init_quality=positive(row.init_quality),head_pic=row.head_pic}
+    end}}}
+    local modules=require("scripts/controller")(nil,{g=env,CCSize=CCSizeMake,CCPoint=ccp})
+    require("scripts/union_icons").bind(modules,env)
+    local icon=env.makeBadge()
+    icon:setHtid(id,80)
+    return icon
+end
+
 function evolution.open(host,layout,parent,hero,record,modules,environment,decode,active,refresh,notify,unavailable,attributes,sources)
     local page=layout("UI_heroDetail_progress")
     parent.root:addChild(page.root)
@@ -88,6 +129,19 @@ function evolution.open(host,layout,parent,hero,record,modules,environment,decod
     local function status(text)
         get("Label_full"):setVisible(text~=nil)
         get("Label_full"):setText(text or "")
+    end
+    local function currentAttributes()
+        if not attributes or type(hero.attributes)~="table" then return end
+        local reader=environment.databaseManager.affixReader
+        for i=1,4 do
+            local value=hero.attributes.values[i]
+            local name,current=get("Label_attrName"..i),get("Label_attr"..i)
+            name:setText(reader:getName(value.key))
+            current:setText(value.current)
+            require("scripts/hero_attributes").fitLabel(name,current)
+            name:setVisible(true)
+            current:setVisible(true)
+        end
     end
     local pending,ready
     local function submit()
@@ -116,6 +170,8 @@ function evolution.open(host,layout,parent,hero,record,modules,environment,decod
     end
     page:addEvent(adapter.createEventTable(binding))
     page:addTouchBeginSoundMap(adapter.createTabSound())
+    get("Button_auto"):setVisible(true)
+    get("Panel_attr_after"):setVisible(false)
     get("Label_levelBefore"):setText(tostring(hero.evolve or 0))
     get("Label_levelAfter"):setText("")
     for _,key in ipairs({"Image_giftUnlock","Panel_herogift","Label_waste","Label_wasteValue","Image_silver"}) do
@@ -125,11 +181,13 @@ function evolution.open(host,layout,parent,hero,record,modules,environment,decod
         for _,key in ipairs({"Label_attrName","Label_attr","Label_attrAdd"}) do get(key..i):setVisible(false) end
     end
     for i=1,3 do
+        get("Image_frame"..i):setTouchEnabled(false)
         for _,key in ipairs({"Image_frame","Image_plus","Label_num","Label_name"}) do get(key..i):setVisible(false) end
     end
     local function render(view,readOnly)
         local expected
         if readOnly then
+            if type(hero.attributes)=="table" then assert(view.revision==hero.attributes.ownerRevision) end
             local step=(hero.evolve or 0)+1
             expected=rule(hero.templateId,record,step,positive(ids(record)[step]))
             local materials={}
@@ -156,11 +214,12 @@ function evolution.open(host,layout,parent,hero,record,modules,environment,decod
         for _,m in ipairs(view.materials) do
             local i=m.slot
             local slot=state["slot_"..i]
-            local row,path,quality
+            local row,path,quality,icon
             if i==2 then
                 row=data.row("hero","hero",m.templateId)
                 path=require("scripts/hero_portraits")[row.head_pic]
-                quality=tonumber(row.init_quality)
+                assert(path and CCFileUtils:sharedFileUtils():fullPathForFilename(path)~=path)
+                icon=heroBadge(m.templateId,row)
                 localRow.progress_hero_cost[1]={m.templateId,m.required}
             else
                 local kind=m.table
@@ -170,13 +229,13 @@ function evolution.open(host,layout,parent,hero,record,modules,environment,decod
                 path="gameImage/icon/"..row.small_pic..".png"
                 quality=tonumber(row.quality)
                 local list=i==3 and not expected.mainOnly and localRow.progress_new_item_id or localRow.progress_item_cost
-                list[#list+1]={m.templateId,m.required}
+                list[i==3 and expected.mainOnly and 2 or 1]={m.templateId,m.required}
+                assert(modules("BaseItemIcon").ColorMap[quality] and CCFileUtils:sharedFileUtils():fullPathForFilename(path)~=path)
+                icon=setmetatable({},{__index=modules("BaseItemIcon")})
+                icon:ctor()
+                icon:setItemInfo({dbItem={quality=quality},small_pic=path,templateId=m.templateId,num=1},80)
+                icon.lblIconNum:setVisible(false)
             end
-            assert(path and modules("BaseItemIcon").ColorMap[quality] and CCFileUtils:sharedFileUtils():fullPathForFilename(path)~=path)
-            local icon=setmetatable({},{__index=modules("BaseItemIcon")})
-            icon:ctor()
-            icon:setItemInfo({dbItem={quality=quality},small_pic=path,templateId=m.templateId,num=1},80)
-            icon.lblIconNum:setVisible(false)
             slot._ui:addChild(icon.root)
             slot._ui:setVisible(true)
             slot._icon=icon
@@ -192,18 +251,36 @@ function evolution.open(host,layout,parent,hero,record,modules,environment,decod
         get("Label_levelAfter"):setText(tostring(view.step))
         state.label_waste:setVisible(true)
         adapter.updateCopper(state,view.copper)
-        if attributes and not readOnly then pcall(attributes.progress,page,view) end
+        if readOnly then pcall(currentAttributes)
+        elseif attributes then pcall(attributes.progress,page,view) end
+        -- The three material frames also live under Panel_attr_after.
+        -- Keep them reachable even without a numeric attribute preview.
+        for i=1,4 do get("Image_point"..i):setVisible(get("Label_attrAdd"..i):isVisible()) end
+        get("Panel_attr_after"):setVisible(true)
         for _,m in ipairs(view.materials) do
             local heroCost=m.slot==2
             sources[m.templateId]={kind=heroCost and "hero" or "item",table=m.table,
                 owned=m.owned or (not heroCost and m.held or nil)}
+            get("Image_frame"..m.slot):setTouchEnabled(true)
         end
         binding.progress_record=localRow
-        if readOnly then status(reasons.evolution_unverified)
+        if hero.level<expected.requiredLevel then
+            status(string.format(lang("heroFormation_14"),expected.requiredLevel))
+            get("Label_full"):setColor(ccc3(0xdc,0x37,0x37))
+        elseif readOnly then status(reasons.evolution_unverified)
         elseif view.eligible==true then ready=view; status(nil)
         else status(reasons[view.reason] or "Chưa đủ điều kiện tiến cấp.") end
     end
-    if (hero.evolve or 0)>=#ids(record) then status(lang("heroFormation_15")); return page end
+    if type(record.progress_id)~="string" then status(reasons.evolution_unverified); return page end
+    local level=hero.evolve or 0
+    if level>=#ids(record) then
+        status(lang("heroFormation_15"))
+        get("Label_full"):setColor(ccc3(0xce,0xba,0xad))
+        pcall(currentAttributes)
+        return page
+    end
+    local shown,why=pcall(nextGift,get,record,level,adapter,environment)
+    if not shown and host.log then host.log("Next evolution gift: "..tostring(why)) end
     status("Đang kiểm tra nguyên liệu…")
     local function failed()
         if active() then status(reasons.evolution_unverified) end

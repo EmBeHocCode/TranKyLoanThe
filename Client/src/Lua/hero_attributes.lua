@@ -252,7 +252,7 @@ function attributes.bind(hero,record,modules,environment,layout)
             view.scope=="hero_with_bright_book" and "Đã cộng" or "Có đồ")
         -- Keep the measured attribute row usable if an optional reader is missing.
         local ok,problem=pcall(function()
-            require("scripts/hero_info")(list,layout,hero,record,owned)
+            require("scripts/hero_info")(list,layout,hero,record,owned,environment.awakeGuide)
         end)
         if not ok then print("Hero info "..hero.templateId..": "..tostring(problem)) end
         parent.root:addChild(page.root)

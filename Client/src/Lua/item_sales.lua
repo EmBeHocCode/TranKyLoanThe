@@ -26,6 +26,8 @@ function sales.project(data)
     return result
 end
 
+local showSale
+
 function sales.open(host,bag,layout,snapshot,items,icon,active,closed,notify,sync,refresh)
     local function notice(text) notify(vi.title,text) end
     local limit=snapshot.saleLimit
@@ -49,6 +51,81 @@ function sales.open(host,bag,layout,snapshot,items,icon,active,closed,notify,syn
         end
     end
     if #rows==0 then notice(vi.none); return end
+    return showSale(host,bag,layout,snapshot,rows,icon,active,closed,notify,limit,sync,refresh,false)
+end
+
+-- Hero fragments use refineryHeroFragment, a different transaction and
+-- currency from normal item sales. Read the bag again and preview local
+-- prices only. Neither the price nor the selection enters beginSellItems.
+function sales.openFragments(host,bag,layout,active,notify)
+    if not active() or bag.dismissSale or (host.loading.busy and host.loading.busy()) then return end
+    local strings=vi.fragments
+    local function notice(text) notify(strings.title,text) end
+    local panel
+    local function dismiss(force)
+        if bag.dismissSale~=dismiss then return false end
+        if panel then panel.dismiss(force) else bag.dismissSale=nil end
+        return true
+    end
+    bag.dismissSale=dismiss
+    local function current() return bag.dismissSale==dismiss and active() end
+    local function closed() if bag.dismissSale==dismiss then bag.dismissSale=nil end end
+    local function show()
+        local snapshot=(cjson or require("cjson")).decode(host.bridge("ownedAssets",{},"()Ljava/lang/String;"))
+        assert(type(snapshot)=="table" and type(snapshot.revision)=="string" and type(snapshot.fragments)=="table")
+        local stacks={}
+        for _,stack in ipairs(snapshot.fragments) do
+            if stack.kind=="hero" then stacks[#stacks+1]=stack end
+        end
+        if #stacks==0 then closed(); notice(strings.none); return end
+        local data=require("scripts/client_data")
+        local limit=tonumber(data.row("current_config","current_config",1).sell_item_limit)
+        assert(limit and limit>=1 and limit%1==0 and limit<=2147483647)
+        local types=controllers()("PriceTypeConst")
+        local rows,seen,total={}, {},0
+        for _,stack in ipairs(stacks) do
+            local id=stack.templateId
+            local soul=data.row("item","item_soul",id)
+            local target=tonumber(soul.composit_hero_id)
+            assert(target and target==stack.targetId and not seen[id])
+            seen[id]=true
+            local hero=data.row("hero","hero",target)
+            local count=tonumber(hero.frag_count)
+            assert(count and count>0 and (type(stack.required)~="number" or stack.required==count))
+            local amount=tonumber(stack.quantity)
+            assert(amount and amount>0 and amount%1==0 and amount<=9007199254740991)
+            local raw=soul.refinery_reward
+            if not raw or raw=="" then raw=soul.hero_refinery_reward end
+            local kind,price=(raw or ""):match("^([1-9]%d*)|0|([1-9]%d*)$")
+            price=tonumber(price)
+            local reward
+            if tonumber(kind)==types.HERO_SOUL and price and price<=2147483647 then
+                total=total+price*amount
+                if total>9007199254740991 then closed(); notice(vi.overflow); return end
+                reward={{types.HERO_SOUL,0,price}}
+            end
+            rows[#rows+1]={id=id,num=amount,quantity=stack.quantity,frag_count=count,text={},
+                heroDbItem={country=tonumber(hero.country)},dbItem={id=id,quality=assert(tonumber(soul.quality)),
+                    name=assert(soul.name),refinery_reward=reward}}
+        end
+        panel=showSale(host,bag,layout,snapshot,rows,nil,current,closed,notify,limit,nil,nil,true)
+    end
+    local function finish(status)
+        if not current() then closed(); return end
+        if status~="ok" then closed(); notice(strings.missing); return end
+        local ok,reason=pcall(show)
+        if not ok then
+            closed()
+            host.log("Hero fragment sale: "..tostring(reason))
+            notice(strings.missing)
+        end
+    end
+    host.request("beginAssetsRead",{},"()Z",finish,function() finish(nil) end)
+end
+
+showSale=function(host,bag,layout,snapshot,rows,icon,active,closed,notify,limit,sync,refresh,fragments)
+    local strings=fragments and vi.fragments or vi
+    local function notice(text) notify(strings.title,text) end
     local panel=layout("UI_Bag_fragmentSellPanel")
     local dialog,pending,disposed
     local function enabled() return not disposed and not pending and active() end
@@ -68,7 +145,13 @@ function sales.open(host,bag,layout,snapshot,items,icon,active,closed,notify,syn
         panel.root:removeFromParentAndCleanup(true)
         closed()
     end
-    function panel.dismiss()
+    function panel.dismiss(force)
+        if fragments and force and not disposed then
+            disposed=true
+            panel.root:removeFromParentAndCleanup(true)
+            closed()
+            return
+        end
         if not enabled() then return end
         if dialog then closeDialog() else close() end
     end
@@ -80,9 +163,11 @@ function sales.open(host,bag,layout,snapshot,items,icon,active,closed,notify,syn
         end
         current:addEvent(events)
     end
-    local function copper() return "gameImage/priceIcon/coppericon.png" end
+    local function currencyIcon()
+        return fragments and "gameImage/priceIcon/herosoulicon.png" or "gameImage/priceIcon/coppericon.png"
+    end
     local env={soundConst=setmetatable({SOUND_SELECTED=65},{__index=g.soundConst}),
-        priceIconFactory={getPriceIconPath=copper},noteConst={BAG_SELLCELL_SELECTED=1},
+        priceIconFactory={getPriceIconPath=currencyIcon},noteConst={BAG_SELLCELL_SELECTED=1},
         databaseManager={currentConfigReader={getSellItemLimit=function() return limit end}},
         alertSuspend={showAlert=function() notice(vi.limit:format(limit)) end},
         util={getTblLen=function(_,t) local n=0; for _ in pairs(t) do n=n+1 end; return n end}}
@@ -91,10 +176,16 @@ function sales.open(host,bag,layout,snapshot,items,icon,active,closed,notify,syn
         sendNotification=function() state:updateLayout() end})
     env.itemConsts=module("ItemConsts")
     env.itemQualityConst=module("ItemQualityConst")
-    local tag=module("BagConsts").BUTTONITEM
-    local proxy=setmetatable({currentType=1},{__index=module("BagFragmentSellProxy")})
+    local tags=module("BagConsts")
+    local tag=fragments and tags.BUTTONSOULFRAGMENT or tags.BUTTONITEM
+    local proxy=setmetatable({currentType=fragments and module("PriceTypeConst").HERO_SOUL or 1,
+        currentClass=tag},{__index=module("BagFragmentSellProxy")})
     proxy:clearItemMap()
-    proxy:sortItem(rows)
+    if fragments then proxy:sortHeroFragment(rows) else proxy:sortItem(rows) end
+    local priced={}
+    for _,row in ipairs(rows) do
+        if row.dbItem.refinery_reward then priced[#priced+1]=row end
+    end
     local function field(key) return panel:getUIByName(key) end
     state=setmetatable({proxy=proxy,lb_num=field("Label_num"),lb_priceNum=field("Label_priceNum"),
         img_icon=field("Image_icon")},{__index=module("BagFragmentSellPanel")})
@@ -118,7 +209,7 @@ function sales.open(host,bag,layout,snapshot,items,icon,active,closed,notify,syn
             img_choose1=dialog:getUIByName("Image_choose1"),img_choose2=dialog:getUIByName("Image_choose2"),
             _callback=function(qualities)
                 if not enabled() or dialog~=current then return end
-                proxy:filterQualityData(rows,qualities)
+                proxy:filterQualityData(priced,qualities)
                 for _,cell in ipairs(cells) do cell:_initSelectedStatus() end
                 state:updateLayout()
             end},{__index=module("BagSellChoosePanel")})
@@ -139,13 +230,14 @@ function sales.open(host,bag,layout,snapshot,items,icon,active,closed,notify,syn
         if not enabled() or dialog then return end
         local ids,selection={},{}
         for id in pairs(proxy.sellMap) do ids[#ids+1]=id end
-        if #ids==0 then notice(vi.select); return end
+        if #ids==0 then notice(strings.select); return end
         table.sort(ids)
         for _,id in ipairs(ids) do selection[#selection+1]=id..":"..proxy.sellMap[id].quantity end
         dialog=layout("UI_current_buy")
         local current=dialog
         local function confirm()
             if not enabled() or dialog~=current then return end
+            if fragments then closeDialog(); notice(strings.blocked); return end
             pending=true
             local function finished(status)
                 pending=false
@@ -160,10 +252,11 @@ function sales.open(host,bag,layout,snapshot,items,icon,active,closed,notify,syn
             host.request("beginSellItems",{table.concat(selection,","),snapshot.revision,snapshot.saleRevision},
                 "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z",finished,function() finished("offline") end)
         end
-        dialog:getUIByName("Label_title"):setText(vi.title)
-        dialog:getUIByName("Label_content1"):setText(string.format(vi.confirm,
+        dialog:getUIByName("Label_title"):setText(strings.title)
+        dialog:getUIByName("Label_content1"):setText(string.format(fragments and strings.preview or vi.confirm,
             proxy.currentSelectedNum,proxy.currentPrice))
-        dialog:getUIByName("Label_content2"):setText(proxy:checkHasHighQuality() and vi.warning or "")
+        dialog:getUIByName("Label_content2"):setText(proxy:checkHasHighQuality() and vi.warning or
+            (fragments and strings.blocked or ""))
         dialog:getUIByName("Panel_check_0"):setVisible(false)
         dialog:getUIByName("Button_cancel"):setTitleText(lang("cancel"))
         dialog:getUIByName("Button_confirm"):setTitleText(lang("ui_1955"))
@@ -171,6 +264,25 @@ function sales.open(host,bag,layout,snapshot,items,icon,active,closed,notify,syn
         bindDialog(current,actions:_createEvents())
         dialog:addTouchBeginSoundMap(actions:createTabSound())
         center(panel.root,dialog.root,10)
+    end
+    local fragmentIcon
+    if fragments then
+        local factory={}
+        local renderEnv={priceIconFactory=factory,resPathConst={Frame="gameImage/frame/"},util=g.util,
+            priceTypeConst=module("PriceTypeConst")}
+        local price=controllers(nil,{g=renderEnv,CCSize=CCSizeMake,CCPoint=ccp})("PriceIcon")
+        local thumbnail={regInfo=function(self,kind,amount,style)
+            price.regInfo(self,kind,amount,style,false,false)
+        end}
+        local rewardIcon=require("scripts/reward_icon")
+        fragmentIcon=function(id)
+            return rewardIcon(factory,thumbnail,{type=4,templateId=id,amount=1},renderEnv.priceTypeConst.TYPE_5)
+        end
+    end
+    local function fit(label,right)
+        local available=right-label:getPositionX()
+        local width=label:getVirtualRenderer():getContentSize().width*label:getScaleX()
+        if available>0 and width>available then label:setScale(label:getScaleX()*available/width) end
     end
     local list=field("ListView_fragment")
     list:setItemsMargin(2)
@@ -187,15 +299,40 @@ function sales.open(host,bag,layout,snapshot,items,icon,active,closed,notify,syn
         local cell=setmetatable({proxy=proxy,_data=entry,img_choose=get("Image_choose"),
             lb_numEnough=get("Label_numEnough")},{__index=module("BagFragmentSellCell")})
         cell:_initSelectedStatus()
+        if fragments then entry.tempItemType=env.itemConsts.ITEM_TYPE_HEROFRAGMENT end
         cell:composeStatus()
-        get("Label_numEnough"):setText(entry.quantity)
+        get("Label_numEnough"):setText(fragments and entry.quantity.."/"..entry.frag_count or entry.quantity)
         get("Label_name"):setText(entry.dbItem.name)
         get("Label_name"):setColor(ccc3(module("QualityColourConst").getColourByQualityId(entry.dbItem.quality)))
-        get("Image_resource"):loadTexture(copper())
-        get("Label_priceNum"):setText(tostring(cell:getOnePrice()))
-        icon(get("Image_icon"),entry.dbItem)
+        get("Image_resource"):loadTexture(currencyIcon())
+        get("Label_priceNum"):setText(entry.dbItem.refinery_reward and tostring(cell:getOnePrice()) or "—")
+        if fragments then
+            -- The Vietnamese quantity and unit-price captions can extend
+            -- past the original 66 px labels into the value or currency.
+            local currency,check=get("Image_resource"),get("Image_chooseBg")
+            local right=check:getPositionX()-check:getSize().width*check:getAnchorPoint().x-6
+            fit(get("Label_name"),view.root:getSize().width-10)
+            fit(get("Label_num"),get("Label_numEnough"):getPositionX()-4)
+            fit(get("Label_numEnough"),right)
+            fit(get("Label_price"),currency:getPositionX()-currency:getSize().width*currency:getAnchorPoint().x-4)
+            fit(get("Label_priceNum"),right)
+            local anchor=get("Image_icon")
+            anchor:setVisible(false)
+            local created,node=pcall(fragmentIcon,entry.id)
+            if created then
+                node:setPosition(ccp(anchor:getPositionX(),anchor:getPositionY()))
+                node:setTouchEnabled(false)
+                view.root:addChild(node)
+            else
+                host.log("Missing fragment icon "..entry.id)
+            end
+        else icon(get("Image_icon"),entry.dbItem) end
         local toggle=cell:createTabEvent().Panel_36
-        view:addEvent({Panel_36=function() if enabled() and not dialog then toggle() end end})
+        view:addEvent({Panel_36=function()
+            if not enabled() or dialog then return end
+            if not entry.dbItem.refinery_reward then notice(strings.missing); return end
+            toggle()
+        end})
         view:addTouchBeginSoundMap(cell:createTabSound())
         view.root:setAnchorPoint(ccp(0,0))
         view.root:setPosition(ccp(468*col,0))

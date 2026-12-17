@@ -91,9 +91,23 @@ local function wardrobe(profile)
     return assert(models.wardrobe(profile,look)),look.id
 end
 
+-- Scale the rendered text only. The button's background and touch bounds stay
+-- at the dimensions supplied by UI_emptyBag_Cell.
+local function fitBagLabel(label,background,padding)
+    local renderer=label.getVirtualRenderer and label:getVirtualRenderer()
+    local width=(renderer and renderer:getContentSize() or label:getSize()).width*label:getScaleX()
+    local edge=background:getPositionX()+(1-background:getAnchorPoint().x)*background:getSize().width
+    local anchor=label:getAnchorPoint().x
+    local room=edge-padding-label:getPositionX()
+    if room>0 and anchor<1 and width*(1-anchor)>room then
+        label:setScale(label:getScaleX()*room/(width*(1-anchor)))
+    end
+    label:setTouchEnabled(false)
+end
+
 -- Empty bags use bag.link, not the item-specific drop or crafting lists.
 -- The original cell dispatches only the first link ID and handles no purchase.
-local function emptySources(host,layout,view,info,valid,notify,session)
+local function emptySources(host,layout,view,info,valid,notify,session,heroFragments)
     if not info.link or info.link=="" or info.link=="0" then return end
     local ids=data.fields(info.link:gsub("|",","),",")
     local env={
@@ -156,6 +170,10 @@ local function emptySources(host,layout,view,info,valid,notify,session)
         local ids=data.fields((row.link_id or ""):gsub("|",","),",")
         local target=assert(tonumber(ids[1]:match("^%d+$") or ""))
         assert(row.name and row.name~="" and target>0)
+        if heroFragments and host.log then
+            host.log(string.format("Hero fragment source: link=%d type=%d target=%d gate=%d",
+                id,tonumber(row.link_type),target,tonumber(row.function_node) or 0))
+        end
         return {name=row.name,icon=row.icon,function_node=row.function_node,
             link_type=assert(tonumber(row.link_type)),link_id={target}}
     end
@@ -181,6 +199,7 @@ local function emptySources(host,layout,view,info,valid,notify,session)
             model.img_icon:setVisible(false)
             model.lb_info:setText(vi.empty)
         end
+        fitBagLabel(model.lb_info,model.img_bg,12)
         root:setTouchEnabled(true)
         root:addTouchEventListener(function(sender,event)
             if not valid() then return end
@@ -527,21 +546,9 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
     function state:emptyStatus(hasItems)
         if self.empty then self.empty.root:removeFromParentAndCleanup(true); self.empty = nil end
         if hasItems or missing > 0 then return end
-        local ok, info = pcall(data.row, "bag", "bag", constants.BUTTONITEM)
-        if not ok or not info.des then notify("Túi", "Không đọc được cấu hình túi trống."); return end
-        self.empty = layout("UI_emptyBag_Bg")
-        self.empty:getUIByName("Label_info"):setText(info.des)
-        local view=self.empty
-        local ok,reason=pcall(emptySources,host,layout,view,info,function()
-            return self.empty==view and not popup and not pending and active and active(panel)
-                and (not host.loading.busy or not host.loading.busy())
-        end,notify,session)
-        if not ok then
-            if host.log then host.log("BagEmptyPanel: "..tostring(reason)) end
-            notify("Túi",vi.missing)
-        end
-        self.empty.root:setPosition(ccp(150, 180))
-        panel.root:addChild(self.empty.root)
+        self.empty=session.emptyBag(panel,constants.BUTTONITEM,function(view)
+            return self.empty==view and not popup and not pending
+        end)
     end
     function state:update_Items()
         list:removeAllItems()
@@ -680,6 +687,28 @@ end
 
 return function(host, open, layout, close, notify, unsupported, config, assets, active, sync,profile,jump,gate,entries)
     local session={jump=jump,gate=gate,entries=entries}
+    -- BaseBagPanel.emptyStatus uses the selected bag tag for both the
+    -- description and navigation links, including the hero fragments tab.
+    function session.emptyBag(panel,tag,visible)
+        local ok,info=pcall(data.row,"bag","bag",tag)
+        if not ok or not info.des then notify("Túi","Không đọc được cấu hình túi trống."); return end
+        local view=layout("UI_emptyBag_Bg")
+        local heroFragments=tag==controllers()("BagConsts").BUTTONSOULFRAGMENT
+        local description=view:getUIByName("Label_info")
+        description:setText(heroFragments and vi.emptyHeroFragments or info.des)
+        fitBagLabel(description,view:getUIByName("Image_bg"),12)
+        local loaded,reason=pcall(emptySources,host,layout,view,info,function()
+            return active and active(panel) and visible(view) and (not host.loading.busy or not host.loading.busy())
+        end,notify,session,heroFragments)
+        if not loaded then
+            if host.log then host.log("BagEmptyPanel: "..tostring(reason)) end
+            notify("Túi",vi.missing)
+        end
+        view.root:setPosition(ccp(150,180))
+        panel.root:addChild(view.root)
+        return view
+    end
+    if assets then assets.emptyBag=session.emptyBag end
     local function failed() notify("Túi", "Chưa thể đọc túi vật phẩm từ máy chủ.") end
     local function refresh(previous)
         host.request("beginBagRead", {}, "()Z", function(status)

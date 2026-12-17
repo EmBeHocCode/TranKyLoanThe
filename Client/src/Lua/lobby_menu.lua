@@ -73,7 +73,11 @@ return function(profile)
         local result={}
         for index=1,row.button_number do
             local entry=row["button_"..index]
-            if proxy:checkBtnShowByBtnData(entry) then result[#result+1]=entry end
+            -- ActivityMenuProxy.getTopList11 applies a separate live condition
+            -- to every 1.4.4199 entry except the tower. MainMenuBtn checks
+            -- node 123 after display, independently of the icon level.
+            local verified=group~=11 or (entry[3]=="tongtianta" and entry[4]==123 and entry[7])
+            if verified and proxy:checkBtnShowByBtnData(entry) then result[#result+1]=entry end
         end
         return result
     end

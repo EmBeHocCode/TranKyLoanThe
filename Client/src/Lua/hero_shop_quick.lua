@@ -38,7 +38,7 @@ local function iconFor(modules,env,row)
         local key=assert(row.path:match("^gameImage/icon/(.+)%.png$"))
         icon:setRecord({init_quality=row.quality,head_pic=key},100)
     else
-        local class=modules(row.kind=="fragments" and "FragmentItemIcon" or "BaseItemIcon")
+        local class=modules((row.kind=="fragments" or row.fragmentIcon) and "FragmentItemIcon" or "BaseItemIcon")
         icon=setmetatable({},{__index=class})
         icon:ctor()
         icon:setItemInfo({templateId=row.id,small_pic=row.path,dbItem={quality=row.quality},num=1},100)

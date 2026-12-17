@@ -693,6 +693,95 @@ def verify_widget_return(archive):
     """)
 
 
+def verify_treasure_guide(sources):
+    """Run the packaged roster validation, tap handler and balance label with delayed reads."""
+    src, guide = sources["formation_controls"], sources["material_guide"]
+    configure = src[src.index("local function configure(snapshot, roster)"):src.index("local selectCandidates=")]
+    taps = src[src.index("local readingTreasure,"):src.index("local levelQuote,levelPending")]
+    balance = guide[guide.index("local unknown=stock.unknownBalance"):guide.index("if args.fixNum==-1")]
+    label = guide[guide.index("state.lb_have:setText("):guide.index("state:_setItemId(not hero")]
+    vm = LuaRuntime()
+    vm.globals().vi = vm.execute(sources["vi_VN"])
+    vm.execute("""
+    package.loaded["scripts/vi_VN"]=vi
+    local function run(mode,kind)
+        local reads,pending,notices,shown=0,nil,0,0
+        local host,environment={},{}
+        local panel,levelRequest,generation={},1,1
+        local chooser,sourceGuide,infoOnly,snapshot=panel
+        local profile={uid=12,revision=11,utid=71}
+        local hero={id="31",templateId=71,evolve=0,level=7,isMain=true,slot=1,attributes={ownerRevision="10"}}
+        local roster={hero}
+        local board={revision="11",slots={}}
+        for i=1,6 do board.slots[i]={slot=i,unlocked=i==1,requiredLevel=1} end
+        board.slots[1].heroId=hero.id
+        local fresh={id="31",templateId=71,evolveStep=0,level=7,isMain=true,slot=1,attributes={ownerRevision="11"}}
+        local inventory={revision="11",equipment={{templateId=100001},{templateId=100001,heroId="31"}}}
+        if mode=="same" then hero.attributes.ownerRevision="11" end
+        local function describeHero() return "fixture" end
+        local function syncProfile() return mode~="wrongOwner" end
+        local function message() notices=notices+1 end
+        local function decode(key)
+            return assert(({ownedAssets=inventory,formationBoard=board,roster={heroes={fresh}}})[key])
+        end
+        function host.request(key,args,sig,done)
+            assert(not pending and #args==0 and sig=="()Z")
+            reads=reads+1
+            assert(key==(reads==2 and "beginFormationRead" or "beginAssetsRead"),key)
+            pending=done
+        end
+        local function finish()
+            local done=assert(pending)
+            pending=nil
+            done("ok")
+        end
+        local function showGuide(route,args,stock)
+            assert(route=="bagGuidePanel" and stock.table==kind and stock.kind=="item")
+            local row,info,hero,inline,stack={name="fixture"},{},false,false,nil
+            local state={lb_have={setText=function(_,text)
+                if kind=="item_arm" then assert(text=="1") -- exclude worn gear
+                else assert(stock.owned==nil and text==vi.heroGuideUnknown and text~="0" and text~="") end
+                shown=shown+1
+            end}}
+    """ + balance + label + """
+        end
+    """ + configure + taps + """
+        local function tap()
+            local id=({item_arm=100001,item_treasure=180001,item_jewel=300001})[kind]
+            environment.awakeGuide.open("bagGuidePanel",{data=id,type="item"},kind)
+        end
+        tap();tap()
+        assert(reads==1 and shown==0)
+        finish()
+        if mode=="same" then assert(reads==1 and shown==1 and notices==0);return end
+        assert(reads==2 and shown==0)
+        if mode=="back" then chooser=nil
+        elseif mode=="tab" then levelRequest=2
+        elseif mode=="account" then profile.uid=13
+        elseif mode=="scene" then generation=2
+        elseif mode=="changedAgain" then board.revision="12"
+        elseif mode=="replacement" then fresh.id="32";board.slots[1].heroId="32"
+        elseif mode=="changedLevel" then fresh.level=8 end
+        finish()
+        assert(not pending and reads==2)
+        if mode=="retry" then
+            assert(shown==1 and notices==0)
+            tap();finish()
+            assert(reads==3 and shown==2 and notices==0 and not pending)
+        elseif mode=="back" or mode=="tab" or mode=="account" or mode=="scene" then
+            assert(shown==0 and notices==0)
+        else assert(shown==0 and notices==1,mode) end
+    end
+    for _,kind in ipairs({"item_arm","item_treasure","item_jewel"}) do
+        run("same",kind);run("retry",kind)
+    end
+    for _,mode in ipairs({"back","tab","account","scene","changedAgain","replacement","changedLevel","wrongOwner"}) do
+        run(mode,"item_treasure")
+    end
+    """)
+    print("Treasure guide: 14 LuaJIT cases for revision, dismissal, owner, worn arms and unverified balances")
+
+
 def verify_hero_branches(sources, layouts):
     """Exercise the APK's hero branches in an isolated VM, with no mutation bridge."""
     vm = LuaRuntime()
@@ -1406,6 +1495,7 @@ def verify(apk, assets, skill_fixture=None):
         for path in portraits:
             with archive.open("assets/res/" + path) as entry:
                 assert entry.read(8) == b"\x89PNG\r\n\x1a\n", path
+    verify_treasure_guide(sources)
     verify_hero_branches(sources, layout_names)
     runtime.globals().layouts = runtime.table_from(layout_names)
     for name, source in sources.items():

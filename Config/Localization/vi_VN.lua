@@ -17,6 +17,7 @@ return {
         unavailable="Chưa hỗ trợ càn quét và đặt lại lượt từ Mảnh Tướng."},
     hero_star_light_rate="Tỷ lệ",hero_star_unverified="Chưa có dữ liệu sao",hero_star_preview="Xem trước",
     hero_star_no_state="Chưa có tiến độ Tướng Tinh từ máy chủ.",
+    heroGuideUnknown="Chưa rõ",
     heroGuideMissing="Chưa đọc được nguồn nhận tướng.",
     hero_evaluate_title="Đánh giá",
     hero_evaluate_unavailable="Máy chủ thử nghiệm chưa hỗ trợ\nxem và gửi đánh giá.",

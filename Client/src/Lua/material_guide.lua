@@ -74,7 +74,9 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
     local stack=type(args.data)=="table" and args.data or nil
     local tid=stack and stack.templateId or args.data
     local row=data.row(hero and "hero" or stock.table=="item_normal" and "item_normal" or "item",stock.table,tid)
-    assert(row.name and row.name~="" and (inline or type(stock.owned)=="string" and stock.owned:match("^%d+$")))
+    local unknown=stock.unknownBalance==true and not hero and not stack and
+        (stock.table=="item_treasure" or stock.table=="item_jewel")
+    assert(row.name and row.name~="" and (unknown or inline or type(stock.owned)=="string" and stock.owned:match("^%d+$")))
     local owned=stock.owned
     if args.fixNum==-1 then
         assert(hero and tonumber(owned)>0 and tonumber(owned)<=2147483647)
@@ -292,8 +294,16 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
                 info.frag_count=assert(tonumber(row.frag_count))
             else assert(stock.table=="item_normal") end
             state:setItemInfo({dbItem=info,num=tonumber(owned),tempItemType=kind})
+        elseif unknown then
+            -- BagGuidePanel.setItemInfoById performs arithmetic on bag counts.
+            -- Use its source and icon paths without supplying a fabricated count.
+            state.lb_name:setText(info.name)
+            state.lb_name:setColor(ccc3(env.qualityColourConst.getColourByQualityId(info.quality)))
+            state._listViewAdapter:resetData(state:checkStronghLink(info))
+            state:addItemIcon(tid)
         elseif hero then state:setHeroInfoById(tid) else state:setItemInfoById(tid) end
-        state.lb_have:setText(owned..(info.frag_count and ("/"..info.frag_count) or ""))
+        state.lb_have:setText(unknown and require("scripts/vi_VN").heroGuideUnknown
+            or owned..(info.frag_count and ("/"..info.frag_count) or ""))
         state:_setItemId(not hero and tid or nil,info)
         for _,button in ipairs({state._oneKeySweepBtn,state._oneKeyResetBtn}) do
             button:enableTitleStroke(ccc3(0x82,0x24,0x0f),1,true)

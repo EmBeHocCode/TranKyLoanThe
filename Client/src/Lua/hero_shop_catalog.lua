@@ -44,7 +44,7 @@ local function icon(key,hero)
 end
 
 local function entry(isHero,id)
-    local row,kind,htid
+    local row,kind,htid,fragmentIcon
     if isHero then
         row=read("hero","hero",id)
         kind,htid="heroes",id
@@ -59,15 +59,20 @@ local function entry(isHero,id)
             or id>300000 and id<=400000 and "item_jewel"
             or id>3100000 and id<=3200000 and "item_fragment"
             or id>3300000 and id<=3400000 and "item_jewel_fragment"
+            or id>400000000 and id<=500000000 and "item_treasure_fragment"
         if not source then error("unsupported",0) end
         row=read(source=="item_normal" and source or "item",source,id)
+        -- ItemFactory / TreasureFragmentInfoReader: type 6. PriceIconFactory
+        -- uses the fragment badge, but BaseShopProxy reserves tab 2 for
+        -- hero souls. Other fragment types remain in the ordinary item tab.
+        fragmentIcon=source=="item_fragment" or source=="item_jewel_fragment" or source=="item_treasure_fragment"
         kind="items"
     end
     assert(type(row.name)=="string" and row.name~="")
     local key=row[isHero and "head_pic" or "small_pic"]
     local ok,path=pcall(icon,key,isHero)
     return {id=id,name=row.name,quality=positive(row[isHero and "init_quality" or "quality"]),
-        path=ok and path or nil,kind=kind,htid=htid},key
+        path=ok and path or nil,kind=kind,htid=htid,fragmentIcon=fragmentIcon},key
 end
 
 local function templates(stats)
@@ -161,7 +166,7 @@ return function(profile,roster)
     for _,row in ipairs(rows) do
         local list=groups[row.kind]
         list[#list+1]={id=row.id,name=row.name,quality=row.quality,path=row.path,
-            kind=row.kind,deployed=deployed and deployed[row.htid]}
+            kind=row.kind,fragmentIcon=row.fragmentIcon,deployed=deployed and deployed[row.htid]}
     end
     for _,list in pairs(groups) do table.sort(list,order) end
     return groups,stats.icon+stats.format+stats.missing+stats.unsupported+stats.invalid+stats.formation,stats

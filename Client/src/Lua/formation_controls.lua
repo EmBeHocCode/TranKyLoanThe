@@ -362,7 +362,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             if chooser~=panel or sourceGuide then return end
             showGuide(route,args,args and sources[args.data])
         end}
-        local readingTreasure=false
+        local readingTreasure,treasureRevision
         -- A template or a partial roster cannot establish an active aura.
         local function deployedHeroes()
             local revision=type(hero.attributes)=="table" and hero.attributes.ownerRevision
@@ -380,35 +380,72 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             if seen[hero.id] then return entries end
         end
         environment.awakeGuide={playEffectByID=host.playEffect,formationHeroes=deployedHeroes(),open=function(route,args,kind)
-            local request=levelRequest
+            local request,scene,uid=levelRequest,generation,profile.uid
             local function visible()
-                return request==levelRequest and ((infoOnly and sourceGuide==panel)
+                return request==levelRequest and scene==generation and profile.uid==uid and ((infoOnly and sourceGuide==panel)
                     or (not infoOnly and chooser==panel and not sourceGuide))
             end
             if readingTreasure or not visible() then return end
-            local revision=snapshot and snapshot.revision or type(hero.attributes)=="table" and hero.attributes.ownerRevision
+            if host.loading and host.loading.busy and host.loading.busy() then return end
+            local revision=treasureRevision or (snapshot and snapshot.revision)
+                or (type(hero.attributes)=="table" and hero.attributes.ownerRevision)
+            local function failed(reason)
+                readingTreasure=false
+                if not visible() then return end
+                if host.log then host.log("Treasure guide: "..reason) end
+                message("Túi và đội hình chưa đồng bộ. Hãy mở lại đội hình.")
+            end
             local function present(inventory)
                 readingTreasure=false
                 if not visible() then return end
-                if not inventory or type(inventory.revision)~="string" or type(inventory.equipment)~="table"
-                    or (revision and inventory.revision~=revision) then
-                    message("Túi và đội hình chưa đồng bộ. Hãy mở lại đội hình.")
-                    return
+                -- The equipment snapshot covers arms only. An absent jewel or
+                -- treasure is not proof of a zero balance in its own bag.
+                if kind=="item_treasure" or kind=="item_jewel" then
+                    return showGuide(route,args,{kind="item",table=kind,unknownBalance=true})
                 end
-                -- BagData.getNumByTempId counts only items still in the bag.
                 local count=0
                 for _,gear in ipairs(inventory.equipment) do
                     if gear.templateId==args.data and type(gear.heroId)~="string" then count=count+1 end
                 end
                 showGuide(route,args,{kind="item",table=kind,owned=tostring(count)})
             end
-            if snapshot and snapshot.inventory then present(snapshot.inventory); return end
+            local function received(inventory)
+                if not visible() then readingTreasure=false; return end
+                if not inventory or type(inventory.revision)~="string" or not inventory.revision:match("^%d+$")
+                    or type(inventory.equipment)~="table" then return failed("invalid inventory") end
+                if revision==inventory.revision then return present(inventory) end
+                -- A profile tick can advance the character revision while the
+                -- hero bag stays open. Pair the inventory with ONE fresh,
+                -- authenticated formation snapshot, without retrying a write
+                -- or replacing the detail panel's combat/level snapshots.
+                if snapshot or not roster or not uid or not syncProfile then return failed("revision mismatch") end
+                host.request("beginFormationRead",{},"()Z",function(status)
+                    if not visible() then readingTreasure=false; return end
+                    if status~="ok" then return failed("formation read") end
+                    local board,team=decode("formationBoard"),decode("roster")
+                    if not board or board.revision~=inventory.revision then return failed("revision changed again") end
+                    local ok,entries=pcall(configure,board,team)
+                    local current=ok and entries and entries[hero.id]
+                    if not current or current.templateId~=hero.templateId or current.isMain~=hero.isMain
+                        or current.level~=hero.level or current.evolve~=hero.evolve
+                        or current.slot~=(type(hero.slot)=="number" and hero.slot or nil) then
+                        return failed("hero changed")
+                    end
+                    if not syncProfile() or not visible() or tostring(profile.revision)~=board.revision then
+                        return failed("profile changed")
+                    end
+                    treasureRevision=board.revision
+                    if host.log then host.log("Treasure guide: roster synchronized") end
+                    present(inventory)
+                end,function() failed("formation unavailable") end)
+            end
+            if snapshot and snapshot.inventory then received(snapshot.inventory); return end
             -- The roster has no inventory snapshot. Ignore late reads after a
             -- tab, hero or screen change instead of adding a popup to stale UI.
             readingTreasure=true
             host.request("beginAssetsRead",{},"()Z",function(status)
-                present(status=="ok" and decode("ownedAssets"))
-            end,function() present(nil) end)
+                received(status=="ok" and decode("ownedAssets"))
+            end,function() failed("inventory unavailable") end)
         end}
         local levelQuote,levelPending
         local function refreshDetail()

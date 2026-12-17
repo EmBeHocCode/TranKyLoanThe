@@ -213,6 +213,54 @@ public sealed partial class OwnedAssetTests
         Change("UPDATE wardrobe_grants SET level=6 WHERE character_id=$id AND fashion_id=9");
         Assert.Equal("strength_limit",Price().Reason);
         Reject("strength_limit",()=>strength.Apply(account,next with {RequestId=Guid.NewGuid(),Level=6,Revision=Price().Revision}));
+        // A box is an inventory item. Ownership is created only by consuming
+        // one real stack and recording its reward origin in the same transaction.
+        var boxes=new DirectUseRule[] {
+            new(20001,1,null,null,"choice",[new(26,9,1),new(26,10,1)],10){WardrobeRevision=rev},
+            new(20002,1,null,false,"fixedUnrestricted",[new(26,9,1)]){WardrobeRevision=rev}};
+        var boxJson=System.Text.Json.JsonSerializer.Serialize(boxes);
+        var directHash=Hash(boxJson);
+        using (var db=store.Open())
+        using (var tx=db.BeginTransaction())
+        {
+            Execute(db,tx,"""
+                INSERT INTO catalog_revisions VALUES($r,'synthetic','direct');
+                INSERT INTO direct_use_rules VALUES($r,$json);
+                INSERT INTO active_config VALUES('direct_use',$r);
+                """,("$r",directHash),("$json",boxJson));
+            tx.Commit();
+        }
+        rewards.Grant(second.Uid,new("test","wardrobe-box","once"),new([],[new(20001,2),new(20002,1)]));
+        LocalProfile Second()=>Start().ForClient(repo.Read(other)!);
+        var initial=Second();
+        var pick=new UseDirectItem(20001,1,initial.Revision,directHash,Guid.NewGuid(),ChoiceIndex:1);
+        Reject("invalid_choice",()=>Inventory.Use(other,pick with {ChoiceIndex=2}));
+        Reject("fashion_single_only",()=>Inventory.Use(other,pick with {Count=2}));
+        Assert.Empty(Second().Wardrobe!.Owned);
+        Assert.Equal(initial.Revision,Second().Revision);
+        var selected=Inventory.Use(other,pick);
+        Assert.Equal(1,selected.Remaining);
+        Assert.Equal(selected,Inventory.Use(other,pick));
+        var right=Assert.Single(Second().Wardrobe!.Owned);
+        Assert.Equal(10,right.FashionId);
+        Assert.Equal(1,right.Level);
+        Assert.False(right.Visual || right.Attribute);
+        Assert.Null(right.ExpiresAt);
+        var duplicate=pick with {RequestId=Guid.NewGuid(),Revision=selected.Revision};
+        Reject("fashion_already_owned",()=>Inventory.Use(other,duplicate));
+        Assert.Equal(selected.Revision,Second().Revision);
+        var fixedBox=new UseDirectItem(20002,1,selected.Revision,directHash,Guid.NewGuid());
+        Assert.Equal(0,Inventory.Use(other,fixedBox).Remaining);
+        var claimed=Second();
+        Assert.Equal(2,claimed.Wardrobe!.Owned.Count);
+        var placed=Start().ChangeBook(other,new(1,1004,10,0,claimed.Revision,Hash(book)));
+        Assert.Equal(10,Assert.Single(Second().Wardrobe!.BrightBook!).FashionId);
+        Assert.Equal(placed.Revision,Second().Revision);
+        var inventory=new TranKyLoanThe.GameServer.Modules.Inventory.ItemBag(new SqliteInventoryReader(database),catalog);
+        var left=Assert.Single(inventory.Read(other).Items);
+        Assert.Equal(20001,left.TemplateId);
+        Assert.Equal(1,left.Quantity);
+        Assert.Equal(2,left.Choices!.Length);
         Change("UPDATE wardrobe_grants SET catalog_revision=lower(hex(zeroblob(32))) WHERE character_id=$id");
         Assert.Null(Read().Wardrobe);
         Reject("wardrobe_unavailable",()=>wardrobe.Select(account,Choose(9)));

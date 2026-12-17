@@ -57,6 +57,10 @@ public sealed record DirectUseRule(int TemplateId, int MinimumLevel, int? Maximu
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? DelayDays=null,
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int[]? CampaignChapters=null)
 {
+    // Bound by the importer, never supplied by the player or a content author.
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public string? WardrobeRevision { get; init; }
+
     public long? UnlockAt(long? acquired) => acquired is long t && DelayDays is int days
         ? GameCalendar.Boundary(t,days) : null;
     public string? TimeBlock(long now,long? acquired,long? expires,int used)

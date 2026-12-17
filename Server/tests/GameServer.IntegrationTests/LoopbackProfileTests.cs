@@ -25,6 +25,9 @@ public class LoopbackProfileTests
         const string bookPath="api/local-dev/v1/profile/bright-book";
         var book=new {bookId=1,slotId=1004,fashionId=9,sourceSlotId=0,revision=1,catalogRevision=new string('d',64)};
         const string strengthPath="api/local-dev/v1/profile/fashion/strength";
+        const string executionPath="api/local-dev/v1/profile/execution";
+        using var guestExecution=await http.PostAsync(executionPath,null);
+        Assert.Equal(HttpStatusCode.Unauthorized,guestExecution.StatusCode);
         using var guestPrice=await http.GetAsync(strengthPath+"?fashionId=9");
         Assert.Equal(HttpStatusCode.Unauthorized,guestPrice.StatusCode);
         using var guestRaise=await http.PostAsJsonAsync(strengthPath,new {});
@@ -80,6 +83,10 @@ public class LoopbackProfileTests
         using var create = await http.PostAsJsonAsync("api/local-dev/v1/profile", new { templateId = 1, name = username[5..11] });
         create.EnsureSuccessStatusCode();
         var source = await create.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(source.TryGetProperty("execution_tick",out _));
+        using var noExecution=await http.PostAsync(executionPath,null);
+        Assert.Equal(HttpStatusCode.Conflict,noExecution.StatusCode);
+        Assert.Equal("execution_unavailable",(await noExecution.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
         using var noOutfit=await http.GetAsync(strengthPath+"?fashionId=9");
         Assert.Equal(HttpStatusCode.Conflict,noOutfit.StatusCode);
         using var badRaise=await http.PostAsJsonAsync(strengthPath,new {fashionId=9,level=1});

@@ -115,6 +115,81 @@ class GameplayInputTests(unittest.TestCase):
                 with self.subTest(cap=cap), self.assertRaises(ValueError):
                     project(cap=cap)
 
+    def test_opt_in_fashion_boxes_bind_two_pinned_readers_and_keep_choice_indices(self):
+        # Parser fixtures only. Invalid or unsupported options must reject the entire
+        # item, not alter the selected index sent by the stock BagItemPanel.
+        cfg=dict(id=1,male_hero_protagonist="1",female_hero_protagonist="2",
+                 default_fashion_map="2|7",default_fashion_ids="7")
+        choice=dict(id=20001,level="1",type="3",choose_type="1",choose="26|12|1,26|9|1")
+        fixed=dict(id=20002,level="1",type="1",reward="26|9|1")
+        direct=[choice,fixed,dict(id=20003,choose="4|11|1,4|8|1")]
+        invalid=[dict(choose=value) for value in ("26|7|1","26|8|1","26|9|1,26|9|1","26|9|1,4|11|1",
+                     "26|9|1,26|55|1","26|9|2","26|9|1,","26|9|1,26|8|1")]
+        invalid += [dict(level="2"),dict(choose_type="0"),dict(daily_limit="1"),dict(delay_day="1"),
+                    dict(use_bag_ids="1"),dict(select_max_num="1"),dict(unknown_gate="0"),dict(reward="26|9|1")]
+        direct.extend(choice|dict(id=20100+i)|change for i,change in enumerate(invalid))
+        direct.extend([fixed|dict(id=20200,limit_use="1"),fixed|dict(id=20201,reward="26|12|1,26|9|1"),
+                       fixed|dict(id=20202)])
+        tables=dict(current_config=[cfg],hero=[dict(id=i,sex=str(i),init_quality="2") for i in (1,2)],
+                    level_limit=[dict(id=1,fashion_enhance_lv_factor="20000,0,300")],item_direct=direct,
+                    fashion=[dict(id=7,model="m,f",head_pic="hero/m,hero/f",is_infinite="1"),
+                             dict(id=8,is_infinite="0",time="20",is_strength="0"),
+                             dict(id=9,is_infinite="1",is_strength="0"),dict(id=12,is_infinite="1",is_strength="0")])
+        witness=dict(templateId=20003,bagInputLimit=15,
+                     rewards=[dict(type=4,templateId=i,amount=1) for i in (11,8)])
+        gameplay=dict(version="1.4.4199",choiceCandidates=[witness],
+                      oneClickObservations=dict(templateIds=[20002,20200,20201]))
+        with tempfile.TemporaryDirectory() as folder:
+            source,other=Path(folder)/"appearance.json",Path(folder)/"gameplay.json"
+            source.write_bytes(json.dumps(dict(version="1.4.4199",missing=[],tables=tables)).encode())
+            sha=hashlib.sha256(source.read_bytes()).hexdigest()
+            def project(doc,pin=None):
+                other.write_bytes(json.dumps(doc).encode())
+                return content.default_fashion(source,sha,choice_reader=other,
+                    choice_sha256=pin or hashlib.sha256(other.read_bytes()).hexdigest())
+            original=content.default_fashion(source,sha)
+            self.assertNotIn("directUse",original)
+            result=project(gameplay)
+            rules=result.pop("directUse")
+            self.assertEqual(original,result)
+            self.assertEqual([dict(templateId=20001,minimumLevel=1,mode="choice",bagInputLimit=15,
+                             rewards=[dict(type=26,templateId=i,amount=1) for i in (12,9)]),
+                             dict(templateId=20002,minimumLevel=1,mode="fixedUnrestricted",limitUse=False,
+                             rewards=[dict(type=26,templateId=9,amount=1)])],rules)
+            with self.assertRaisesRegex(ValueError,"choice reader hash"):
+                project(gameplay,"0"*64)
+            with self.assertRaisesRegex(ValueError,"pinned"):
+                content.default_fashion(source,sha,choice_reader=other)
+            with self.assertRaisesRegex(ValueError,"incomplete choice"):
+                project(gameplay|dict(version="1.4.4264"))
+            mismatch=witness|dict(templateId=20001,bagInputLimit=9,rewards=rules[0]["rewards"])
+            for anchors in ([],[witness,witness],[witness,mismatch],[witness|dict(bagInputLimit=True)],
+                            [witness|dict(rewards=witness["rewards"][::-1])]):
+                with self.subTest(anchors=anchors), self.assertRaises(ValueError):
+                    project(gameplay|dict(choiceCandidates=anchors))
+
+    def test_execution_consumables_require_exact_reward_level_and_ungated_rows(self):
+        # Parser fixture with synthetic values. The catalog does not use the
+        # recovery ceiling, displayed price, or one-click list as a payout.
+        items={tid:dict(id=tid,type="1",level=str(level),bag_type="1|0",item_baseprice="123",
+                        count=str(amount),reward=f"14|0|{amount}")
+               for tid,level,amount in ((22101,1,3),(22102,2,8),(22103,6,14),(22104,9,33),(22109,1,18))}
+        witness=dict(templateId=22102,kind="item_direct",choice=False,gates=dict(level=2))
+        result=content.execution_items(items,[witness])
+        self.assertEqual([r["templateId"] for r in result],[22101,22102,22103,22104])
+        self.assertEqual([r["minimumLevel"] for r in result],[1,2,6,9])
+        self.assertEqual(result[1]["rewards"],[dict(type=14,templateId=0,amount=8)])
+        self.assertTrue(all(r["mode"]=="fixedUnrestricted" and r["limitUse"] is False for r in result))
+        for change in (dict(limit_use="1"),dict(daily_limit="1"),dict(delay_day="1"),dict(user_level_max="8"),
+                       dict(choose="14|0|8"),dict(level="3"),dict(count="7"),dict(reward="14|0|8,14|0|8"),
+                       dict(level="0"),dict(count="00"),dict(reward="14|22102|8"),dict(type="3"),dict(extra="0")):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                content.execution_items(items|{22102:items[22102]|change},[witness])
+        for evidence in (None,[],[witness,witness],[witness|dict(choice=True)],
+                         [witness|dict(gates=dict(level=2,user_level_max=8))]):
+            with self.subTest(evidence=evidence), self.assertRaises(ValueError):
+                content.execution_items(items,evidence)
+
     def test_review_requires_exact_bytes_origin_and_linked_groups(self):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/"rules.json"

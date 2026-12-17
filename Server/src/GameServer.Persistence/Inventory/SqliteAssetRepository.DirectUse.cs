@@ -14,7 +14,7 @@ public sealed partial class SqliteAssetRepository
         Write<DirectUseResult>(account,request.RequestId,request.Revision,"direct_use",JsonSerializer.Serialize(request),
             revision,(db,tx,id,level)=>
             {
-                return Consume(db,tx,id,level,request,revision,rules);
+                return Consume(db,tx,account,id,level,request,revision,rules);
             });
 
     public BoxReceipt OpenBoxes(string account,OpenBoxes request,
@@ -35,8 +35,12 @@ public sealed partial class SqliteAssetRepository
                 var preview=boxes.Preview(owned,level,current.Rules);
                 if (preview.Length==0 || !preview.SequenceEqual(request.Stacks))
                     throw new GameFault(409,"box_preview_changed");
+                // A single click has one clock boundary, even across several
+                // eligible stacks. Preview accepts only fixed rewards.
+                if (preview.Any(s=>current.Rules[s.TemplateId].Rewards.Any(p=>p.Type==14)))
+                    SettleBeforeExecutionCredit(db,tx,account,(clock??TimeProvider.System).GetUtcNow().ToUnixTimeSeconds());
                 foreach (var stack in preview)
-                    Consume(db,tx,id,level,new(stack.TemplateId,checked((int)stack.Quantity),
+                    Consume(db,tx,account,id,level,new(stack.TemplateId,checked((int)stack.Quantity),
                         request.Revision,current.Revision,request.RequestId),current.Revision,current.Rules,true);
                 return new(request.Revision+1,preview.Length,preview.Sum(s=>s.Quantity));
             });
@@ -62,14 +66,19 @@ public sealed partial class SqliteAssetRepository
                 SqliteRewardRepository.Credit(db,tx,id,
                     [("$id",id),("$kind","campaign"),("$key",milestone),("$period","once")],
                     hash,[],[new(item,1)],time.GetUtcNow().ToUnixTimeSeconds());
-                Consume(db,tx,id,level,new(item,1,request.Revision,request.ClaimRevision,request.RequestId),
+                Consume(db,tx,account,id,level,new(item,1,request.Revision,request.ClaimRevision,request.RequestId),
                     request.ClaimRevision,rules);
                 Execute(db,tx,"UPDATE campaign_state SET claimed_milestones=claimed_milestones+1 WHERE character_id=$id",
                     ("$id",id));
                 return new(request.Revision+1,request.Chapters,item);
             });
 
-    private DirectUseResult Consume(SqliteConnection db,SqliteTransaction tx,long id,int level,
+    // Natural recovery is capped. UserData.addExecution grants the entire item
+    // reward after that cap. As with a victory, Write owns the single revision.
+    private void SettleBeforeExecutionCredit(SqliteConnection db,SqliteTransaction tx,string account,long now) =>
+        recovery?.Settle(db,tx,account,now,revisionHandledByCaller:true);
+
+    private DirectUseResult Consume(SqliteConnection db,SqliteTransaction tx,string account,long id,int level,
         UseDirectItem request,string? revision,IReadOnlyDictionary<int,DirectUseRule>? rules,bool batch=false)
     {
         var rule=rules?.GetValueOrDefault(request.TemplateId);
@@ -112,6 +121,7 @@ public sealed partial class SqliteAssetRepository
         foreach (int bag in rule.UseBagIds??[])
             RequireSpace(db,tx,id,DirectUseRule.Bag(bag),1);
         if (request.Count<1 || request.Count>rule.Limit(level,held)) throw new GameFault(409,"direct_use_locked");
+        if (!batch && prizes.Any(p=>p.Type==14)) SettleBeforeExecutionCredit(db,tx,account,now);
         long remaining=held-request.Count;
         if (request.LotId!=null)
             Execute(db,tx,"UPDATE inventory_lots SET quantity=$left WHERE character_id=$id AND id=$lot",
@@ -126,12 +136,19 @@ public sealed partial class SqliteAssetRepository
                 ("$id",id),("$key",key),("$item",request.TemplateId),("$day",day));
         Execute(db,tx,"INSERT INTO asset_changes VALUES($id,$key,'item',$item,$lot,$delta)",
             ("$id",id),("$key",key),("$item",request.TemplateId),("$lot",request.LotId??0),("$delta",-request.Count));
+        var rights=new List<WardrobeCredit>();
         var credits=new List<CurrencyCredit>();
         var items=new List<ItemStack>();
         foreach (var p in prizes)
         {
             long amount=(long)p.Amount*request.Count;
-            if (p.Type==5 || (p.Type==4 && p.TemplateId is >100000 and <=180000))
+            if (p.Type==26)
+            {
+                if (batch || rule.WardrobeRevision is not {Length:64} || prizes.Length!=1 || amount!=1)
+                    throw new GameFault(409,"fashion_single_only");
+                rights.Add(new(p.TemplateId,0,rule.WardrobeRevision));
+            }
+            else if (p.Type==5 || (p.Type==4 && p.TemplateId is >100000 and <=180000))
             {
                 var kind=p.Type==5 ? "hero" : "equipment";
                 if (amount>int.MaxValue) throw new GameFault(409,"bag_full");
@@ -150,8 +167,10 @@ public sealed partial class SqliteAssetRepository
         }
         var hash=Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new {request,credits,items})));
         var grantKey=batch ? FormattableString.Invariant($"{key}/{request.TemplateId}") : key;
-        SqliteRewardRepository.Credit(db,tx,id,
-            [("$id",id),("$kind",batch ? "open_boxes" : "direct_use"),("$key",grantKey),("$period","once")],hash,credits,items,now);
+        (string,object?)[] origin=[("$id",id),("$kind",batch ? "open_boxes" : "direct_use"),
+            ("$key",grantKey),("$period","once")];
+        SqliteRewardRepository.Credit(db,tx,id,origin,hash,credits,items,now);
+        SqliteRewardRepository.CreditWardrobe(db,tx,id,origin,rights,now);
         return new(request.Revision+1,request.TemplateId,request.Count,remaining);
     }
 }

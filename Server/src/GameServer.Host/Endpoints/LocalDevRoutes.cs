@@ -38,8 +38,10 @@ internal static class LocalDevRoutes
             Results.Ok(service.Read(UserId(user))));
         api.MapPost("/growth/claim", (ClaimGrowth request, ClaimsPrincipal user, GrowthRewards service) =>
             Results.Ok(service.Claim(UserId(user),request)));
-        api.MapGet("/profile", (ClaimsPrincipal user, CharacterService store) =>
+        api.MapGet("/profile", (ClaimsPrincipal user, ExecutionRecovery store) =>
             store.Read(UserId(user)) is { } profile ? Results.Ok(ForClient(profile)) : Results.Ok(new { status = "missing" }));
+        api.MapPost("/profile/execution", (ClaimsPrincipal user, ExecutionRecovery service) =>
+            Results.Ok(ForClient(service.Recover(UserId(user)))));
         api.MapPost("/profile", (CreateLocalProfile request, ClaimsPrincipal user, CharacterService store) =>
             Results.Ok(ForClient(store.Create(UserId(user), request.TemplateId, request.Name))));
         api.MapPut("/profile/name", (RenameLocalCharacter request, ClaimsPrincipal user, CharacterRename service) =>

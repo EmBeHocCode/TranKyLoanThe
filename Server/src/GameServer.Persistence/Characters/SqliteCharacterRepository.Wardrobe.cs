@@ -26,7 +26,7 @@ public sealed partial class SqliteCharacterRepository
     {
         using var db=database.Open();
         using var tx=db.BeginTransaction(deferred:false);
-        var current=Read(db,tx,accountId) ?? throw new GameFault(404,"missing_character");
+        var current=Snapshot(db,tx,accountId) ?? throw new GameFault(404,"missing_character");
         if (current.Level<minimumLevel) throw new GameFault(409,"level_locked");
         if (!defaults.TryGetValue(current.TemplateId,out var builtIn)) throw new GameFault(409,"appearance_unavailable");
         var now=(clock??TimeProvider.System).GetUtcNow().ToUnixTimeSeconds();
@@ -60,7 +60,7 @@ public sealed partial class SqliteCharacterRepository
                     """,("$id",current.Uid),("$fid",request.FashionId),("$now",now));
                 if (update.ExecuteNonQuery()!=1) throw new GameFault(409,"fashion_unavailable");
             }
-            current=Read(db,tx,accountId)!;
+            current=Snapshot(db,tx,accountId)!;
         }
         tx.Commit();
         return current;

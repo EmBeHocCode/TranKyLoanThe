@@ -113,7 +113,104 @@ def bright_book(index,number,outfits):
                 pages=pages)
 
 
-def default_fashion(path, expected_hash):
+def execution_items(direct, witnesses):
+    """Project the reviewed flat execution consumables, never a shop price or a grant."""
+    # Shop and HUD refer to 22102. The growth reader independently sees that
+    # item's gate, not the reward amount or any other consumable's level.
+    require(isinstance(witnesses,list),"missing execution item witness")
+    matches=[w for w in witnesses if isinstance(w,dict) and w.get("templateId")==22102]
+    require(len(matches)==1 and matches[0].get("kind")=="item_direct" and matches[0].get("choice") is False,
+            "missing or ambiguous execution item witness")
+    allowed={"id","type","level","bag_type","top_limit","bind_type","item_baseprice","quality",
+             "name","des","function_des","large_pic","small_pic","reward","count"}
+    rules=[]
+    # IDs 20003 and 22109 also display an execution reward but lack the count
+    # cross-check. New or gated families need separate review.
+    for tid in (22101,22102,22103,22104):
+        row=direct.get(tid)
+        require(isinstance(row,dict) and set(row)<=allowed and row.get("type")=="1"
+                and row.get("bag_type")=="1|0","unsupported execution item or gate")
+        for field in ("level","count"):
+            raw=row.get(field)
+            require(isinstance(raw,str) and re.fullmatch(r"[1-9][0-9]{0,9}",raw)
+                    and int(raw)<=2147483647,"invalid execution item number")
+        level,amount=int(row["level"]),int(row["count"])
+        require(row.get("reward")==f"14|0|{amount}","execution reward mismatch")
+        if tid==22102:
+            gates=matches[0].get("gates")
+            require(gates=={"level":level} and type(gates["level"]) is int,"execution item gate mismatch")
+        rules.append(dict(templateId=tid,minimumLevel=level,mode="fixedUnrestricted",limitUse=False,
+                          rewards=[dict(type=14,templateId=0,amount=amount)]))
+    return rules
+
+
+def fashion_direct_use(path, expected_hash, direct, wardrobe, *, include_execution=False):
+    """Bind ordered item_direct choices to the limit from a second, pinned Dev reader."""
+    raw=path.read_bytes()
+    require(expected_hash and hashlib.sha256(raw).hexdigest()==expected_hash.lower(), "choice reader hash mismatch")
+    doc=json.loads(raw.decode("utf8"),object_pairs_hook=unique)
+    require(isinstance(doc,dict) and doc.get("version")==SOURCES["baselineVersion"] and
+            "error" not in doc and not doc.get("missing"),"incomplete choice reader")
+    anchors=doc.get("choiceCandidates")
+    require(isinstance(anchors,list) and anchors,"missing choice candidates")
+    seen,limits=set(),set()
+    # The gameplay reader observes current_config.bag_inputLimit once per candidate.
+    # Cross-check the ordered tuples against the other export before sharing that limit.
+    for entry in anchors:
+        require(isinstance(entry,dict),"invalid choice candidate")
+        tid,limit,prizes=(entry.get(k) for k in ("templateId","bagInputLimit","rewards"))
+        require(type(tid) is int and tid in direct and tid not in seen and type(limit) is int and
+                0<limit<=2147483647 and isinstance(prizes,list) and prizes,"invalid choice candidate")
+        tuples=[]
+        for prize in prizes:
+            require(isinstance(prize,dict) and all(type(prize.get(k)) is int for k in
+                    ("type","templateId","amount")),"invalid choice witness")
+            tuples.append("{type}|{templateId}|{amount}".format(**prize))
+        require(direct[tid].get("choose")==",".join(tuples),"choice readers disagree")
+        seen.add(tid)
+        limits.add(limit)
+    require(len(limits)==1,"conflicting bag input limits")
+    input_limit=limits.pop()
+    usable={r["id"] for r in wardrobe["outfits"] if not r["builtIn"] and r["seconds"]==0}
+    common={"id","type","level","bag_type","top_limit","bind_type","item_baseprice","quality",
+            "name","des","function_des","large_pic","small_pic"}
+    one_click=doc.get("oneClickObservations")
+    observed=one_click.get("templateIds") if isinstance(one_click,dict) else None
+    rules=[]
+    for tid,row in sorted(direct.items()):
+        if row.get("level")!="1" or not 20000<tid<=30000:
+            continue
+        if row.get("type")=="3" and row.get("choose_type")=="1":
+            source=row.get("choose")
+            allowed=common|{"choose","choose_type","count","is_able_preview"}
+            policy=dict(mode="choice",bagInputLimit=input_limit)
+        elif row.get("type")=="1" and isinstance(observed,list) and tid in observed:
+            source=row.get("reward")
+            allowed=common|{"reward","compose_ids"}
+            # BagItemCell:128 checks absence of limit_use. A one-click observation
+            # corroborates this item, but does not authorize automatic batch payout.
+            policy=dict(mode="fixedUnrestricted",limitUse=False)
+        else:
+            continue
+        if not isinstance(source,str) or not source.startswith("26|") or not set(row)<=allowed:
+            continue
+        pieces=source.split(",")
+        # Never truncate mixed, timed or malformed offers: their index is positional.
+        if any(not re.fullmatch(r"26\|[1-9][0-9]{0,9}\|1",p) for p in pieces):
+            continue
+        ids=[int(p.split("|")[1]) for p in pieces]
+        if len(set(ids))!=len(ids) or not set(ids)<=usable or (row["type"]=="1" and len(ids)!=1):
+            continue
+        rules.append(dict(templateId=tid,minimumLevel=1,**policy,
+                          rewards=[dict(type=26,templateId=i,amount=1) for i in ids]))
+    require(rules,"no verified fashion boxes")
+    if include_execution:
+        rules.extend(execution_items(direct,doc.get("directObservations")))
+        rules.sort(key=lambda row:row["templateId"])
+    return rules
+
+
+def default_fashion(path, expected_hash, *, choice_reader=None, choice_sha256=None, include_execution=False):
     """Project reviewed reader rows into an isolated policy, never a player grant."""
     raw=path.read_bytes()
     require(expected_hash and hashlib.sha256(raw).hexdigest()==expected_hash.lower(), "appearance hash mismatch")
@@ -215,6 +312,11 @@ def default_fashion(path, expected_hash):
         if any(k.startswith("bright_book_") for k in tables) and any(
                 isinstance(row,dict) and "gift_type" in row for row in tables.get("herogift",[])):
             result["brightBook"]=bright_book(index,number,outfits)
+    if choice_reader is not None or choice_sha256 is not None or include_execution:
+        require(choice_reader is not None and choice_sha256 and "wardrobe" in result,
+                "choice projection requires a pinned reader and wardrobe")
+        result["directUse"]=fashion_direct_use(choice_reader,choice_sha256,index("item_direct"),result["wardrobe"],
+                                               include_execution=include_execution)
     return result
 
 
@@ -641,6 +743,9 @@ def main():
     cli=argparse.ArgumentParser(description=__doc__)
     cli.add_argument("action",choices=["import","export","validate","manifest","library","lookup","rules","default-fashion"])
     cli.add_argument("--sha256",help="Previously reviewed SHA-256 of gameplay rules")
+    cli.add_argument("--choice-reader",type=Path,help="Opt in to reviewed wardrobe boxes with a paired gameplay reader")
+    cli.add_argument("--choice-sha256",help="Reviewed SHA-256 of --choice-reader")
+    cli.add_argument("--execution-items",action="store_true",help="Include reviewed execution consumables from paired readers")
     cli.add_argument("source",type=Path)
     cli.add_argument("target",type=Path,nargs="?")
     cli.add_argument("--module",choices=list(SPECS))
@@ -654,6 +759,9 @@ def main():
     cli.add_argument("--name")
     cli.add_argument("--limit",type=int,default=20)
     args=cli.parse_args()
+    if args.choice_reader is not None or args.choice_sha256 is not None or args.execution_items:
+        if args.action!="default-fashion" or not args.choice_reader or not args.choice_sha256:
+            cli.error("--choice-reader and --choice-sha256 require each other and default-fashion")
     if args.atlas_gaps:
         if args.action!="lookup" or args.target or any(v is not None for v in (
                 args.template,args.key,args.category,args.name,args.module)) or args.hud:
@@ -665,7 +773,8 @@ def main():
     if args.action=="default-fashion":
         if not args.target:
             cli.error("target required")
-        raw=canonical(default_fashion(args.source,args.sha256)).encode()
+        raw=canonical(default_fashion(args.source,args.sha256,choice_reader=args.choice_reader,
+                                      choice_sha256=args.choice_sha256,include_execution=args.execution_items)).encode()
         with args.target.open("xb") as output:
             output.write(raw)
         print(hashlib.sha256(raw).hexdigest())

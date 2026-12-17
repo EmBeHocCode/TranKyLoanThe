@@ -17,7 +17,8 @@ public sealed record CampaignSnapshot(long Revision, int Level, int? Claimed, lo
     public long ServerTime { get; init; }
 }
 
-public sealed class SqliteCampaignReader(SqliteDatabase database, TimeProvider? clock=null)
+public sealed class SqliteCampaignReader(SqliteDatabase database, TimeProvider? clock=null,
+    SqliteExecutionClock? recovery=null)
 {
     public (int Stage,string Digest,byte[] Recording,byte[] Boundary) Replay(string account,Guid battle)
     {
@@ -59,7 +60,8 @@ public sealed class SqliteCampaignReader(SqliteDatabase database, TimeProvider? 
     public (CampaignSnapshot Campaign,LocalProfile Profile,RosterView Roster) ReadDeployment(string account)
     {
         using var db=database.Open();
-        using var tx=db.BeginTransaction(deferred:true);
+        using var tx=db.BeginTransaction(deferred:recovery?.Enabled!=true);
+        recovery?.Settle(db,tx,account,(clock??TimeProvider.System).GetUtcNow().ToUnixTimeSeconds());
         var (profile,roster)=SqliteCharacterRepository.ReadFormationSnapshot(db,tx,account);
         var campaign=Read(db,tx,account,clock??TimeProvider.System);
         tx.Commit();
@@ -69,7 +71,8 @@ public sealed class SqliteCampaignReader(SqliteDatabase database, TimeProvider? 
     public CampaignSnapshot Read(string account,int? sweepItemId=null)
     {
         using var db=database.Open();
-        using var tx=db.BeginTransaction(deferred:true);
+        using var tx=db.BeginTransaction(deferred:recovery?.Enabled!=true);
+        recovery?.Settle(db,tx,account,(clock??TimeProvider.System).GetUtcNow().ToUnixTimeSeconds());
         var result=Read(db,tx,account,clock??TimeProvider.System,sweepItemId);
         tx.Commit();
         return result;

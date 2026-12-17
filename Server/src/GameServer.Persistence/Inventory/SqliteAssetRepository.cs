@@ -6,7 +6,8 @@ using static TranKyLoanThe.GameServer.Persistence.SqliteDatabase;
 
 namespace TranKyLoanThe.GameServer.Persistence;
 
-public sealed partial class SqliteAssetRepository(SqliteDatabase database,TimeProvider? clock=null)
+public sealed partial class SqliteAssetRepository(SqliteDatabase database,TimeProvider? clock=null,
+    SqliteExecutionClock? recovery=null)
 {
     private static (long Id, long Revision, int Level) Owner(SqliteConnection db, SqliteTransaction tx, string account)
     {

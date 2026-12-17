@@ -13,7 +13,7 @@ public sealed partial class SqliteCharacterRepository
         using var tx=db.BeginTransaction(deferred:false);
         LocalProfile Snapshot()
         {
-            var profile=Read(db,tx,accountId) ?? throw new GameFault(404,"missing_character");
+            var profile=this.Snapshot(db,tx,accountId) ?? throw new GameFault(404,"missing_character");
             if (profile.Level<requiredLevel) throw new GameFault(409,"level_locked");
             var result=project(profile);
             if (result.Wardrobe?.BrightBook==null || result.Wardrobe.BrightBookEffects?.Revision!=request.CatalogRevision)

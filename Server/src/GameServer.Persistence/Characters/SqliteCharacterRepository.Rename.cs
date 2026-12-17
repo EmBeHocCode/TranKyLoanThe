@@ -11,7 +11,7 @@ public sealed partial class SqliteCharacterRepository
     {
         using var db = database.Open();
         using var tx = db.BeginTransaction(deferred: false);
-        var current = Read(db,tx,accountId) ?? throw new GameFault(404, "missing_character");
+        var current = Snapshot(db,tx,accountId) ?? throw new GameFault(404, "missing_character");
 
         if (revision != current.Revision)
         {

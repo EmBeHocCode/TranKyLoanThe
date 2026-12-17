@@ -13,8 +13,11 @@ public sealed partial class SqliteCharacterRepository
     public (LocalProfile Profile, RosterView Roster) ReadFormationSnapshot(string accountId)
     {
         using var db = database.Open();
-        using var tx = db.BeginTransaction(deferred: true);
-        var snapshot=ReadFormationSnapshot(db,tx,accountId);
+        using var tx = db.BeginTransaction(deferred: recovery?.Enabled!=true);
+        var profile = (recovery is { Enabled:true }
+            ? recovery.ReadProfile(db,tx,accountId,clock??TimeProvider.System)
+            : Read(db,tx,accountId)) ?? throw new GameFault(404,"missing_character");
+        var snapshot=(profile,ReadRoster(db,tx,accountId));
         tx.Commit();
         return snapshot;
     }

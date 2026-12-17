@@ -62,21 +62,7 @@ public sealed class SqliteRewardRepository(SqliteDatabase database, TimeProvider
 
         var now=(clock??TimeProvider.System).GetUtcNow().ToUnixTimeSeconds();
         Credit(db,tx,characterId,key,hash,balances,items,now);
-        foreach (var right in wardrobe??[])
-        {
-            // Never convert a duplicate without a verified conversion rule.
-            using var prior=Command(db,tx,"""
-                SELECT 1 FROM wardrobe_grants WHERE character_id=$id AND fashion_id=$fid
-                    AND (expires_at IS NULL OR expires_at>=$now)
-                """,("$id",characterId),("$fid",right.FashionId),("$now",now));
-            if (prior.ExecuteScalar()!=null) throw new GameFault(409,"fashion_already_owned");
-            Execute(db,tx,"""
-                INSERT INTO wardrobe_grants(character_id,fashion_id,source_kind,source_key,period_key,
-                    catalog_revision,acquired_at,expires_at)
-                VALUES($id,$fid,$kind,$key,$period,$catalog,$now,$expiry)
-                """,[..key,("$fid",right.FashionId),("$catalog",right.CatalogRevision),("$now",now),
-                    ("$expiry",right.Seconds==0 ? null : checked(now+right.Seconds))]);
-        }
+        CreditWardrobe(db,tx,characterId,key,wardrobe,now);
 
         if (assets is { Count: > 0 })
         {
@@ -107,6 +93,26 @@ public sealed class SqliteRewardRepository(SqliteDatabase database, TimeProvider
             Execute(db,tx,"UPDATE characters SET revision=revision+1 WHERE id=$id", ("$id",characterId));
         tx.Commit();
         return true;
+    }
+
+    internal static void CreditWardrobe(SqliteConnection db,SqliteTransaction tx,long characterId,
+        (string,object?)[] key,IReadOnlyList<WardrobeCredit>? wardrobe,long now)
+    {
+        foreach (var right in wardrobe??[])
+        {
+            // Never convert a duplicate without a verified conversion rule.
+            using var prior=Command(db,tx,"""
+                SELECT 1 FROM wardrobe_grants WHERE character_id=$id AND fashion_id=$fid
+                    AND (expires_at IS NULL OR expires_at>=$now)
+                """,("$id",characterId),("$fid",right.FashionId),("$now",now));
+            if (prior.ExecuteScalar()!=null) throw new GameFault(409,"fashion_already_owned");
+            Execute(db,tx,"""
+                INSERT INTO wardrobe_grants(character_id,fashion_id,source_kind,source_key,period_key,
+                    catalog_revision,acquired_at,expires_at)
+                VALUES($id,$fid,$kind,$key,$period,$catalog,$now,$expiry)
+                """,[..key,("$fid",right.FashionId),("$catalog",right.CatalogRevision),("$now",now),
+                    ("$expiry",right.Seconds==0 ? null : checked(now+right.Seconds))]);
+        }
     }
 
     internal static void Credit(SqliteConnection db,SqliteTransaction tx,long characterId,

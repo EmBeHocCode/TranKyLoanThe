@@ -31,6 +31,13 @@ internal static class HostBootstrap
         bool allowLan = useLocalDev && builder.Configuration.GetValue<bool>("LocalDev:AllowLan");
         if (useLocalDev)
         {
+            var reader=builder.Configuration["Catalog:ExecutionRulesPath"];
+            var execution=ExecutionRules.Load(reader==null ? null : Path.GetFullPath(reader,builder.Environment.ContentRootPath),
+                builder.Configuration["Catalog:ExecutionRulesSha256"]);
+            if (execution!=null) builder.Services.AddSingleton(execution);
+            builder.Services.AddSingleton(TimeProvider.System);
+            builder.Services.AddSingleton<SqliteExecutionClock>();
+            builder.Services.AddSingleton<ExecutionRecovery>();
             var binding = builder.Configuration["urls"] ?? "http://127.0.0.1:5097";
             if (!Uri.TryCreate(binding, UriKind.Absolute, out var uri) || $"{uri.Scheme}://{uri.Host}:{uri.Port}" != binding
                 || !string.IsNullOrEmpty(uri.UserInfo) || !DevNetwork.IsValidBinding(uri, allowLan))

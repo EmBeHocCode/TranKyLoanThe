@@ -30,8 +30,10 @@ public sealed partial class AssetCatalog
             """);
         var previous=active.ExecuteScalar() is string prior
             ? ReadDirect(prior).Rules.ToDictionary(r=>r.TemplateId) : [];
-        foreach (var rule in rules)
+        WardrobePolicy? wardrobe=null;
+        for (int index=0;index<rules.Length;index++)
         {
+            var rule=rules[index];
             if (rule is not {MinimumLevel:>0,Rewards.Length:>0} ||
                 rule is not ({Mode:"fixedUnrestricted",LimitUse:not null,BagInputLimit:null,SelectMaxNum:null} or
                     {Mode:"choice",LimitUse:null,BagInputLimit:>0,SelectMaxNum:null or >0}) ||
@@ -46,6 +48,16 @@ public sealed partial class AssetCatalog
             if (previous.TryGetValue(rule.TemplateId,out var old) &&
                 ((old.DailyLimit!=null && rule.DailyLimit==null) || (old.DelayDays!=null && rule.DelayDays==null)))
                 throw new InvalidDataException("Missing reviewed direct item timing.");
+            if (rule.WardrobeRevision!=null) throw new InvalidDataException("Wardrobe revision is derived.");
+            if (rule.Rewards.Any(p=>p?.Type==26))
+            {
+                wardrobe??=ReadWardrobe(db,tx) ?? throw new InvalidDataException("Missing direct wardrobe.");
+                if (rule.Rewards.Any(p=>p is not {Type:26,Amount:1} ||
+                        wardrobe.Outfits.GetValueOrDefault(p.TemplateId) is not {BuiltIn:false,Seconds:0}) ||
+                    rule.Mode!="choice" && rule.Rewards.Length!=1 || rule.CampaignChapters!=null)
+                    throw new InvalidDataException("Unsupported fashion entitlement.");
+                rules[index]=rule with {WardrobeRevision=wardrobe.Revision};
+            }
             var seen=new HashSet<(int,int)>();
             foreach (var p in rule.Rewards)
             {
@@ -83,6 +95,7 @@ public sealed partial class AssetCatalog
             if (p.Type==4 && p.TemplateId is >100000 and <=180000)
                 return arms.Contains(p.TemplateId) && p.InitialLevel is null or >=0;
             if (p.InitialLevel!=null) return false;
+            if (p.Type==26) return p.Amount==1 && wardrobe!=null;
             if (p.Type is 1 or 2 or 14) return p.TemplateId==0;
             return p.Type==4 && (fragments.ContainsKey(p.TemplateId) || ItemBagCatalog.TableFor(p.TemplateId)=="item_direct" ||
                 ItemBagCatalog.TableFor(p.TemplateId)=="item_normal" && (extraItems.Contains(p.TemplateId) || ContainsItem(normal,item,p.TemplateId)));
@@ -93,7 +106,7 @@ public sealed partial class AssetCatalog
         if (boxSource is { } sourceBoxes)
         {
             boxes=sourceBoxes.Deserialize<BoxPolicy>(ContentJson);
-            var eligible=rules.Where(r=>r is {Mode:"fixedUnrestricted",LimitUse:false,DelayDays:null,DailyLimit:null})
+            var eligible=rules.Where(r=>r is {Mode:"fixedUnrestricted",LimitUse:false,DelayDays:null,DailyLimit:null,WardrobeRevision:null})
                 .Select(r=>r.TemplateId).ToHashSet();
             if (boxes is not {Limit:>0,TemplateIds.Length:>0} || boxes.TemplateIds.Any(id=>!eligible.Remove(id)))
                 throw new InvalidDataException("Unsupported, missing or repeated one-click box.");
@@ -118,13 +131,29 @@ public sealed partial class AssetCatalog
     public (string Revision,Dictionary<int,DirectUseRule> Rules,BoxPolicy? Boxes)? DirectUseWithBoxes()
     {
         using var db=catalog.Open();
-        using var query=Command(db,null,"""
+        using var tx=db.BeginTransaction(deferred:true);
+        return ReadActiveDirect(db,tx);
+    }
+
+    private static (string Revision,Dictionary<int,DirectUseRule> Rules,BoxPolicy? Boxes)? ReadActiveDirect(
+        SqliteConnection db,SqliteTransaction tx)
+    {
+        using var query=Command(db,tx,"""
             SELECT revision_id,rules_json FROM direct_use_rules
             WHERE revision_id=(SELECT revision_id FROM active_config WHERE feature='direct_use')
             """);
         using var row=query.ExecuteReader();
         if (!row.Read()) return null;
-        var doc=ReadDirect(row.GetString(1));
-        return (row.GetString(0),doc.Rules.ToDictionary(r=>r.TemplateId),doc.Boxes);
+        var revision=row.GetString(0);
+        var json=row.GetString(1);
+        row.Close();
+        var doc=ReadDirect(json);
+        if (doc.Rules.Any(r=>r.WardrobeRevision!=null || r.Rewards.Any(p=>p.Type==26)))
+        {
+            if (ReadWardrobe(db,tx)?.Revision is not string parent || AppearanceRevision(json)!=revision ||
+                doc.Rules.Any(r=>r.Rewards.Any(p=>p.Type==26) && r.WardrobeRevision!=parent))
+                throw new InvalidDataException("Stale or changed direct fashion catalog.");
+        }
+        return (revision,doc.Rules.ToDictionary(r=>r.TemplateId),doc.Boxes);
     }
 }

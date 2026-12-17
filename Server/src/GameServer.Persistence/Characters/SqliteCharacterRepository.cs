@@ -5,8 +5,18 @@ using static TranKyLoanThe.GameServer.Persistence.SqliteDatabase;
 
 namespace TranKyLoanThe.GameServer.Persistence;
 
-public sealed partial class SqliteCharacterRepository(SqliteDatabase database,TimeProvider? clock=null)
+public sealed partial class SqliteCharacterRepository(SqliteDatabase database,TimeProvider? clock=null,
+    SqliteExecutionClock? recovery=null)
 {
+    // Mutations check their original revision before any time-based credit.
+    // Include the persisted timer without changing the mutation receipt.
+    private LocalProfile? Snapshot(SqliteConnection db,SqliteTransaction tx,string accountId)
+    {
+        var profile=Read(db,tx,accountId);
+        return profile!=null && recovery is { Enabled:true }
+            ? recovery.WithClock(db,tx,profile,clock??TimeProvider.System) : profile;
+    }
+
     public LocalProfile? Read(string accountId)
     {
         using var db = database.Open();
@@ -18,7 +28,7 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database,Ti
     {
         using var db = database.Open();
         using var tx = db.BeginTransaction(deferred: false);
-        var current = Read(db, tx, accountId);
+        var current = Snapshot(db,tx,accountId);
         if (current != null)
         {
             if (current.TemplateId != templateId || current.Name != name)
@@ -58,7 +68,9 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database,Ti
                 INSERT INTO campaign_daily_windows VALUES($id,$until);
                 """,("$id",id),("$r",campaignRevision),("$until",GameCalendar.Boundary(now)));
         if (bags!=null) SqliteAssetRepository.SeedBags(db,tx,bags,id);
-        var created = Read(db, tx, accountId) ?? throw new InvalidOperationException("Created character was not found.");
+        var created = (recovery is { Enabled:true }
+            ? recovery.ReadProfile(db,tx,accountId,clock??TimeProvider.System)
+            : Read(db, tx, accountId)) ?? throw new InvalidOperationException("Created character was not found.");
         tx.Commit();
         return created;
     }
@@ -67,7 +79,7 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database,Ti
     {
         using var db = database.Open();
         using var tx = db.BeginTransaction(deferred: false);
-        var current = Read(db, tx, accountId) ?? throw new GameFault(404, "missing_character");
+        var current = Snapshot(db,tx,accountId) ?? throw new GameFault(404, "missing_character");
         if (current.Revision != revision && !(current.HeadFrame == frameId && current.Revision - 1 == revision))
             throw new GameFault(409, "stale_profile");
         if (frameId != 0 && !current.OwnedFrames.Contains(frameId))
@@ -89,7 +101,7 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database,Ti
     {
         using var db = database.Open();
         using var tx = db.BeginTransaction(deferred: false);
-        var current = Read(db, tx, accountId) ?? throw new GameFault(404, "missing_character");
+        var current = Snapshot(db,tx,accountId) ?? throw new GameFault(404, "missing_character");
         using var ownHero = Command(db, tx, "SELECT id FROM hero_instances WHERE character_id=$id AND is_main=1",
             ("$id", current.Uid));
         long ownedStarter = (long)ownHero.ExecuteScalar()!;
@@ -156,7 +168,7 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database,Ti
         return new RosterView(heroes) { HeroCapacity=capacity };
     }
 
-    private static LocalProfile? Read(SqliteConnection db, SqliteTransaction? tx, string accountId)
+    internal static LocalProfile? Read(SqliteConnection db, SqliteTransaction? tx, string accountId)
     {
         using var query = Command(db, tx, """
             SELECT c.id,c.name,c.template_id,c.created_at,f.slot,c.revision,c.guide_id,c.level,c.exp,

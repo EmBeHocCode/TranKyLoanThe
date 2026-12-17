@@ -52,7 +52,16 @@ public sealed record LocalProfile(long Uid, [property: JsonPropertyName("uname")
     [JsonPropertyName("rename_count")] public int RenameCount { get; init; }
     [JsonPropertyName("head_frame")] public int HeadFrame { get; init; }
     [JsonPropertyName("owned_frames")] public IReadOnlyList<int> OwnedFrames { get; init; } = Array.Empty<int>();
-    [JsonPropertyName("execution_tick")] public int ExecutionTick => 0;
+    [JsonPropertyName("execution_tick"),JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public long? ExecutionTick { get; init; }
+    [JsonPropertyName("execution_server_time"),JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public long? ExecutionServerTime { get; init; }
+    [JsonPropertyName("execution_limit"),JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public int? ExecutionLimit { get; init; }
+    [JsonPropertyName("execution_interval"),JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public int? ExecutionInterval { get; init; }
+    [JsonPropertyName("execution_revision"),JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExecutionRevision { get; init; }
 }
 
 public sealed record HeroEntry(long Id, int TemplateId, int Level, bool IsMain, int? Slot)
@@ -72,6 +81,9 @@ public sealed record HeroAttributeValue(int Key, double Current, double Growth, 
 public sealed record HeroAttributeView(string Revision, string OwnerRevision, string Scope, double WeightedRaw,
     HeroAttributeValue[] Values, int? PreviewRuleId, string? EvolutionRevision)
 {
+    // Partial getFcAsync contribution before the team sum. Never expose as LocalProfile.fc.
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public double? HudComponentRaw { get; init; }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public int[]? ActiveUnionIds { get; init; }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]

@@ -61,6 +61,7 @@ public sealed partial class SqliteAssetRepository
                     template=row.GetInt32(0);
                     exp=row.GetInt64(1);
                 }
+                recovery?.Settle(db,tx,account,time.GetUtcNow().ToUnixTimeSeconds(),revisionHandledByCaller:true);
                 var snapshot=SqliteCampaignReader.Read(db,tx,account,time);
                 if (result.AttemptsValidUntil!=snapshot.DailyUntil) throw new GameFault(409,"campaign_window_changed");
                 var change=evaluate(snapshot,template,exp,saved);

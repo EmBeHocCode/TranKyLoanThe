@@ -37,6 +37,7 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
         void Commit()
         {
             if (verifiedRules!=null || contentPath!=null) VerifyAttackPrototypes(db,tx);
+            if (verifiedRules!=null) _=ReadActiveDirect(db,tx);
             tx.Commit();
             ContentRevision=contentRevision;
         }

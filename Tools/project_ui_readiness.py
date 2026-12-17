@@ -14,11 +14,24 @@ from resource_index import packaged_hud
 
 # Observations are tied to an installed binary. Packaging another APK cannot
 # transfer acceptance to a different build, even when layout names match.
+DEV_BOOK = "bf3c3a926f2729d4ceb775802e44f858d14ac111260349b1a5c6feac4a8fbefd"
 WARDROBE_READ_APKS = {
+    DEV_BOOK,
     "0676c575ae5e7dc74dc09e750d754468e779c6cb49bd238f069ec4e07b48797d",
     "da9d1a569a95185a98e26ae39d62ab967425ef77c964dc341938e61e4dab602c",
 }
 MSI_OBSERVATIONS = {
+    DEV_BOOK: {
+        "scene:mainScene": "Level 1 login, nine More icons expanded then collapsed. Returned from Formation and Activity.",
+        "scene:formationScene": "Protagonist, slot locks and return from wardrobe. No multi-hero or skill icon acceptance.",
+        "module:main/heroFormation": "Level 1 protagonist, stats and reaching the book through Wardrobe.",
+        "module:main/fashion": "Default selection and restored first-visit dot. No earned outfit or attribute settlement.",
+        "panel:fashionPanel": "Both badges, opened book twice, returned to the same protagonist. No change of ownership.",
+        "module:main/fashionBrightBook": "Read empty book, opened 12 pages, 93 slots and 81 lines. No equip or battle acceptance.",
+        "panel:fashionBrightBookPanel": "Tabs, filter, tooltip, empty talent notice, help, Back and reopen. Four effects absent.",
+        "panel:introductionPanel": "Read-only help 92, scrolling and outside close. Other IDs not confirmed.",
+        "panel:activityPanel": "Growth tab, header and retry after missing catalog. No rewards offered or claimed.",
+    },
     "da9d1a569a95185a98e26ae39d62ab967425ef77c964dc341938e61e4dab602c": {
         "scene:mainScene": "Level 1 sign-in, More expanded to nine icons and collapsed on second tap.",
         "scene:formationScene": "Level 1 main hero, slot locks, wardrobe and return. Skill icons still missing.",
@@ -446,7 +459,7 @@ def main():
             if row["id"] in {"module:main/fashionBrightBook", "scope:base/fashionBrightBook"}:
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = ("Reader r15. LuaJIT slot, line, gift and stat checks on 10240 masks. "
-                    "No ownership, native screen, attribute settlement or battle acceptance.")
+                    "No earned outfit, attribute settlement or battle acceptance.")
                 axes["LOGIC_READY"] = "FIXTURE_VERIFIED_PARTIAL"
             if row["id"] in observed and axes["GAMEPLAY_LAYOUT_COUNT"]:
                 row["milestone2_status"] = "PARTIAL"
@@ -457,6 +470,12 @@ def main():
                 else:
                     axes["UI_READY"] = "NATIVE_PARTIAL"
                     axes["INTEGRATED"] = "NATIVE_SAVE_PARTIAL" if row["id"] == "panel:formationPanel" else "NATIVE_READ_PARTIAL"
+                    if apk_hash == DEV_BOOK:
+                        if row["id"] == "panel:fashionBrightBookPanel":
+                            axes["LOGIC_READY"] = "FIXTURE_VERIFIED_PARTIAL"
+                        if row["id"] in {"panel:introductionPanel","panel:activityPanel"}:
+                            # Local instructions and a missing-config response are not player reads.
+                            axes["INTEGRATED"] = "NOT_VERIFIED"
                     if row["id"] in {"panel:fashionPanel","module:main/fashion"}:
                         if apk_hash in WARDROBE_READ_APKS:
                             axes["LOGIC_READY"] = "FIXTURE_VERIFIED_PARTIAL"

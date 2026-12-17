@@ -27,6 +27,15 @@ local function catalog(sex)
             lihui_id=data.fields(row.lihui_id,","),default_sound=data.fields(row.default_sound or "",","),
             name_art=row.name_art and row.name_art:match("^fashion/[%w_-]+$"),name=row.name}
         assert(result.icon[sex]:match("^fashion/[%w_-]+$") and result.model[sex]:match("^[%w_-]+$"))
+        result.bright_book_icon={}
+        if row.bright_book_icon and row.bright_book_icon~="" then
+            for index,key in ipairs(data.fields(row.bright_book_icon,",")) do
+                if key~="" then
+                    assert(key:match("^[%w_-]+/[%w_-]+$"))
+                    result.bright_book_icon[index]=key
+                end
+            end
+        end
         local title=row.name_art_effect
         if title and title:match("^[%w_-]+$") then
             local path="ArmatureRes/common/"..title..".xmlb"
@@ -41,7 +50,7 @@ local function catalog(sex)
     return reader
 end
 
-return function(host,layout,profile,context,current,close,message,refreshAppearance)
+return function(host,layout,profile,context,current,close,message,refreshAppearance,parent)
     if not profile.defaultAppearance or not context.info or not context.info.isProtagonist
         or context.gate(67)~=true then return end
     local cfg=data.row("current_config","current_config",1)
@@ -62,9 +71,18 @@ return function(host,layout,profile,context,current,close,message,refreshAppeara
             " strength limit "..profile.wardrobe.strengthLimit.." revision "..rights.revision:sub(1,8)) end
     end
     local reader=catalog(look.sex)
+    local session,bookPanel
+    if rights and context.gate(186)==true and type(profile.wardrobe.brightBook)=="table" then
+        local ok,value=pcall(function()
+            return require("scripts/bright_book").bind(host,layout,user,reader,
+                profile.wardrobe.brightBook,context.gate,assert(profile.uid))
+        end)
+        if ok then session=value
+        elseif host.log then host.log("Bright Book sync failed: "..tostring(value)) end
+    end
     local env={databaseManager={fashionReader=reader,heroReader={getRowById=function() return {sex=look.sex} end},
         currentConfigReader={getConfig=function() return cfg end}},
-        mainData={userdata=user,fashionBrightBookData={getSlotIsActivateById=function() return false end}},
+        mainData={userdata=user,fashionBrightBookData=session and session.book or {getSlotIsActivateById=function() return false end}},
         config={qualityEffectOpen=false},resPathConst={Frame="gameImage/frame/"},
         baseJsonUI={new=function(_,name) return layout(name) end}}
     env.assetManager={loadRes=function(_,path) host.armature(path) end}
@@ -86,8 +104,28 @@ return function(host,layout,profile,context,current,close,message,refreshAppeara
     end
     local state=setmetatable({panel=panel,proxy=proxy,hero_isLihui=false},{__index=base})
     function state:close() close(panel) end
-    panel.back=function() state:close() end
-    panel.onDismiss=function() state:removeHeroSound(); state:removeHeroView(); state:removeTime() end
+    local function currentBook(child) return current(panel) and bookPanel==child end
+    local function dismissBook()
+        if bookPanel then
+            local root=bookPanel.root
+            bookPanel=nil
+            root:removeFromParentAndCleanup(true)
+        end
+    end
+    local function closeBook(child)
+        if not currentBook(child) then return end
+        dismissBook()
+        panel.root:setVisible(true)
+        state:refreshBrightBookRP()
+    end
+    panel.back=function()
+        if bookPanel then return bookPanel.back() end
+        state:close()
+    end
+    panel.onDismiss=function()
+        dismissBook()
+        state:removeHeroSound(); state:removeHeroView(); state:removeTime()
+    end
     for _,key in ipairs({"Card","Qiehuan"}) do
         state["onButton"..key]=unsupported
     end
@@ -147,7 +185,22 @@ return function(host,layout,profile,context,current,close,message,refreshAppeara
         end
         message("Chưa xác minh hoàn trả khi trùng sinh. Không trừ vật liệu.")
     end
-    state.onBrightBook=unsupported
+    function state:onBrightBook()
+        if not current(panel) or panel.pending or bookPanel or context.gate(186)~=true then return end
+        local function alert(text) message(text,"Minh Giám") end
+        if not session then return alert("Chưa đồng bộ các ô Minh Giám. Hãy mở lại Đội Hình.") end
+        local ok,child=pcall(require("scripts/bright_book").open,host,layout,user,session,
+            currentBook,closeBook,alert)
+        if not ok then
+            if host.log then host.log("Bright Book open failed: "..tostring(child)) end
+            return alert("Không thể hiển thị Minh Giám.")
+        end
+        parent:addChild(child.root,21)
+        bookPanel=child
+        self:removeHeroSound()
+        panel.root:setVisible(false)
+        session.markSeen()
+    end
     state.onPanelTouch=unsupported
     for _,key in ipairs({"equip","equip_attr","equip_looks","huoqu","qiehuan","book","bright_book","strength","reborn"}) do
         state["button_"..key]=field("Button_"..key)
@@ -160,7 +213,7 @@ return function(host,layout,profile,context,current,close,message,refreshAppeara
     end
     state.panel_have=field("Panel_have")
     state.panel_location=field("Panel_location")
-    state.image_red:setVisible(false)
+    if session then state:refreshBrightBookRP() else state.image_red:setVisible(false) end
     show("Button_bright_book",context.gate(186)==true)
     state.button_huoqu:setTitleText("Cách nhận")
     local events=state:createEventTable()

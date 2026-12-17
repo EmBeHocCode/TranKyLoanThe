@@ -27,6 +27,18 @@ local function playEffect(id)
     end
 end
 
+-- setBright only changes widget state. Locked artwork and inactive paths
+-- need the baseline renderer shader, including scale-nine and child nodes.
+local shaderUtil
+local function shade(_,widget,mode,depth,light)
+    if not shaderUtil then
+        local view=CCEGLView:sharedOpenGLView()
+        local config={screenSize=view:getFrameSize(),designSize=view:getDesignResolutionSize()}
+        shaderUtil=require("scripts/controller")(nil,{g={config=config}})("Util")
+    end
+    shaderUtil:shader(widget,mode,depth,light)
+end
+
 local function onClick(widget, handler, sound)
     widget:addTouchEventListener(function(_, event)
         -- A menu can collapse or be replaced between touch begin and end.
@@ -70,6 +82,7 @@ local function loadLayout(name)
     return {
         root = root,
         sounds = {},
+        setTouchEnabled = function(_,enabled) root:setTouchEnabled(enabled) end,
         -- Lua assert returns all arguments. A trailing key would become a
         -- native zOrder when a controller passes this call as its final argument.
         getUIByName = function(_, key)
@@ -270,7 +283,7 @@ local function openLogin()
     end
     local characters = require("scripts/character_flow")({
         loadLayout = loadLayout, log = log, findWidget = findWidget,
-        armature = loadArmature, loading = loading,
+        armature = loadArmature, loading = loading, shade = shade,
         playEffect = playEffect, playMusic = playMusic, localize = localize, labels = labels,
         bridge = function(method, arguments, signature)
             local success, value = bridge(activity, method, arguments, signature)

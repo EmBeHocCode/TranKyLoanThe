@@ -23,6 +23,22 @@ return function(host,layout,profile,snapshot,heroes,active,close,message,unavail
     local proxy=setmetatable({listTemp={},formationOpenMap={}},{__index=modules("FormationProxy")})
     local state=setmetatable({panel=panel,proxy=proxy},{__index=base})
     local pending,ready,dragging=false,false,nil
+    local guide
+    local function closeGuide(child)
+        if guide~=child then return end
+        guide.root:removeFromParentAndCleanup(true)
+        guide=nil
+    end
+    function env.moduleManager.open(name,id)
+        if name~="help" then return unavailable() end
+        if guide or pending or dragging or not active(panel) then return end
+        local ok,result=pcall(require("scripts/introduction"),host,layout,panel.root,id,
+            function() return active(panel) end,closeGuide)
+        if ok then guide=result else
+            host.log("Formation guide unavailable: "..tostring(result))
+            message("Chưa đọc được hướng dẫn Bố Trận.")
+        end
+    end
     local function encode()
         local values={}
         for i,pos in ipairs(order) do values[i]=proxy.listTemp[pos] or "0" end
@@ -43,6 +59,7 @@ return function(host,layout,profile,snapshot,heroes,active,close,message,unavail
     end
     function state:close()
         if not active(panel) or pending or dragging then return end
+        if guide then return closeGuide(guide) end
         if not ready or initial==encode() then close(false); return end
         if host.loading and host.loading.busy and host.loading.busy() then return end
         local key={}

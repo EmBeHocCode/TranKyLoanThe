@@ -14,7 +14,7 @@ return function(host,open,layout,close,current,sync,notify,profile)
         local env=setmetatable({
             priceIconFactory=factory, resPathConst={PublicSource="jsonUI/publicSource/",Frame="gameImage/frame/",Icon="gameImage/icon/"},
             mainData={userdata={level=profile.level,checkActRewardIsChange=function() return "" end}},
-            util=setmetatable({shader=function(_,node,mode) node:setBright(mode==0) end,
+            util=setmetatable({shader=host.shade,
                 dealNumToWanStr=tostring},{__index=g.util})
         },{__index=g})
         local mod=controllers(nil,{g=env,CCSize=CCSizeMake})
@@ -25,20 +25,18 @@ return function(host,open,layout,close,current,sync,notify,profile)
         local panel=open("UI_activity_commonMenu")
         panel:addEvent(base.createTabEvent({close=close}))
         panel:addTouchBeginSoundMap(base.createTabSound())
-        if not view then
-            message("Máy chủ chưa có cấu hình quà cấp độ đã xác minh.")
-            return
-        end
-        if #view.entries==0 then message("Chưa có mốc quà hiển thị ở cấp hiện tại."); return end
-        local proxy=setmetatable({getGrowUpData=function() return view.received end},{__index=mod("ActivityGrowUpProxy")})
-        view.received={}
+        -- Keep the real activity route and page visible when the reviewed
+        -- reward catalog is absent. Only a server tier may create a claim.
         local red=false
-        for _,tier in ipairs(view.entries) do
-            if tier.claimed then table.insert(view.received,tier.level) end
-            if tier.canClaim then red=true end
-            tier.isGet=tier.claimed
+        if view then
+            view.received={}
+            for _,tier in ipairs(view.entries) do
+                if tier.claimed then table.insert(view.received,tier.level) end
+                if tier.canClaim then red=true end
+                tier.isGet=tier.claimed
+            end
+            mod("ActivityGrowUpItem").sortByGet({},view.entries)
         end
-        mod("ActivityGrowUpItem").sortByGet({},view.entries)
         local info=data.row("activity","activity",2)
         local choice=layout("UI_activity_activityCell")
         local title=choice:getUIByName("Label_name")
@@ -55,6 +53,12 @@ return function(host,open,layout,close,current,sync,notify,profile)
         page:getUIByName("Image_titleBg"):loadTexture("jsonUI/publicSource/big/public_big_dengjilibao.pvr.ccz")
         local list=page:getUIByName("ListView_reward")
         list:setItemsMargin(5)
+        if not view then
+            message("Máy chủ chưa có cấu hình quà cấp độ đã xác minh.")
+            return
+        end
+        if #view.entries==0 then message("Chưa có mốc quà hiển thị ở cấp hiện tại."); return end
+        local proxy=setmetatable({getGrowUpData=function() return view.received end},{__index=mod("ActivityGrowUpProxy")})
         local pending=false
         local function claim(tier)
             if pending or not current(panel) or tier.claimed then return end

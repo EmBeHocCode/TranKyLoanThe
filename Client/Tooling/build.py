@@ -123,6 +123,8 @@ for source in (RES_RAW / "ArmatureRes/sceneEffect").glob("*.xmlb"):
 for name in ("fubensuipianTX_1", "fubensuipianTX_2", "fubenjian",
              *(p.stem for p in (RES_RAW / "ArmatureRes/copy").glob("fubenjianzhu_*.xmlb"))):
     RUNTIME_RESOURCES.update(f"ArmatureRes/copy/{name}.{ext}" for ext in ("pvr.ccz","plistb","xmlb"))
+for effect in ("effect_icon","frame_9","frame_10"):
+    RUNTIME_RESOURCES.update(f"ArmatureRes/common/{effect}.{ext}" for ext in ("xmlb","plistb","pvr.ccz"))
 for effect in ("jiemianTX_yinbi", "jiemianTX_yuanbao"):
     RUNTIME_RESOURCES.update(f"ArmatureRes/main/{effect}.{ext}" for ext in ("pvr.ccz", "plistb", "xmlb"))
 for pattern in ("*touxiangkuang*.pvr.ccz", "*TX_touxiang*.pvr.ccz"):
@@ -162,6 +164,26 @@ CONTROLLERS = (
     "game.modules.fashion.FashionPanel",
     "game.modules.fashion.FashionItem",
     "game.modules.fashion.FashionProxy",
+    "game.modules.uiModule.IntroductionPanel",
+    "game.gamedata.FashionBrightBookData",
+    "game.modules.fashionBrightBook.component.FashionBrightBookAttrInfoCell",
+    "game.modules.fashionBrightBook.component.FashionBrightBookAttrTip",
+    "game.modules.fashionBrightBook.component.FashionBrightBookBagCell",
+    "game.modules.fashionBrightBook.component.FashionBrightBookDragSlot",
+    "game.modules.fashionBrightBook.component.FashionBrightBookDragSlotItem",
+    "game.modules.fashionBrightBook.component.FashionBrightBookGiftInfoCell",
+    "game.modules.fashionBrightBook.component.FashionBrightBookLineCell",
+    "game.modules.fashionBrightBook.component.FashionBrightBookListItem",
+    "game.modules.fashionBrightBook.component.FashionBrightBookPreviewCell",
+    "game.modules.fashionBrightBook.component.FashionBrightBookSlotItem",
+    "game.modules.fashionBrightBook.dto.BagItemDTO",
+    "game.modules.fashionBrightBook.dto.GiftDTO",
+    "game.modules.fashionBrightBook.dto.LineDTO",
+    "game.modules.fashionBrightBook.dto.SlotDTO",
+    "game.modules.fashionBrightBook.FashionBrightBookPanel",
+    "game.modules.fashionBrightBook.FashionBrightBookPreviewPanel",
+    "game.modules.fashionBrightBook.FashionBrightBookProxy",
+    "game.modules.fashionBrightBook.FashionBrightUnlockGiftPanel",
     "game.modules.formation.FormationPanel",
     "game.modules.formation.FormationSlot",
     "game.modules.formation.FormationSlotLock",
@@ -292,6 +314,8 @@ CONTROLLERS = (
     "game.consts.ItemConsts",
     "game.manager.MotionManager",
     "utils.TimeUtil",
+    "utils.Util",
+    "game.battle.fight.shaders",
     "ui.LessTimeLabelAdapter",
 )
 
@@ -348,6 +372,14 @@ def asset_files(layouts, hud_paths, layout_frames):
                 raise ValueError("Unverified elite reward background")
             images.remove(published)
             layout_frames.setdefault(path,{})[canonical]=atlas_frames[canonical]
+        # In the baseline these editor references are replaced by the
+        # native PVR and the per-page icons in FashionBrightBookLineCell.
+        if name=="UI_bright_book_bg":
+            left="jsonUI/publicSource/big/public_big_mingjian_zuo"
+            images.remove(left+".png")
+            images.add(left+".pvr.ccz")
+        if name=="UI_bright_book_line_cell":
+            images.difference_update(("jsonUI/6.png","jsonUI/num_6.png"))
         resources.update(images)
         for kind,reference in dependencies(parsed):
             ref=asset_path(reference)
@@ -425,6 +457,17 @@ def asset_files(layouts, hud_paths, layout_frames):
         "gameImage/number/battle.plist",
     ))
     resources.update(RUNTIME_RESOURCES)
+    for suffix in ("bg","cheng","hong","jin","anjin","zijin","caijin_down","panjin","liujin","xuanjin","bg_xuanjin"):
+        clip="ArmatureRes/common/bright_book_"+suffix
+        files=[clip+"."+ext for ext in ("xmlb","plistb","pvr.ccz")]
+        if all((RES_RAW/key).is_file() for key in files):
+            for key in files:
+                yield "res/"+key,RES_RAW/key
+    # Slots and lines are replaced by controller data. Validate all referenced
+    # icons for this reader, including later pages, rather than bundling a sample.
+    for image in sorted((RES_OUTPUT/"gameImage/icon/bright_book").glob("*.png")):
+        content.png(image.read_bytes())
+        yield "res/gameImage/icon/bright_book/"+image.name,image
     resources.update(f"gameImage/priceIcon/{key}.png" for key in ("coppericon","goldicon","execution"))
     resources.update(hud_paths)
     resources.update(GAMEPLAY_SOUNDS)
@@ -494,6 +537,14 @@ def appearance_resources(reader, digest):
     if doc.get("version")!=SOURCES["baselineVersion"] or doc.get("missing") not in ([],{}) or "error" in doc:
         raise ValueError("Incomplete or incompatible appearance reader")
     result={}
+    required={f"bright_book/line_num{i}" for i in range(1,8)}
+    for row in doc["tables"]["bright_book_map"]+doc["tables"]["bright_book_tab"]:
+        required.update(row[k] for k in ("image_bg","slot_bg","line_icon","icon") if row.get(k))
+        if row.get("type")=="1":
+            required.add("bright_book/bright_frame_"+row["quality"])
+    for key in required:
+        if not re.fullmatch("bright_book/[a-zA-Z0-9_-]+",key) or not (RES_OUTPUT/"gameImage/icon"/(key+".png")).is_file():
+            raise ValueError("Missing Bright Book texture: "+key)
     metadata=WORKSPACE/SOURCES["processedMetadata"]/"ArmatureRes/common"
     names={r["name_art_effect"] for r in doc["tables"]["fashion"] if r.get("name_art_effect")}
     files={p.name for p in (RES_RAW/"ArmatureRes/common").iterdir() if p.is_file()}

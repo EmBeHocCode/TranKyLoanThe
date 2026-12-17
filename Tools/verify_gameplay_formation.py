@@ -37,6 +37,10 @@ LAYOUTS = (
     "UI_armAndTreasure_strength", "UI_armAtt_cell", "UI_armAndTreasure_mainItem",
     "UI_armAndTreasure_strength_0",
     "UI_Tips_ArmStrengthCell", "UI_Tips_ArmDesCell",
+    "UI_current_introduction", "UI_bright_book_bg", "UI_bright_book_cell", "UI_bright_book_item",
+    "UI_bright_book_attr_info_cell", "UI_bright_book_attr_tips", "UI_bright_book_line_cell",
+    "UI_bright_book_slot_cell", "UI_bright_book_gift_all", "UI_bright_book_gift_all_cell",
+    "UI_bright_book_gift_info_cell", "UI_bright_book_unlock_gift",
     "UI_activity_commonMenu", "UI_activity_activityCell", "UI_activity_levelGift", "UI_activity_levelGiftCell",
 )
 
@@ -788,7 +792,15 @@ def verify(apk, assets, skill_fixture=None):
         assert guide_icons
         for icon in guide_icons:
             assert archive.read(icon) == (assets / "exported" / icon[len("assets/"):]).read_bytes()
-        lua_files.extend(["content_manifest","content_assets","hero_models","hero_visuals","town_formation","hero_visibility","fashion_view"])
+        lua_files.extend(["content_manifest","content_assets","hero_models","hero_visuals","town_formation","hero_visibility","fashion_view","bright_book","introduction"])
+        for path in ("jsonUI/publicSource/big/public_big_mingjian_zuo.pvr.ccz", "database/brightBook.db"):
+            assert archive.read("assets/res/"+path)==(assets/"assets/res"/path).read_bytes(),path
+        for number in range(1,8):
+            path=f"gameImage/icon/bright_book/line_num{number}.png"
+            assert archive.read("assets/res/"+path)==(assets/"exported/res"/path).read_bytes(),path
+        for key in ("Util","shaders","IntroductionPanel","FashionBrightBookData","FashionBrightBookProxy","FashionBrightBookPanel",
+                    "FashionBrightBookLineCell","FashionBrightBookSlotItem","SlotDTO","LineDTO","BagItemDTO","GiftDTO"):
+            assert "assets/scripts/controllers/"+key+".lua" in entries,key
         links=json.loads(archive.read("assets/layout-frames.json"))
         reward=links["jsonUI/UI_cuplicate_InfoPanel_elite.pb"]["jsonUI/uiSource/cuplicate/cuplicate_bg_reward.png"]
         assert reward["plist"]=="jsonUI/uiSourcePkg/UI_cuplicate.plist" and reward["frame"]=="cuplicate_bg_reward.png"
@@ -843,6 +855,7 @@ def verify(apk, assets, skill_fixture=None):
         lua_files.extend(path[len("assets/scripts/"):-4] for path in entries
                          if path.startswith("assets/scripts/controllers/") and path.endswith(".lua"))
         sources = {name: archive.read(f"assets/scripts/{name}.lua").decode("utf-8") for name in lua_files}
+        entry_script = archive.read("assets/scripts/entry.lua").decode("utf-8")
         modules = runtime.execute(sources["controllers/index"])
         for name, stem in modules.items():
             original = (assets / "assets/scripts" / (name.replace(".", "/") + ".lua")).read_text(encoding="utf-8-sig")
@@ -860,6 +873,28 @@ def verify(apk, assets, skill_fixture=None):
     runtime.globals().layouts = runtime.table_from(layout_names)
     for name, source in sources.items():
         runtime.execute(f'package.preload["scripts/{name}"] = assert(loadstring(...))', source)
+    # Exercise the real renderer adapter with an isolated, instrumented shader sink.
+    shader = entry_script[entry_script.index("local shaderUtil"):entry_script.index("local function onClick")]
+    runtime.execute("""
+        local savedNode,savedView=CCNode,CCEGLView
+        local loaded,active=0,nil
+        CCNode={create=function() return {setShaderWithVertexShaderByteArray=function(_,v,f)
+            assert(type(v)=='string' and type(f)=='string'); loaded=loaded+1
+        end} end}
+        CCEGLView={sharedOpenGLView=function(self) return self end,
+            getFrameSize=function() return {width=1600,height=900} end,
+            getDesignResolutionSize=function() return {width=1136,height=640} end}
+        """ + shader + """
+        local node={setShaderWithVertexShaderByteArray=function(_,v,f) active=f end}
+        shade(nil,node,1)
+        local gray=assert(active)
+        local count=loaded
+        shade(nil,node,0)
+        assert(count>0 and loaded==count and active~=gray)
+        shade(nil,node,1)
+        assert(active==gray)
+        CCNode,CCEGLView=savedNode,savedView
+    """)
     runtime.execute((Path(__file__).with_name("verify_gameplay_formation.lua")).read_text(encoding="utf-8"))
     if opponents:
         reference=Path(__file__).resolve().parents[1]/"Server/tests/GameServer.RegressionTests/Fixtures/opponent-reader.fixture.json"

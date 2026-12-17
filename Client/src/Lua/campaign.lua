@@ -439,7 +439,7 @@ function campaign.open(host,layout,open,close,current,profile,notify,unavailable
                 databaseManager={openSwitchReader={getRowById=function(_,id)
                     return {require_lv=assert(tonumber(data.row("function_node","function_node",id).require_lv))}
                 end}},util={split=function(_,s,sep) return data.fields(s,sep) end,
-                    shader=function(_,node,mode) node:setBright(mode==0) end},
+                    shader=host.shade},
                 resPathConst={GameImage="gameImage/",PublicSource="jsonUI/publicSource/",
                     UI_COPY="jsonUI/uiSource/cuplicate/",PublicWordSource="jsonUI/publicSource/word/"}}
             local modules=require("scripts/controller")({["game.modules.copy.CopyProxy"]=proxy,

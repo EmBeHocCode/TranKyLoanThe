@@ -321,6 +321,10 @@ local payload = {
 }
 local failure, unavailable = nil, false
 local host = {
+    shade = function(_,node,mode,depth)
+        assert(mode==0 or mode==1)
+        node.shaderMode,node.shaderDepth=mode,depth
+    end,
     findWidget = function() return nil end,
     bridge = function(name) return payload[name] end,
     request = function(method, arguments, signature, done)
@@ -2062,6 +2066,12 @@ payload.growthRewards={revision="55",configRevision=string.rep("c",64),entries={
 failure="growth_unverified"
 press(activityButton)
 assert(opened.UI_activity_commonMenu and not opened.UI_activity_levelGiftCell and notices[#notices]:find("cấu hình",1,true))
+assert(opened.UI_activity_levelGift and not opened.UI_activity_activityCell:getUIByName("Image_red").visible)
+assert(#opened.UI_activity_levelGift:getUIByName("ListView_reward").children==0)
+local missingPanel=opened.UI_activity_commonMenu
+opened.UI_activity_activityCell.events.Button_activity()
+assert(missingPanel.root.removed and requests[#requests][1]=="beginGrowthRead")
+assert(not opened.UI_activity_levelGiftCell)
 opened.UI_activity_commonMenu.events.Button_exit()
 assert(opened.UI_activity_commonMenu.root.removed)
 do
@@ -2082,6 +2092,7 @@ press(activityButton)
 local gifts=opened.UI_activity_levelGift:getUIByName("ListView_reward").children
 assert(#gifts==2 and opened.UI_activity_activityCell:getUIByName("Image_red").visible)
 assert(not opened.UI_activity_levelGiftCell:getUIByName("Button_get").touch)
+assert(opened.UI_activity_levelGiftCell:getUIByName("Button_get").shaderMode==1)
 local noRequest=#requests
 opened.UI_activity_levelGiftCell.events.Button_get()
 assert(#requests==noRequest)

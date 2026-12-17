@@ -83,6 +83,7 @@ ATLAS_FOLDERS = {
     "heroFormation": ("heroFormation", ".png"),
     "UI_activity": ("activity", ".pvr.ccz"),
     "UI_cuplicate": ("cuplicate", ".pvr.ccz"),
+    "shop": ("shop", ".pvr.ccz"),
 }
 RUNTIME_RESOURCES = {
     "jsonUI/publicSource/big/big_bg_createUser.jpg",
@@ -325,8 +326,16 @@ CONTROLLERS = (
     "game.modules.decompose.decomposeConst.DecomposeConst",
     "game.modules.decompose.refinery.RefineryItemPanel", "game.modules.decompose.refinery.RefinerySlot",
     "game.modules.decompose.refinery.RefinerySelectPanel",
+    "game.modules.decompose.DecomposeProxy", "game.modules.decompose.refinery.RefineryCollectPanel",
+    "game.modules.decompose.refinery.RefineryCollectCell",
     "game.modules.main.menu.MainTipsMoreItem",
     "game.modules.bag.bagSoul.sweep.BagSoulFragmentSweepPanel",
+    "game.modules.bag.bagSoul.sweep.BagSoulFragmentSweepConfirmPanel",
+    "game.modules.heroFormation.component.attr.AttrItemAura",
+    "game.modules.shop.BaseShopView", "game.modules.shop.soulShop.SoulShopView",
+    "game.consts.ShopConst",
+    "game.modules.shop.components.quick.ShopQuickPanel", "game.modules.shop.components.quick.ShopQuickChooseCell",
+    "game.consts.IconTipTypeConst", "ui.PageNavigatorUI", "game.struct.itemIcon.FragmentItemIcon",
     "game.modules.bag.bagSoul.sweep.BagSoulFragmentSweepCell",
     "game.modules.heroFormation.component.HeroStarUpUIAdapter",
     "game.dbReader.HeroDestinyReader",
@@ -466,7 +475,7 @@ def asset_files(layouts, hud_paths, layout_frames):
         "database/player_title.db",
         "database/brightBook.db",
         "database/activity_yuanxiao.db",
-        "database/hero.db", "database/hero_destiny.db",
+        "database/hero.db", "database/hero_destiny.db", "database/hero_aura.db",
         "database/hero_progress.db",
         "database/hero_interface.db",
         "database/affix.db",
@@ -509,7 +518,7 @@ def asset_files(layouts, hud_paths, layout_frames):
         "jsonUI/publicSource/word/public_word_cuplicate_icon_undone.png",
         "database/link_config.db",
         "database/heroLegend.db",
-        "database/shop.db",
+        "database/shop.db", "database/refine_menu.db",
         "database/smallGame.db",
         "spineRes/effect/xuanjiangchangjing.json",
         "spineRes/effect/xuanjiangchangjing.atlas",
@@ -551,6 +560,9 @@ def asset_files(layouts, hud_paths, layout_frames):
     resources.update(f"jsonUI/uiSource/heroDetail/heroDetail_starBg{i}.png" for i in range(1,6))
     resources.add("jsonUI/publicSource/main_button/function_bianjie.png")
     resources.add("jsonUI/publicSource/word/public_word_wujianghuishou.png")
+    resources.add("jsonUI/publicSource/word/public_word_aura.png")
+    resources.add("jsonUI/publicSource/word/public_word_wujiangshangdian.png")
+    resources.update(("gameImage/frame/item/item_fragment.png", "gameImage/priceIcon/herosoulicon_6.png"))
     resources.add("jsonUI/publicSource/button/public_button_shop_hunYu.png")
     resources.add("gameImage/frame/frame_9Accessories.png")
     resources.update(f"gameImage/frame/frame_treasure_{number}.png" for number in range(10,14))
@@ -737,12 +749,12 @@ def stage_assets(archive, probe_rules=False, pack=None, revision="", skill_reade
     if skill_reader:
         staged_files["scripts/dev/battle_skills.lua"] = LUA / "dev/battle_skills.lua"
         staged_files["res/database/fightBaseData.db"] = RES_RAW / "database/fightBaseData.db"
-    for folder in ("gameImage/copyBuilding","gameImage/copyRoad","gameImage/fresherReward",
+    for folder in ("jsonUI/uiSource/refinery","gameImage/copyBuilding","gameImage/copyRoad","gameImage/fresherReward",
                    "gameImage/functionName","jsonUI/publicSource/copy_word"):
         for image in sorted((RES_OUTPUT / folder).glob("*.png")):
             if re.fullmatch(r"[A-Za-z0-9_.-]+",image.stem) and image.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
                 staged_files[f"res/{folder}/{image.name}"]=image
-    for icon in sorted(path for folder in ("item", "ArmSmall", "EquipSmall", "activity", "lead", "shop", "heroLegend", "fashion", "skill", "awakeArmSmall", "TreSmall", "spiritSmall")
+    for icon in sorted(path for folder in ("item", "ArmSmall", "EquipSmall", "activity", "lead", "shop", "achieve", "heroLegend", "fashion", "skill", "awakeArmSmall", "TreSmall", "spiritSmall")
                        for path in (RES_OUTPUT / "gameImage/icon" / folder).glob("*.png")):
         if not re.fullmatch(r"[A-Za-z0-9_.-]+", icon.stem):
             continue

@@ -12,7 +12,8 @@ from lupa.luajit21 import LuaRuntime
 
 
 LAYOUTS = (
-    "UI_head_quicken", "UI_Shop_Buy",
+    "UI_head_quicken", "UI_Shop_Buy", "UI_Shop_Panel",
+    "UI_Shop_shortcutBuy_choose", "UI_Shop_shortcutBuy_choose_cell",
     "UI_cuplicate_main", "UI_cuplicate_judian",
     "UI_cuplicate_InfoPanel", "UI_cuplicate_InfoPanel_common", "UI_cuplicate_InfoPanel_elite",
     "UI_cuplicate_starReward",
@@ -31,8 +32,9 @@ LAYOUTS = (
     "UI_heroDetail_detailBg", "UI_heroDetail_attr", "UI_heroDetail_skill", "UI_main_paomadeng",
     "UI_heroDetail_evaluate", "UI_Decompose_MainPanel", "UI_Decompose_ListCell", "UI_Decompose_RefineryPanel",
     "UI_Decompose_Slot5", "UI_Decompose_Slot10", "UI_Decompose_RefinerySelectPanel", "UI_Decompose_RefinerySelectCell",
+    "UI_Decompose_more", "UI_Decompose_more_cell",
     "UI_heroDetail_star", "UI_Bag_heroGuidePanel", "UI_Bag_heroGuideCell", "UI_main_tipsMore",
-    "UI_Bag_fragment_sweep_panel", "UI_Bag_fragment_sweep_cell",
+    "UI_Bag_fragment_sweep_panel", "UI_Bag_fragment_sweep_cell", "UI_Bag_fragment_sweep_confirm",
     "UI_heroFormation_hero3", "UI_heroFormation_armChoose", "UI_heroFormation_armChooseItem",
     "UI_heroFormation_hero3_train_cell", "UI_heroFormation_hero3_equip_cell",
     "UI_heroFormation_hero3_list_cell", "UI_heroFormation_hero_union", "UI_heroFormation_unionPop", "UI_heroFormation_unionItem",
@@ -691,6 +693,491 @@ def verify_widget_return(archive):
     """)
 
 
+def verify_hero_branches(sources, layouts):
+    """Exercise the APK's hero branches in an isolated VM, with no mutation bridge."""
+    vm = LuaRuntime()
+    vm.globals().layouts = vm.table_from({name: vm.table_from(dict(keys.items())) for name, keys in layouts.items()})
+    for name, source in sources.items():
+        vm.execute(f'package.preload["scripts/{name}"] = assert(loadstring(...))', source)
+    # Reuse the shared widget factory, rich text and layout lookup. Leave the
+    # other suites' state, controllers, clock and request history untouched.
+    suite = Path(__file__).with_suffix(".lua").read_text(encoding="utf-8")
+    widget = suite[:suite.index("local nativeRow=data.row")]
+    layout_end = suite.index("\nend\n", suite.index("local function layout(name)")) + len("\nend\n")
+    ui = suite[suite.index("g = {soundConst ="):layout_end]
+    vm.execute(widget + ui + r"""
+    local strings=require("scripts/vi_VN")
+    local clock,pending=200
+    os.time=function() return clock end
+    TOUCH_EVENT_BEGAN,TOUCH_EVENT_ENDED,CHECKBOX_STATE_EVENT_SELECTED=0,2,0
+    CCPoint,ImageView,Button=ccp,Layout,Layout
+    CCDirector={sharedDirector=function() return {getScheduler=function()
+        return {getTimeScale=function() return 2 end} end} end}
+    CCArray={create=function() return {addObject=table.insert} end}
+    CCSequence.create=function() return function() end end
+    CCFadeTo={create=function() return function() end end}
+    CCArmature={create=function(_,key)
+        local node=widget()
+        function node:getAnimation() return {play=function(_,name) assert(name==key) end} end
+        return node
+    end}
+    local baseLayout=layout
+    layout=function(name)
+        local view=baseLayout(name)
+        local get=view.getUIByName
+        function view:getUIByName(key)
+            local w=get(self,key)
+            function w:addEventListenerCheckBox(cb) self.check=cb end
+            function w:setTitleOffsetY(y) self.offset=y end
+            return w
+        end
+        return view
+    end
+    local bag={revision="42",fragments={{kind="hero",templateId=50001,targetId=501,required=10,quantity="4"}}}
+    local campaign
+    local host={loading={busy=function() return false end},armature=function() end,playEffect=function() end,
+        log=function(why) error(why) end,
+        request=function(name,_,sig,done)
+            assert(name=="beginAssetsRead" and sig=="()Z" and not pending,name)
+            requests[#requests+1]=name
+            pending=done
+        end,
+        bridge=function(name)
+            if name=="ownedAssets" then return bag end
+            assert(name=="campaignProgress",name)
+            return campaign
+        end}
+    local function finish()
+        local done=assert(pending)
+        pending=nil
+        done("ok")
+    end
+    local function notify(_,text) notices[#notices+1]=text end
+    local function active() return true end
+    local profile={level=10,execution_server_time=1000,execution_observed_at=clock}
+    local parent=layout("UI_Bag_heroPanel")
+    data.row=function(_,kind,id)
+        if kind=="item_soul" and id==50001 then
+            return {name="Shard",composit_hero_id="501",quality="5",small_pic="hero/test",
+                strongh_link="101|102|103|104",strongh_link_normal="101|102|103",hero_refinery_reward="15|0|5"}
+        elseif kind=="hero" and id==501 then return {country="1",frag_count="10"}
+        elseif kind=="current_config" then return {sell_item_limit="2"}
+        elseif kind=="function_node" then return {require_lv=id==49 and "10" or "99"}
+        elseif kind=="hero_aura" and (id==1 or id==2) then
+            return {id=id,name="Aura "..id,des="Bonus",condition_ids="501|602",condition_num=tostring(id)}
+        end
+        error(kind.."/"..tostring(id))
+    end
+    do
+        local vi=strings.heroSweep
+        local open,back,shown=require("scripts/hero_fragment_sweep")(host,parent,layout,active,notify,profile)
+        open(); finish()
+        local panel=opened.UI_Bag_fragment_sweep_panel
+        panel.events.Button_sweep()
+        assert(notices[#notices]==vi.need and not opened.UI_Bag_fragment_sweep_confirm)
+        local cell=opened.UI_Bag_fragment_sweep_cell
+        cell.events.Panel_36()
+        local function change(box,on)
+            box:setSelectedState(on)
+            box.check(box,on and CHECKBOX_STATE_EVENT_SELECTED or 1)
+        end
+        local function confirm()
+            panel.events.Button_sweep()
+            local view=assert(opened.UI_Bag_fragment_sweep_confirm)
+            assert(not view.root.removed and view.widgets.Label_saoDang.text==vi.confirm.title)
+            return view,view.widgets
+        end
+        local dialog,w=confirm()
+        assert(w.Label_number2.text==vi.confirm.unknown)
+        dialog.events.Button_confirm()
+        assert(notices[#notices]==vi.confirm.missing)
+        change(w.CheckBox_open1,true); change(w.CheckBox_open2,true)
+        cell.events.Panel_36()
+        assert(panel.widgets.Label_num.text=="1")
+        assert(back() and dialog.root.removed and not panel.root.removed)
+        change(w.CheckBox_open1,false)
+        local stages={{id=101,stars=3,open=true,limit=10,remaining=3},{id=102,stars=2,open=true,limit=10,remaining=10},
+            {id=103,open=false},{id=104,open=true,stars=3,limit=4,remaining=2}}
+        campaign={status="ok",revision="42",configRevision="test",level=10,serverTime=1000,
+            attemptsValidUntil=1200,chapters={{stages=stages}}}
+        dialog,w=confirm()
+        assert(w.CheckBox_open1.selected and w.CheckBox_open2.selected and not w.CheckBox_open3.selected)
+        assert(w.Label_number2.text=="3/10")
+        change(w.CheckBox_open3,true)
+        assert(w.Label_number2.text=="5/14")
+        dialog.events.Button_confirm()
+        assert(notices[#notices]==vi.unavailable)
+        change(w.CheckBox_open3,false)
+        stages[1].remaining=0
+        dialog.events.Button_confirm()
+        assert(notices[#notices]==vi.confirm.insufficient)
+        campaign.revision="43"
+        dialog.events.Button_confirm()
+        assert(w.Label_number2.text==vi.confirm.unknown)
+        campaign.revision,clock="42",400
+        dialog.events.Button_confirm()
+        assert(w.Label_number2.text==vi.confirm.unknown)
+        dialog.events.Button_cancel()
+        assert(dialog.root.removed and not panel.root.removed)
+        dialog=confirm(); dialog.root.click(dialog.root,TOUCH_EVENT_ENDED)
+        assert(dialog.root.removed)
+        dialog=confirm()
+        assert(back(true) and not shown() and dialog.root.removed and panel.root.removed)
+        dialog.events.Button_confirm()
+        assert(#requests==1 and not pending)
+    end
+    do
+        local main={id="1",slot=1,templateId=501,prototypeId=500}
+        local partner={id="2",slot=2,templateId=702,prototypeId=602}
+        local function aura(formation,owned)
+            local list=widget()
+            require("scripts/hero_info")(list,layout,main,{aura_id="1|2"},owned,{formationHeroes=formation})
+            assert(#list.children==1)
+            local view=list.children[1].widgets
+            assert(view.Label_title.text==strings.heroInfo.auraTitle and not view.Image_title.visible)
+            local nodes=view.Panel_container.children
+            assert(#nodes==4 and nodes[1].text=="Aura 1" and nodes[3].text=="Aura 2")
+            return nodes[1].color[1],nodes[3].color[1]
+        end
+        local a,b=aura({main},true)
+        assert(a==0x52 and b==0xec)
+        a,b=aura({main,partner},true)
+        assert(a==0x52 and b==0x52)
+        a,b=aura({main,partner},false)
+        assert(a==0xec and b==0xec)
+        a,b=aura({main,main},true)
+        assert(a==0xec and b==0xec)
+    end
+    do
+        local revision=require("scripts/content_manifest").unlockRevision
+        local function unlock(allowed)
+            profile.levelUnlocks={level=profile.level,revision=revision,open=allowed and {49} or {}}
+        end
+        local open,back,shown=require("scripts/hero_recycle")(host,parent,layout,active,notify,profile,
+            {recover_ten_limit_lv="11"},{heroes={}},"")
+        unlock(false); open()
+        assert(not shown() and notices[#notices]==strings.heroRecycle.missing)
+        unlock(true); open()
+        assert(shown() and opened.UI_Decompose_Slot5)
+        local sell=opened.UI_Decompose_RefineryPanel.events.Button_sell
+        sell(); sell()
+        assert(pending and #requests==2 and back() and shown())
+        finish()
+        assert(not opened.UI_Bag_fragmentSellPanel)
+        sell(); finish()
+        local sale=assert(opened.UI_Bag_fragmentSellPanel)
+        sale.events.Button_choose()
+        assert(back() and opened.UI_Bag_ChoosePanel.root.removed and not sale.root.removed)
+        opened.UI_Bag_SellCell.events.Panel_36()
+        sale.events.Button_sell()
+        assert(back() and opened.UI_current_buy.root.removed and not sale.root.removed)
+        assert(back() and sale.root.removed and shown())
+        sell(); finish()
+        unlock(false)
+        assert(back() and opened.UI_Bag_fragmentSellPanel.root.removed and shown())
+        sell()
+        assert(not pending and #requests==4 and back() and not shown() and not back())
+    end
+    do
+        -- Synthetic refine_menu rows distinguish group, close flag and node.
+        -- Each click is dispatched by the real RefineryCollectCell controller.
+        local source,ids,logger=data.row,data.ids,host.log
+        local options={
+            [1]={id="1",type="1",point="49",pic="one",target="1",ui_button="Button_first"},
+            [2]={id="2",type="1",point="99",pic="locked",target="2",ui_button="Button_locked"},
+            [4]={id="4",type="1",point="49",pic="pet",target="3",ui_button="Button_pet"},
+            [10]={id="10",type="2",point="49",pic="two",target="4",ui_button="Button_second"},
+            [20]={id="20",type="3",point="49",pic="three",target="5",ui_button="Button_third"}}
+        data.ids=function(db,name)
+            assert(db=="refine_menu" and name=="refine_menu")
+            return {1,2,4,10,20}
+        end
+        data.row=function(db,name,id)
+            if name=="refine_menu" then assert(db==name);return assert(options[id]) end
+            return source(db,name,id)
+        end
+        host.log=function(text) assert(text:match("quick menu entries [13]$"),text) end
+        local user={level=10,pet_close=true,levelUnlocks={level=10,open={49},
+            revision=require("scripts/content_manifest").unlockRevision}}
+        local selector=require("scripts/lobby_menu")(user)
+        local panel,choices=nil,0
+        local function show()
+            panel=require("scripts/hero_recycle_menu")(host,layout,parent.root,user,selector,{},
+                function() return panel~=nil end,notify,
+                function() panel.root:removeFromParentAndCleanup(true);panel=nil end,
+                function(tag,key)
+                    assert(not panel and tag==5 and key=="Button_third")
+                    choices=choices+1
+                end)
+            assert(panel.widgets.Image_bg_more.touch and not panel.widgets.Panel_1_2)
+            for i,name in ipairs({"one","two","three"}) do
+                local entries=panel.widgets["Panel_"..i.."_1"].children
+                assert(#entries==1 and not entries[1].widgets.Image_red.visible)
+                assert(entries[1].widgets.Button_1.path=="jsonUI/uiSource/refinery/"..name..".png")
+            end
+            return opened.UI_Decompose_more_cell.events.Button_1
+        end
+        local before=#requests
+        local click=show()
+        click();click()
+        assert(not panel and choices==1)
+        local removed=show()
+        click()
+        assert(panel and choices==1)
+        user.levelUnlocks.open={}
+        removed()
+        assert(not panel and choices==1 and notices[#notices]==strings.heroRecycle.missing)
+        user.levelUnlocks.open={49}
+        click=show()
+        panel.root.click(panel.root,TOUCH_EVENT_ENDED)
+        click()
+        assert(not panel and choices==1 and #requests==before and not pending)
+        -- Enter via the actual refinery, select the current hero tab and
+        -- check that Back pops the picker before the surrounding refinery.
+        data.ids=function(db,name) assert(db=="refine_menu" and db==name);return {1} end
+        options[1].ui_button="Button_hero"
+        local open,back,shown=require("scripts/hero_recycle")(host,parent,layout,active,notify,user,
+            {recover_ten_limit_lv="11"},{heroes={}},"")
+        open()
+        local more=opened.UI_Decompose_RefineryPanel.events.Button_more
+        local tabs=opened.UI_Decompose_MainPanel.widgets.ListView_choose
+        opened.UI_Decompose_ListCell.widgets.Button_hero:setVisible(true)
+        more()
+        local menu=opened.UI_Decompose_more
+        assert(not menu.root.removed and shown())
+        opened.UI_Decompose_more_cell.events.Button_1()
+        assert(menu.root.removed and tabs.percent==0 and shown())
+        more()
+        assert(back() and opened.UI_Decompose_more.root.removed and shown())
+        assert(back() and not shown() and #requests==before)
+        data.row,data.ids,host.log=source,ids,logger
+    end
+    do
+        -- Isolated routing fixtures only. No stock, prices or server calls.
+        CCSpriteFrameCache.sharedSpriteFrameCache=function() return {addSpriteFramesWithFile=function(_,p)
+            assert(p=="jsonUI/uiSourcePkg/shop.plist")
+        end} end
+        CCRectMake=function(...) return {...} end
+        local original,redirect,consume=data.row,false,"15"
+        local wares={"5|501|1","5|502|1","4|50001|2","4|10001|1","4|10001|1"}
+        local head=assert(next(require("scripts/hero_portraits")))
+        data.ids=function(db,kind)
+            assert(db=="shop" and kind=="soul_ware")
+            return {1,2,3,4,5}
+        end
+        data.row=function(db,kind,id)
+            if kind=="shop_config" and id==3 then
+                return {id="3",title_word="test",picture_id="5",if_refresh="1",consume_res_id=consume,
+                    shop_type=redirect and "2" or "1",function_node_id="31",talk="ok"}
+            elseif kind=="picture_offset" then return {id="5",pic_id="test",pic_offset="10|20"}
+            elseif kind=="current_config" then return {shop_shortcutBuy_vip="7",shop_shortcutBuy_lv="110",
+                shop_multi_refresh_level="100",shop_lower_limit="100",shop_default_num="500"}
+            elseif db=="shop" and kind=="soul_ware" then return {id=id,item_id_num=assert(wares[id])}
+            elseif kind=="hero" and (id==501 or id==502) then
+                return {id=id,name="Hero "..id,init_quality="4",head_pic=head,frag_count="10"}
+            elseif kind=="item_soul" and id==50001 then
+                return {id=id,name="Shard",quality="3",composit_hero_id="501",small_pic="hero/test"}
+            elseif kind=="item_normal" and id==10001 then
+                return {id=id,name="Item",quality="2",small_pic="item/test"}
+            end
+            return original(db,kind,id)
+        end
+        local expectedRosterGap=false
+        host.log=function(msg)
+            if expectedRosterGap and msg=="Shop catalogue gaps: 1" then return end
+            assert(not msg:match("^Hero shop:") and not msg:match("^Hero shop quick:")
+                and not msg:match("^Quick icon ") and not msg:match("^Shop catalogue"),msg)
+        end
+        local shop=require("scripts/hero_shop")(host,layout,profile,notify,function() return parent end)
+        local function level(lv,open)
+            profile.level=lv
+            profile.levelUnlocks={revision=require("scripts/content_manifest").unlockRevision,
+                level=lv,open=open and {31,49} or {49}}
+        end
+        level(98,true)
+        assert(not shop.open(3,active) and not shop.active())
+        level(99,false)
+        assert(not shop.open(3,active) and not shop.active())
+        level(99,true)
+        assert(not shop.open(8,active) and not shop.open(3,function() return false end))
+        assert(shop.open(3,active) and shop.active() and not shop.open(3,active))
+        local p=opened.UI_Shop_Panel
+        assert(not p.widgets.Button_five.visible and not p.widgets.Button_shortcutBuy.visible)
+        p.events.Button_shortcutBuy()
+        assert(not opened.UI_Shop_shortcutBuy_choose)
+        assert(p.widgets.Image_picture.rect[3]==90 and p.widgets.Image_picture.rect[4]==80)
+        assert(not p.widgets.Panel_refreshCost.visible and not p.widgets.Panel_free.visible)
+        local count=#requests
+        p.events.Button_refresh()
+        assert(notices[#notices]==strings.heroShop.unavailable and #requests==count)
+        p.events.Button_back()
+        assert(not shop.active() and p.root.removed and not parent.root.removed)
+        level(100,true)
+        profile.vip,profile.gold,profile.revision=7,720,"42"
+        parent.heroRoster={revision="42",heroes={{id="unit",slot=1,templateId=501,prototypeId=501,
+            attributes={ownerRevision="42"}}}}
+        local open,back,shown=require("scripts/hero_recycle")(host,parent,layout,active,notify,profile,
+            {recover_ten_limit_lv="101"},{heroes={}},"",shop)
+        open()
+        opened.UI_Decompose_RefineryPanel.events.Button_shop()
+        local w=opened.UI_Shop_Panel.widgets
+        assert(shown() and shop.active() and w.Button_five.visible and w.Button_shortcutBuy.visible)
+        local vi=assert(strings.heroShop.quickBuy)
+        local function press(node) node.click(node,TOUCH_EVENT_ENDED) end
+        local function quick()
+            opened.UI_Shop_Panel.events.Button_shortcutBuy()
+            local view=assert(opened.UI_Shop_shortcutBuy_choose)
+            local widgets=view.widgets
+            assert(not view.root.removed and widgets.Button_buy.text==strings.heroShop.quick)
+            assert(widgets.Label_des.text==vi.hint and widgets.Label_des1.text==vi.method)
+            for i=1,3 do
+                local title=assert(vi.tabs[i])
+                assert(title~="" and widgets["Button_tag"..i].text==title)
+            end
+            return view,widgets,view.events
+        end
+        local dialog,ui,actions=quick()
+        opened.UI_Shop_Panel.events.Button_shortcutBuy()
+        assert(opened.UI_Shop_shortcutBuy_choose==dialog)
+        assert(ui.Image_select1.visible and not ui.Image_selectBg2.visible and not ui.Image_selectBg2.touch)
+        assert(not ui.Image_bg3.visible and not ui.Button_add500.touch and ui.Label_resourceName.text==vi.soul)
+        assert(ui.Image_resourceIcon.portrait=="gameImage/priceIcon/herosoulicon_6.png")
+        actions.Button_buy(); assert(notices[#notices]==vi.need)
+        actions.Image_selectBg1(); actions.Button_buy(); assert(notices[#notices]==vi.payment)
+        actions.Image_selectBg3()
+        assert(ui.Image_bg3.visible and ui.Button_add500.touch and tonumber(ui.Label_costNum.text)==100)
+        actions.Button_add500(); assert(tonumber(ui.Label_costNum.text)==600)
+        actions.Button_add500(); assert(tonumber(ui.Label_costNum.text)==720)
+        actions.Button_reduce500(); actions.Button_reduce500(); assert(tonumber(ui.Label_costNum.text)==100)
+        actions.Image_selectBg3(); actions.Button_add500()
+        assert(not ui.Image_bg3.visible and not ui.Button_add500.touch and tonumber(ui.Label_costNum.text)==100)
+        actions.Image_selectBg1()
+        local function cells()
+            assert(#ui.ListView_show.children==1)
+            return ui.ListView_show.children[1].children
+        end
+        local first=cells()
+        assert(#first==2 and first[2].position.x==476 and first[1].widgets.Label_name.text=="Hero 501")
+        assert(first[1].children[1].visible and #first[1].widgets.Image_slot.children==1)
+        assert(first[1].widgets.Label_own.text==vi.unknown)
+        press(first[2]); press(ui.Button_tag2)
+        local fragment=cells()[1]
+        assert(fragment.widgets.Label_name.text=="Shard" and #fragment.widgets.Image_slot.children==1)
+        press(first[2]); assert(first[2].widgets.Image_select1.visible)
+        press(ui.Button_tag3)
+        assert(#cells()==1 and cells()[1].widgets.Label_name.text=="Item")
+        press(ui.Button_tag1)
+        local selected=cells()[1]
+        assert(selected.widgets.Label_name.text=="Hero 502" and selected.widgets.Image_select1.visible)
+        actions.Button_buy()
+        assert(notices[#notices]==vi.stock and #requests==count and not pending and profile.gold==720)
+        assert(shop.dismiss() and dialog.root.removed and shop.active() and not opened.UI_Shop_Panel.root.removed)
+        local before=#notices
+        press(selected); actions.Button_buy()
+        assert(selected.widgets.Image_select1.visible and #notices==before)
+        profile.gold=0
+        local previous=actions
+        dialog,ui,actions=quick()
+        previous.Button_buy()
+        assert(#notices==before)
+        assert(not cells()[1].widgets.Image_select1.visible)
+        actions.Image_selectBg3()
+        assert(notices[#notices]==vi.lower:format(100) and not ui.Image_bg3.visible)
+        press(dialog.root)
+        assert(dialog.root.removed and shop.active() and not pending and #requests==count)
+        assert(w.Image_select.visible)
+        opened.UI_Shop_Panel.events.Image_bgSelect()
+        assert(not w.Image_select.visible and shop.dismiss() and shown() and back() and not shop.active())
+        level(110,true)
+        profile.vip,consume=0,nil
+        assert(shop.open(3,active) and opened.UI_Shop_Panel.widgets.Button_shortcutBuy.visible)
+        dialog,ui,actions=quick()
+        actions.Button_buy()
+        assert(notices[#notices]==vi.missing and not ui.Image_select1.visible and not ui.Image_resourceIcon.visible)
+        assert(shop.dismiss(true) and not shop.active() and opened.UI_Shop_Panel.root.removed)
+        assert(#requests==count)
+        -- Contract fixture for /roster/materials. Owned includes deployed heroes
+        -- and lots, whereas held only counts currently consumable material.
+        local main={id="71",slot=1,templateId=501,prototypeId=501,isMain=true,level=20,evolveStep=0,
+            attributes={ownerRevision="42"}}
+        local roster={revision="42",heroes={main}}
+        local stock={heroId="71",templateId=501,revision="42",level=20,evolveStep=0,
+            heroes={["501"]={owned="1",held="0"}},
+            items={["50001"]={owned="7",held="4"},["10001"]={owned="9007199254740993",held="5"}}}
+        local bind=require("scripts/hero_shop_owned")
+        profile.uid,profile.utid="91",501
+        local hero={kind="heroes",id=501}
+        local lookup=bind(stock,profile,roster)
+        assert(lookup(hero)=="1" and lookup({kind="heroes",id=502})=="0")
+        assert(lookup({kind="fragments",id=50001})=="7/10")
+        assert(lookup({kind="items",id=10001})=="9007199254740993")
+        assert(lookup({kind="items",id=10002})=="0" and lookup({kind="items",id=100001})==nil)
+        assert(lookup({kind="fragments",id=50002})==nil)
+        profile.uid="92";assert(lookup(hero)==nil)
+        profile.uid,profile.revision="91","43"
+        assert(lookup(hero)==nil and bind(stock,profile,roster)(hero)==nil)
+        profile.revision="42"
+        for key,bad in pairs({heroId="72",templateId=502,level=19,evolveStep=1,revision="43"}) do
+            local good=stock[key]
+            stock[key]=bad
+            assert(bind(stock,profile,roster)(hero)==nil,key)
+            stock[key]=good
+        end
+        stock.items["50001"].held="8"
+        assert(bind(stock,profile,roster)(hero)==nil)
+        stock.items["50001"].held="4"
+        stock.heroes["501"].owned="2"
+        assert(bind(stock,profile,roster)(hero)==nil)
+        stock.heroes["501"].owned="1"
+        assert(bind(stock,profile,roster)(hero)=="1")
+        -- The only accepted bridge request on this path is a material read.
+        local reads,received=0,0
+        host.request=function(name,args,sig,done)
+            assert(name=="beginShopMaterialsRead" and args[1]==main.id and #args==1)
+            assert(sig=="(Ljava/lang/String;)Z" and not pending)
+            reads,pending=reads+1,done
+        end
+        host.bridge=function(name,args,sig)
+            assert(name=="shopMaterials" and #args==0 and sig=="()Ljava/lang/String;")
+            received=received+1
+            return stock
+        end
+        parent.heroRoster,consume=roster,"15"
+        assert(shop.open(3,active))
+        local buy=opened.UI_Shop_Panel.events.Button_shortcutBuy
+        buy();buy()
+        assert(reads==1 and received==0 and pending and opened.UI_Shop_shortcutBuy_choose==dialog)
+        finish()
+        dialog=opened.UI_Shop_shortcutBuy_choose
+        ui,actions=dialog.widgets,dialog.events
+        assert(received==1 and not dialog.root.removed and cells()[1].widgets.Label_own.text=="1")
+        assert(cells()[2].widgets.Label_own.text=="0")
+        press(ui.Button_tag2);assert(cells()[1].widgets.Label_own.text=="7/10")
+        press(ui.Button_tag3);assert(cells()[1].widgets.Label_own.text=="9007199254740993")
+        press(cells()[1]); actions.Button_buy()
+        assert(notices[#notices]==vi.stock and reads==1 and profile.gold==0 and not pending)
+        assert(shop.dismiss() and dialog.root.removed)
+        buy();profile.revision="43";finish()
+        assert(opened.UI_Shop_shortcutBuy_choose==dialog)
+        profile.revision="42"
+        buy();assert(shop.dismiss() and not shop.active());finish()
+        assert(opened.UI_Shop_shortcutBuy_choose==dialog and reads==3)
+        parent.heroRoster,expectedRosterGap=nil,true
+        assert(shop.open(3,active))
+        dialog,ui,actions=quick()
+        for i=1,3 do
+            if i>1 then press(ui["Button_tag"..i]) end
+            assert(cells()[1].widgets.Label_own.text==vi.unknown)
+        end
+        assert(reads==3 and not pending and shop.dismiss(true))
+        redirect=true
+        host.log=function(s) assert(s:find("redirect")) end
+        assert(not shop.open(3,active) and not shop.active())
+    end
+    """)
+    print("Hero adapters: sweep, aura, refinery menu, recycle sale, shop gates, quick selection, owned counts, limits and back passed (synthetic LuaJIT widgets)")
+
+
 def verify(apk, assets, skill_fixture=None):
     verify_stage_quotes(assets)
     verify_box_callbacks(assets)
@@ -731,6 +1218,7 @@ def verify(apk, assets, skill_fixture=None):
                          "database/equip_lv_up.db","jsonUI/uiSourcePkg/UI_cuplicate.plist",
                          "jsonUI/uiSourcePkg/UI_cuplicate.pvr.ccz",
                          "database/affix.db", "database/hero_interface.db", "database/herogift.db", "database/hero_union.db",
+                         "database/hero_aura.db", "jsonUI/publicSource/word/public_word_aura.png",
                          "jsonUI/publicSource/big/public_big_dengjilibao.pvr.ccz",
                          "jsonUI/uiSourcePkg/UI_activity.plist", "jsonUI/uiSourcePkg/UI_activity.pvr.ccz",
                          "gameImage/number/bigvip.plist", "gameImage/number/bigvip.pvr.ccz",
@@ -742,6 +1230,10 @@ def verify(apk, assets, skill_fixture=None):
             if not source.exists():
                 source = assets / "assets/res" / relative
             assert archive.read("assets/res/" + relative) == source.read_bytes(), relative
+        for relative in ("gameImage/priceIcon/herosoulicon_6.png", "gameImage/frame/item/item_fragment.png",
+                         "gameImage/icon/shop/shop_tips3.png"):
+            expected = (assets / "exported/res" / relative).read_bytes()
+            assert expected.startswith(b"\x89PNG\r\n\x1a\n") and archive.read("assets/res/" + relative) == expected, relative
         for relative in ("gameImage/priceIcon/coppericon.png", "gameImage/priceIcon/goldicon.png",
                          "gameImage/priceIcon/execution.png", "jsonUI/publicSource/main_button/activity_activity.png"):
             assert archive.read("assets/res/" + relative).startswith(b"\x89PNG\r\n\x1a\n"), relative
@@ -768,6 +1260,7 @@ def verify(apk, assets, skill_fixture=None):
         for dialog, script, keys in (
             ("UI_Shop_Buy", "profile_controls", {"Button_cancel":"quxiao","Button_confirm":"queding"}),
             ("UI_Bag_ItemChoose", "item_choice", {"Button_confirm":"queding"}),
+            ("UI_Bag_fragment_sweep_confirm", "hero_fragment_sweep", {"Button_cancel":"quxiao","Button_confirm":"queding"}),
         ):
             root = json.loads((assets / f"exported/ui_layouts/jsonUI/{dialog}.pb.json").read_bytes())["widgetTree"]
             buttons, pending = {}, [root]
@@ -789,7 +1282,8 @@ def verify(apk, assets, skill_fixture=None):
                      "owned_assets", "feature_catalog_export", "version", "growth_rewards", "hud_status", "recruitment",
                      "game/dbReader/LevelUpExpReader", "hero_star", "hero_evaluate", "hero_recycle", "hero_fragment_sweep", "hero_evolution", "hero_attributes", "hero_info", "equipment_detail",
                      "equipment_refinement", "material_guide", "campaign", "ui/UIEffectUtil"]
-        lua_files.extend(["campaign_map","campaign_info"])
+        lua_files.extend(["campaign_map","campaign_info","hero_shop","hero_shop_catalog","hero_shop_quick",
+                          "hero_shop_owned","hero_recycle_menu","resource_bar"])
         backgrounds = sorted((assets / "assets/res/gameImage/copyBg").glob("*.jpg"))
         assert backgrounds
         for jpg in backgrounds:
@@ -807,15 +1301,15 @@ def verify(apk, assets, skill_fixture=None):
                 source = effect.with_suffix(ext)
                 assert archive.read(source.relative_to(assets).as_posix()) == source.read_bytes(), source.name
         print("Campaign scene effect triplets:", len(effects), "byte-matched")
-        for db in ("mission","achievement","main_pop","link_config", "copy", "copy_small", "heroLegend", "shop", "background", "picture_offset","raffle"):
+        for db in ("mission","achievement","main_pop","link_config", "copy", "copy_small", "heroLegend", "shop", "background", "picture_offset","raffle","refine_menu"):
             path = f"res/database/{db}.db"
             original = assets / "exported" / path
             if not original.is_file():
                 original = assets / "assets" / path
             assert archive.read("assets/" + path) == original.read_bytes(), path
         guide_icons = [p for p in entries if p.startswith(("assets/res/gameImage/icon/lead/",
-            "assets/res/gameImage/icon/shop/", "assets/res/gameImage/icon/heroLegend/"))]
-        assert guide_icons
+            "assets/res/gameImage/icon/shop/", "assets/res/gameImage/icon/achieve/", "assets/res/gameImage/icon/heroLegend/"))]
+        assert "assets/res/gameImage/icon/achieve/qiandilaixi.png" in guide_icons
         for icon in guide_icons:
             assert archive.read(icon) == (assets / "exported" / icon[len("assets/"):]).read_bytes()
         lua_files.extend(["content_manifest","content_assets","hero_models","hero_visuals","town_formation","hero_visibility","fashion_view","fashion_strength","bright_book","introduction"])
@@ -887,6 +1381,18 @@ def verify(apk, assets, skill_fixture=None):
         sources = {name: archive.read(f"assets/scripts/{name}.lua").decode("utf-8") for name in lua_files}
         entry_script = archive.read("assets/scripts/entry.lua").decode("utf-8")
         modules = runtime.execute(sources["controllers/index"])
+        for key in ("game.modules.bag.bagSoul.sweep.BagSoulFragmentSweepConfirmPanel",
+                    "game.modules.decompose.DecomposeProxy",
+                    "game.modules.decompose.refinery.RefineryCollectPanel",
+                    "game.modules.decompose.refinery.RefineryCollectCell",
+                    "game.modules.heroFormation.component.attr.AttrItemAura",
+                    "game.modules.shop.BaseShopView", "game.modules.shop.soulShop.SoulShopView",
+                    "game.modules.shop.components.quick.ShopQuickPanel",
+                    "game.modules.shop.components.quick.ShopQuickChooseCell",
+                    "ui.PageNavigatorUI", "game.struct.itemIcon.FragmentItemIcon",
+                    "game.consts.IconTipTypeConst", "game.consts.ItemConsts", "game.consts.PriceTypeConst",
+                    "game.consts.ShopConst"):
+            assert modules[key] == key.rsplit(".", 1)[1], key
         for name, stem in modules.items():
             original = (assets / "assets/scripts" / (name.replace(".", "/") + ".lua")).read_text(encoding="utf-8-sig")
             assert sources["controllers/" + stem] == "return function(...)\n" + original + "\nend\n", name
@@ -900,6 +1406,7 @@ def verify(apk, assets, skill_fixture=None):
         for path in portraits:
             with archive.open("assets/res/" + path) as entry:
                 assert entry.read(8) == b"\x89PNG\r\n\x1a\n", path
+    verify_hero_branches(sources, layout_names)
     runtime.globals().layouts = runtime.table_from(layout_names)
     for name, source in sources.items():
         runtime.execute(f'package.preload["scripts/{name}"] = assert(loadstring(...))', source)

@@ -1,5 +1,29 @@
 -- The controller chooses the introduction ID. Only the bundled local table is read.
 local data=require("scripts/client_data")
+local function readPage(host,id)
+    local function invalid(reason)
+        local note="Local introduction "..id.." unavailable: "..reason
+        host.log(note)
+        error(note,0)
+    end
+    local ok,row=pcall(data.row,"common","introduction",id)
+    if not ok or type(row)~="table" then invalid("row") end
+    local count=tonumber(row.total_num)
+    if not count or count<1 or count~=math.floor(count) then invalid("total_num") end
+    row.total_num=count
+    local content=false
+    for i=1,count do
+        local field="introduction_"..i
+        local line=row[field]
+        if type(line)~="string" then invalid(field.." of "..count) end
+        -- IntroductionPanel measures every slot, including its 16 px spacing.
+        -- Preserve explicit blank strings in place. Never fill a missing key.
+        if line:find("%S") then content=true end
+    end
+    if not content then invalid("no text in "..count.." slots") end
+    return row
+end
+
 return function(host,layout,parent,id,active,closed)
     local env={baseJsonUI={new=function(_,name) return layout(name) end},
         util={addLabelStrokeHex=function(node,hex,size)
@@ -7,12 +31,7 @@ return function(host,layout,parent,id,active,closed)
                 tonumber(hex:sub(3,4),16),tonumber(hex:sub(5,6),16)),size)
         end},databaseManager={introductionReader={getRowById=function(_,key)
             assert(key==id)
-            local row=data.row("common","introduction",id)
-            row.total_num=assert(tonumber(row.total_num))
-            assert(row.total_num>0 and row.total_num==math.floor(row.total_num))
-            for i=1,row.total_num do
-                assert((row["introduction_"..i] or "")~="")
-            end
+            local row=readPage(host,id)
             -- Two untranslated lines in the 4199 Vietnamese table. Avoid
             -- replacing different rules if a future catalog revises this page.
             if id==92 then

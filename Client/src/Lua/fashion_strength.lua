@@ -25,38 +25,6 @@ local function material(id)
     return {quality=assert(tonumber(row.quality)),name=assert(row.name),path=path}
 end
 
-local function resources(env,modules,root,profile,q,item)
-    -- Reuse the original combined bar geometry and resource cells. No payment
-    -- links or simulated balances. At cap there is no next material quote.
-    local combine=modules("ResourcesFreeCombineUI")
-    local bar=setmetatable({_container=Layout:create()},{__index=combine})
-    local values={{profile.copper,"gameImage/priceIcon/coppericon.png"},{profile.gold,"gameImage/priceIcon/goldicon.png"}}
-    if item then table.insert(values,1,{q.held,item.path}) end
-    function bar:_createCell()
-        local cell=setmetatable({},{__index=modules("ResourcesCell")})
-        function cell:addChild(layout) self.root=layout.root end
-        function cell:resetData(pair)
-            self._imgPuls:setVisible(false)
-            self._bgImg:setTouchEnabled(false)
-            self._numLbl:setText(tostring(pair[1]))
-            local icon=ImageView:create()
-            icon:loadTexture(pair[2])
-            icon:setScale(self._iconContainer:getSize().height/math.max(1,icon:getSize().height))
-            self._iconContainer:addChild(icon)
-        end
-        cell:ctor()
-        function cell:getSize() return self.root:getSize() end
-        function cell:setPositionX(x) self.root:setPositionX(x) end
-        function cell:setPositionY(y) self.root:setPositionY(y) end
-        self._container:addChild(cell.root)
-        return cell
-    end
-    function bar:setPosition(pos) self._container:setPosition(pos) end
-    env.config.fixSize=root:getSize()
-    bar:regInfo(values)
-    root:addChild(bar._container)
-end
-
 function strength.open(host,layout,modules,env,user,reader,profile,q,active,close,submit,message)
     local id,level=q.fashionId,user.dress_info[q.fashionId]
     local raw=data.row("fashion","fashion",id)
@@ -103,7 +71,11 @@ function strength.open(host,layout,modules,env,user,reader,profile,q,active,clos
     view.image_itemBg:setVisible(ids~=nil)
     view.label_max:setVisible(not ids)
     view:update()
-    resources(env,modules,panel.root,profile,q,item)
+    -- A capped outfit has no next material quote.
+    local balances={{profile.copper,"gameImage/priceIcon/coppericon.png"},
+        {profile.gold,"gameImage/priceIcon/goldicon.png"}}
+    if item then table.insert(balances,1,{q.held,item.path}) end
+    require("scripts/resource_bar")(env,modules,panel.root,balances)
     function view:close() if active(panel) then close(panel) end end
     function view:onButtonStrengthAuto()
         if active(panel) then message("Chưa xác minh chi phí cường hóa tự động. Chưa trừ đồ.") end

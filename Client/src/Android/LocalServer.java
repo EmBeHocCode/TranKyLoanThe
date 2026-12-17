@@ -36,6 +36,7 @@ final class LocalServer {
     private String assets;
     private String level;
     private String evolution;
+    private String shopMaterials;
     private static final String FASHION_STRENGTH=PROFILE+"/fashion/strength";
     private String fashionCost;
     private String reinforcement;
@@ -203,6 +204,26 @@ final class LocalServer {
         return begin(() -> mutate(session,REINFORCEMENT,new JSONObject()
             .put("equipmentId",Long.parseLong(item)).put("equipmentRevision",Long.parseLong(itemRevision))
             .put("mode",mode).put("revision",Long.parseLong(revision)).put("configRevision",config)));
+    }
+
+    synchronized String shopMaterials() { return shopMaterials; }
+
+    synchronized boolean readShopMaterials(String hero) {
+        String session=bearer, owner=profile;
+        if (session==null || owner==null || hero==null || !hero.matches("[1-9][0-9]{0,18}")) return false;
+        final long id;
+        try { id=Long.parseLong(hero); }
+        catch (NumberFormatException badId) { return false; }
+        return begin(() -> {
+            JSONObject stock=request("GET",ROSTER+"/materials?heroId="+id,session,null);
+            JSONObject snapshot=new JSONObject(owner);
+            if (!hero.equals(stock.getString("heroId")) ||
+                    !snapshot.getString("revision").equals(stock.getString("revision")))
+                throw new RequestFailure("stale_profile");
+            Result result=new Result("ok",null,null);
+            result.shopMaterials=stock.toString();
+            return result;
+        });
     }
 
     synchronized boolean readEvolution(String hero) {
@@ -630,6 +651,7 @@ final class LocalServer {
     private boolean begin(Work action) {
         if (pending != null) return false;
         recruitment=null;
+        shopMaterials=null;
         pending = worker.submit(() -> {
             try {
                 return action.run();
@@ -675,6 +697,7 @@ final class LocalServer {
             if (result.campaign != null) campaign = result.campaign;
             fashionCost=result.fashionCost;
             recruitment=result.recruitment;
+            shopMaterials=result.shopMaterials;
             if (result.evolution != null) evolution = result.evolution;
             if (result.reinforcement != null) reinforcement = result.reinforcement;
             if (result.refinement != null) refinement = result.refinement;
@@ -705,6 +728,7 @@ final class LocalServer {
         refinement = null;
         if (pending != null) pending.cancel(true);
         recruitment=null;
+        shopMaterials=null;
         fashionCost=null;
         pending = null;
         if (ending != null) {
@@ -829,6 +853,7 @@ final class LocalServer {
         String campaign;
         String recruitment;
         String evolution;
+        String shopMaterials;
         String fashionCost;
         String reinforcement;
         String refinement;

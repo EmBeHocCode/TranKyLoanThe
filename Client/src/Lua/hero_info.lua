@@ -115,6 +115,40 @@ local function union(_,id)
         des_name=nonempty(row.des_name),arrange_piority=tonumber(row.arrange_piority)}
 end
 
+-- HeroFormationData.updateUnionMap indexes both HTID and prototype, but only
+-- for the deployed lineup. These colours describe the snapshot, not a grant
+-- of the separate team attributes calculated by HeroAttrInfo.
+local function activeAuras(hero,formation,ids,rows)
+    if type(formation)~="table" or type(hero.slot)~="number" then return end
+    local deployed,slots={},{}
+    for _,entry in pairs(formation) do
+        local slot=entry.slot
+        if type(slot)~="number" or slot<1 or slot>6 or slot%1~=0 or slots[slot] then return end
+        local tid=entry.templateId
+        if type(tid)~="number" then return end
+        local prototype=entry.prototypeId or entry.prototype
+        if not prototype then prototype=tonumber(data.row("hero","hero",tid).prototype) end
+        if type(prototype)~="number" or prototype<=0 then return end
+        slots[slot]=entry
+        deployed[tid],deployed[prototype]=true,true
+    end
+    local owner=slots[hero.slot]
+    if not owner or not hero.id or owner.id~=hero.id or owner.templateId~=hero.templateId then return end
+    -- HeroInfo.getAuraInfo compares each condition in the original order.
+    local active={}
+    for _,id in ipairs(ids) do
+        local row=rows[id]
+        local threshold=tonumber(row.condition_num)
+        if not threshold or threshold<1 or threshold%1~=0 then return end
+        local count=0
+        for _,tid in ipairs(numbers(row.condition_ids)) do
+            if deployed[tid] then count=count+1 end
+            if count>=threshold then active[#active+1]=id; break end
+        end
+    end
+    return active
+end
+
 local function treasure(_,id)
     local kind=id>100000 and id<=180000 and "item_arm" or id>180000 and id<=200000 and "item_treasure"
         or id>300000 and id<=400000 and "item_jewel"
@@ -148,7 +182,7 @@ return function(list,layout,hero,row,owned,guide)
         local item=setmetatable({},{__index=base})
         function item:addChild(panel) self.root=panel.root end
         function item:setSize(size) self.root:setSize(size) end
-        if name=="Gift" or name=="Union" then
+        if name=="Gift" or name=="Union" or name=="Aura" then
             function item:_creatLabelName(color,text)
                 local label=base._creatLabelName(self,color,text)
                 local width=label:getVirtualRenderer():getContentSize().width
@@ -161,7 +195,8 @@ return function(list,layout,hero,row,owned,guide)
         item.titlePanel:setTouchEnabled(false)
         item._container:setTouchEnabled(false)
         local title=item.panel:getUIByName("Label_title")
-        title:setText(name=="Skill" and vi.baseSkillTitle or lang("hero_attr_title_"..name:lower()))
+        title:setText(name=="Skill" and vi.baseSkillTitle or name=="Aura" and vi.auraTitle
+            or lang("hero_attr_title_"..name:lower()))
         title:setVisible(true)
         item.panel:getUIByName("Image_title"):setVisible(false)
         load(item)
@@ -216,6 +251,34 @@ return function(list,layout,hero,row,owned,guide)
             else item:setRecord(record) end
         end)
     end
+    local function aura()
+        if not nonempty(row.aura_id) then return end
+        section("Aura",function(item)
+            local ids,rows={},{}
+            for _,id in ipairs(numbers(row.aura_id)) do
+                local ok,entry=pcall(data.row,"hero_aura","hero_aura",id)
+                if ok and id>0 and tonumber(entry.id)==id and nonempty(entry.name) and nonempty(entry.des) then
+                    ids[#ids+1]=id
+                    rows[id]={name=entry.name,des=entry.des,des_name=nonempty(entry.des_name),
+                        condition_num=entry.condition_num,condition_ids=entry.condition_ids}
+                else
+                    print("Hero info "..hero.templateId.." unavailable aura "..id)
+                end
+            end
+            assert(#ids>0,"no readable aura")
+            env.databaseManager.heroAuraReader={getRowById=function(_,id) return assert(rows[id]) end}
+            local record={aura_id=ids}
+            local ok,active=pcall(activeAuras,hero,owned and guide and guide.formationHeroes,ids,rows)
+            if ok and active then
+                item:setHeroInfo({record=record,getAuraInfo=function() return active end})
+            else
+                item:setRecord(record)
+            end
+        end)
+    end
+    -- HeroAttrUIAdapter.setHtid inserts Aura before Gift. getClassList
+    -- appends it after the owned hero's progression talents instead.
+    if not owned then aura() end
     if row.gift_ids and (owned or row.gift_ids~="") then
         section("Gift",function(item)
             local gifts=groups(row.gift_ids)
@@ -223,6 +286,7 @@ return function(list,layout,hero,row,owned,guide)
             item:_initGift({gift_ids=gifts},owned and assert(tonumber(hero.evolve)) or 0)
         end)
     end
+    if owned then aura() end
     if row.birth~=nil then
         section("Des",function(item) item:_initDes({birth=nonempty(row.birth)}) end)
     end

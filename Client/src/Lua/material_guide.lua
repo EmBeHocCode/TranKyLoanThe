@@ -3,6 +3,44 @@
 local data=require("scripts/client_data")
 local controllers=require("scripts/controller")
 
+-- A link ID and a chapter ID can be equal. Keep diagnostics distinct, bounded,
+-- and free of arbitrary DB strings, paths returned by Cocos and player data.
+local iconReports,reportCount={},0
+local function reportIcon(host,node,status,key)
+    if not host.log or reportCount>=128 then return end
+    local id=node.linkType.."/"..node.id
+    if iconReports[id] then return end
+    iconReports[id]=true
+    reportCount=reportCount+1
+    host.log("Guide icon "..status.." "..id..(key and " "..key or ""))
+end
+
+local function guideIcon(host,node,widget,base,prefix)
+    local source=node.copyData or node.copyHeroLegendData
+    local key=source and source.copyInfo.stronghHead or node.linkDb.icon
+    if key==nil or key=="" then
+        reportIcon(host,node,"empty")
+    elseif type(key)~="string" or #key>96 or not key:match("^[%w_]+/[%w_.-]+$")
+        or key:find("..",1,true) or key:find("/.",1,true) then
+        reportIcon(host,node,"invalid")
+    else
+        -- BaseGuideCell.setIcon appends .png itself. Do not substitute a
+        -- similarly named activity icon when this exact file is absent.
+        local path=prefix..key..".png"
+        local resolved=CCFileUtils:sharedFileUtils():fullPathForFilename(path)
+        if not resolved or resolved=="" or resolved==path then
+            reportIcon(host,node,"missing",key)
+        elseif not pcall(base.setIcon,widget) then
+            reportIcon(host,node,"binding-failed",key)
+        else
+            -- A successful binding does not establish that the texture renders.
+            if not source then reportIcon(host,node,"bound",key) end
+            return
+        end
+    end
+    widget.img_icon:setVisible(false)
+end
+
 local function ids(raw)
     if not raw or raw=="" or raw=="0" then return {} end
     local values=data.fields(raw:gsub("|",","),",")
@@ -190,20 +228,12 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
             self.img_go:setVisible(false)
         end
         function obj:setIcon()
-            local source=node.copyData or node.copyHeroLegendData
-            local key=source and source.copyInfo.stronghHead or node.linkDb.icon
-            if type(key)=="string" and key:match("^[%w_]+/[%w_.-]+$") then
-                local path=env.resPathConst.Icon..key..".png"
-                if CCFileUtils:sharedFileUtils():fullPathForFilename(path)~=path then base.setIcon(self); return end
-            end
-            if type(key)=="string" and key:match("^[%w_/-]+$") then
-                host.log("Guide icon missing "..node.id.." "..key)
-            end
-            self.img_icon:setVisible(false)
+            guideIcon(host,node,self,base,env.resPathConst.Icon)
         end
         obj:ctor()
         if inline then root:setTouchEnabled(true); base.setTouch(obj,false) end
         if node.missing then
+            reportIcon(host,node,"unreadable-link")
             obj.lb_title:setText("Chưa đọc được nguồn #"..node.id)
             obj.lb_copyName:setText("")
             obj.img_icon:setVisible(false)

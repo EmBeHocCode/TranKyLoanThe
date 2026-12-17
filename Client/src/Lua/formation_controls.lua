@@ -363,7 +363,23 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             showGuide(route,args,args and sources[args.data])
         end}
         local readingTreasure=false
-        environment.awakeGuide={playEffectByID=host.playEffect,open=function(route,args,kind)
+        -- A template or a partial roster cannot establish an active aura.
+        local function deployedHeroes()
+            local revision=type(hero.attributes)=="table" and hero.attributes.ownerRevision
+            if type(revision)~="string" or not revision:match("^%d+$")
+                or (snapshot and snapshot.revision~=revision) then return end
+            local entries,seen={},{}
+            for _,entry in pairs(roster or heroes or {}) do
+                if type(entry.slot)=="number" then
+                    if type(entry.id)~="string" or seen[entry.id] or type(entry.attributes)~="table"
+                        or entry.attributes.ownerRevision~=revision then return end
+                    seen[entry.id]=true
+                    entries[#entries+1]=entry
+                end
+            end
+            if seen[hero.id] then return entries end
+        end
+        environment.awakeGuide={playEffectByID=host.playEffect,formationHeroes=deployedHeroes(),open=function(route,args,kind)
             local request=levelRequest
             local function visible()
                 return request==levelRequest and ((infoOnly and sourceGuide==panel)

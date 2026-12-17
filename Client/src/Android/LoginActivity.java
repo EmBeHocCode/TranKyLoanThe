@@ -1,6 +1,8 @@
 package vn.trankyloan.the.offline.nativeui;
 
+import android.content.Intent;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.View;
 import java.io.IOException;
@@ -17,8 +19,19 @@ public final class LoginActivity extends Cocos2dxActivity {
     private static String apkPath;
     private static String catalogDirectory;
 
+    // Correlate task reuse and Cocos startup with logcat without recording
+    // intent extras, saved state contents or any player/session identifiers.
+    private void traceLifecycle(String event) {
+        Log.i("TranKyOffline", "DevLifecycle " + event
+            + " pid=" + android.os.Process.myPid()
+            + " task=" + getTaskId() + " instance=" + System.identityHashCode(this)
+            + " elapsedMs=" + SystemClock.elapsedRealtime()
+            + " finishing=" + isFinishing() + " changingConfig=" + isChangingConfigurations());
+    }
+
     @Override
     protected void onCreate(Bundle state) {
+        traceLifecycle("create restored=" + (state != null));
         apkPath = getPackageCodePath();
         java.io.File external = getExternalFilesDir(null);
         if (external != null) catalogDirectory = external.getAbsolutePath() + "/";
@@ -30,6 +43,30 @@ public final class LoginActivity extends Cocos2dxActivity {
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
             | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
             | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+
+    @Override
+    public void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        traceLifecycle("newIntent");
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        traceLifecycle("resume");
+    }
+
+    @Override
+    public void onPause() {
+        traceLifecycle("pause");
+        super.onPause();
+    }
+
+    @Override
+    public void onDestroy() {
+        traceLifecycle("destroy");
+        super.onDestroy();
     }
 
     public static void log(String message) {
@@ -57,6 +94,9 @@ public final class LoginActivity extends Cocos2dxActivity {
     public static boolean beginReinforce(String item, String itemRevision, String mode, String revision, String config) {
         return server.reinforce(item,itemRevision,mode,revision,config);
     }
+    public static boolean beginShopMaterialsRead(String hero) { return server.readShopMaterials(hero); }
+    public static String shopMaterials() { return server.shopMaterials(); }
+
     public static boolean beginEvolutionRead(String hero) { return server.readEvolution(hero); }
     public static String evolutionQuote() { return server.evolutionResult(); }
     public static boolean beginEvolveHero(String hero, int rule, String revision, String config) {

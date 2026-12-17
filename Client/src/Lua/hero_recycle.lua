@@ -33,12 +33,17 @@ local function candidates(roster,profile,avatarPath)
     return rows
 end
 
-return function(host,parent,layout,active,notify,profile,config,roster,avatarPath)
+return function(host,parent,layout,active,notify,profile,config,roster,avatarPath,heroShop)
     local panel,picker
     local selector=require("scripts/lobby_menu")(profile)
     local function message(text) notify(vi.title,text) end
     local function dismiss()
-        if picker then
+        if panel and panel.dismissSale then
+            -- Back dismisses one layer (filter/confirmation, then preview).
+            -- Tab changes retire the parent first. Force disposal in that
+            -- case because the sale modal rejects inactive callbacks.
+            panel.dismissSale(not panel.saleActive())
+        elseif picker then
             picker.root:removeFromParentAndCleanup(true)
             picker=nil
         elseif panel then
@@ -56,7 +61,30 @@ return function(host,parent,layout,active,notify,profile,config,roster,avatarPat
     end
     local function render(count)
         local root=layout("UI_Decompose_MainPanel")
-        local function current() return active() and panel==root and not picker end
+        local function present() return active() and panel==root and not picker end
+        local function current() return present() and not root.dismissSale end
+        local function sellFragments()
+            if not current() then return end
+            selector.refresh()
+            local allowed,required=selector.gate(49)
+            if allowed~=true then
+                message(allowed==false and string.format(vi.locked,required) or vi.missing)
+                return
+            end
+            local level,unlocks=profile.level,profile.levelUnlocks
+            root.saleActive=function()
+                if not present() then return false end
+                if level~=profile.level or unlocks~=profile.levelUnlocks then
+                    level,unlocks=profile.level,profile.levelUnlocks
+                    selector.refresh()
+                    allowed=selector.gate(49)
+                end
+                return allowed==true
+            end
+            -- Mount the existing read-only fragment flow above this panel.
+            -- Its pending read owns root.dismissSale until cancelled or closed.
+            require("scripts/item_sales").openFragments(host,root,layout,root.saleActive,notify)
+        end
         local function blocked() if current() then message(vi.blocked) end end
         local env=setmetatable({
             mainData={userdata=profile,openSwitchData={isAlreadyOpen=function(_,id)
@@ -80,8 +108,7 @@ return function(host,parent,layout,active,notify,profile,config,roster,avatarPat
         root:getUIByName("Image_word"):loadTexture("jsonUI/publicSource/word/public_word_wujianghuishou.png")
         env.richTextConst=modules("RichTextConst")
         env.richTextUtil=modules("RichTextUtil")
-        local tip=main.createTipText({},lang("decompose_refinery_hero_tip"),lang("decompose_refinery_soul"),
-            lang("decompose_tip_note").." ",lang("decompose_tip_res"))
+        local tip=main.createTipText({},unpack(vi.tip))
         root:getUIByName("Panel_des"):addChild(tip)
         local cell=setmetatable({_callBack=blocked},{__index=modules("DecomposeButtonsCell")})
         function cell:addChild(widget) self.root=widget.root end
@@ -155,8 +182,33 @@ return function(host,parent,layout,active,notify,profile,config,roster,avatarPat
             root.root:addChild(view.root,100)
             picker=view
         end
+        local function quickMenu()
+            if not current() then return end
+            guarded(function()
+                local view
+                local function visible() return panel==root and active() and view~=nil and picker==view end
+                local function closeMenu() if visible() then dismiss() end end
+                local function choose(tag,name)
+                    if not current() then return end
+                    if tag==heroTag and name=="Button_hero" and cell.bt_refinery_hero:isVisible() then
+                        root:getUIByName("ListView_choose"):jumpToPercentHorizontal(0)
+                        cell.tabButtons:setDefaultSelect(cell.bt_refinery_hero)
+                    else blocked() end
+                end
+                view=require("scripts/hero_recycle_menu")(host,layout,root.root,profile,selector,config,
+                    visible,notify,closeMenu,choose)
+                picker=view
+            end)
+        end
         local state=setmetatable({currentSelectedButton=heroTag,autoHandler=blocked,refinery=blocked,
-            oneBtnRefinery=blocked,goShop=blocked,sell=blocked,goMore=blocked},{__index=modules("RefineryItemPanel")})
+            oneBtnRefinery=blocked,sell=sellFragments,goMore=quickMenu},{__index=modules("RefineryItemPanel")})
+        if heroShop then
+            env.shopConst=modules("ShopConst")
+            env.shopManager={openShopById=function(_,id)
+                if current() and heroShop.accepts(id) then return heroShop.open(id,current) end
+                blocked()
+            end}
+        else state.goShop=blocked end
         function state:addChild(widget) self.root=widget.root end
         function state:setSize(size) self.root:setSize(size) end
         host.armature("decompose/baowuhecheng_languang_1")

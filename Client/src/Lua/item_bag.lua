@@ -140,6 +140,9 @@ local function emptySources(host,layout,view,info,valid,notify,session,heroFragm
     local function follow(link)
         if not check(link.function_node) then return end
         if link.link_type==kind.LINK_SHOP then
+            if heroFragments and session.heroShop and session.heroShop.accepts(link.link_id[1]) then
+                return session.heroShop.open(link.link_id[1],valid)
+            end
             local shop=data.row("shop","shop_config",link.link_id[1])
             if check(shop.function_node_id) then explain(vi.shop:format(link.name)) end
             return
@@ -685,8 +688,8 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
     state:_startMotion()
 end
 
-return function(host, open, layout, close, notify, unsupported, config, assets, active, sync,profile,jump,gate,entries)
-    local session={jump=jump,gate=gate,entries=entries}
+return function(host, open, layout, close, notify, unsupported, config, assets, active, sync,profile,jump,gate,entries,heroShop)
+    local session={jump=jump,gate=gate,entries=entries,heroShop=heroShop}
     -- BaseBagPanel.emptyStatus uses the selected bag tag for both the
     -- description and navigation links, including the hero fragments tab.
     function session.emptyBag(panel,tag,visible)

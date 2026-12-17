@@ -552,6 +552,58 @@ local function project(folder)
     assert(os.rename(target .. ".tmp",target))
 end
 
+-- ShopManager.openShopById(SHOP_TYPE_SOUL) and BaseShopView._initTitle.
+-- Keep this optional observation separate from the shop 8 pricing projection.
+-- No wares or live store state are inferred from the static presentation.
+local function heroShop(data)
+    local result={tables={},missing={}}
+    local function missing(key) result.missing[#result.missing+1]=key end
+    local function read(db,name,key,fields)
+        local ok,row=pcall(function()
+            local id=number(key)
+            local raw=data.row(db,name,id)
+            assert(tonumber(raw.id)==id)
+            local out={id=id}
+            for field in fields:gmatch("%S+") do
+                local value=raw[field]
+                if value and value~="" then
+                    assert(type(value)=="string" and #value<=2048)
+                    out[field]=value
+                end
+            end
+            return out
+        end)
+        if not ok then missing(name); return end
+        result.tables[name]={row}
+        return row
+    end
+    local shop=read("shop","shop_config",3,"shop_type shop_link_target_id function_node_id title_word talk "..
+        "picture_id sound_id if_refresh if_auto_refresh refresh_time freeNum_upper_limit consume_res_id")
+    if shop then
+        if not shop.title_word then missing("shop_config/3/title_word") end
+        if shop.function_node_id and shop.function_node_id~="156" then
+            read("function_node","function_node",shop.function_node_id,
+                "require_lv require_strongh_id require_mission_id vip is_open")
+        end
+        local pic=read("picture_offset","picture_offset",shop.picture_id,"pic_id pic_offset pic_flip scale centre_offset")
+        if pic and (not pic.pic_id or not pic.pic_offset) then missing("picture_offset/fields") end
+    end
+    read("current_config","current_config",1,
+        "copy_interval shop_multi_refresh_level shop_shortcutBuy_vip shop_shortcutBuy_lv shop_lower_limit shop_default_num")
+    -- Preserve empty slots separately from absent columns in this help page.
+    local ok,page=pcall(data.row,"common","introduction",45)
+    local count=ok and type(page)=="table" and tonumber(page.total_num)
+    if count and count>0 and count<=100 and count%1==0 and tonumber(page.id)==45 then
+        local help={id=45,total_num=count}
+        for i=1,count do
+            local key="introduction_"..i
+            if type(page[key])=="string" then help[key]=page[key] else missing("introduction/45/"..key) end
+        end
+        result.tables.introduction={help}
+    else missing("introduction/45") end
+    return result
+end
+
 -- Local, explicit observation only. No path, SQL, or field names come from the request.
 local function appearance(folder)
     local request=io.open(folder.."appearance_catalog.request","rb")
@@ -650,6 +702,7 @@ local function appearance(folder)
         result.tables.gold_ware=items
     end)
     if not ok then table.insert(result.missing,"shop/8/execution") end
+    result.heroShop=heroShop(data)
     -- HeroEffectSpineSprite resolves effect_id through fightBaseData, not
     -- effect.db. Only the optional skill reader build carries that database.
     local readerAvailable=pcall(require,"scripts/dev/battle_skills")

@@ -4,7 +4,7 @@ local describeHero = require("scripts/hero_view")
 local function bind(host, layer, menu, profile, avatarPath, notify, armature, design, edgeOffset, profileOptions)
     local defaults = CCUserDefault:sharedUserDefault()
     local openPanel
-    local formation, assets, heroes
+    local formation, assets, heroes, heroShop
     local tabMethods = require("scripts/ui/TabButtonList")
     local controller = require("scripts/controller")({["ui.TabButtonList"] = {new = function()
         return setmetatable({_playTouchBeginSound = function() host.playEffect(5) end}, {__index = tabMethods})
@@ -79,6 +79,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         closeRecruit()
         closeBag()
         if moreOpen then displayMore(false) end
+        if heroShop then heroShop.dismiss(true) end
         if assets then assets.dismiss() end
         if formation then formation.reset() end
         if openPanel then
@@ -168,8 +169,10 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
     assets = require("scripts/owned_assets")(host, controller, layout, open, close, notify, unavailable,
         function(panel) return panel == openPanel end, sync, profile, profileOptions.config, jump)
 
+    heroShop=require("scripts/hero_shop")(host,layout,profile,notify,function() return openPanel end)
     local function showHeroes(roster,reopenFragments)
         local panel = open("UI_Bag_heroPanel")
+        panel.heroRoster=roster
         local soul = controller("BagSoulPanel")
         local colours = controller("QualityColourConst")
         local people = panel:getUIByName("ListView_show")
@@ -252,9 +255,10 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         end
         function tabs:onBtnCallback()
             if openPanel~=panel then return end
+            if heroShop.active() then return end
             if panel.dismissRecycle then while panel.dismissRecycle() do end end
             if panel.dismissSale then panel.dismissSale(true) end
-            if panel.dismissSweep then panel.dismissSweep() end
+            if panel.dismissSweep then panel.dismissSweep(true) end
             if emptyView then emptyView.root:removeFromParentAndCleanup(true); emptyView=nil end
             local isHero = self.tabButtons.currentBtn == self.btnSoul
             enable(people,isHero)
@@ -289,7 +293,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
             if not canSweep() then return end
             if not panel.openSweep then
                 panel.openSweep,panel.dismissSweep,panel.sweepActive=
-                    require("scripts/hero_fragment_sweep")(host,panel,layout,canSweep,notify)
+                    require("scripts/hero_fragment_sweep")(host,panel,layout,canSweep,notify,profile)
             end
             panel.openSweep()
         end
@@ -299,7 +303,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
             if not onTab(people) then return end
             if not panel.openRecycle then
                 panel.openRecycle,panel.dismissRecycle,panel.recycleActive=require("scripts/hero_recycle")(
-                    host,panel,layout,function() return onTab(people) end,notify,profile,profileOptions.config,roster,avatarPath)
+                    host,panel,layout,function() return onTab(people) end,notify,profile,profileOptions.config,roster,avatarPath,heroShop)
             end
             panel.openRecycle()
         end
@@ -433,7 +437,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
 
     local selector=require("scripts/lobby_menu")(profile)
     local items = require("scripts/item_bag")(host, open, layout, close, notify, unavailable, profileOptions.config, assets,
-        function(panel) return panel==openPanel end,sync,profile,jump,selector.gate,selector.entries)
+        function(panel) return panel==openPanel end,sync,profile,jump,selector.gate,selector.entries,heroShop)
     feature = {beibao = items, zhenrong = formation.open, wujiang = heroes, zhuangbeibeibao = equipment,
         fuben = campaign, youjian = mail}
     feature.huodong = require("scripts/growth_rewards")(host,open,layout,close,
@@ -804,6 +808,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
     return {close = function()
             if tips and tips.close() then return true end
             if closeCross() or closeRecruit(true) then return true end
+            if heroShop.dismiss() then return true end
             if openPanel and openPanel.dismissReward and openPanel.dismissReward() then return true end
             if assets.dismiss() then return true end
             if profileMenu.close() then return true end

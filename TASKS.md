@@ -870,3 +870,11 @@ Chủ dự án xác nhận nghiệm thu **G01 — Source Structure & Git** tại
 - Kiểm tra source bằng `git diff --check` và đối chiếu route/bridge/Lua. Build QA cô lập unsigned đã chạy qua javac, D8, aapt2 và zipalign; artifact tạm 403,074,301 bytes đã xóa ngay sau kiểm. Chưa ký/cài MSI vì máy hiện không có .NET SDK và ADB CLI. Thay đổi này chỉ nâng phản hồi UI, không nâng `UI_READY`, `LOGIC_READY`, `INTEGRATED` hay `COMPLETED`.
 - FEATURE_MATRIX giữ `panel:copyPanel` ở `PARTIAL`, evidence cập nhật tới đoạn phân loại lỗi preflight. G04 checklist chuyển từ `NOT_STARTED` sang `PARTIAL`, còn vòng chiến đấu → thưởng → EXP → lưu → vào lại vẫn chặn bởi dữ liệu wave đã xác minh.
 - Bước tiếp theo: nếu có nguồn battle hợp lệ, thêm DTO bắt đầu/kết quả và nối replay/settlement. Nếu không, tiếp tục nhánh Tướng độc lập có dữ liệu thật, không suy công thức từ payload opaque.
+
+## Checkpoint · 18/12/2026 · Battle source contract verification · PARTIAL/BLOCKED
+
+- Đọc và đối chiếu reader Lua gốc cho `monster`, `monster_tmpl`, `hero`, `skill`, `team`, `copy` và `copy_small`. Reader chỉ nhận row đã được native `CConfigurationManager` giải ra. SQLite tham chiếu hiện chỉ có `id` và payload `babeltime` bắt đầu bằng `FEFEFEFE`; không có decoder payload trong Lua reader.
+- Xác minh contract `BaseDBReader_client`: metadata row `id=0`, column handler, `array`/`array2`/`array3`, `attr_map`, `script`, merge monster template và chuyển DTO copy. Báo cáo chi tiết tại `Docs/Reports/BATTLE_SOURCE_CONTRACT_20261218.md`.
+- Không nhập payload opaque, không suy ra stats, grid, wave, seed, hero attack mapping, sao hoặc reward từ fixture. Giữ `CampaignService.PrepareDeployment` và Lua preflight ở trạng thái phản hồi trung thực.
+- Kiểm tra nhẹ `Tools/test_content.py`: 21/21 đạt. Không có .NET SDK, LuaJIT CLI hoặc ADB CLI nên chưa build/cài APK mới. Không nâng trạng thái native/gameplay.
+- Blocker cần nguồn export native hoặc catalog đã review có đầy đủ `WaveStart` và settlement. Phần độc lập của cây Tướng giữ nguyên để tiếp tục khi có dữ liệu hợp lệ.

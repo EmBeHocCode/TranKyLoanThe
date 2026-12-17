@@ -4,7 +4,7 @@
 
 ```text
 C:\GameRebuild
-├── Client/                  Cocos/Lua Dev 03, Android HTTP adapter và tooling build
+├── Client/                  Cocos/Lua, Android Java Bridge và tooling build
 ├── Server/
 │   ├── TranKyLoanThe.sln     Solution chính
 │   ├── Directory.Build.props, Directory.Packages.props, global.json
@@ -15,7 +15,7 @@ C:\GameRebuild
 │   │   ├── GameServer.Persistence/     SQLite, migration, repository, preview cũ
 │   │   ├── GameServer.Configuration/   Catalog và revision
 │   │   ├── GameServer.Battle/          Formulas, Prototype
-│   │   └── GameServer.Modules/         Account, Character, Economy, Formation, Hero, Inventory, Equipment, Campaign, Recruitment
+│   │   └── GameServer.Modules/         Account, Character, Economy, Formation, Hero, Inventory, Equipment, Campaign, Recruitment, Missions, Shop
 │   └── tests/               Unit, Integration, Regression, Battle
 ├── Database/                Schema, Migrations, Seeds, quy tắc fixture và backup
 ├── Config/                  Development, Testing và quy tắc gameplay có nguồn
@@ -24,14 +24,24 @@ C:\GameRebuild
 │   └── <bản>/Runtime/       Config, Players, Logs và Backups phát sinh khi chạy
 ├── Tools/                   Công cụ kiểm chứng, backup và audit đã có
 ├── Scripts/                 Build, start/stop, test, backup
-├── Docs/                    Tài liệu kỹ thuật
-├── Reports/                 Nghiệm thu, audit cũ và FEATURE_MATRIX
+├── Docs/                    Kỹ thuật, Goals và bản tham chiếu lịch sử
+├── Reports/                 Báo cáo lịch sử, bản chiếu và bằng chứng riêng
 ├── Build/                   APK, .NET output, fixture và file tạm
 ├── Logs/                    Log và record tiến trình host do script tạo
 ├── Backups/                 Backup SQLite và snapshot cây trước refactor
 ├── Data/                    File DB đang chạy và DB thử lịch sử
-└── TASKS.md                 Checklist I–XIV và trạng thái gameplay
+├── FEATURE_MATRIX.csv       Phân công Goal và trạng thái từng tính năng
+└── TASKS.md                 ID, tiến độ và checkpoint I–XIV, A1–A7, XV
 ```
+
+## Biên nguồn và cách dựng lại G01
+
+- Client có một cây gameplay ở `src/Lua` và `src/Android`. Dev và QA dùng cùng nguồn, QA chỉ đổi định danh ứng dụng và yêu cầu loopback. Runtime Cocos lấy từ APK tham chiếu đã được phép lúc build, nên không lưu thêm bản sao ở Client/Runtime. Giữ đường dẫn resource gốc để tránh làm sai atlas và tham chiếu Lua. Preview không có quyền mạng.
+- Trình dựng, importer và phép thử dùng lần lượt `TRANKY_ASSET_ROOT`, thư mục `Resources/Baseline` nếu đã có, rồi `assetRoot` trong `Resources/sources.json`. Đường dẫn tương đối tính từ gốc repo. `Scripts/Common.ps1` và `Tools/content.py` xử lý quy tắc cho hai runtime. Dùng `TRANKY_ANDROID_BUILD` cho thư mục SDK đã chuẩn bị, `TRANKY_LUAJIT_PYTHONPATH` cho Lupa trong WSL, `TRANKY_ADB` và `TRANKY_ADB_SERIAL` cho script kiểm MSI cũ. Analyzer nhận `--adb`, `--conf` và `TRANKY_SNAPSHOT_ROOT`. Các script Phase 2 cần artifact lịch sử, không phải lệnh smoke cho Dev hiện hành.
+- Schema và seed tĩnh do Configuration nhúng từ Database. Persistence nhúng migration và quản lý Player DB. Dùng lại các phần theo nghiệp vụ của AssetCatalog và SqliteAssetRepository, không nhân đôi SQL. LocalServer chuyển HTTP, DeviceSessionStore bảo vệ phiên, ClientUpdates kiểm gói, formation_controls điều phối các adapter con. G01 không cần tách thêm lớp hay tạo project. Tên Missions và Shop theo thư mục thật, không tạo lại bản số ít. Các module chưa có triển khai do Goal tương ứng tiếp nhận.
+- Build, log, dữ liệu chạy, khóa, snapshot, gói Release và output kiểm thử ở ngoài Git. Runtime của bản độc lập sinh dưới thư mục bản phát hành để di chuyển đồng bộ với cấu hình. Dev giữ Data, Logs, Backups cũ để không đổi đích lưu của host đang chạy. Build/G01 dùng cho chứng cứ riêng, Reports/FEATURE_MATRIX.csv là dữ liệu đối chiếu cục bộ. Chỉ ma trận ở gốc giữ phân công và nghiệm thu lịch sử.
+
+Chạy `./Scripts/RunTests.ps1 -Port 5197 -ArtifactsPath Build/G01/server -LuaParity` trên cổng thử đang rảnh. Lệnh dựng server, tạo DB thử, đối chiếu LuaJIT và chạy bốn bộ test. Xem [Client](../Client/README.md) để dựng Dev và [MSI](MSI_TESTING.md) để kiểm bản đã ký. Không chạy các script Phase 2 trên dữ liệu đang dùng.
 
 `GameServer.Host` là composition root. Network dùng ASP.NET Core nên nằm trong Host, cùng route adapter. Modules sử dụng đối tượng ứng dụng và repository cụ thể. Domain validation nhận giá trị thuần. Persistence nhìn Protocol và Core. Catalog giữ revision và schema dữ liệu tĩnh. Battle chỉ dùng thư viện chuẩn, giữ target `netstandard2.1` để bảo toàn code kế thừa và API. Prototype được tách trong cây Battle/Preview, Local Dev duy trì danh sách route riêng.
 
@@ -78,3 +88,11 @@ Migration 018 stores earned rights against reward receipts and visual selection 
 Migration 021 lưu mốc hồi tại execution_clock của DB người chơi. Testing nhận -ExecutionRules và -ExecutionRulesSha256 cùng ImportBaseline. Thời gian và số dư do C# chốt trong transaction của hồ sơ, đội hình, ví, chiến thắng hoặc dùng đan. Tốc độ Cocos chỉ ảnh hưởng hoạt ảnh. Module Shop đối chiếu giá từ reader, chưa cho phép thanh toán.
 
 Config/Localization/vi_VN.lua bổ sung cho Properties và UILang gốc. Client/Tooling/build.py đóng gói trực tiếp thành scripts/vi_VN.lua. Ưu tiên PNG Việt có sẵn. Với nút đã in chữ như public_button_quxiao, giữ nguyên ảnh và callback. Chỉ gán tiêu đề cho nút nền trống. Kiểm trên MSI cả hộp thoại mở từ sảnh và từ Hồ sơ.
+
+### Phiên thiết bị và tiến cấp
+
+Migration `003-account-device-session.sql` nâng riêng schema tài khoản từ 2 lên 3. Bảng sessions lưu hash mã thiết bị tùy chọn cùng hash phiên 12 giờ. Khi khôi phục, server thay phiên truy cập của đúng thiết bị trong một lệnh SQLite. Đăng xuất xóa cả hàng. Khi cần quay lại binary cũ, khôi phục bản sao DB tương ứng trước migration. Không áp migration trực tiếp lên DB vận hành trong đợt thử.
+
+`DeviceSessionStore.java` giữ mã thiết bị đã mã hóa AES-GCM trong vùng riêng của ứng dụng, khóa thuộc Android Keystore. `LocalServer.java` chỉ chuyển kết quả và hồ sơ đã xác thực cho Lua. Tài khoản thường qua `/api/sessions` vẫn dùng phiên có thời hạn. Nếu ngoại tuyến lúc đăng xuất, mã trên máy bị xóa trước, máy chủ có thể chưa nhận được lệnh thu hồi.
+
+`HeroEvolution.Quote` tính chuỗi bậc có thể trả từ cùng snapshot. Lua kiểm lại công thức và tổng phí trước khi hỏi xác nhận. Mỗi bậc vẫn dùng giao dịch và biên nhận tiến cấp riêng. Dừng khi chưa xác nhận, khi thay mẫu tướng, hiến tướng hoặc cần nguyên liệu mới.

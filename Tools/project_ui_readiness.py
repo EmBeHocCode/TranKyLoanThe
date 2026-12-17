@@ -31,7 +31,13 @@ DEV_HERO_46 = "2f8d65d31c77d853a2bc6bc0d48bd0a0ebefa5f3bc25b3143b1f9c7ffbc7323f"
 DEV_HERO_47 = "15fc0c4744445b4e5cdf66f4d44d57249bab26231957f45b9092f4323a09a281"
 DEV_HERO_48 = "4819ca209a0cf9b40c3916d462e245d60c250f37b67df0146d1ace65c758dde3"
 DEV_HERO_49 = "ca59dae9f3549c8cbf7a4a8c2759a9ab303d3e6be22e0770454968eefee382ce"
+QA_SESSION_52 = "b31e537222b1b7aa8288c47c80d93f56394ddb454b7b8bf123db355e41be62f2"
 MSI_OBSERVATIONS = {
+    QA_SESSION_52: {
+        "panel:loginLoginPanel": "QA device login, process restart, server-confirmed resume and switch account. No password persisted.",
+        "scene:loginBackgroundScene": "Cold restart returned to the local server selector without another password prompt.",
+        "scene:mainScene": "Level 1 server profile reached the lobby after device session restoration.",
+    },
     DEV_HERO_49: {
         "scene:mainScene": "Login, warm launcher reuse, roster, refinery, return to lobby.",
         "panel:bagSoulPanel": "List 1/200. Refinery and return.",
@@ -297,6 +303,8 @@ GAMEPLAY_SLICES = {
 ARM_DETAIL = ("UI_armAndTreasure_main", "UI_armAndTreasure_mainItem", "UI_Tips_ArmStrengthCell",
               "UI_Tips_ArmDesCell", "UI_armAndTreasure_strength", "UI_armAtt_cell", "UI_armAndTreasure_strength_0")
 LINKS = {
+    "panel:bagSoulPanel/list/detail/progression/progressAuto": ("UI_heroDetail_progress", "UI_current_buy"),
+    "panel:bagSoulPanel/fragments/empty/chapter": ("UI_cuplicate_main",),
     "panel:soulShopPanel": ("UI_Shop_Panel",),
     "panel:shopQuickPanel": ("UI_Shop_shortcutBuy_choose", "UI_Shop_shortcutBuy_choose_cell"),
     "panel:refineryCollectPanel": ("UI_Decompose_more", "UI_Decompose_more_cell"),
@@ -346,15 +354,42 @@ LINKS = {
     "module:main/heroFormation": ("UI_heroFormation_hero3", "UI_heroDetail_main", "UI_heroDetail_levelUpBg", *BOND_LAYOUTS,
                                   "UI_heroDetail_progress", "UI_heroDetail_detailBg", "UI_heroDetail_attr"),
 }
+TRACKER = Path(__file__).resolve().parents[1] / "FEATURE_MATRIX.csv"
+OWNER_FIELDS = ("goal_id", "goal_basis")
 PUBLIC_FIELDS = ("id", "record_type", "scope", "milestone2_status", "UI_PACKAGED", "UI_READY",
                  "LOGIC_READY", "INTEGRATED", "GAMEPLAY_LAYOUT_COUNT", "LINKED_LAYOUT_COUNT",
-                 "UI_PACKAGEABLE", "UI_DEPENDENCY_PENDING", "HUD_ASSET")
+                 "UI_PACKAGEABLE", "UI_DEPENDENCY_PENDING", "HUD_ASSET", *OWNER_FIELDS)
 
 
 def read_csv(path):
     with path.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream)
         return list(reader.fieldnames or []), list(reader)
+
+
+def bind_goal_owners(features, tracker):
+    """Ownership comes from the reviewed root matrix, never from an older report.
+
+    Keep projection evidence specific to the inspected APK. Do not copy native
+    acceptance across builds or invent evidence for IDs missing in the report.
+    G02 reviews newly discovered routes before the owner is fixed in the tracker.
+    """
+    _, tracked = read_csv(tracker)
+    owners = {}
+    for row in tracked:
+        key = row.get("id")
+        if (not key or key in owners
+                or not re.fullmatch(r"G(?:0[1-9]|1[0-5])", row.get("goal_id") or "")
+                or not re.fullmatch(r"[A-Z][A-Z0-9_]*", row.get("goal_basis") or "")):
+            raise ValueError(f"Missing, duplicate or invalid Goal assignment: {key}")
+        owners[key] = (row["goal_id"], row["goal_basis"])
+    if not owners:
+        raise ValueError("Empty project feature matrix")
+    for row in features:
+        row["goal_id"], row["goal_basis"] = owners.get(row["id"], ("G02", "BACKLOG_NEW"))
+    ids = {row["id"] for row in features}
+    return {"missing_from_report": sorted(owners.keys() - ids),
+            "new_in_report": sorted(ids - owners.keys())}
 
 
 def mapped_state(row, matches, names, packaged):
@@ -426,9 +461,11 @@ def main():
     parser.add_argument("preview_layouts", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--gameplay-apk", type=Path)
-    parser.add_argument("--summary", type=Path, help="Publish only identifiers and readiness metrics")
+    parser.add_argument("--summary", type=Path, help="Export identifiers, ownership and build-specific readiness for review")
     args = parser.parse_args()
 
+    if any(path and path.resolve() == TRACKER.resolve() for path in (args.output, args.summary)):
+        parser.error("Write projections under Build and review deltas. The project matrix keeps historical evidence.")
     fields, features = read_csv(args.feature_matrix)
     # Preserve branch-level evidence in the existing matrix. The scope is
     # the parent ID and the route is the destination, never an acceptance alias.
@@ -439,6 +476,8 @@ def main():
     ids = {row["id"] for row in features}
     if not features or len(ids) != len(features) or "layout" not in fields:
         raise ValueError("Expected the local evidence matrix with unique feature IDs and layout column")
+    delta = bind_goal_owners(features, TRACKER)
+    fields.extend(field for field in OWNER_FIELDS if field not in fields)
     for row in features:
         if row["record_type"] == "ui_branch" and (row["scope"] not in ids
                 or not row["id"].startswith(row["scope"] + "/")):
@@ -590,6 +629,20 @@ def main():
             axes = mapped_state(row, matches, names, packaged)
             if row["record_type"] == "ui_branch":
                 axes["UI_READY"] = "RUNTIME_UNVERIFIED" if axes["GAMEPLAY_LAYOUT_COUNT"] else "NOT_VERIFIED"
+            if row["id"] == "panel:bagSoulPanel/list/detail/progression/progressAuto":
+                row["milestone2_status"] = "PARTIAL"
+                row["milestone2_evidence"] = (
+                    "Ordinary steps only. QA level 1 rejected a missing payment. Synthetic level 15 paid "
+                    "50 then 150 from 200, retried both receipts and reloaded +2. LuaJIT tested separately. "
+                    "No native acceptance, sacrifice, template conversion or parity claim.")
+                axes["LOGIC_READY"] = "FIXTURE_VERIFIED_PARTIAL"
+                axes["INTEGRATED"] = "CLIENT_AND_API_TESTED_SEPARATELY" if axes["GAMEPLAY_LAYOUT_COUNT"] else "SERVER_ONLY"
+            if row["id"] == "panel:bagSoulPanel/fragments/empty/chapter":
+                row["milestone2_status"] = "PARTIAL"
+                row["milestone2_evidence"] = (
+                    "Bag 5 link 1 opens the latest normal chapter over the bag. LuaJIT covers Back, "
+                    "stale reads, locked and malformed chapters. Native navigation and battle not verified.")
+                axes["LOGIC_READY"] = "FIXTURE_VERIFIED_PARTIAL"
             if row["record_type"] == "module" and axes["UI_DEPENDENCY_PENDING"]:
                 axes["UI_READY"] = "DEPENDENCY_PENDING"
             if row["id"] in APPEARANCE_RESEARCH:
@@ -625,6 +678,9 @@ def main():
                 else:
                     axes["UI_READY"] = "NATIVE_PARTIAL"
                     axes["INTEGRATED"] = "NATIVE_SAVE_PARTIAL" if row["id"] == "panel:formationPanel" else "NATIVE_READ_PARTIAL"
+                    if apk_hash==QA_SESSION_52 and row["id"]=="panel:loginLoginPanel":
+                        axes["LOGIC_READY"]="VERIFIED_API_SLICE"
+                        axes["INTEGRATED"]="NATIVE_SAVE_PARTIAL"
                     if row["record_type"]=="ui_branch" or row["id"] in {"panel:decomposePanel","panel:bagSoulFragmentSweepPanel",
                             "panel:soulShopPanel","panel:refineryCollectPanel","panel:introductionPanel"}:
                         # Native presentation is independent of transaction acceptance.
@@ -666,7 +722,7 @@ def main():
             writer = csv.DictWriter(stream, fieldnames=PUBLIC_FIELDS, lineterminator="\n")
             writer.writeheader()
             writer.writerows(public)
-    print(json.dumps({"records":len(features),"status_counts":counts}))
+    print(json.dumps({"records":len(features),"status_counts":counts,"tracker_delta":delta}))
 
 
 if __name__ == "__main__":

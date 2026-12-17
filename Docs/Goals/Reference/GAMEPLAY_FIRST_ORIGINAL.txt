@@ -1,0 +1,531 @@
+# GAMEPLAY FIRST – CORE GAME SYSTEMS INTEGRATION
+
+## I. Thông tin và định hướng dự án
+
+- Project: Trận Ký Loạn Thế (TranKyLoanThe).
+- Workspace: C:/GameRebuild.
+- Repository: https://github.com/EmBeHocCode/TranKyLoanThe
+- Game tham chiếu: 放开那三国2.
+- Resource Library: C:/GameAssets.
+- Research Workspace: C:/GameAnalysis/OfflineReference.
+- Client Update Analyzer: C:/GameRebuild/Tools/ClientUpdateAnalyzer.
+- Client Snapshots: C:/GameAssets/ClientSnapshots.
+
+Tiếp tục toàn bộ Master Goal hiện tại, bao gồm I–XIV, A1–A7, XV và các yêu cầu liên quan.
+
+Không reset tiến độ, không thay đổi kiến trúc, không rebuild những hệ thống đã hoạt động.
+
+Thay đổi thứ tự ưu tiên từ UI/UX First sang Gameplay First kết hợp phát triển UI/UX song song.
+
+Trận Ký Loạn Thế là game RPG phát triển tướng, xây dựng đội hình và tăng lực chiến. Đối tượng người chơi chủ yếu đã quen thuộc với OMG và các hệ thống gameplay tương ứng.
+
+Không cần hướng dẫn tân thủ bắt buộc.
+
+Game phải có khả năng chơi, kiếm tài nguyên và phát triển nhân vật thực sự ngay từ tài khoản mới.
+
+## II. Tận dụng client hiện có
+
+Client Dev và client tham chiếu đã có nhiều cơ chế, controller, UI, HUD, animation, layout, navigation và logic hiển thị.
+
+Trước khi triển khai một tính năng:
+
+- Kiểm tra cơ chế hiện có trong client.
+- Kiểm tra Lua controller, config, resource mapping và protocol.
+- Kiểm tra implementation C# hiện tại.
+- Tận dụng những thành phần đang hoạt động.
+- Chỉ bổ sung hoặc sửa những phần còn thiếu.
+- Kết nối dữ liệu thực từ server và database vào client.
+
+Không tạo lại UI, không tạo client gameplay thứ hai, không thay thế giao diện hiện có bằng giao diện demo.
+
+Không chỉ hoàn thiện giao diện mà bỏ qua logic gameplay.
+
+## III. Khởi tạo nhân vật và dữ liệu người chơi
+
+Khi người chơi đăng ký và tạo nhân vật:
+
+- Tạo Character Profile.
+- Tạo Main Hero Instance từ template tương ứng.
+- Khởi tạo Main cấp 1.
+- Đưa Main vào ô chủ tướng mặc định.
+- Khởi tạo vị trí chiến đấu hợp lệ.
+- Khởi tạo thuộc tính, kỹ năng và EXP.
+- Tính toán lực chiến ban đầu.
+- Khởi tạo ví tiền, thể lực, túi đồ và tiến trình.
+- Áp dụng cấu hình tài nguyên khởi đầu.
+- Khởi tạo trạng thái mở khóa chức năng.
+- Vào trực tiếp giao diện chính, không bắt buộc hoàn thành tutorial.
+
+Kiểm tra guide_id 10601 và controls.resumeGuide() cùng các dependency liên quan.
+
+Không giả lập việc đã hoàn thành tutorial bằng chiến thắng hoặc phần thưởng không tồn tại.
+
+Không để StageId 100001 hoặc tutorial_battle_unverified trở thành blocker cho việc bắt đầu gameplay. Thiết lập điểm bắt đầu Campaign hợp lệ mà không cần trận tutorial.
+
+Khởi tạo phải transactional, persistent, idempotent.
+
+Khắc phục an toàn dữ liệu của những tài khoản đã tồn tại nhưng thiếu Main trong đội hình. Không reset dữ liệu hoặc cấp trùng tướng.
+
+## IV. Lực chiến và hệ thống thuộc tính
+
+Đây là một trong những hệ thống cốt lõi quan trọng nhất của game.
+
+Hoàn thiện hệ thống Attribute Engine và Combat Power hiện có.
+
+Phân biệt:
+
+- Thuộc tính cơ bản.
+- Thuộc tính tăng trưởng.
+- Thuộc tính nhân vật chính.
+- Thuộc tính tướng.
+- Thuộc tính trang bị.
+- Thuộc tính kỹ năng.
+- Thuộc tính tiến cấp.
+- Thuộc tính nâng sao.
+- Thuộc tính thiên phú.
+- Thuộc tính duyên.
+- Thuộc tính trợ trận.
+- Thuộc tính thời trang.
+- Thuộc tính từ các hệ thống bổ trợ khác.
+- Thuộc tính cố định.
+- Thuộc tính phần trăm.
+- Thuộc tính có điều kiện.
+- Thuộc tính cuối cùng.
+- Lực chiến từng tướng.
+- Tổng lực chiến đội hình.
+
+Sử dụng một nguồn tính toán authoritative thống nhất trên C# Server.
+
+Không tạo nhiều công thức lực chiến độc lập giữa các module.
+
+Battle Engine, Hero Details, Formation và Lobby HUD phải sử dụng dữ liệu nhất quán.
+
+Khi tạo nhân vật, nâng cấp, mặc trang bị, thay đổi đội hình hoặc kích hoạt nguồn thuộc tính, phải tính lại giá trị liên quan.
+
+Ưu tiên xác minh công thức từ Lua và config hiện có.
+
+Không sử dụng giá trị lực chiến giả để lấp vào HUD. Không nhầm lực chiến thành phần với tổng lực chiến.
+
+Nếu một cơ chế chưa đủ dữ liệu để tái hiện chính xác baseline, phân biệt rõ phần chưa xác minh và quy tắc gameplay riêng được thiết kế cho Trận Ký Loạn Thế.
+
+## V. Lobby và Đội Hình
+
+Hiện trạng người dùng quan sát trực tiếp:
+
+- Main đã hiển thị tại Lobby.
+- Avatar, tên, model và cấp độ đã hiển thị.
+- Thanh lực chiến chưa hiển thị số.
+- Ô chủ tướng trong giao diện Đội Hình đang trống.
+- Các ô đội hình khác đã có điều kiện mở khóa.
+
+Rà soát và khắc phục ngay.
+
+Kiểm tra các thành phần:
+
+- CharacterService.cs.
+- SqliteCharacterRepository.cs.
+- SqliteCharacterRepository.Formation.cs.
+- FormationService.cs.
+- HeroAttributes.cs.
+- LocalDevRoutes.cs.
+- character_flow.lua.
+- town_formation.lua.
+- formation_controls.lua.
+- formation_candidates.lua.
+- Các controller, catalog và protocol liên quan.
+
+Tại checkpoint 36f0468, SqliteCharacterRepository.Create() đã có logic tạo Main Hero Instance nhưng chưa thấy thao tác trực tiếp đặt Main vào formation_slots. FormationService.PlaceStarter() đang xử lý việc này bằng một thao tác riêng.
+
+Kiểm tra source mới nhất trước khi sửa vì các session khác có thể đã thay đổi implementation.
+
+Không nhầm việc Main hiển thị model tại Lobby với việc Main đã được sở hữu và triển khai đúng trong đội hình.
+
+Yêu cầu:
+
+- Main xuất hiện ngay trong ô chủ tướng.
+- Hiển thị model, chân dung, cấp độ, phẩm chất và thông tin tương ứng.
+- Hiển thị trang bị, kỹ năng, thuộc tính và lực chiến.
+- Cho phép đưa tướng đã sở hữu vào các ô đã mở khóa.
+- Cho phép thay, đổi và rút tướng theo quy tắc.
+- Không cho triển khai tướng không sở hữu.
+- Đồng bộ Lobby, Formation, Hero Roster và Battle Formation.
+- Bảo toàn đội hình sau khi đăng nhập lại.
+
+Tận dụng cơ chế xếp đội hình hiện có của client.
+
+Phân biệt đội hình sở hữu và vị trí bố trận chiến đấu.
+
+## VI. Hệ thống Tướng
+
+Hoàn thiện toàn bộ cơ chế sở hữu và phát triển tướng.
+
+Phân biệt:
+
+1. Hero Template: định nghĩa tướng trong catalog.
+2. Hero Instance: tướng thực sự thuộc sở hữu người chơi.
+3. Hero Fragment: vật phẩm mảnh tướng.
+4. Formation: các tướng được triển khai.
+5. Hero Progression: dữ liệu phát triển từng tướng.
+
+Main được tạo ngay khi tạo nhân vật.
+
+Các tướng khác ưu tiên nhận thông qua cơ chế ghép mảnh.
+
+Tận dụng giao diện Tướng hiện có, bao gồm các tab, bộ lọc, chi tiết tướng, mảnh tướng, nguồn nhận và các nhánh nâng cấp.
+
+Hoàn thiện:
+
+- Danh sách tướng đã sở hữu.
+- Danh sách mảnh tướng.
+- Số lượng mảnh sở hữu.
+- Số lượng yêu cầu để ghép.
+- Ghép mảnh thành tướng.
+- Xem thông tin tướng.
+- Xem kỹ năng và thuộc tính.
+- Hiển thị nguồn nhận mảnh.
+- Điều hướng tới phó bản hoặc nguồn nhận tương ứng.
+- Càn quét kiếm mảnh khi đáp ứng điều kiện.
+- Đưa tướng đã sở hữu vào đội hình.
+- Tăng cấp.
+- Tiến cấp.
+- Nâng sao.
+- Thiên phú.
+- Duyên.
+- Thu hồi và các chức năng liên quan.
+
+Tận dụng ComposeFragments và toàn bộ Inventory, Hero, AssetCatalog, Formation hiện có.
+
+Không xây dựng hệ thống ghép mảnh song song.
+
+Không coi tất cả tướng trong catalog là tướng người chơi đã sở hữu.
+
+Kiểm tra đầy đủ transaction, ownership, revision, sức chứa túi, rollback và chống lặp giao dịch.
+
+Chiêu mộ ngẫu nhiên không phải điều kiện bắt buộc của milestone đầu tiên. Tiếp tục hoàn thiện theo Master Goal sau khi vòng lặp gameplay chính đã hoạt động.
+
+## VII. Hệ thống Túi và Vật phẩm
+
+Client đã có cơ chế giao diện túi và hiển thị vật phẩm. Tận dụng các thành phần này.
+
+Hoàn thiện nguồn dữ liệu authoritative từ server và database.
+
+Phân loại vật phẩm theo catalog thực tế:
+
+- Vật phẩm sử dụng trực tiếp.
+- Vật phẩm EXP.
+- Vật phẩm hồi thể lực.
+- Nguyên liệu nâng cấp.
+- Mảnh tướng.
+- Mảnh trang bị.
+- Trang bị.
+- Bảo vật.
+- Trang sức.
+- Rương thưởng.
+- Rương chọn.
+- Tiền tệ dạng vật phẩm.
+- Vé và vật phẩm tiêu hao.
+- Các nhóm vật phẩm đặc biệt và nhóm khác thực sự tồn tại.
+
+Hoàn thiện vòng đời:
+
+Nhận vật phẩm → Lưu dữ liệu → Hiển thị trong túi → Xem thông tin → Sử dụng → Tiêu hao → Áp dụng hiệu quả → Đồng bộ UI và HUD.
+
+Hỗ trợ các cơ chế phù hợp:
+
+- Sử dụng một hoặc nhiều vật phẩm.
+- Mở rương.
+- Chọn phần thưởng.
+- Ghép mảnh.
+- Bán vật phẩm.
+- Xem nguồn nhận.
+- Điều hướng tới nguồn nhận.
+- Kiểm tra số lượng.
+- Xếp chồng.
+- Thời hạn sử dụng.
+- Điều kiện sử dụng.
+- Dung lượng túi.
+- Lưu trữ và khôi phục trạng thái.
+
+Tận dụng DirectUse, ComposeFragments, Reward, Inventory và các API hiện có.
+
+Không hardcode riêng từng item nếu đã có cơ chế xử lý theo loại hoặc effect.
+
+## VIII. Chiến đấu, Phó Bản và nguồn tài nguyên
+
+Hoàn thiện Campaign và Battle Engine thành gameplay thực tế.
+
+Người chơi phải có thể bắt đầu chiến đấu bằng Main và đội hình hợp lệ ngay trong giai đoạn đầu.
+
+Hoàn thiện:
+
+- Chọn chương và ải.
+- Điều kiện mở khóa.
+- Đội hình chiến đấu.
+- Đối thủ.
+- Tiêu hao thể lực.
+- Thuộc tính chiến đấu.
+- Lượt đánh.
+- Kỹ năng.
+- Sát thương.
+- Buff và hiệu ứng.
+- Điều kiện thắng thua.
+- Xếp hạng sao.
+- Kết quả chiến đấu.
+- Phần thưởng.
+- EXP.
+- Tiến trình vượt ải.
+- Càn quét.
+- Giới hạn lượt.
+- Reset theo kỳ khi áp dụng.
+- Nguồn rơi mảnh tướng và vật phẩm.
+
+Server phải quyết định kết quả gameplay.
+
+Không tạo API nhận trực tiếp kết quả thắng, số sao hoặc phần thưởng do client tự khai báo.
+
+Phải có nguồn nhận tài nguyên thật từ gameplay:
+
+- Phó bản.
+- Phần thưởng chiến đấu.
+- Càn quét.
+- Nhiệm vụ.
+- Quà tiến trình.
+- Cửa hàng.
+- Hoạt động.
+- Sự kiện.
+- Các nguồn nhận phù hợp khác.
+
+Người chơi phải có thể kiếm mảnh, ghép tướng, kiếm trang bị, nâng cấp và tăng lực chiến bằng vòng lặp gameplay thông thường.
+
+Không phụ thuộc vào việc cấp đồ thủ công bằng GM hoặc sửa database mới có thể chơi.
+
+## IX. Phát triển theo hướng Data-driven
+
+Tiếp tục hoàn thiện hệ thống catalog, config và công cụ quản trị nội dung hiện có.
+
+Phải có khả năng chỉnh sửa:
+
+- Dữ liệu tướng.
+- Dữ liệu vật phẩm.
+- Thuộc tính.
+- Tăng trưởng.
+- Kỹ năng.
+- Trang bị.
+- Điều kiện ghép mảnh.
+- Tài nguyên khởi đầu.
+- Chi phí nâng cấp.
+- Phần thưởng.
+- Tỷ lệ rơi.
+- Điều kiện mở khóa.
+- Giá cửa hàng.
+- Nội dung phó bản.
+- Dữ liệu sự kiện.
+
+Không phải sửa C# source mỗi khi thêm một template tướng hoặc vật phẩm sử dụng cơ chế gameplay đã tồn tại.
+
+Phân biệt rõ Baseline Content, Authored Content và Test Fixtures.
+
+Ưu tiên dữ liệu đã xác minh từ nguồn được phép.
+
+Nếu dữ liệu hoặc quy tắc chỉ tồn tại phía server gốc và không thể xác minh, có thể thiết kế quy tắc độc lập cho Trận Ký Loạn Thế theo định hướng của chủ dự án.
+
+Các quyết định cân bằng quan trọng phải được ghi rõ, quản lý bằng config và đưa ra để chủ dự án xác nhận khi cần.
+
+Không gắn nhãn dữ liệu tự thiết kế là dữ liệu chính xác của baseline.
+
+## X. Client Update Analyzer và tính năng còn thiếu
+
+Client Update Analyzer đã được triển khai tại:
+
+C:/GameRebuild/Tools/ClientUpdateAnalyzer
+
+Ngày 17/12/2026 đã có snapshot và báo cáo đối chiếu ban đầu:
+
+- Game tham chiếu: 放开那三国2.
+- Application version: 2.2.8 (7775).
+- Packaged script: 1.4.4199.
+- Dev đối chiếu: 0.4.2-localdev build 49.
+- Original inventory: 63.682 tệp.
+- Dev inventory: 11.785 tệp.
+- Đã rà 305 module.
+- Analyzer đã qua 18/18 kiểm thử.
+- Đã xác minh SHA-256 và phát hiện snapshot không thay đổi.
+
+Đây là checkpoint lịch sử, không phải giả định về phiên bản hiện tại.
+
+Đọc báo cáo trong thư mục reports của snapshot, bao gồm TASKS.proposed.md.
+
+Đặc biệt lưu ý rằng client tham chiếu có những tính năng, tài nguyên, module và nhánh chức năng mà bản Dev hiện tại chưa có hoặc chưa hoàn thiện.
+
+Không giới hạn phạm vi phát triển ở những màn hình và chức năng hiện đang tồn tại trong Dev.
+
+Tận dụng báo cáo để:
+
+- Phát hiện tính năng còn thiếu.
+- Phát hiện tính năng mới.
+- Phát hiện nhánh con còn thiếu.
+- Phát hiện UI, HUD, layout, controller và resource dependency.
+- Phát hiện sự khác biệt về dữ liệu và config.
+- Xác định nghiệp vụ server cần bổ sung.
+- Xác định thay đổi database cần thiết.
+- Xác định tính năng client-side và server-side.
+
+Rà soát 7 nhánh BLOCKED đã có thêm bằng chứng trong báo cáo:
+
+- Xác nhận mua nhanh.
+- Làm mới cửa hàng.
+- Nâng sao tướng.
+- Tiến cấp tự động.
+- Xác nhận thu hồi tướng.
+- Càn quét kiếm mảnh.
+- Gửi đánh giá tướng.
+
+Kiểm tra chênh lệch hero_recycle.lua giữa source Dev và APK đã cài.
+
+Không coi phân tích tĩnh hoặc test Analyzer là nghiệm thu gameplay.
+
+Phiên bản Hot Update thực tế chưa được xác minh vì giới hạn quyền truy cập Android. Không suy đoán hoặc vượt qua cơ chế bảo vệ.
+
+Không phân tích lại toàn bộ snapshot nếu dữ liệu không thay đổi.
+
+Bổ sung các phát hiện đã xác minh vào TASKS.md và FEATURE_MATRIX.csv hiện có.
+
+Tiếp tục sử dụng Analyzer mỗi khi game tham chiếu có bản cập nhật mới.
+
+## XI. Phát triển các hệ thống còn lại
+
+Sau khi các dependency gameplay nền tảng hoạt động, tiếp tục xây dựng và tích hợp dần:
+
+- Trang bị.
+- Cường hóa.
+- Tinh luyện.
+- Bảo vật.
+- Trang sức.
+- Thiên mệnh.
+- Kỹ năng.
+- Thiên phú.
+- Duyên.
+- Trợ trận.
+- Tửu quán.
+- Shop.
+- Nhiệm vụ.
+- Thành tựu.
+- Quà cấp.
+- Hoạt động.
+- Sự kiện.
+- Bang hội.
+- Khiêu chiến.
+- Đấu trường.
+- Boss.
+- Xếp hạng.
+- Thư.
+- Các hệ thống và nhánh tính năng còn lại trong baseline và báo cáo Analyzer.
+
+Phát triển theo dependency thực tế, không bắt buộc hoàn thành toàn bộ một cây giao diện trước khi xử lý hệ thống gameplay nền tảng khác.
+
+Tiếp tục Việt hóa, UI/UX, HUD, hiệu ứng và resource mapping song song.
+
+## XII. Thứ tự ưu tiên triển khai
+
+P0 – Nền tảng người chơi:
+
+- Khởi tạo nhân vật.
+- Main trong đội hình.
+- Thuộc tính ban đầu.
+- Lực chiến ban đầu.
+- Đồng bộ Lobby và Formation.
+- Vào thẳng game không cần tutorial.
+
+P1 – Gameplay có thể chơi:
+
+- Phó bản.
+- Battle.
+- Phần thưởng.
+- EXP.
+- Tài nguyên.
+- Vật phẩm.
+- Nguồn nhận mảnh tướng.
+
+P2 – Phát triển sức mạnh:
+
+- Sử dụng item.
+- Ghép mảnh.
+- Sở hữu tướng.
+- Xếp đội hình.
+- Trang bị.
+- Nâng cấp.
+- Tiến cấp.
+- Nâng sao.
+- Tính lại thuộc tính và lực chiến.
+
+P3 – Mở rộng gameplay:
+
+- Shop.
+- Nhiệm vụ.
+- Hoạt động.
+- Sự kiện.
+- Chiêu mộ.
+- Các hệ thống nâng cao.
+
+P4 – Hoàn thiện toàn bộ phạm vi Master Goal và những tính năng còn thiếu được phát hiện từ Client Update Analyzer.
+
+Đây là thứ tự ưu tiên, không phải giới hạn phạm vi cuối cùng của game.
+
+## XIII. Nghiệm thu gameplay thực tế
+
+Sử dụng tài khoản mới hoàn toàn trên môi trường Dev cô lập.
+
+Kiểm chứng trực tiếp trên MSI khi được phép:
+
+1. Đăng ký và tạo nhân vật.
+2. Vào trực tiếp Lobby.
+3. Main xuất hiện trong Lobby và Formation.
+4. Lực chiến ban đầu hiển thị.
+5. Xem thuộc tính, kỹ năng và thông tin Main.
+6. Đánh phó bản.
+7. Nhận phần thưởng thực tế.
+8. Xem vật phẩm trong túi.
+9. Sử dụng vật phẩm.
+10. Kiếm mảnh tướng từ nguồn hợp lệ.
+11. Càn quét khi đủ điều kiện.
+12. Ghép mảnh thành tướng.
+13. Tướng xuất hiện trong danh sách sở hữu.
+14. Đưa tướng vào đội hình.
+15. Kiếm và mặc trang bị.
+16. Nâng cấp tướng hoặc trang bị.
+17. Quan sát chỉ số và lực chiến thay đổi.
+18. Tiếp tục vượt ải.
+19. Đăng xuất và đăng nhập lại.
+20. Khởi động lại server thử và kiểm tra dữ liệu.
+
+Không cấp đồ bằng GM hoặc sửa database để giả lập một vòng lặp gameplay tự nhiên.
+
+Fixture được phép sử dụng cho kiểm thử kỹ thuật riêng biệt nhưng không được coi là nghiệm thu gameplay hoàn chỉnh.
+
+## XIV. Quy tắc thực thi
+
+Đọc AGENTS.md, TASKS.md, FEATURE_MATRIX.csv, PENDING_USER_ACTIONS.md, AGENT_WORKFLOW.md và checkpoint mới nhất.
+
+Sử dụng Codex Memories và báo cáo bàn giao giữa các session để bổ sung ngữ cảnh.
+
+Không lặp lại toàn bộ audit dự án.
+
+Không tạo công cụ hoặc tài liệu trùng lặp.
+
+Không sửa đè công việc của session khác.
+
+Phân công Subagents cho các nhóm việc độc lập theo dependency.
+
+Ưu tiên triển khai code, dữ liệu, tích hợp gameplay và kiểm thử thực tế.
+
+Cập nhật thứ tự ưu tiên trong TASKS.md để tránh quay lại chiến lược UI/UX First đang trì hoãn gameplay.
+
+Sau mỗi checkpoint phải báo cáo rõ người chơi có thể thực hiện thêm thao tác gameplay nào.
+
+Không tuyên bố tính năng hoàn thành chỉ vì UI tồn tại, API hoạt động, có schema database hoặc kiểm thử tĩnh thành công.
+
+Không kết thúc Master Goal khi mới hoàn thành vòng lặp gameplay đầu tiên.
+
+Bắt đầu triển khai ngay từ checkpoint mới nhất.
+
+Mục tiêu cuối cùng là Trận Ký Loạn Thế trở thành một game hoàn chỉnh, vận hành độc lập, có gameplay thực tế, dễ phát triển, dễ sửa dữ liệu, dễ thêm nội dung và có thể cập nhật lâu dài.

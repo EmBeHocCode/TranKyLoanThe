@@ -1,0 +1,606 @@
+Continue developing TranKyLoanThe at C:/GameRebuild from the current checkpoint.
+Official repository:
+https://github.com/EmBeHocCode/TranKyLoanThe
+Follow AGENTS.md, TASKS.md, FEATURE_MATRIX.csv, and PENDING_USER_ACTIONS.md.
+Complete the entire scope of requirements I–XIV and A1–A7 defined in the existing project task files.
+The final objective is to deliver a complete, professionally structured game source code package that is maintainable, extensible, easy to debug, easy to modify, and independently deployable.
+Do not restart the project from scratch. Do not rewrite existing working systems unnecessarily. Do not abandon ongoing tasks or discard previous progress.
+Save the target structure and architectural standards defined in this specification to Docs/TARGET_STRUCTURE.md, and reference it in AGENTS.md if the reference does not already exist.
+Preserve the existing technology stack and architectural foundations:
+- C# .NET 10 game server.
+- Modular Monolith architecture.
+- SQLite.
+- One primary Cocos/Lua gameplay client.
+- Existing Android Java Bridge.
+- Server-authoritative gameplay.
+- Data-driven game design.
+- Git checkpoints and regression testing.
+Do not migrate to another technology stack or introduce parallel solutions, clients, or database implementations without a legitimate technical justification.
+```arduino
+TranKyLoanThe/
+├── Client/
+│   ├── src/
+│   │   ├── Android/
+│   │   └── Lua/
+│   ├── Runtime/
+│   ├── Config/
+│   ├── Tooling/
+│   └── README.md
+│
+├── Server/
+│   ├── TranKyLoanThe.sln
+│   ├── src/
+│   │   ├── GameServer.Host/
+│   │   ├── GameServer.Core/
+│   │   ├── GameServer.Protocol/
+│   │   ├── GameServer.Persistence/
+│   │   ├── GameServer.Configuration/
+│   │   ├── GameServer.Modules/
+│   │   └── GameServer.Battle/
+│   └── tests/
+│
+├── Resources/
+│   ├── Baseline/
+│   ├── Local/
+│   ├── Manifests/
+│   ├── sources.json
+│   └── README.md
+│
+├── Config/
+│   ├── Server/
+│   ├── Baseline/
+│   ├── Gameplay/
+│   │   ├── Characters/
+│   │   ├── Heroes/
+│   │   ├── Items/
+│   │   ├── Equipment/
+│   │   ├── Skills/
+│   │   ├── Buffs/
+│   │   ├── Attributes/
+│   │   ├── Monsters/
+│   │   ├── NPCs/
+│   │   ├── Battle/
+│   │   ├── Campaign/
+│   │   ├── Dungeon/
+│   │   ├── Recruitment/
+│   │   ├── Rewards/
+│   │   ├── Shop/
+│   │   ├── Mission/
+│   │   ├── Achievement/
+│   │   ├── Activities/
+│   │   ├── VIP/
+│   │   ├── Guild/
+│   │   ├── Arena/
+│   │   └── Unlocks/
+│   ├── Localization/
+│   ├── Manifests/
+│   └── Examples/
+│
+├── Database/
+│   ├── Schema/
+│   ├── Migrations/
+│   ├── Seeds/
+│   ├── Fixtures/
+│   └── README.md
+│
+├── Runtime/
+│   ├── Players/
+│   ├── Config/
+│   ├── Logs/
+│   ├── Backups/
+│   ├── Cache/
+│   └── Temp/
+│
+├── Release/
+├── Tools/
+├── Scripts/
+├── Build/
+├── Docs/
+├── Reports/
+├── AGENTS.md
+├── TASKS.md
+├── FEATURE_MATRIX.csv
+├── PENDING_USER_ACTIONS.md
+├── README.md
+└── .gitignore
+```
+This structure defines the target organization and ownership of project components. It does not require immediately creating every listed directory, particularly empty directories.
+Any technically necessary deviations must be justified and documented in Docs/SOURCE_STRUCTURE.md.
+Requirements:
+- Clearly separate source code, resources, configuration, databases, runtime data, and build artifacts.
+- Establish one authoritative location for each component.
+- Avoid duplicate source implementations or configuration files with overlapping responsibilities.
+- Prefer relative paths and configurable resource locations.
+- Reduce mandatory dependencies on absolute paths such as C:/GameAssets.
+- Do not move, overwrite, or modify original reference data.
+- Perform structural changes in dependency-aware groups and verify affected functionality after each change.
+Develop GameServer.Modules according to actual gameplay responsibilities:
+```
+GameServer.Modules/
+├── Account/
+├── Character/
+├── Economy/
+├── Inventory/
+├── Hero/
+├── Formation/
+├── Equipment/
+├── Progression/
+├── Recruitment/
+├── Campaign/
+├── Dungeon/
+├── Shop/
+├── Mission/
+├── Achievement/
+├── Activity/
+├── VIP/
+├── Mail/
+├── Guild/
+├── Arena/
+└── Ranking/
+```
+Separate Application, Domain, Validation, and other components where technically appropriate.
+Review Catalogs, Repositories, Services, partial classes, the Android Bridge, and Lua controllers that are becoming excessively large or accumulating unrelated responsibilities.
+Pay particular attention to:
+- AssetCatalog
+- SqliteAssetRepository
+- LocalServer.java
+- formation_controls.lua
+Split components only when doing so improves maintainability, responsibility boundaries, or testability.
+Avoid cosmetic refactoring, unnecessary interfaces, excessive abstraction, and architectural complexity without practical benefits.
+The Battle Engine must remain independently testable without requiring HTTP, UI, or live operational databases.
+Complete a centralized resource management system.
+The resource library must support logical classification and lookup according to the following structure:
+```
+Assets/
+├── Icons/
+│   ├── Items/
+│   ├── Heroes/
+│   ├── Equipment/
+│   ├── Skills/
+│   └── Buffs/
+├── Characters/
+│   ├── Portraits/
+│   ├── FullBody/
+│   ├── Models/
+│   └── Skins/
+├── Monsters/
+├── NPCs/
+├── Maps/
+├── UI/
+│   ├── HUD/
+│   ├── Layouts/
+│   ├── Textures/
+│   ├── Panels/
+│   ├── Buttons/
+│   └── Frames/
+├── Animations/
+├── Effects/
+├── Audio/
+│   ├── BGM/
+│   ├── SFX/
+│   └── Voice/
+└── Fonts/
+```
+This is a logical resource classification structure. It does not require changing the original physical paths used by Cocos/Lua.
+- Resources/Baseline/ contains authorized reference resources.
+- Resources/Local/ contains additional or independently authored resources.
+- Resources/Manifests/ contains resource indexes, mappings, metadata, and dependencies.
+- Expand the Asset Manifest beyond the currently packaged APK to cover the entire authorized resource library.
+- Support resource lookup by template ID, resource key, name, category, and path.
+- Record dimensions, file formats, checksums, revisions, and dependencies.
+- Detect missing, corrupted, duplicated, incorrectly referenced, or unsupported resources.
+- Do not consider opaque resources or CRC-validated files to be correctly rendered without sufficient evidence.
+- Avoid unnecessary physical duplication when logical classification and manifest mappings are sufficient.
+- Preserve original bytes, dimensions, quality, atlases, frames, pivots, timelines, PLIST files, CCZ files, and Lua references.
+Preserve original source images and provide configurable display behavior through shared renderers.
+Support:
+- Width and height.
+- Scale.
+- X/Y offsets.
+- X/Y anchor points.
+- Cropping.
+- Aspect fit, fill, and stretch.
+- Item and hero quality frames.
+- Appropriate texture caching, lazy loading, and resource disposal.
+Support display settings for different rendering contexts:
+- Inventory.
+- Hero Roster.
+- Formation.
+- Equipment.
+- Character Details.
+- Main Lobby.
+- Battle.
+- Rewards.
+- Shop.
+Reuse the original client Resource Manager and rendering mechanisms wherever technically appropriate.
+Do not perform destructive batch resizing or overwrite original images. Generate separate image variants only when justified by specific technical requirements.
+Do not mark a rendering feature as completed merely because its configuration fields exist. The corresponding renderer must actually consume and apply those settings.
+Complete the data-driven architecture.
+Clearly separate the following three components.
+Store static content definitions and gameplay rules, including:
+- Item templates and currencies.
+- Hero templates and growth curves.
+- Equipment templates.
+- Skills, buffs, and effects.
+- Attribute rules.
+- Monsters and NPCs.
+- Campaigns and dungeons.
+- Recruitment pools.
+- Reward tables and drop tables.
+- Shop catalogs.
+- Missions and achievements.
+- Activities and VIP rules.
+- Guild, Arena, and related systems.
+- Unlock conditions.
+- Resource mappings.
+- Catalog revisions.
+Store operational and player-owned data, including:
+- Accounts and sessions.
+- Character profiles.
+- Wallet balances.
+- Inventory stacks and lots.
+- Hero instances.
+- Equipment instances.
+- Formation slots.
+- Skill progression.
+- Campaign progression.
+- Battle records.
+- Mission and activity progression.
+- Mailboxes.
+- Guild memberships.
+- Arena records.
+- Transaction receipts.
+Store operational configuration, including:
+- IP addresses and ports.
+- Runtime environments.
+- Database paths.
+- Game versions.
+- Network settings.
+- Logging settings.
+- Deployment settings.
+These lists define data responsibilities. Do not create redundant tables when existing schemas already support the required functionality.
+- Template IDs identify content definitions.
+- Instance IDs identify individually owned entities.
+- Avoid duplicating hero, item, and equipment definitions in individual player-owned records.
+- Reuse the existing content_templates table, catalogs, and database schemas.
+- Maintain one authoritative source of truth for each catalog.
+- Clearly distinguish baseline, authored, and fixture content.
+- Support revision management, migrations, seeds, backups, restoration, and rollback.
+- Validate IDs, relationships, input data, and compatibility.
+- Do not hardcode individual content definitions when shared gameplay mechanisms can be configured through data.
+- Do not fabricate unverified baseline gameplay data.
+- Never include test fixtures in actual release packages.
+Complete a unified content creation workflow:
+```css
+Add Resource
+      ↓
+Define Template ID
+      ↓
+Define Resource Mapping
+      ↓
+Configure Attributes and Gameplay Rules
+      ↓
+Content Validator
+      ↓
+Content Importer
+      ↓
+Game Config DB + Revision
+      ↓
+Synchronize Client and Server
+      ↓
+Verify Content and Gameplay
+```
+Organize gameplay data by module under Config/Gameplay/.
+Example:
+```
+Config/Gameplay/
+├── Items/
+│   ├── items.json
+│   ├── effects.json
+│   └── fragments.json
+├── Heroes/
+│   ├── heroes.json
+│   ├── growth.json
+│   └── evolution.json
+├── Equipment/
+│   ├── equipment.json
+│   ├── reinforcement.json
+│   └── refinement.json
+├── Skills/
+├── Buffs/
+├── Monsters/
+├── Campaign/
+└── Rewards/
+```
+File names and data formats may be adjusted according to the actual schema.
+Support JSON, CSV, or restricted SQL through the existing content import tools where appropriate.
+Do not maintain multiple conflicting authoritative data sources.
+The objective is to allow developers to add or modify items, heroes, equipment, and other content using already-supported gameplay mechanisms without modifying C# source code for each individual template.
+When a new gameplay mechanic is required, implement reusable logic and expose it through configuration rather than hardcoding behavior for individual template IDs.
+Reuse and extend existing tools:
+- Content Importer.
+- Content Exporter.
+- Content Validator.
+- Content Versioning.
+- Asset Manifest.
+- Resource Mapping.
+Provide verified, working examples of adding:
+- A new item.
+- A new hero.
+- A new piece of equipment.
+Expand these examples as additional gameplay systems become available.
+Do not introduce duplicate tools. A graphical GM Tool is not required unless it belongs to the existing task scope.
+Continue the entire scope of task IX.5 and all remaining gameplay modules defined in TASKS.md.
+- Maintain one primary gameplay client.
+- Reuse authorized original runtime components, Lua scripts, controllers, layouts, HUD, UI, menus, animations, audio, and navigation.
+- Aim for complete UI and feature coverage within the authorized baseline scope.
+- Do not replace the primary client with a simplified demo or unnecessarily reconstructed interface.
+- Preserve existing screens even when their backend functionality is incomplete, while clearly indicating unsupported operations.
+- Do not remove screens solely because their server-side logic has not been implemented.
+- Do not treat mocked widget tests or static validation as successful native Cocos acceptance testing.
+Continue completing:
+- Character.
+- Economy.
+- Inventory.
+- Hero.
+- Formation.
+- Equipment.
+- Progression.
+- Recruitment.
+- Attribute Calculator.
+- Battle Engine.
+- Campaign and Dungeon.
+- All remaining applicable modules in FEATURE_MATRIX.csv.
+The server must remain authoritative over:
+- Player state.
+- Asset ownership.
+- Battle outcomes.
+- Resource consumption.
+- Transactions.
+- Rewards.
+Never trust client-declared gameplay results or values without server-side validation.
+Complete transaction handling, idempotency, revision checks, rollback behavior, and business rule validation.
+The Battle Engine must progress toward complete battle simulation, including turns, skills, buffs, damage, outcomes, and replay, using verified gameplay data.
+Do not use synthetic fixtures as evidence of exact original gameplay parity.
+Complete the existing BuildRelease implementation and related scripts.
+Target release structure:
+```arduino
+Release/<version>/
+├── Server/
+│   └── GameServer.Host.dll
+├── Client/
+│   └── Gameplay.apk
+├── Config/
+│   ├── Server/
+│   └── Gameplay/
+├── Database/
+│   └── catalog.sqlite3
+├── Resources/
+│   └── manifest.json
+├── Runtime/
+│   ├── Players/
+│   ├── Config/
+│   ├── Logs/
+│   └── Backups/
+├── Scripts/
+├── Tools/
+├── deployment.json
+├── StartServer.bat
+├── StopServer.bat
+├── BackupDatabase.bat
+└── README.md
+```
+BAT files should act only as convenient launchers for the existing PowerShell implementations. Do not create a second, competing operational implementation.
+Requirements:
+- Build successfully from a clean workspace with all authorized dependencies supplied.
+- Initialize a fresh Player Database.
+- Load the Game Config Database.
+- Avoid dependencies on existing player databases or temporary research files.
+- Provide a documented procedure for changing IP addresses and ports consistently with the client.
+- Provide a procedure for updating gameplay configuration.
+- Provide a procedure for adding new content.
+- Provide verified backup and restoration procedures.
+- Track source commits, binaries, schemas, resources, and catalog revisions.
+- Distinguish immutable files requiring checksum validation from editable configuration files.
+- Do not disable integrity verification merely to permit configuration changes.
+- Document the dependencies required to run the package on another machine.
+If APK signing or native MSI testing has not been completed, explicitly record those limitations. Do not claim full deployment acceptance prematurely.
+Continue from the current checkpoint. Maintain the entire Master Goal scope, including I–XIV, A1–A7, Vietnamese localization, and all applicable authorized baseline features.
+- Prioritize establishing a complete, playable progression loop: account, character creation, tutorial, campaign, battle, rewards, EXP, level progression, feature unlocks, recruitment, inventory, equipment, formation, and continued progression.
+- Implement the necessary authoritative server-side mechanics using verified gameplay data.
+- Deliver incremental gameplay improvements that can be directly experienced and tested on MSI.
+- Do not postpone essential gameplay until the entire client has been restored.
+- Discover the entire authorized baseline 1.4.4199 feature hierarchy, including features not yet present in DEV, existing task files, or user screenshots.
+- Restore loading screens, login flows, lobby, HUD, menus, nested submenus, tabs, dialogs, layouts, textures, models, animations, effects, navigation, dynamic widgets, and feature unlock conditions.
+- Complete each parent feature and its child-feature hierarchy with detailed visual and interaction fidelity before advancing within this track, except for documented blockers.
+- Restore functional screens even when advanced backend operations remain unsupported. Do not substitute entire screens with generic unsupported-feature dialogs.
+- Perform Vietnamese localization alongside client development.
+- Actively navigate and compare BASE and DEV on MSI within the authorized scope.
+- Preserve the existing C# .NET 10, Modular Monolith, SQLite, Cocos/Lua and Android Bridge architecture.
+- Complete shared gameplay mechanisms, Attribute Engine, Combat Power, Battle Engine, catalogs, resource management, persistence, and data-driven content creation according to actual dependencies.
+- Maintain the target source structure, content import/export/validation tools, resource mappings, catalog revisions, backup, migration and rollback capabilities.
+- Resolve shared technical blockers that prevent progress across multiple features.
+- Execute these tracks concurrently whenever dependencies, permissions and available resources permit.
+- Continuously delegate independent tasks to Subagents according to AGENT_WORKFLOW.md. Integrate completed results and assign subsequent tasks.
+- Do not concentrate all agents on a single advanced subsystem while essential gameplay and other client features remain incomplete.
+- Prioritize measurable player-facing improvements at each meaningful development checkpoint.
+- Track UI coverage, gameplay readiness, native testing, and full integration separately.
+- Never fabricate unverified gameplay data, formulas, rewards, ownership or transaction results.
+- Preserve existing working functionality and all project security and authorization boundaries.
+- Manage disk usage, build artifacts, caches and development resources according to the project standards.
+Complete every remaining applicable feature, advanced gameplay mechanic, cross-module dependency, architecture requirement, regression test, deployment procedure, and independently deployable release package.
+Do not treat an initial playable build or complete client coverage as completion of the Master Goal.
+This execution strategy changes implementation priorities only. It does not reduce the final scope, architectural requirements, quality standards, or acceptance criteria.
+Follow the detailed standards referenced by AGENTS.md, preserve all existing progress, and continue with independent executable tasks whenever blockers arise.
+Follow the autonomous execution rules defined in AGENTS.md.
+Independently perform all safe and recoverable operations within the authorized project scope, including:
+- Writing, editing, moving, and organizing source code.
+- Processing authorized resources.
+- Creating configurations, schemas, migrations, seeds, and test databases.
+- Building, testing, debugging, and fixing defects.
+- Starting and stopping isolated test processes.
+- Using necessary development tools.
+- Creating checkpoints, backups, commits, and authorized GitHub pushes.
+Do not repeatedly request user approval for routine operations that have already been authorized.
+When a task requires user confirmation, additional permissions, or manual intervention:
+- Complete all independently executable portions.
+- Save an appropriate checkpoint.
+- Record the pending action in PENDING_USER_ACTIONS.md.
+- Assign the appropriate status: DEFERRED, WAITING_USER, or BLOCKED.
+- Document the reason, required permission, execution instructions, dependencies, and resumption procedure.
+- Immediately continue with the next independent task that can be performed safely.
+Do not suspend the entire Goal while waiting for APK signing, MSI access, additional configuration data, live database migration, or primary server deployment if other meaningful tasks remain executable.
+Revisit blockers only when their prerequisites change or the user requests assistance.
+Do not bypass access controls or protection mechanisms.
+Do not modify the operating system, interfere with personal data, unrelated applications, operational databases, or original reference resources.
+Do not force-push or perform irreversible operations.
+Do not operate MSI App Player or deploy changes to the primary server without the corresponding authorization.
+- Read AGENTS.md, TARGET_STRUCTURE.md, the latest checkpoint in TASKS.md, and PENDING_USER_ACTIONS.md when starting a new work group or after context compaction.
+- Read only the relevant source files, configurations, and reports required for the current task.
+- Reuse existing indexes, evidence, and development tools.
+- Do not repeatedly audit the entire project without a specific technical need.
+- Do not repeat completed work.
+- Do not rebuild or rerun identical tests when no relevant inputs or implementation details have changed.
+- Use focused tests during development.
+- Run comprehensive regression tests at major checkpoints or after changes with significant impact.
+- Avoid excessively long reports and duplicate project management files.
+- Create new tools only when existing tools cannot satisfy the actual requirements.
+- Prioritize working code, usable data, and verifiable results.
+Maintain accurate and honest progress records in TASKS.md and FEATURE_MATRIX.csv.
+Clearly distinguish the following acceptance states:
+- UI_PACKAGED
+- UI_READY
+- LOGIC_READY
+- INTEGRATED
+Mark each requirement as completed only when sufficient supporting evidence exists.
+- The workspace is consistent with TARGET_STRUCTURE.md.
+- No dependencies are broken by structural changes.
+- No unnecessary duplicate implementations remain.
+- Source code and operational data are clearly separated.
+- Resource manifests and logical classifications are available.
+- Original resources remain intact.
+- Resource mappings function correctly.
+- Configurable display behavior is actually used by the corresponding renderers.
+- Unverified resources and limitations are explicitly documented.
+- Game Config Database and Player Database are separated.
+- Fresh database initialization succeeds.
+- Migrations and rollback procedures are verified.
+- Template and instance relationships remain consistent.
+- No player data is lost.
+- Import, export, and validation tools work correctly.
+- New content using supported gameplay mechanisms can be added through resources and configuration.
+- Client and server catalog revisions remain synchronized.
+- Test fixtures are excluded from actual release packages.
+- Actual server-side business logic is implemented.
+- Ownership validation and transaction handling are verified.
+- Placeholders are not marked as completed features.
+- Fixture-based testing is clearly distinguished from verified original gameplay behavior.
+- UI and HUD are preserved within the authorized baseline scope.
+- Previously working screens do not regress.
+- Native Cocos testing is completed when the necessary prerequisites and permissions are available.
+- The project builds from a clean workspace.
+- The server operates independently with documented dependencies.
+- Required configuration, database initialization, and resources are available.
+- Backup and restoration procedures are verified.
+- The APK and server are compatible in terms of endpoint and catalog revision.
+Do not conclude the Goal merely because a single checkpoint, small module, or successful build has been completed.
+Continue executing all feasible requirements within the existing I–XIV and A1–A7 task scope.
+Only complete or suspend the Goal when:
+- The defined acceptance criteria have been satisfied.
+- Execution limits or available budgets have been reached.
+- No independent, meaningful, and safe tasks remain executable.
+If user-dependent tasks remain, maintain them in PENDING_USER_ACTIONS.md and do not incorrectly mark their associated requirements as completed.
+After each checkpoint:
+- Update TASKS.md.
+- Update FEATURE_MATRIX.csv.
+- Update Docs/SOURCE_STRUCTURE.md if architectural changes were made.
+- Update PENDING_USER_ACTIONS.md when blockers or user-dependent requirements arise.
+- Run appropriate verification and tests.
+- Commit and push authorized project changes.
+Do not commit or push:
+- APK files.
+- Unauthorized resources.
+- Player databases.
+- Secrets or credentials.
+- Backups.
+- Build artifacts.
+Keep checkpoint reports concise and limited to:
+- Modules implemented or improved.
+- Functional gameplay results.
+- Build and test results.
+- Git commit.
+- Remaining blockers.
+- Next executable task.
+
+- Progressively localize all remaining Chinese and untranslated player-facing content into natural, concise, and understandable Vietnamese wherever technically feasible.
+- Prioritize menus, tabs, buttons, HUD, dialogs, item names, hero names, skill descriptions, quests, tutorials, system messages, and gameplay instructions.
+- Use consistent terminology appropriate for Vietnamese Three Kingdoms RPG players. Avoid overly literal, lengthy, or confusing translations.
+- Reuse existing localization mechanisms and maintain translation data centrally under Config/Localization/ instead of hardcoding translated strings throughout the source.
+- Preserve original identifiers, placeholders, formatting, color codes, gameplay logic, and resource references.
+- Ensure Vietnamese fonts and diacritics render correctly. Verify text alignment, spacing, clipping, wrapping, and button sizes directly on MSI.
+- Preserve authorized original resources and use separate localization overlays for translated text and image-based labels where feasible.
+- Integrate localization alongside ongoing gameplay development without interrupting the current checkpoint or delaying essential functionality.
+
+Continue the existing Master Goal without reducing, replacing, or resetting its scope.
+Use the existing Client Update Analyzer located at:
+C:/GameRebuild/Tools/ClientUpdateAnalyzer
+Official reference game: 放开那三国2.
+The initial reference checkpoint established on 2026-12-17 includes:
+- Original application version: 2.2.8 (7775).
+- Packaged script version: 1.4.4199.
+- Compared Dev version: 0.4.2-localdev build 49.
+- Original inventory: 63,682 files.
+- Dev inventory: 11,785 files.
+- 305 reviewed modules.
+- 18/18 successful Analyzer tests.
+- Verified snapshot integrity and unchanged-version detection.
+Reference snapshots are maintained under:
+C:/GameAssets/ClientSnapshots
+These values describe a historical checkpoint, not permanent current-version assumptions.
+Reuse existing Analyzer reports, manifests, checksums, module mappings, evidence, and proposed tasks.
+- Do not rebuild or duplicate Client Update Analyzer.
+- Do not repeatedly analyze unchanged snapshots.
+- Review TASKS.proposed.md and integrate verified, applicable requirements into the existing TASKS.md and FEATURE_MATRIX.csv.
+- Use the Analyzer to identify missing features, changed resources, UI components, gameplay configurations, and client/server dependencies.
+- Distinguish packaged resources, static analysis, runtime behavior, server-side implementation, and native gameplay acceptance.
+- Do not treat every original-only file as a missing implementation requirement.
+- Do not assume that the packaged script version represents the active Hot Update version.
+- Preserve unresolved Hot Update access limitations and other documented blockers.
+- Never bypass application access controls or collect private player data.
+- Do not automatically overwrite the existing Dev client.
+When a new authorized reference snapshot becomes available, perform incremental analysis and incorporate relevant findings into the existing development workflow.
+Client Update Analyzer is a supporting development tool, not a replacement for gameplay implementation or a reason to restart the research phase.
+Every new Codex session must continue from the current repository state and the latest verified development checkpoint.
+Use Codex Memories when available, but do not treat Memories as the authoritative source of project progress.
+The authoritative project context remains:
+- AGENTS.md
+- TASKS.md
+- FEATURE_MATRIX.csv
+- PENDING_USER_ACTIONS.md
+- AGENT_WORKFLOW.md
+- Docs/TARGET_STRUCTURE.md
+- Docs/SOURCE_STRUCTURE.md
+- Existing checkpoint reports
+- Git history and actual source code
+Reuse existing project management files instead of creating redundant documentation.
+Before starting a new work group:
+- Identify the latest verified checkpoint.
+- Check active tasks and relevant Git changes.
+- Review relevant session handoff information.
+- Identify work already completed by other sessions or Subagents.
+- Avoid conflicting modifications to files under active development.
+- Continue the next meaningful executable task.
+Maintain concise handoff information at meaningful checkpoints so subsequent sessions can resume without reconstructing the entire project history.
+Do not restart Phase 1, repeat completed investigations, or abandon existing implementation progress merely because a new session has been started.
+Preserve the entire Master Goal scope, including I–XIV, A1–A7, IX.5, Vietnamese localization, architectural requirements, and release acceptance criteria.
+Prioritize executable gameplay improvements and native client integration.
+For each meaningful checkpoint, advance at least one player-facing gameplay path whenever technically feasible.
+Use existing Analyzer findings to resolve blocked gameplay branches, including shop operations, hero progression, hero recycling, fragment acquisition, and other applicable features.
+Investigate and resolve blockers using actual source code, protocol definitions, authorized gameplay evidence, and appropriate testing.
+Do not confuse static analysis completion or successful tooling tests with completed gameplay.
+Continue independent work when individual features remain blocked.
+Do not allow architecture refactoring, resource indexing, research, documentation, or tooling improvements to indefinitely delay playable gameplay.
+Continue autonomous execution from the latest verified checkpoint until the existing Master Goal completion or suspension conditions are satisfied.
+
+Continue execution immediately from the current checkpoint.
+Do not restart overall planning, repeat completed work, or interrupt execution to ask questions already addressed by AGENTS.md.

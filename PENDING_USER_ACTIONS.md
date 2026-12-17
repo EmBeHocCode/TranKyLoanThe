@@ -1,5 +1,7 @@
 # Công việc cần phối hợp
 
+**G01 · 17/12/2026.** Không có yêu cầu cấp quyền hay blocker kỹ thuật cho checkpoint G01. APK-01 và MSI-01 đã đủ quyền thử trên package QA. Bản `5f1f05b1` và gói `054f2692c294` đã chạy trên MSI, không phát sinh giao dịch. Các dòng bên dưới giữ lịch sử từng phiên. CONFIG-01, phần nghiệm thu gameplay còn lại của MSI-01 và HOST-01 thuộc backlog, không mở trong G01. Quyết định nghiệm thu và kích hoạt Goal do chủ dự án ghi riêng theo [Checklist](Docs/Goals/Checklist.md).
+
 Các trạng thái dưới đây chỉ áp dụng cho thao tác đang chờ. Phần lập trình và kiểm thử độc lập vẫn tiếp tục trong [TASKS.md](TASKS.md).
 
 | Action ID | Task ID · Module | Ưu tiên · Trạng thái | Nguyên nhân và phần đã kiểm | Quyền, thao tác và kết quả mong đợi | Dependency · checkpoint · cách tiếp tục |

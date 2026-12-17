@@ -1,6 +1,6 @@
 # Trận Ký Loạn Thế
 
-Đọc [AGENTS.md](AGENTS.md), [TASKS.md](TASKS.md) và [FEATURE_MATRIX.csv](FEATURE_MATRIX.csv) khi tiếp tục phiên. [Solution](Server/TranKyLoanThe.sln) dùng .NET SDK 10.0.405, PowerShell 7. Chạy từ `C:\GameRebuild`.
+Tiếp tục từ [TASKS.md](TASKS.md), [quy trình Goal](Docs/Goals/README.md), [Checklist](Docs/Goals/Checklist.md), [AGENTS.md](AGENTS.md) và [ma trận](FEATURE_MATRIX.csv). [Solution](Server/TranKyLoanThe.sln) dùng .NET SDK 10.0.405 và PowerShell 7. Chạy lệnh từ thư mục gốc repo. Xem [đường dẫn và phân quyền](Docs/SOURCE_STRUCTURE.md).
 
 ## Build và thử riêng
 
@@ -13,7 +13,7 @@
 
 ## Chạy client và server đồng bộ
 
-Host đang dùng ở 5104 và DB chính vẫn V3. Source mới tự nâng DB nhân vật lên V4 khi khởi động. Để thử thủ công, chạy host trên DB riêng sau bước build. Dùng khóa Dev cục bộ theo [Client/README.md](Client/README.md) để ký APK cùng cổng.
+Mặc định Development dùng 5104. Kiểm tra phiên bản trước khi dùng DB có sẵn vì source có migration tự động. Chỉ chạy thử trên DB riêng. Dùng khóa Dev cục bộ theo [Client/README.md](Client/README.md) để ký APK cùng cổng.
 
 ```powershell
 ./Scripts/RunServer.ps1 -Environment Testing -Port 5107 -PlayerDatabase Build/Manual/players.sqlite3 -CatalogDatabase Build/Manual/catalog.sqlite3 -ArtifactsPath Build/GameplayV4/Server

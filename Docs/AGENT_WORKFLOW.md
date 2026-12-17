@@ -1,12 +1,20 @@
 # Điều phối Codex, Subagents, nghiên cứu và checkpoint
 
-Áp dụng cùng [AGENTS.md](../AGENTS.md) và Master Goal. Không tạo Goal mới, không khởi động lại kế hoạch, không bỏ task dở. Tối ưu tiến độ chơi được chứ không tối ưu số lượng agent/commit/test.
+Áp dụng [AGENTS.md](../AGENTS.md) và [quy trình Goal](Goals/README.md). Một phiên phát triển điều phối một Goal được kích hoạt. Mọi bước bên dưới chỉ áp dụng trong phạm vi này.
+
+### Tiếp nối giữa các phiên và Client Update Analyzer
+
+Đối chiếu checkpoint cuối trong TASKS, lịch sử Git, thay đổi chưa commit, ma trận và việc đang được xử lý trước khi chọn nhánh tiếp theo. Khi đổi phiên, ghi rõ phần đã kiểm và thao tác tiếp theo trên cùng luồng chơi.
+
+Với 放开那三国2, dùng lại [Client Update Analyzer](../Tools/ClientUpdateAnalyzer/README.md) và báo cáo trong `ClientSnapshots` bên dưới thư mục nguồn tham chiếu. Chỉ so sánh tăng dần khi có đầu vào mới được phép. Đối chiếu từng đề xuất trong `reports/TASKS.proposed.md` với source, phiên bản và API hiện có trước khi cập nhật TASKS và ma trận. File chỉ có ở BASE chưa đủ chứng minh thiếu chức năng. Phiên bản script trong APK chưa xác định được Hot Update đang chạy.
+
+Mỗi checkpoint ghi riêng kết quả phân tích, phần đã triển khai và bằng chứng chơi trên MSI theo mã băm APK. Ưu tiên mở thêm luồng chơi có thể kiểm chứng. Giữ riêng tài liệu phân tích, APK và dữ liệu người chơi ngoài Git.
 
 ## 1. Main Agent và vòng phân công liên tục
 
 - Main Agent giữ kiến trúc, dependency, ưu tiên, tích hợp, nghiệm thu, checkpoint và Git. Chủ động chia công việc độc lập theo Gameplay/C# Server, Lua/UI/HUD/menu, Config/SQLite, Assets/Texture/Model/Animation, nghiên cứu/QA/Việt hóa. Các nhóm là vai trò linh hoạt, không bắt buộc tạo agent cho từng vai trò.
 - Khi còn backlog độc lập và ngân sách phù hợp, ưu tiên 3–4 Subagents song song (linh hoạt khoảng 2–4 hoặc ít hơn tùy dependency, máy và quota). Không giao một đợt rồi mặc định làm tuần tự. Khi agent hoàn thành, kiểm chứng/tích hợp và giao việc kế tiếp hữu ích; Main đồng thời làm phần độc lập, không chỉ đợi.
-- **Điều phối Track A, B và C song song.** Track A giữ vòng lặp chơi được từ Account/Character đến Campaign/Battle, Reward/EXP/Unlock và tiến trình tiếp theo. Track B chọn một tính năng mẹ trong TASKS.md rồi phân công các nhánh con theo controller, điều hướng, layout, assets hoặc Việt hóa. Track C xử lý Config/SQLite, Asset Manifest, Attribute/Combat Power, Progression/Unlock, Battle Engine, Bridge và build theo dependency. Main tích hợp luồng liên kết, đối chiếu BASE và nghiệm thu DEV trên MSI, không để một track phải chờ toàn bộ track khác.
+- Track A (gameplay), B (client) và C (nền tảng) mô tả chuyên môn. Chỉ giao các phần độc lập cần cho tiêu chí của Goal hiện hành. Khi bàn giao, chốt người ghi, phạm vi file, tiến trình thử còn sống, branch, commit, thay đổi chưa commit và bước kế tiếp trước khi đổi phiên.
 - Duyệt đến các lá theo CLIENT_STANDARDS.md. Chỉ chuyển cây khi đã nghiệm thu phần khả thi, ghi từng blocker, bằng chứng và điều kiện mở lại trong ma trận và checkpoint. Khi dependency sẵn sàng, quay lại nhánh đó. Không đổi cây chỉ vì xong trang đầu hoặc một tab.
 - Mỗi nhiệm vụ phải chỉ rõ mục tiêu gameplay, phạm vi đọc/ghi file, dependency, tài liệu liên quan, quyền và giới hạn, đầu ra mong đợi và tiêu chí kiểm chứng. Ưu tiên implementation/data/config/resource mapping có thể dùng được hoặc nghiên cứu giải blocker cụ thể, không chỉ audit/test/báo cáo chung chung.
 - Tách phạm vi ghi; không nhiều agent sửa chung file/class/schema/migration/catalog. Nếu cần, dùng worktree/workspace riêng an toàn; Main tích hợp và xử lý xung đột. Không tạo client/backend/project/implementation song song vô ích. Không giao nhiệm vụ nhỏ/tuần tự nếu chi phí điều phối lớn hơn lợi ích.
@@ -27,7 +35,7 @@
 ## 3. Trình tự thực thi và tiết kiệm ngữ cảnh/quota
 
 1. Đọc AGENTS.md, checkpoint cuối TASKS.md, blocker liên quan và TARGET_STRUCTURE/SOURCE_STRUCTURE hoặc tài liệu chuyên môn cần thiết; tra ma trận theo module. Sau context compaction khôi phục phạm vi task, tiến độ và agent đang giao. Không đọc toàn bộ lịch sử nếu không cần.
-2. Thực thi ba track A, B và C đồng thời khi dependency và môi trường cho phép. Mở sớm vòng lặp chơi được bằng nghiệp vụ authoritative đã xác minh, trong khi tiếp tục từng cây UI/HUD đầy đủ và các hệ thống nền tảng. Bổ sung backend, reader, adapter, config và trạng thái cần cho từng luồng. Hoãn phần chuyên sâu chỉ khi chưa cần cho khả năng chơi hoặc chưa có dữ liệu, ghi blocker và quay lại khi dependency sẵn sàng. Không mắc kẹt vô thời hạn trong Phase 1 và không giảm phạm vi Master Goal.
+2. Kiểm tra các tiêu chí và dependency của Goal với bằng chứng hiện có. Ghi việc đang làm và còn thiếu trong TASKS.md trước khi triển khai. Chỉ xử lý dependency ngoài phạm vi khi thực sự cần cho tiêu chí hiện tại và ghi rõ lý do.
 3. Thực thi code/config/assets và tích hợp dần, kiểm thử trọng tâm. Không lặp phân tích, build hoặc test với input không đổi. Không refactor diện rộng, tách class, tạo project/table/tool chỉ để đúng hình thức; xem đúng Catalog/Repository/Service/partial class liên quan.
 4. Nghiệm thu theo GAMEPLAY_STANDARDS/CLIENT_STANDARDS/MSI_TESTING, gom build/kiểm native hợp lý. Kiểm chứng sửa lỗi thật và tái sử dụng bằng chứng phù hợp. Regression khi thay đổi lớn hoặc chốt mốc.
 5. Lưu checkpoint; kiểm kết quả agent, giao việc tiếp, quay lại phần tạm hoãn khi điều kiện đã giải quyết. Không tạo vòng lặp audit/test/chỉnh báo cáo không tăng giá trị chơi được.
@@ -39,7 +47,7 @@
 - Khi chờ config, APK/MSI nếu thực tế chưa đủ điều kiện, migration thật, host chính hoặc quyền riêng: làm phần độc lập an toàn trước; ghi nguyên nhân, không tìm cách vượt giới hạn. Chỉ mở lại blocker khi prerequisite đổi hoặc người dùng yêu cầu; khi cần hướng dẫn người dùng thao tác, nêu cách xác minh/rollback. Không bỏ qua vĩnh viễn.
 - Cập nhật TASKS.md và FEATURE_MATRIX.csv, SOURCE_STRUCTURE.md nếu đổi cấu trúc, PENDING_USER_ACTIONS.md khi cần. Reports/FEATURE_MATRIX.csv chỉ giữ bằng chứng cục bộ; không tạo hệ thống quản lý trùng. Kiểm commit, APK, binary, schema, config/revision; giữ đường lui. Commit/push nhóm thay đổi hợp lệ theo AGENTS.md, không viết lại lịch sử.
 - Báo cáo ngắn: chức năng người chơi làm thêm được, lỗi thực tế sửa, module, build/test/native MSI, đường dẫn bằng chứng, commit, blocker và việc tiếp theo. Phân biệt UI_PACKAGED/UI_READY/LOGIC_READY/INTEGRATED/COMPLETED, fixture và baseline; sửa trạng thái cũ nếu bằng chứng chưa đủ.
-- Chỉ hoàn thành/tạm dừng Goal khi đủ tiêu chí Master Goal, chạm giới hạn thực thi/ngân sách hoặc không còn công việc độc lập an toàn và có ích. Không dừng chỉ vì một build/commit thành công; không bỏ task dở, không đánh dấu sai hoàn thành. Tiếp tục từ checkpoint hiện tại.
+- Chốt theo mục 7–8 của [quy trình](Goals/README.md). Dừng để chủ dự án nghiệm thu. Chưa có quyết định mới thì không tiếp tục backlog.
 
 
 ## 5. Quản lý dung lượng ổ đĩa và tài nguyên phát triển
@@ -61,6 +69,6 @@ Hãy chủ động kiểm tra và xử lý vấn đề dung lượng trước kh
 - Báo cáo ngắn gọn các thư mục chiếm nhiều dung lượng nhất, nguyên nhân, dung lượng trước và sau khi xử lý, cùng những dữ liệu cần người dùng xác nhận.
 - Không liên tục quét toàn bộ ổ C. Sử dụng kiểm tra dung lượng có trọng tâm để tiết kiệm thời gian và quota.
 
-Hợp nhất các quy định trên vào Docs/AGENT_WORKFLOW.md để áp dụng xuyên suốt Master Goal và cho tất cả Subagents.
+Các quy định dung lượng áp dụng cho mọi Goal và Subagent.
 
-Sau khi xử lý dung lượng an toàn, tiếp tục cả ba track từ checkpoint hiện tại. Ưu tiên vòng lặp chơi được kế tiếp, đồng thời duy trì cây Full Client và nền tảng dùng chung.
+Sau khi kiểm dung lượng, tiếp tục phần được giao của Goal hiện hành nếu còn việc.

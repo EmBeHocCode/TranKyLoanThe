@@ -1,13 +1,13 @@
 # Tiêu chuẩn gameplay, dữ liệu và vòng đời người chơi
 
-Áp dụng cùng [AGENTS.md](../AGENTS.md), [TARGET_STRUCTURE.md](TARGET_STRUCTURE.md) và Master Goal. Baseline được phép: 1.4.4199. Các ví dụ hệ thống dưới đây là phạm vi nghiên cứu, không mặc định chúng tồn tại hay có cơ chế giống phiên bản khác.
+Áp dụng [AGENTS.md](../AGENTS.md), [TARGET_STRUCTURE.md](TARGET_STRUCTURE.md) và [Goal hiện hành](Goals/README.md). Baseline được phép 1.4.4199. Các ví dụ dưới đây cần bằng chứng đúng phiên bản.
 
-## Thứ tự triển khai hiện tại
+## Phạm vi chuyên môn
 
 - **Track A · Playable Gameplay** mở sớm vòng lặp Account/Character → tân thủ → Campaign/Battle → Reward/EXP/Level → Feature Unlock → Recruitment/Inventory/Equipment/Formation. Mỗi bước chỉ được coi là hoạt động khi Client, Server và SQLite dùng dữ liệu authoritative đã xác minh.
 - **Track B · Full Client Restoration** tiếp tục khôi phục toàn bộ cây UI/HUD, menu, popup, điều hướng, trạng thái khóa/mở, assets, animation và Việt hóa theo Lua/config/BASE được phép. UI_READY được theo dõi riêng với LOGIC_READY và INTEGRATED.
 - **Track C · Shared Foundations** phát triển Config/SQLite, Asset Manifest, Resource Mapping, Attribute/Combat Power, Progression/Unlock, Battle Engine, Android Bridge, build, migration và regression theo dependency.
-- Ba track chạy đồng thời khi có thể. Một track có blocker thì ghi rõ blocker và tiếp tục phần độc lập. Không kéo dài Phase 1 vô thời hạn, không bỏ cây UI và không trì hoãn vòng lặp chơi được cho đến khi Full Client hoàn tất.
+- Chỉ thực hiện phần thuộc Goal chủ dự án đã kích hoạt. Không tự mở các track hoặc Goal khác khi có blocker.
 
 ## 1. Nền tảng nghiệp vụ
 
@@ -17,6 +17,8 @@
 - Mỗi tính năng phải có vòng đời: khởi tạo → truy cập → điều kiện → thao tác → xử lý → hiển thị → lưu → đóng/mở lại → khôi phục → lỗi. Chủ động tìm cả chi tiết nhỏ không được liệt kê: thời gian hồi, reset ngày, bộ đếm, cài đặt, thông báo, chấm đỏ, popup, điều hướng, âm thanh và phản hồi khi thất bại.
 
 ## 2. Account, Authentication, Session và Persistence
+
+- Sau khi đăng nhập thành công, tự khôi phục tài khoản trên thiết bị khi vào lại. Back về màn hình máy chủ vẫn giữ phiên. Đăng xuất hoặc Đổi tài khoản phải xóa mã lưu cục bộ và thu hồi phiên trên máy chủ khi có kết nối. Khi mất mạng, giữ mã để thử lại và không hiển thị hồ sơ chưa được xác thực.
 
 - Kiểm đăng ký, đăng nhập, ghi nhớ tài khoản, chọn máy chủ, tạo nhân vật mới, tải nhân vật cũ, khôi phục phiên, đăng xuất, đổi tài khoản, hết hạn phiên, kết nối lại theo hành vi baseline đã xác minh. Phân biệt tài khoản mới/cũ và trạng thái phiên hợp lệ/hết hạn/thu hồi; xử lý mất mạng, sai thông tin, restart, tắt ứng dụng đột ngột.
 - Lưu thông tin xác thực an toàn: không plaintext password, không log token/bí mật; dùng cơ chế lưu phiên phù hợp và thu hồi/xóa cache liên quan khi đăng xuất/đổi tài khoản. Không lẫn dữ liệu giữa hai tài khoản. Không tự đặt chính sách đăng nhập nhiều thiết bị nếu chưa xác minh.

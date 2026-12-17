@@ -2,7 +2,29 @@
 
 Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS`, `PARTIAL`, `BLOCKED`, `COMPLETED` áp dụng cho từng yêu cầu. Các trạng thái cấu trúc và regression chỉ mô tả lát cắt được kiểm thử. Tính năng gameplay chưa có đủ dữ liệu hoặc chưa qua client/server/database vẫn để mở.
 
-## Thứ tự triển khai hiện tại · Track A, B và C song song
+## Active Goal · G01 · IN_PROGRESS · 17/12/2026
+
+Chỉ thực thi [G01](Docs/Goals/G01_SOURCE_STRUCTURE_GIT.md) theo [quy tắc tuần tự](Docs/Goals/README.md) và [Checklist](Docs/Goals/Checklist.md). [Master Goal cũ](Docs/Goals/Reference/MASTER_GOAL_ORIGINAL.txt) chỉ để tra cứu phạm vi. Những chỉ dẫn chạy song song hay tự tiếp tục trong lịch sử không kích hoạt công việc. Phiên phát triển G01 giữ quyền tích hợp và Git trên main, các phiên khác chỉ đọc trừ phần được giao.
+
+| ID hiện có | Công việc G01 và bằng chứng cần có | Trạng thái |
+|---|---|---|
+| I.1–2, II.6–8 | Đầu vào [QA54](#qa54-handoff), main 5d603b8, GitHub 36f0468, 41 tệp sửa và 44 tệp mới. Giữ mã, DB, tài nguyên và bằng chứng. | Đã đối chiếu |
+| III.1–6, IV.1–5, V.1–5, VI.5, IX.2–3, XIII.1–3, XIII.6 | Đã kiểm 12 vùng, 11 project, SQL nhúng, dependency không vòng và một nguồn gameplay. Chỉnh tham chiếu và ignore. Xem [SOURCE_STRUCTURE](Docs/SOURCE_STRUCTURE.md). | Đạt |
+| VIII.1–5, XI.4–5, XIII.4 | DB mới và fixture 2 → 3, phục hồi từng cặp và rollback lỗi. Không dùng DB vận hành. | Đạt |
+| X.1–4, XI.1–3, XI.6–13, XIII.5 | Release, LuaJIT, HTTP, Dev QA, MSI và quay lại màn trước. Chỉ kiểm hồi quy theo phạm vi G01. | Đạt |
+| XII.11–13, XIV.1–4, A7 | Đã phân công ID, thống nhất một Goal, giữ lịch sử và điều kiện nghiệm thu. Chốt remote sau khi rà diff. | Đang kiểm Git |
+
+Ưu tiên cuối là kiểm GitHub và ghi checkpoint G01. Không có blocker bắt buộc. HOST-01 và các phần gameplay chưa đạt nằm ngoài G01. Chưa khởi động G02.
+
+## Phân công ID · I–XIV, A1–A7 và XV
+
+Cột Goal trong các bảng dưới đây chỉ nơi chịu trách nhiệm chính cho từng ID, kể cả ID đã đạt. Các mục tổng VI và XII được nghiệm thu cùng nhánh con và Goal liên quan trong [Checklist](Docs/Goals/Checklist.md). G01 kiểm cấu trúc, G15 đối chiếu cuối. XV (Việt hóa) do G14 chốt, mỗi Goal kiểm phần giao diện mình chạm tới. G01 không xác nhận lại gameplay toàn bộ.
+
+- **Phối hợp** gồm APK-01 và MSI-01 do G01 quản lý mốc đầu, các Goal kiểm lại bản tương ứng. CONFIG-01 thuộc G08, HOST-01 thuộc G15. Các mã V4-xxx là phiên bản hoặc checkpoint, không phải tính năng độc lập.
+- **Nghiên cứu** gồm LV-01/02 và UNLOCK-01/02 cho G03–G04, ATTR-01 và FC-4199-01 cho G07, FORM-01/02 cho G06, PVE-01 cho G04, ECON-4199-01 cho G10 và APPEAR-01–13 cho G12.
+- **Ma trận** dùng goal_id làm đầu mối cho từng tính năng. goal_basis bắt đầu bằng BACKLOG_ là việc cần phân loại thêm, không phải bằng chứng đã thực hiện. G02 xác minh route và gate. G14 rà biến thể, nguồn dùng chung và phần dư. Chỉ đối chiếu báo cáo cũ theo ID, không thay ma trận gốc bằng bản chiếu của một APK.
+
+## Lịch sử điều phối · Track A, B và C song song
 
 - **Track A · vòng lặp chơi được** — Duy trì và mở sớm luồng Account/Character → tân thủ → Campaign/Battle → Reward/EXP/Level → Feature Unlock → Recruitment/Inventory/Equipment/Formation → tiếp tục tiến trình. Ưu tiên nghiệp vụ có thể kiểm chứng qua Client → Server → SQLite và không chờ hoàn tất toàn bộ độ phủ UI.
 - **Track B · khôi phục Full Client** — Tiếp tục IX.5, XII và XV theo cây mẹ → nhánh con. Hiện tập trung cây Tướng với link 49, BagSoulPanel, hai tab Tướng/Mảnh Tướng, chi tiết, menu thu gọn, tiến trình, nguồn nguyên liệu, liên kết và popup. Sau mỗi nhánh, kiểm đường vào, Back, trạng thái, hitbox và bằng chứng trong FEATURE_MATRIX.csv. BASE chỉ tham chiếu theo quyền.
@@ -11,141 +33,141 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 
 ## I–IV · Workspace, checkpoint và solution
 
-| ID | Yêu cầu con | Trạng thái | Bằng chứng hoặc phần còn lại |
-|---|---|---|---|
-| I.1 | Chuẩn hóa trước khi mở gameplay diện rộng | COMPLETED | Release, regression và MSI baseline đã đạt trước khi mở đổi tên và đặt ô trống. |
-| I.2 | Tách source, dữ liệu, APK, log, script test và báo cáo | COMPLETED | Mã và output tách, bản trước refactor chuyển vào Backups. |
-| II.1 | Giữ Dev 03, HUD, UI, menu, panel, animation, màn hình đã có và adapter HTTP/JSON | COMPLETED | Build localhost trước thay đổi gameplay cho 494 mục APK giống byte bản Dev 03 đã nghiệm thu. Client/archive/package gốc được giữ. Độ phủ UI của toàn bộ client gốc theo XII. |
-| II.2 | Giữ localhost và LAN HTTPS | COMPLETED | MSI baseline localhost và LAN đều ghi, restart C# và app, đọc lại roster. |
-| II.3 | Giữ .NET 10, SQLite player và SQLite config 1.4.4199 | COMPLETED | Build Release .NET 10, cấu hình storage tách file. |
-| II.4 | Giữ migration, 281 node và tài khoản, UID, hồ sơ, số dư, đội hình | COMPLETED | Bản sao DB thật nâng v2 → v3 và đối chiếu toàn bộ cột người chơi cũ, hồ sơ, tiền, ô, config 281 node. DB chính giữ nguyên. |
-| II.5 | Giữ LuaBattleMath, 18 test cũ và 20 ca LuaJIT | COMPLETED | 18/18 test trước gameplay. LuaJIT tái tạo đúng 20 ca. |
-| II.6 | Git checkpoint trước refactor | COMPLETED | `b3ee1ff`, Git cục bộ. |
-| II.7 | Sao lưu DB trước refactor | COMPLETED | `Backups/phase4-m2-before-refactor`, SQLite Backup API và manifest. |
-| II.8 | Bảo toàn APK, source, tài nguyên gốc | COMPLETED | `C:/GameAssets` là nguồn đọc. Dev tester thao tác package riêng. |
-| III.1 | Dùng C:/GameRebuild và phân nhóm Client, Server, Database, Config, Resources, Tools | COMPLETED | Cây thực và manifest tài nguyên. |
-| III.2 | Phân nhóm Scripts, Docs, Reports, Build, Logs, Backups | COMPLETED | Có Scripts, Docs, Reports, Build, Logs và Backups, các lệnh đã chạy thực. |
-| III.3 | Phân biệt source tham chiếu, resource thô và resource đã xử lý | COMPLETED | `Resources/sources.json` trỏ tới ba cây đã có. |
-| III.4 | Tách DB chạy, fixture và backup | COMPLETED | `Data`, `Build/Tests`, `Backups`. |
-| III.5 | Tách công cụ phát triển, build output, log, báo cáo và tạm | COMPLETED | Build/Tests và Build/Phase4M2/Temp giữ fixture/tạm. Source và output cũ đã lưu dưới Backups. |
-| III.6 | Cập nhật dependency path và giữ dữ liệu cũ đến khi kiểm chứng | COMPLETED | Cây hoạt động dùng path chuẩn. Source cũ lưu trữ sau nghiệm thu localhost và LAN. |
-| IV.1 | Solution .sln chính thức với src và tests | COMPLETED | [Server/TranKyLoanThe.sln](Server/TranKyLoanThe.sln). |
-| IV.2 | Phân vai Host/Core/Protocol/Persistence/Configuration/Battle/Modules và Network | COMPLETED | Bảy project. Network nằm trong Host vì cùng adapter ASP.NET Core. |
-| IV.3 | Unit, Integration, Regression và Battle tests | COMPLETED | Bốn project tại `Server/tests`. |
-| IV.4 | Directory.Build.props, Directory.Packages.props và global.json | COMPLETED | Quản SDK, Nullable và package tập trung. |
-| IV.5 | Namespace, DI và quy tắc đặt tên nhất quán | COMPLETED | Namespace TranKyLoanThe.GameServer, DI tại Host, quy tắc tên và biên trong Docs/SOURCE_STRUCTURE.md. |
+| ID | Yêu cầu con | Trạng thái | Bằng chứng hoặc phần còn lại | Goal |
+|---|---|---|---|---|
+| I.1 | Chuẩn hóa trước khi mở gameplay diện rộng | COMPLETED | Release, regression và MSI baseline đã đạt trước khi mở đổi tên và đặt ô trống. | G01 |
+| I.2 | Tách source, dữ liệu, APK, log, script test và báo cáo | COMPLETED | Mã và output tách, bản trước refactor chuyển vào Backups. | G01 |
+| II.1 | Giữ Dev 03, HUD, UI, menu, panel, animation, màn hình đã có và adapter HTTP/JSON | COMPLETED | Build localhost trước thay đổi gameplay cho 494 mục APK giống byte bản Dev 03 đã nghiệm thu. Client/archive/package gốc được giữ. Độ phủ UI của toàn bộ client gốc theo XII. | G01 |
+| II.2 | Giữ localhost và LAN HTTPS | COMPLETED | MSI baseline localhost và LAN đều ghi, restart C# và app, đọc lại roster. | G01 |
+| II.3 | Giữ .NET 10, SQLite player và SQLite config 1.4.4199 | COMPLETED | Build Release .NET 10, cấu hình storage tách file. | G01 |
+| II.4 | Giữ migration, 281 node và tài khoản, UID, hồ sơ, số dư, đội hình | COMPLETED | Bản sao DB thật nâng v2 → v3 và đối chiếu toàn bộ cột người chơi cũ, hồ sơ, tiền, ô, config 281 node. DB chính giữ nguyên. | G01 |
+| II.5 | Giữ LuaBattleMath, 18 test cũ và 20 ca LuaJIT | COMPLETED | 18/18 test trước gameplay. LuaJIT tái tạo đúng 20 ca. | G01 |
+| II.6 | Git checkpoint trước refactor | COMPLETED | `b3ee1ff`, Git cục bộ. | G01 |
+| II.7 | Sao lưu DB trước refactor | COMPLETED | `Backups/phase4-m2-before-refactor`, SQLite Backup API và manifest. | G01 |
+| II.8 | Bảo toàn APK, source, tài nguyên gốc | COMPLETED | `C:/GameAssets` là nguồn đọc. Dev tester thao tác package riêng. | G01 |
+| III.1 | Dùng C:/GameRebuild và phân nhóm Client, Server, Database, Config, Resources, Tools | COMPLETED | Cây thực và manifest tài nguyên. | G01 |
+| III.2 | Phân nhóm Scripts, Docs, Reports, Build, Logs, Backups | COMPLETED | Có Scripts, Docs, Reports, Build, Logs và Backups, các lệnh đã chạy thực. | G01 |
+| III.3 | Phân biệt source tham chiếu, resource thô và resource đã xử lý | COMPLETED | `Resources/sources.json` trỏ tới ba cây đã có. | G01 |
+| III.4 | Tách DB chạy, fixture và backup | COMPLETED | `Data`, `Build/Tests`, `Backups`. | G01 |
+| III.5 | Tách công cụ phát triển, build output, log, báo cáo và tạm | COMPLETED | Build/Tests và Build/Phase4M2/Temp giữ fixture/tạm. Source và output cũ đã lưu dưới Backups. | G01 |
+| III.6 | Cập nhật dependency path và giữ dữ liệu cũ đến khi kiểm chứng | COMPLETED | Cây hoạt động dùng path chuẩn. Source cũ lưu trữ sau nghiệm thu localhost và LAN. | G01 |
+| IV.1 | Solution .sln chính thức với src và tests | COMPLETED | [Server/TranKyLoanThe.sln](Server/TranKyLoanThe.sln). | G01 |
+| IV.2 | Phân vai Host/Core/Protocol/Persistence/Configuration/Battle/Modules và Network | COMPLETED | Bảy project. Network nằm trong Host vì cùng adapter ASP.NET Core. | G01 |
+| IV.3 | Unit, Integration, Regression và Battle tests | COMPLETED | Bốn project tại `Server/tests`. | G01 |
+| IV.4 | Directory.Build.props, Directory.Packages.props và global.json | COMPLETED | Quản SDK, Nullable và package tập trung. | G01 |
+| IV.5 | Namespace, DI và quy tắc đặt tên nhất quán | COMPLETED | Namespace TranKyLoanThe.GameServer, DI tại Host, quy tắc tên và biên trong Docs/SOURCE_STRUCTURE.md. | G01 |
 
 ## V–VIII · Biên nghiệp vụ, battle và dữ liệu
 
-| ID | Yêu cầu con | Trạng thái | Bằng chứng hoặc phần còn lại |
-|---|---|---|---|
-| V.1 | Host bootstrap, Network kết nối/session, Protocol DTO | COMPLETED | Program chỉ ghép HostBootstrap, HttpPipeline và route module. |
-| V.2 | Persistence truy cập SQLite, Configuration revision, Battle độc lập HTTP | COMPLETED | Repository/migration thực, catalog có cấu hình revision và Battle build riêng. |
-| V.3 | Core tối thiểu, Modules giữ nghiệp vụ | COMPLETED | Core có GameFault. Kiểm tra tên, auth, formation và thưởng được tách sang Modules. |
-| V.4 | Domain độc lập HTTP, Android, Lua UI và SQLite | COMPLETED | Biên nghiệp vụ dùng DTO và repository. Access SQL ở Persistence/Configuration. |
-| V.5 | Không dependency vòng tròn, không Program/GameStore tổng hợp | COMPLETED | Build từ project references. Store account và phòng thử cũ tách riêng. |
-| VI.1 | Account, Character, Economy, Inventory, Hero, Formation | PARTIAL | Luồng cấp quyền nội bộ, ghép mảnh, đội hình và trả trang bị có test riêng. Còn nguồn cấp, định mức và dung lượng túi thật. |
-| VI.2 | Equipment, Recruitment, Campaign, Dungeon, Shop | PARTIAL | Đã có trang bị thường loại 1–4 và API mặc, tháo. Recruitment, Campaign, Dungeon và Shop vẫn cần dữ liệu nghiệp vụ. |
-| VI.3 | Mission, Achievement, Activity, VIP, Mail | PARTIAL | Hoạt động 2 có API, lưu thưởng và callback Lua. Các hệ thống khác chưa đủ căn cứ. |
-| VI.4 | Arena, Guild, Ranking, Boss | NOT_STARTED | Prototype phòng được cô lập khỏi Local Dev. |
-| VI.1a | Account | COMPLETED | Đăng ký, đăng nhập, session ownership và revocation của Dev hiện có. |
-| VI.1b | Character | PARTIAL | Hồ sơ, tạo, đổi tên, quyền khung nội bộ và chọn khung. Còn các phần ở XII.1. |
-| VI.1c | Economy | PARTIAL | Ví, nhận thưởng, phí đổi tên và mở túi có biên nhận. Giá mở túi mới kiểm bằng dữ liệu tổng hợp. |
-| VI.1d | Inventory | PARTIAL | Túi, lọc, ghép mảnh và mở rộng túi tướng, trang bị. Đã thử dùng và bán cả chồng bằng fixture. Thiếu giá thật và định mức. |
-| VI.1e | Hero | PARTIAL | Nhận tướng, ghép, tiến cấp và tăng cấp bằng định mức EXP khớp chính xác trên fixture. Chưa có quy tắc thật cho EXP dư, chọn vật phẩm và tướng dư. |
-| VI.1f | Formation | PARTIAL | Đặt, thay, đổi ô và rút tướng. Trang bị thường ở lại vị trí, trả về túi khi rút. Đã kiểm HTTP/SQLite và callback riêng. |
-| VI.2a | Equipment | PARTIAL | Đồ thường loại 1–4 có kiểm node 3. Tách cấp khởi tạo theo quà và công thức ghép. Chưa xác minh cấp thực tế, phí và kết quả cường hóa. |
-| VI.2b | Recruitment | PARTIAL | Catalog VIP 0 và API đọc hai nhóm đã thử. Chưa có dữ liệu duyệt cho giao dịch và phát tướng. |
-| VI.2c | Campaign | BLOCKED | Chờ cấu hình ải, battle fixture và thưởng. |
-| VI.2d | Dungeon | BLOCKED | Chờ luật từng ải, hạn mức, battle fixture và thưởng. |
-| VI.2e | Shop | NOT_STARTED | Ưu tiên sau khi có catalog và giá authoritative. |
-| VI.3a | Mission | NOT_STARTED | Chưa có handler theo mã nhiệm vụ và điều kiện đã đối chiếu. |
-| VI.3b | Achievement | NOT_STARTED | Chưa có luật tiến độ và nhận mốc. |
-| VI.3c | Activity | PARTIAL | Hoạt động 2 kiểm node, open_lv, ngày mở máy chủ và biên nhận một lần. Chưa có bản chiếu 24 mốc được duyệt hoặc lịch sự kiện khác. |
-| VI.3d | VIP | NOT_STARTED | Chưa xác minh entitlement và điều kiện nhận quà. |
-| VI.3e | Mail | NOT_STARTED | Chưa có mailbox và claim đính kèm trong Local Dev. |
-| VI.4a | Arena | BLOCKED | Cần mô phỏng đúng và luật phân hạng, lượt, thưởng. |
-| VI.4b | Guild | NOT_STARTED | Chưa có membership và quyền theo mode. |
-| VI.4c | Ranking | NOT_STARTED | Chưa có rule xếp hạng theo season. |
-| VI.4d | Boss | BLOCKED | Cần fixture trận, lịch, instance HP và phân thưởng. |
-| VI.5 | Domain/Application/Contracts/Repositories/Validation/Endpoints theo nhu cầu | COMPLETED | Các phần có code thực, theo trách nhiệm. Các module chưa triển khai chưa tạo thư mục rỗng. |
-| VII.1 | Tổ chức khu vực Battle và Formulas | COMPLETED | LuaBattleMath trong Formulas, prototype trong phạm vi riêng. |
-| VII.2 | Models/Attributes/Skills/Buffs/Targets/Effects/TurnSystem/Random/Simulation/Reports/Replay | PARTIAL | Công thức có bằng chứng đã giữ. Các nhóm mô phỏng đầy đủ chờ dữ kiện theo XII. |
-| VII.2a | Models/Attributes/Formulas | PARTIAL | Mô hình thử cô lập, các hàm đã xác minh ở Formulas. Hợp nhất toàn bộ thuộc tính và snapshot chờ catalog. |
-| VII.2b | Skills/Buffs/Targets/Effects | PARTIAL | Đã thử khởi tạo, kích hoạt, chọn mục tiêu, cấm đánh và né bắt buộc bằng dữ liệu tổng hợp. Chưa có đủ config thật, thứ tự buff và ca xác minh từng nguồn hiệu ứng. |
-| VII.2c | TurnSystem/Random/Simulation | PARTIAL | Đối chiếu 7.168 lần sinh số với lib.RandomSeed. RNG dùng chung khi chọn mục tiêu, xét kích hoạt và đánh trúng. Khớp 48 đợt thử, 46 đợt có chọn đích và 36 đợt C# tự tính phản ứng với LuaJIT. Chưa có trace trận thật. |
-| VII.2d | Reports/Replay | PARTIAL | Lưu mã trận, SHA-256, sao và chi phí cho kết quả thắng do server cấp. API chỉ đọc lịch sử của chủ sở hữu. Chưa có nguồn chiến báo thật, xác thực hoặc phát lại. |
-| VII.3 | Bảo toàn thứ tự tính, làm tròn, RNG và chạy lại 20 ca LuaJIT | COMPLETED | Script `RunTests.ps1 -LuaParity` tái tạo JSON và chạy BattleTests đạt. |
-| VII.4 | Kiểm thử nguyên trận và replay | PARTIAL | Đợt PvE trực tiếp đã tái tính đúng từ seed và revision cũ. Lưu, rollback và đọc lại theo chủ sở hữu qua HTTP trên fixture. Kiểm nguyên trận gốc vẫn thiếu config, snapshot, trace RNG và chiến báo chuẩn cùng revision. |
-| VIII.1 | Tách SQLite player và config, giữ cả ba file hiện có | COMPLETED | Hai SQLite tách file, host mới đang dùng DB người chơi V3. Bản Phase 2 giữ nguyên. |
-| VIII.2 | Schema, migration và seed có nguồn chạy thực | COMPLETED | SQL trong `Database` nhúng vào assembly và chạy trong transaction. |
-| VIII.3 | Repository, transaction, backup và fixture cô lập | COMPLETED | Persistence, SQLite Backup API, môi trường Testing và regression. |
-| VIII.4 | Cấu hình tập trung path, IP, port, revision, log level và môi trường | COMPLETED | `Config/Development.json`, `Config/Testing.json`, tham số LAN lúc chạy và build. |
-| VIII.5 | Kiểm dữ liệu trước/sau, tránh reset hoặc ghi đè | COMPLETED | Kiểm DB chính sau cutover: cùng dữ liệu ở các cột cũ, 281 node config, integrity và foreign key sạch. |
+| ID | Yêu cầu con | Trạng thái | Bằng chứng hoặc phần còn lại | Goal |
+|---|---|---|---|---|
+| V.1 | Host bootstrap, Network kết nối/session, Protocol DTO | COMPLETED | Program chỉ ghép HostBootstrap, HttpPipeline và route module. | G01 |
+| V.2 | Persistence truy cập SQLite, Configuration revision, Battle độc lập HTTP | COMPLETED | Repository/migration thực, catalog có cấu hình revision và Battle build riêng. | G01 |
+| V.3 | Core tối thiểu, Modules giữ nghiệp vụ | COMPLETED | Core có GameFault. Kiểm tra tên, auth, formation và thưởng được tách sang Modules. | G01 |
+| V.4 | Domain độc lập HTTP, Android, Lua UI và SQLite | COMPLETED | Biên nghiệp vụ dùng DTO và repository. Access SQL ở Persistence/Configuration. | G01 |
+| V.5 | Không dependency vòng tròn, không Program/GameStore tổng hợp | COMPLETED | Build từ project references. Store account và phòng thử cũ tách riêng. | G01 |
+| VI.1 | Account, Character, Economy, Inventory, Hero, Formation | PARTIAL | Luồng cấp quyền nội bộ, ghép mảnh, đội hình và trả trang bị có test riêng. Còn nguồn cấp, định mức và dung lượng túi thật. | G03 |
+| VI.2 | Equipment, Recruitment, Campaign, Dungeon, Shop | PARTIAL | Đã có trang bị thường loại 1–4 và API mặc, tháo. Recruitment, Campaign, Dungeon và Shop vẫn cần dữ liệu nghiệp vụ. | G09 |
+| VI.3 | Mission, Achievement, Activity, VIP, Mail | PARTIAL | Hoạt động 2 có API, lưu thưởng và callback Lua. Các hệ thống khác chưa đủ căn cứ. | G11 |
+| VI.4 | Arena, Guild, Ranking, Boss | NOT_STARTED | Prototype phòng được cô lập khỏi Local Dev. | G13 |
+| VI.1a | Account | COMPLETED | Đăng ký, đăng nhập, session ownership và revocation của Dev hiện có. | G03 |
+| VI.1b | Character | PARTIAL | Hồ sơ, tạo, đổi tên, quyền khung nội bộ và chọn khung. Còn các phần ở XII.1. | G03 |
+| VI.1c | Economy | PARTIAL | Ví, nhận thưởng, phí đổi tên và mở túi có biên nhận. Giá mở túi mới kiểm bằng dữ liệu tổng hợp. | G10 |
+| VI.1d | Inventory | PARTIAL | Túi, lọc, ghép mảnh và mở rộng túi tướng, trang bị. Đã thử dùng và bán cả chồng bằng fixture. Thiếu giá thật và định mức. | G05 |
+| VI.1e | Hero | PARTIAL | Nhận tướng, ghép, tiến cấp và tăng cấp bằng định mức EXP khớp chính xác trên fixture. Chưa có quy tắc thật cho EXP dư, chọn vật phẩm và tướng dư. | G06 |
+| VI.1f | Formation | PARTIAL | Đặt, thay, đổi ô và rút tướng. Trang bị thường ở lại vị trí, trả về túi khi rút. Đã kiểm HTTP/SQLite và callback riêng. | G06 |
+| VI.2a | Equipment | PARTIAL | Đồ thường loại 1–4 có kiểm node 3. Tách cấp khởi tạo theo quà và công thức ghép. Chưa xác minh cấp thực tế, phí và kết quả cường hóa. | G07 |
+| VI.2b | Recruitment | PARTIAL | Catalog VIP 0 và API đọc hai nhóm đã thử. Chưa có dữ liệu duyệt cho giao dịch và phát tướng. | G10 |
+| VI.2c | Campaign | BLOCKED | Chờ cấu hình ải, battle fixture và thưởng. | G04 |
+| VI.2d | Dungeon | BLOCKED | Chờ luật từng ải, hạn mức, battle fixture và thưởng. | G09 |
+| VI.2e | Shop | NOT_STARTED | Ưu tiên sau khi có catalog và giá authoritative. | G10 |
+| VI.3a | Mission | NOT_STARTED | Chưa có handler theo mã nhiệm vụ và điều kiện đã đối chiếu. | G11 |
+| VI.3b | Achievement | NOT_STARTED | Chưa có luật tiến độ và nhận mốc. | G11 |
+| VI.3c | Activity | PARTIAL | Hoạt động 2 kiểm node, open_lv, ngày mở máy chủ và biên nhận một lần. Chưa có bản chiếu 24 mốc được duyệt hoặc lịch sự kiện khác. | G11 |
+| VI.3d | VIP | NOT_STARTED | Chưa xác minh entitlement và điều kiện nhận quà. | G11 |
+| VI.3e | Mail | NOT_STARTED | Chưa có mailbox và claim đính kèm trong Local Dev. | G11 |
+| VI.4a | Arena | BLOCKED | Cần mô phỏng đúng và luật phân hạng, lượt, thưởng. | G13 |
+| VI.4b | Guild | NOT_STARTED | Chưa có membership và quyền theo mode. | G13 |
+| VI.4c | Ranking | NOT_STARTED | Chưa có rule xếp hạng theo season. | G13 |
+| VI.4d | Boss | BLOCKED | Cần fixture trận, lịch, instance HP và phân thưởng. | G13 |
+| VI.5 | Domain/Application/Contracts/Repositories/Validation/Endpoints theo nhu cầu | COMPLETED | Các phần có code thực, theo trách nhiệm. Các module chưa triển khai chưa tạo thư mục rỗng. | G01 |
+| VII.1 | Tổ chức khu vực Battle và Formulas | COMPLETED | LuaBattleMath trong Formulas, prototype trong phạm vi riêng. | G01 |
+| VII.2 | Models/Attributes/Skills/Buffs/Targets/Effects/TurnSystem/Random/Simulation/Reports/Replay | PARTIAL | Công thức có bằng chứng đã giữ. Các nhóm mô phỏng đầy đủ chờ dữ kiện theo XII. | G04 |
+| VII.2a | Models/Attributes/Formulas | PARTIAL | Mô hình thử cô lập, các hàm đã xác minh ở Formulas. Hợp nhất toàn bộ thuộc tính và snapshot chờ catalog. | G04 |
+| VII.2b | Skills/Buffs/Targets/Effects | PARTIAL | Đã thử khởi tạo, kích hoạt, chọn mục tiêu, cấm đánh và né bắt buộc bằng dữ liệu tổng hợp. Chưa có đủ config thật, thứ tự buff và ca xác minh từng nguồn hiệu ứng. | G04 |
+| VII.2c | TurnSystem/Random/Simulation | PARTIAL | Đối chiếu 7.168 lần sinh số với lib.RandomSeed. RNG dùng chung khi chọn mục tiêu, xét kích hoạt và đánh trúng. Khớp 48 đợt thử, 46 đợt có chọn đích và 36 đợt C# tự tính phản ứng với LuaJIT. Chưa có trace trận thật. | G04 |
+| VII.2d | Reports/Replay | PARTIAL | Lưu mã trận, SHA-256, sao và chi phí cho kết quả thắng do server cấp. API chỉ đọc lịch sử của chủ sở hữu. Chưa có nguồn chiến báo thật, xác thực hoặc phát lại. | G04 |
+| VII.3 | Bảo toàn thứ tự tính, làm tròn, RNG và chạy lại 20 ca LuaJIT | COMPLETED | Script `RunTests.ps1 -LuaParity` tái tạo JSON và chạy BattleTests đạt. | G04 |
+| VII.4 | Kiểm thử nguyên trận và replay | PARTIAL | Đợt PvE trực tiếp đã tái tính đúng từ seed và revision cũ. Lưu, rollback và đọc lại theo chủ sở hữu qua HTTP trên fixture. Kiểm nguyên trận gốc vẫn thiếu config, snapshot, trace RNG và chiến báo chuẩn cùng revision. | G04 |
+| VIII.1 | Tách SQLite player và config, giữ cả ba file hiện có | COMPLETED | Hai SQLite tách file, host mới đang dùng DB người chơi V3. Bản Phase 2 giữ nguyên. | G01 |
+| VIII.2 | Schema, migration và seed có nguồn chạy thực | COMPLETED | SQL trong `Database` nhúng vào assembly và chạy trong transaction. | G01 |
+| VIII.3 | Repository, transaction, backup và fixture cô lập | COMPLETED | Persistence, SQLite Backup API, môi trường Testing và regression. | G01 |
+| VIII.4 | Cấu hình tập trung path, IP, port, revision, log level và môi trường | COMPLETED | `Config/Development.json`, `Config/Testing.json`, tham số LAN lúc chạy và build. | G01 |
+| VIII.5 | Kiểm dữ liệu trước/sau, tránh reset hoặc ghi đè | COMPLETED | Kiểm DB chính sau cutover: cùng dữ liệu ở các cột cũ, 281 node config, integrity và foreign key sạch. | G01 |
 
 ## IX–XI · Client, vận hành và kiểm thử
 
-| ID | Yêu cầu con | Trạng thái | Bằng chứng hoặc phần còn lại |
-|---|---|---|---|
-| IX.1 | Giữ Cocos/Lua, Java, adapter và các màn hình hiện có | COMPLETED | Cây Dev 03 được chuyển vị trí, 494 mục payload trùng trước thay đổi gameplay. |
-| IX.2 | Tách Lua, Android, cấu hình bảo mật mạng, tooling và resource refs | COMPLETED | `Client/src`, `Client/Config`, `Client/Tooling`, manifest Resources. |
-| IX.3 | Địa chỉ server tập trung, localhost/LAN | COMPLETED | BuildClient đọc URL tập trung. Gameplay có loopback/LAN. Bản preview dùng package riêng và bỏ quyền INTERNET. |
-| IX.4 | HUD, menu, panel và màn hình đã có | COMPLETED | Cây Dev 03 được chuyển nguyên. APK baseline khớp payload và phần đổi tên giữ panel UI_head_changeName. |
-| IX.5 | Hoàn thiện toàn bộ giao diện client gốc được phép tái sử dụng | PARTIAL | APK gameplay giữ 129 module Lua và 96 layout khớp byte. Đã đối chiếu 267 liên kết HUD. LuaJIT kiểm 72 hợp đồng widget, gồm bảng tên, trạng thái ô sảnh, biểu tượng tướng và thông tin ải. Còn 23/96 vướng phụ thuộc tĩnh và 1.015/3.915 trong kho nền. MSI Dev 4fef5744 đã mở sảnh, bản đồ, thông tin ải và Bố Trận. 5 dòng NATIVE_PARTIAL, chưa nghiệm thu toàn bộ. |
-| X.1 | BuildServer và RunServer | COMPLETED | Release, host fixture và log tách. |
-| X.2 | StopServer | COMPLETED | Đã kiểm tra quyền sở hữu PID và thực thi thành công khi restart fixture. |
-| X.3 | RunTests | COMPLETED | 18 test và 20 ca LuaJIT chạy qua một lệnh. |
-| X.4 | BuildClient và BackupDatabase | COMPLETED | APK thử và bản sao SQLite đã kiểm chứng thực tế. |
-| X.5 | README chạy IDE/build/run/test, hoãn launcher và GM Tool | COMPLETED | README có lệnh IDE/build/run/test, cơ chế chọn host và backup. Launcher/GM tiếp tục hoãn. |
-| XI.1 | Build Release đầy đủ | COMPLETED | 0 warning C#, 0 lỗi. |
-| XI.2 | Chạy lại 18 test gốc | COMPLETED | 12 Unit, 1 Integration, 4 Regression, 1 Battle. |
-| XI.3 | Chạy lại 20 ca LuaJIT | COMPLETED | Tái tạo và so khớp artifact rồi chạy BattleTests. |
-| XI.4 | Integrity check và foreign key check | COMPLETED | Backup và fixture ghi từ MSI đều pass. |
-| XI.5 | Dữ liệu trước và sau migration hoặc di chuyển | COMPLETED | Đối chiếu trực tiếp DB chính trước/sau V2 → V3, kiểm trên bản sao rollback V2 đã khởi động được. |
-| XI.6 | Start server | COMPLETED | Host fixture đã start/stop bằng script. |
-| XI.7 | Đăng nhập trực tiếp trên MSI | COMPLETED | Localhost và LAN đều đăng nhập được. |
-| XI.8 | Vào sảnh rồi mở danh sách tướng | COMPLETED | Baseline refactor mở sảnh và roster từ C# qua localhost và LAN. |
-| XI.9 | Lưu đội hình | COMPLETED | MSI ghi ô 1, kiểm SQL trực tiếp. |
-| XI.10 | Restart server và client | COMPLETED | Ca baseline refactor localhost và LAN đều restart server và Dev. |
-| XI.11 | Xác minh dữ liệu sau restart | COMPLETED | Giữ UID, slot, revision sau restart cả hai luồng. |
-| XI.12 | Kiểm cấu hình localhost và LAN | COMPLETED | Hai report MSI pass. LAN dùng CA test đã cấu hình. |
-| XI.13 | Sửa lỗi hoặc rollback khi hành vi đổi | COMPLETED | Sửa nhận dạng PID StopServer và chờ giao diện Dev. Script smoke đã bỏ việc tự mở lại app khác. Hai ca nghiệm thu baseline đạt. |
+| ID | Yêu cầu con | Trạng thái | Bằng chứng hoặc phần còn lại | Goal |
+|---|---|---|---|---|
+| IX.1 | Giữ Cocos/Lua, Java, adapter và các màn hình hiện có | COMPLETED | Cây Dev 03 được chuyển vị trí, 494 mục payload trùng trước thay đổi gameplay. | G01 |
+| IX.2 | Tách Lua, Android, cấu hình bảo mật mạng, tooling và resource refs | COMPLETED | `Client/src`, `Client/Config`, `Client/Tooling`, manifest Resources. | G01 |
+| IX.3 | Địa chỉ server tập trung, localhost/LAN | COMPLETED | BuildClient đọc URL tập trung. Gameplay có loopback/LAN. Bản preview dùng package riêng và bỏ quyền INTERNET. | G01 |
+| IX.4 | HUD, menu, panel và màn hình đã có | COMPLETED | Cây Dev 03 được chuyển nguyên. APK baseline khớp payload và phần đổi tên giữ panel UI_head_changeName. | G02 |
+| IX.5 | Hoàn thiện toàn bộ giao diện client gốc được phép tái sử dụng | PARTIAL | APK gameplay giữ 129 module Lua và 96 layout khớp byte. Đã đối chiếu 267 liên kết HUD. LuaJIT kiểm 72 hợp đồng widget, gồm bảng tên, trạng thái ô sảnh, biểu tượng tướng và thông tin ải. Còn 23/96 vướng phụ thuộc tĩnh và 1.015/3.915 trong kho nền. MSI Dev 4fef5744 đã mở sảnh, bản đồ, thông tin ải và Bố Trận. 5 dòng NATIVE_PARTIAL, chưa nghiệm thu toàn bộ. | G14 |
+| X.1 | BuildServer và RunServer | COMPLETED | Release, host fixture và log tách. | G01 |
+| X.2 | StopServer | COMPLETED | Đã kiểm tra quyền sở hữu PID và thực thi thành công khi restart fixture. | G01 |
+| X.3 | RunTests | COMPLETED | 18 test và 20 ca LuaJIT chạy qua một lệnh. | G01 |
+| X.4 | BuildClient và BackupDatabase | COMPLETED | APK thử và bản sao SQLite đã kiểm chứng thực tế. | G01 |
+| X.5 | README chạy IDE/build/run/test, hoãn launcher và GM Tool | COMPLETED | README có lệnh IDE/build/run/test, cơ chế chọn host và backup. Launcher/GM tiếp tục hoãn. | G01 |
+| XI.1 | Build Release đầy đủ | COMPLETED | 0 warning C#, 0 lỗi. | G01 |
+| XI.2 | Chạy lại 18 test gốc | COMPLETED | 12 Unit, 1 Integration, 4 Regression, 1 Battle. | G01 |
+| XI.3 | Chạy lại 20 ca LuaJIT | COMPLETED | Tái tạo và so khớp artifact rồi chạy BattleTests. | G01 |
+| XI.4 | Integrity check và foreign key check | COMPLETED | Backup và fixture ghi từ MSI đều pass. | G01 |
+| XI.5 | Dữ liệu trước và sau migration hoặc di chuyển | COMPLETED | Đối chiếu trực tiếp DB chính trước/sau V2 → V3, kiểm trên bản sao rollback V2 đã khởi động được. | G01 |
+| XI.6 | Start server | COMPLETED | Host fixture đã start/stop bằng script. | G01 |
+| XI.7 | Đăng nhập trực tiếp trên MSI | COMPLETED | Localhost và LAN đều đăng nhập được. | G01 |
+| XI.8 | Vào sảnh rồi mở danh sách tướng | COMPLETED | Baseline refactor mở sảnh và roster từ C# qua localhost và LAN. | G01 |
+| XI.9 | Lưu đội hình | COMPLETED | MSI ghi ô 1, kiểm SQL trực tiếp. | G01 |
+| XI.10 | Restart server và client | COMPLETED | Ca baseline refactor localhost và LAN đều restart server và Dev. | G01 |
+| XI.11 | Xác minh dữ liệu sau restart | COMPLETED | Giữ UID, slot, revision sau restart cả hai luồng. | G01 |
+| XI.12 | Kiểm cấu hình localhost và LAN | COMPLETED | Hai report MSI pass. LAN dùng CA test đã cấu hình. | G01 |
+| XI.13 | Sửa lỗi hoặc rollback khi hành vi đổi | COMPLETED | Sửa nhận dạng PID StopServer và chờ giao diện Dev. Script smoke đã bỏ việc tự mở lại app khác. Hai ca nghiệm thu baseline đạt. | G01 |
 
 ## XII–XIV · Gameplay, nghiệm thu cấu trúc và bàn giao
 
-| ID | Yêu cầu con | Trạng thái | Bằng chứng hoặc phần còn lại |
-|---|---|---|---|
-| XII.1 | Character đầy đủ | PARTIAL | Hồ sơ và đội hình đồng bộ các mục mở theo cấp qua revision function_node. Đổi tên phí 0/100, cấp khung sự kiện loại 35, chọn, gỡ và đổi khung trùng qua recycle_item trên fixture. Đã kiểm đăng nhập, tạo và tải lại nhân vật trên MSI. Còn thiếu nguồn thưởng, VIP, Top King, avatar cá nhân, giới tính và từ cấm. |
-| XII.2 | Economy và Inventory | PARTIAL | Tra nguồn 3 nhóm mảnh và đọc lượt theo chương, kiểm số bộ và ô trống trước khi ghép, mua ô VIP 0 và nhận mốc hoạt động 2 trong transaction. Dùng đơn, hàng loạt và chọn thưởng theo chỉ số đã đối chiếu, có kiểm sức chứa, ledger và replay trên fixture. Thiếu giá và danh sách thưởng gốc. Đã thử lô, ngày chờ, hạn dùng và giới hạn dùng đơn theo ngày. Đã thử hộp cố định cấp nhiều loại tài sản và hộp con có ngày chờ. Đã thử bán cả chồng nhận bạc và mở nhanh nhiều chồng rương cố định. Còn bán theo lô, rương ngẫu nhiên và định mức khi dùng nhiều. |
-| XII.3 | Roster nhiều tướng | PARTIAL | Nhận tướng qua mốc tăng cấp, ghép, hộp chọn và hộp vượt chương trên fixture. Đã đối chiếu số tướng sau ghép và gửi lại qua JVM. Mở túi và đánh dấu ra trận theo template hoặc prototype trên fixture. 573 bộ model qua kiểm tĩnh cả chuyển động lồng tường minh. 131 bộ tạm chặn. Đã thử duyên đội chính, còn dữ liệu thật và kiểm animation trên MSI. |
-| XII.4 | Formation nhiều vị trí | PARTIAL | 6 ô chính, đồng bộ ô sảnh từ hồ sơ, đặt, thay, đổi vị trí, rút từ cấp 30, chuyển đồ giữa tướng và trả đồ cũ về túi. JVM đã đưa tướng thưởng vào ô 2, mặc đồ và kiểm sau khi server khởi động lại. Vuốt ngang xem tướng ở sáu ô theo controller gốc. Bảng phải, popup duyên, nhóm điều kiện và hướng dẫn tìm tướng dùng controller gốc. Đã thử đề cử theo duyên, xem nhanh, ghi biên nhận đặt/đổi ô và hoàn tác trang bị. Bố trận lưu vị trí riêng, máy chủ đối chiếu hai lịch và thử thứ tự đánh sau khi đổi ô trên fixture. MSI xác nhận lịch 6 vị trí từ arrangement, lưu chủ tướng ô chiến đấu 6. Chưa đạt nhiều tướng, trận pháp, ô phụ, duyên đặc biệt và hiệu ứng. |
-| XII.5 | Attribute Calculator | PARTIAL | 7 chỉ số theo cấp, tiến cấp, thiên phú tướng, đồ thường và thiên phú cường hóa và tinh luyện khi mặc. LuaJIT kiểm trọng số thô và mốc thưởng. Đã thử duyên đủ nhóm, duyên theo ngưỡng và trang bị thường trong đội chính. Thiếu hệ số thật, sao, bộ đồ, danh hiệu và nguồn nâng cao. |
-| XII.6 | Equipment | PARTIAL | Mặc, tháo, thay, chuyển, báo phí và cường hóa và tinh luyện theo cấu hình riêng. Túi và đội hình dùng chung controller. Xem nguồn mảnh khi thiếu định mức. Đã thử cấp và mặc đồ từ hộp chương. Thiếu cấp nhận, giá, quy tắc tăng cấp gốc, thanh toán và EXP dư, duyên, hiệu ứng và loại đặc biệt. |
-| XII.7 | Hero Progression | PARTIAL | Tăng cấp đơn và tự động theo định mức, có thứ tự phương án thay thế đã duyệt. Thử cộng EXP dư dưới trần với grantedExp tường minh và tính lại phí cấp kế tiếp. Tiến một bậc, tra nguồn và lượt theo chủ sở hữu. Còn phí thật, EXP vượt trần, quy tắc chọn vật phẩm gốc, tướng dư và hiệu ứng. |
-| XII.8 | Recruitment | PARTIAL | Đọc lượt miễn phí, thời gian chờ và mốc hiển thị cho hai nhóm. HUD gọi GET qua Java và báo trạng thái chỉ đọc. Có phí hiển thị trên fixture. Chưa có bộ đếm và phí thật, pool, trọng số, quy tắc bảo đảm, trả thưởng và UI. |
-| XII.9 | Battle Engine | PARTIAL | LuaJIT đối chiếu 20 ca công thức, 68 chuyển trạng thái sao, 70 tình huống cuối đợt, 16 ca khởi tạo kỹ năng, 1.024 tổ hợp chọn kỹ năng tướng, 11 sự kiện kích hoạt liên tiếp, 98 ca chọn mục tiêu, 56 lượt PvE và 72 ca nộ. Đã nối sát thương đòn trực tiếp và hút máu trong đợt PvE tổng hợp. Chưa có tổ hợp buff, thế thân và replay đầy đủ. Xem VII.4. |
-| XII.10 | Campaign và Dungeon | PARTIAL | Đối chiếu 7 ca đọc HTTP với Lua. Đã thử kết quả thắng nội bộ, kiểm đội hình, trừ lượt và thể lực, mở mốc 62 và dùng hộp. Đã kiểm EXP chủ tướng, đội quái đầu, chuẩn bị hai tướng từ DB và lưu replay một đợt trong giao dịch thắng trên fixture. Đã kiểm điều kiện hai luồng càn quét và lịch lượt ngày cho nhân vật mới có catalog. Thiếu định mức thật, nguồn trận, thua, EXP tinh anh, rơi đồ, giao dịch càn quét, reset, rương sao và phụ bản ngày. |
-| XII.11 | Mọi hệ thống khác theo FEATURE_MATRIX | PARTIAL | Đã nối menu hoạt động và nhận quà hoạt động 2 trên fixture. Theo dõi các phần còn lại theo FEATURE_MATRIX. |
-| XII.12 | Code mới trong cấu trúc mới, config hợp lệ và không đoán luật | PARTIAL | Đổi tên, đội hình và preview phát triển trong cấu trúc đã nghiệm thu. Nguồn phí, gate và luồng đổi chỗ theo Lua/reader có bằng chứng. |
-| XII.13 | Tích hợp client/server/database từng tính năng | PARTIAL | Luồng baseline có MSI. Phần gameplay mới test HTTP/SQLite ở Windows, UI preview thử LuaJIT mô phỏng và APK. MSI đang tạm dừng theo yêu cầu. |
-| XIII.1 | Solution/src/tests/namespace/phân module | COMPLETED | Có solution chính thức và 11 project thực. |
-| XIII.2 | Tách source/output/DB/log/fixture, không vòng tròn | COMPLETED | Cây src/tests thực, output, fixture, DB và log tách. Source cũ nằm ngoài cây phát triển. |
-| XIII.3 | Một implementation cho mỗi trách nhiệm và một nguồn state | COMPLETED | Lớp cũ được tách hoặc di chuyển. Local Dev lấy state hiện hành từ SQLite và prototype cũ có route riêng. |
-| XIII.4 | DB cũ được bảo toàn | COMPLETED | Backup được xác minh và DB nguyên bản vẫn có mặt. |
-| XIII.5 | Build, regression và MSI | COMPLETED | Nghiệm thu refactor baseline. Release, 18 test cũ, 20 ca LuaJIT và MSI cả hai đường đều pass. Gameplay mới có trạng thái riêng ở XII. |
-| XIII.6 | Cây thư mục source thực tế | COMPLETED | Docs/SOURCE_STRUCTURE.md mô tả cây đã kiểm chứng. |
-| XIV.1 | Trực tiếp refactor, sửa reference, build/test, giữ source hiện có | COMPLETED | Code được tách từ Git checkpoint kèm kiểm tra. |
-| XIV.2 | Không dựng client mới, không lặp audit và giữ phạm vi quyền | COMPLETED | APK thử dùng chính resource, source và package Dev 03. |
-| XIV.3 | Bàn giao cây, module, thành phần refactor, build/test, solution, DB, lệnh chạy và việc kế tiếp | COMPLETED | Reports/PHASE4_MILESTONE_02.md và README có đủ đường dẫn và bằng chứng bàn giao. |
-| XIV.4 | Git và repository GitHub được chỉ định | COMPLETED | Source snapshot 3889dcd được push fast-forward lên origin/main. Local main theo dõi origin/main, checkpoint b3ee1ff giữ tại archive/phase4-local-v2. Bản publish loại DB, APK, backup và khóa. |
+| ID | Yêu cầu con | Trạng thái | Bằng chứng hoặc phần còn lại | Goal |
+|---|---|---|---|---|
+| XII.1 | Character đầy đủ | PARTIAL | Hồ sơ và đội hình đồng bộ các mục mở theo cấp qua revision function_node. Đổi tên phí 0/100, cấp khung sự kiện loại 35, chọn, gỡ và đổi khung trùng qua recycle_item trên fixture. Đã kiểm đăng nhập, tạo và tải lại nhân vật trên MSI. Còn thiếu nguồn thưởng, VIP, Top King, avatar cá nhân, giới tính và từ cấm. | G03 |
+| XII.2 | Economy và Inventory | PARTIAL | Tra nguồn 3 nhóm mảnh và đọc lượt theo chương, kiểm số bộ và ô trống trước khi ghép, mua ô VIP 0 và nhận mốc hoạt động 2 trong transaction. Dùng đơn, hàng loạt và chọn thưởng theo chỉ số đã đối chiếu, có kiểm sức chứa, ledger và replay trên fixture. Thiếu giá và danh sách thưởng gốc. Đã thử lô, ngày chờ, hạn dùng và giới hạn dùng đơn theo ngày. Đã thử hộp cố định cấp nhiều loại tài sản và hộp con có ngày chờ. Đã thử bán cả chồng nhận bạc và mở nhanh nhiều chồng rương cố định. Còn bán theo lô, rương ngẫu nhiên và định mức khi dùng nhiều. | G05 |
+| XII.3 | Roster nhiều tướng | PARTIAL | Nhận tướng qua mốc tăng cấp, ghép, hộp chọn và hộp vượt chương trên fixture. Đã đối chiếu số tướng sau ghép và gửi lại qua JVM. Mở túi và đánh dấu ra trận theo template hoặc prototype trên fixture. 573 bộ model qua kiểm tĩnh cả chuyển động lồng tường minh. 131 bộ tạm chặn. Đã thử duyên đội chính, còn dữ liệu thật và kiểm animation trên MSI. | G06 |
+| XII.4 | Formation nhiều vị trí | PARTIAL | 6 ô chính, đồng bộ ô sảnh từ hồ sơ, đặt, thay, đổi vị trí, rút từ cấp 30, chuyển đồ giữa tướng và trả đồ cũ về túi. JVM đã đưa tướng thưởng vào ô 2, mặc đồ và kiểm sau khi server khởi động lại. Vuốt ngang xem tướng ở sáu ô theo controller gốc. Bảng phải, popup duyên, nhóm điều kiện và hướng dẫn tìm tướng dùng controller gốc. Đã thử đề cử theo duyên, xem nhanh, ghi biên nhận đặt/đổi ô và hoàn tác trang bị. Bố trận lưu vị trí riêng, máy chủ đối chiếu hai lịch và thử thứ tự đánh sau khi đổi ô trên fixture. MSI xác nhận lịch 6 vị trí từ arrangement, lưu chủ tướng ô chiến đấu 6. Chưa đạt nhiều tướng, trận pháp, ô phụ, duyên đặc biệt và hiệu ứng. | G06 |
+| XII.5 | Attribute Calculator | PARTIAL | 7 chỉ số theo cấp, tiến cấp, thiên phú tướng, đồ thường và thiên phú cường hóa và tinh luyện khi mặc. LuaJIT kiểm trọng số thô và mốc thưởng. Đã thử duyên đủ nhóm, duyên theo ngưỡng và trang bị thường trong đội chính. Thiếu hệ số thật, sao, bộ đồ, danh hiệu và nguồn nâng cao. | G07 |
+| XII.6 | Equipment | PARTIAL | Mặc, tháo, thay, chuyển, báo phí và cường hóa và tinh luyện theo cấu hình riêng. Túi và đội hình dùng chung controller. Xem nguồn mảnh khi thiếu định mức. Đã thử cấp và mặc đồ từ hộp chương. Thiếu cấp nhận, giá, quy tắc tăng cấp gốc, thanh toán và EXP dư, duyên, hiệu ứng và loại đặc biệt. | G07 |
+| XII.7 | Hero Progression | PARTIAL | Tăng cấp đơn và tự động theo định mức, có thứ tự phương án thay thế đã duyệt. Thử cộng EXP dư dưới trần với grantedExp tường minh và tính lại phí cấp kế tiếp. Tiến một bậc, tra nguồn và lượt theo chủ sở hữu. Còn phí thật, EXP vượt trần, quy tắc chọn vật phẩm gốc, tướng dư và hiệu ứng. | G07 |
+| XII.8 | Recruitment | PARTIAL | Đọc lượt miễn phí, thời gian chờ và mốc hiển thị cho hai nhóm. HUD gọi GET qua Java và báo trạng thái chỉ đọc. Có phí hiển thị trên fixture. Chưa có bộ đếm và phí thật, pool, trọng số, quy tắc bảo đảm, trả thưởng và UI. | G10 |
+| XII.9 | Battle Engine | PARTIAL | LuaJIT đối chiếu 20 ca công thức, 68 chuyển trạng thái sao, 70 tình huống cuối đợt, 16 ca khởi tạo kỹ năng, 1.024 tổ hợp chọn kỹ năng tướng, 11 sự kiện kích hoạt liên tiếp, 98 ca chọn mục tiêu, 56 lượt PvE và 72 ca nộ. Đã nối sát thương đòn trực tiếp và hút máu trong đợt PvE tổng hợp. Chưa có tổ hợp buff, thế thân và replay đầy đủ. Xem VII.4. | G04 |
+| XII.10 | Campaign và Dungeon | PARTIAL | Đối chiếu 7 ca đọc HTTP với Lua. Đã thử kết quả thắng nội bộ, kiểm đội hình, trừ lượt và thể lực, mở mốc 62 và dùng hộp. Đã kiểm EXP chủ tướng, đội quái đầu, chuẩn bị hai tướng từ DB và lưu replay một đợt trong giao dịch thắng trên fixture. Đã kiểm điều kiện hai luồng càn quét và lịch lượt ngày cho nhân vật mới có catalog. Thiếu định mức thật, nguồn trận, thua, EXP tinh anh, rơi đồ, giao dịch càn quét, reset, rương sao và phụ bản ngày. | G09 |
+| XII.11 | Mọi hệ thống khác theo FEATURE_MATRIX | PARTIAL | Đã nối menu hoạt động và nhận quà hoạt động 2 trên fixture. Theo dõi các phần còn lại theo FEATURE_MATRIX. | G14 |
+| XII.12 | Code mới trong cấu trúc mới, config hợp lệ và không đoán luật | PARTIAL | Đổi tên, đội hình và preview phát triển trong cấu trúc đã nghiệm thu. Nguồn phí, gate và luồng đổi chỗ theo Lua/reader có bằng chứng. | G08 |
+| XII.13 | Tích hợp client/server/database từng tính năng | PARTIAL | Luồng baseline có MSI. Phần gameplay mới test HTTP/SQLite ở Windows, UI preview thử LuaJIT mô phỏng và APK. Xem checkpoint QA54 và G01 cho phạm vi MSI đã mở lại. | G15 |
+| XIII.1 | Solution/src/tests/namespace/phân module | COMPLETED | Có solution chính thức và 11 project thực. | G01 |
+| XIII.2 | Tách source/output/DB/log/fixture, không vòng tròn | COMPLETED | Cây src/tests thực, output, fixture, DB và log tách. Source cũ nằm ngoài cây phát triển. | G01 |
+| XIII.3 | Một implementation cho mỗi trách nhiệm và một nguồn state | COMPLETED | Lớp cũ được tách hoặc di chuyển. Local Dev lấy state hiện hành từ SQLite và prototype cũ có route riêng. | G01 |
+| XIII.4 | DB cũ được bảo toàn | COMPLETED | Backup được xác minh và DB nguyên bản vẫn có mặt. | G01 |
+| XIII.5 | Build, regression và MSI | COMPLETED | Nghiệm thu refactor baseline. Release, 18 test cũ, 20 ca LuaJIT và MSI cả hai đường đều pass. Gameplay mới có trạng thái riêng ở XII. | G01 |
+| XIII.6 | Cây thư mục source thực tế | COMPLETED | Docs/SOURCE_STRUCTURE.md mô tả cây đã kiểm chứng. | G01 |
+| XIV.1 | Trực tiếp refactor, sửa reference, build/test, giữ source hiện có | COMPLETED | Code được tách từ Git checkpoint kèm kiểm tra. | G01 |
+| XIV.2 | Không dựng client mới, không lặp audit và giữ phạm vi quyền | COMPLETED | APK thử dùng chính resource, source và package Dev 03. | G01 |
+| XIV.3 | Bàn giao cây, module, thành phần refactor, build/test, solution, DB, lệnh chạy và việc kế tiếp | COMPLETED | Reports/PHASE4_MILESTONE_02.md và README có đủ đường dẫn và bằng chứng bàn giao. | G01 |
+| XIV.4 | Git và repository GitHub được chỉ định | COMPLETED | Source snapshot 3889dcd được push fast-forward lên origin/main. Local main theo dõi origin/main, checkpoint b3ee1ff giữ tại archive/phase4-local-v2. Bản publish loại DB, APK, backup và khóa. | G01 |
 
 ## Trạng thái triển khai sau refactor
 
-| ID | Yêu cầu con | Trạng thái | Bằng chứng hoặc phần còn lại |
-|---|---|---|---|
-| XII.14 | Đổi tên mới trên MSI | PARTIAL | Đã ký và cài Dev. Chưa kiểm thao tác đổi tên trên tài khoản thử riêng không ảnh hưởng tên nhân vật do người dùng chọn. |
-| XII.15 | Kiểm thử nguyên luồng đội hình nhiều tướng | PARTIAL | MSI một chủ tướng qua ô chính 1 và ô chiến đấu 6. Cần nguồn hợp lệ để chiêu mộ hoặc nhận thêm tướng. Không tự cấp. |
-| XIV.5 | Đưa DB v3 và build mới lên host đang dùng | COMPLETED | Host cũ đã dừng, host mới từ solution chính chạy một mình trên 5104. DB chính lên V3, có backup cuối và đã boot thử rollback V2 trên bản sao. |
+| ID | Yêu cầu con | Trạng thái | Bằng chứng hoặc phần còn lại | Goal |
+|---|---|---|---|---|
+| XII.14 | Đổi tên mới trên MSI | PARTIAL | Đã ký và cài Dev. Chưa kiểm thao tác đổi tên trên tài khoản thử riêng không ảnh hưởng tên nhân vật do người dùng chọn. | G03 |
+| XII.15 | Kiểm thử nguyên luồng đội hình nhiều tướng | PARTIAL | MSI một chủ tướng qua ô chính 1 và ô chiến đấu 6. Cần nguồn hợp lệ để chiêu mộ hoặc nhận thêm tướng. Không tự cấp. | G06 |
+| XIV.5 | Đưa DB v3 và build mới lên host đang dùng | COMPLETED | Host cũ đã dừng, host mới từ solution chính chạy một mình trên 5104. DB chính lên V3, có backup cuối và đã boot thử rollback V2 trên bản sao. | G15 |
 
 ## Nhật ký phiên · 16/12/2026
 
@@ -299,21 +321,21 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 
 ## A1–A7 · Phạm vi bổ sung cho I–XIV
 
-| Mục | Trạng thái | Điều kiện nghiệm thu |
-|---|---|---|
-| A1.1 | PARTIAL | Tách Client, Server, Resources, Config, Database, Runtime, Release, Tools, Scripts và Docs. Tách cache, build, log, backup, test. Đường dẫn linh hoạt, không di chuyển DB thật. |
-| A1.2 | PARTIAL | Xem đúng Catalog, Repository, Service và partial class liên quan. Dùng lại trách nhiệm đã có, chỉ tách khi cần. |
-| A2.1 | PARTIAL | Manifest cho icon item, chân dung, trang bị, nhân vật, quái, map, HUD, layout, animation, effect, font và audio. Tra cứu theo ID đã gắn, key, tên, nhóm và đường dẫn với content.py lookup. Đã nối ID nhóm/vị trí của 200 nút và 67 icon mở khóa. Chưa đủ liên kết template baseline. |
-| A2.2 | PARTIAL | Kiểm thiếu, trùng, định dạng và sai đường dẫn. Giữ kích thước, tỷ lệ, chất lượng, atlas, frame, pivot và timeline. Đối chiếu 56.661 frame trong 573 bộ model. 131 bộ chờ xử lý. Đã ghi trạng thái texture cho 16 liên kết layout với atlas. |
-| A2.3 | PARTIAL | LuaJIT đã thử scale, offset, anchor, crop và tỷ lệ. Đã nối túi, đội hình, danh sách tướng, trang bị và quà. Model tướng có modelDisplay cho sảnh, chi tiết và đội hình qua LuaJIT. Còn shop, chiến đấu, vòng đời texture và kiểm tra Cocos. |
-| A3.1 | PARTIAL | Tách config vận hành, Game Config DB, Player DB. Dùng lại schema, tách template và instance. Phân biệt baseline, authored và fixture. |
-| A3.2 | PARTIAL | Catalog item, tiền tệ, hero, tăng trưởng, equipment, resource và unlock. Giá bán và mở nhanh theo revision đã thử với dữ liệu tổng hợp. Thêm nội dung qua dữ liệu cho cơ chế đã hỗ trợ. |
-| A3.3 | PARTIAL | Nhập thử battleSkills, battleDamage và battleBuffs cùng revision, kiểm buffer, buff_condition và target. campaignOpponents gắn với revision campaign, kiểm liên kết monster và skill. Chưa có bản ghi thật. Catalog effect, NPC, campaign, dungeon, recruitment, reward, drop, shop, mission, achievement, activity và VIP theo mức xác minh từng module trong XII. |
-| A4.1 | PARTIAL | Import JSON, CSV, SQL giới hạn theo schema, export từng module. Kiểm ID, kiểu, liên kết và resource. Đồng bộ revision giữa server và APK. Kiểm hash đầu vào gameplay trước build và trước transaction nhập. |
-| A4.2 | PARTIAL | Ví dụ item, tướng, trang bị tự tạo dùng resource thử hợp lệ, kiểm seed, migration, backup và rollback. |
-| A5 | PARTIAL | Release sạch e8183f6 đã chạy V4-017, kiểm 60 checksum và phục hồi hồ sơ qua HTTP. Chưa ký APK hoặc thử native. Không dùng DB người chơi hiện tại hoặc file nghiên cứu tạm. |
-| A6 | PARTIAL | Đã đối chiếu hồ sơ, ví, revision, integrity và FK sau khôi phục V4-017 và rollback V4-016 trên DB thử. Đã chặn sai nội dung catalog dù revision vẫn đúng. Còn kiểm native và migration thật. Không nghiệm thu chỉ bằng cấu trúc thư mục. |
-| A7 | IN_PROGRESS | Duy trì AGENTS, TASKS, ma trận và commit theo nhóm. Không mở MSI, triển khai thật, chạm bản gốc hoặc đẩy dữ liệu riêng. |
+| Mục | Trạng thái | Điều kiện nghiệm thu | Goal |
+|---|---|---|---|
+| A1.1 | PARTIAL | Tách Client, Server, Resources, Config, Database, Runtime, Release, Tools, Scripts và Docs. Tách cache, build, log, backup, test. Đường dẫn linh hoạt, không di chuyển DB thật. | G01 |
+| A1.2 | PARTIAL | Xem đúng Catalog, Repository, Service và partial class liên quan. Dùng lại trách nhiệm đã có, chỉ tách khi cần. | G01 |
+| A2.1 | PARTIAL | Manifest cho icon item, chân dung, trang bị, nhân vật, quái, map, HUD, layout, animation, effect, font và audio. Tra cứu theo ID đã gắn, key, tên, nhóm và đường dẫn với content.py lookup. Đã nối ID nhóm/vị trí của 200 nút và 67 icon mở khóa. Chưa đủ liên kết template baseline. | G08 |
+| A2.2 | PARTIAL | Kiểm thiếu, trùng, định dạng và sai đường dẫn. Giữ kích thước, tỷ lệ, chất lượng, atlas, frame, pivot và timeline. Đối chiếu 56.661 frame trong 573 bộ model. 131 bộ chờ xử lý. Đã ghi trạng thái texture cho 16 liên kết layout với atlas. | G08 |
+| A2.3 | PARTIAL | LuaJIT đã thử scale, offset, anchor, crop và tỷ lệ. Đã nối túi, đội hình, danh sách tướng, trang bị và quà. Model tướng có modelDisplay cho sảnh, chi tiết và đội hình qua LuaJIT. Còn shop, chiến đấu, vòng đời texture và kiểm tra Cocos. | G08 |
+| A3.1 | PARTIAL | Tách config vận hành, Game Config DB, Player DB. Dùng lại schema, tách template và instance. Phân biệt baseline, authored và fixture. | G08 |
+| A3.2 | PARTIAL | Catalog item, tiền tệ, hero, tăng trưởng, equipment, resource và unlock. Giá bán và mở nhanh theo revision đã thử với dữ liệu tổng hợp. Thêm nội dung qua dữ liệu cho cơ chế đã hỗ trợ. | G08 |
+| A3.3 | PARTIAL | Nhập thử battleSkills, battleDamage và battleBuffs cùng revision, kiểm buffer, buff_condition và target. campaignOpponents gắn với revision campaign, kiểm liên kết monster và skill. Chưa có bản ghi thật. Catalog effect, NPC, campaign, dungeon, recruitment, reward, drop, shop, mission, achievement, activity và VIP theo mức xác minh từng module trong XII. | G08 |
+| A4.1 | PARTIAL | Import JSON, CSV, SQL giới hạn theo schema, export từng module. Kiểm ID, kiểu, liên kết và resource. Đồng bộ revision giữa server và APK. Kiểm hash đầu vào gameplay trước build và trước transaction nhập. | G08 |
+| A4.2 | PARTIAL | Ví dụ item, tướng, trang bị tự tạo dùng resource thử hợp lệ, kiểm seed, migration, backup và rollback. | G08 |
+| A5 | PARTIAL | Release sạch e8183f6 đã chạy V4-017, kiểm 60 checksum và phục hồi hồ sơ qua HTTP. Chưa ký APK hoặc thử native. Không dùng DB người chơi hiện tại hoặc file nghiên cứu tạm. | G15 |
+| A6 | PARTIAL | Đã đối chiếu hồ sơ, ví, revision, integrity và FK sau khôi phục V4-017 và rollback V4-016 trên DB thử. Đã chặn sai nội dung catalog dù revision vẫn đúng. Còn kiểm native và migration thật. Không nghiệm thu chỉ bằng cấu trúc thư mục. | G15 |
+| A7 | IN_PROGRESS | Duy trì AGENTS, TASKS, ma trận và commit theo nhóm. Quyền MSI theo MSI-01. Không triển khai thật, chạm bản gốc hoặc đẩy dữ liệu riêng. | G01 |
 
 ## A1–A7, IX.5 và XII · 16/12/2026 · Nội dung theo config
 
@@ -763,3 +785,35 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - e4b5d14. Dev 49 SHA-256 ca59dae9f3549c8cbf7a4a8c2759a9ab303d3e6be22e0770454968eefee382ce ký v2/v3, đối chiếu hash sau cài. Thu hồi 10 ô, 21 mục nhanh, quay lại Thu hồi Tướng, cảnh báo Bán Mảnh trống, mở Shop và Back (735–749). Thiếu catalog không còn coi là trống. Dòng sai công thức bị khóa. Gate 51 đòi vượt 100510. Tài khoản thử chưa đến chương 1005. Log unverified, hai mục ẩn. Chỉ kiểm mốc 9/10 và 10/10 bằng fixture. Hai icon còn chữ Trung.
 - native-lua-49-wsl.log qua 140 layout, 115 hợp đồng widget, 209 module, 217 icon nguồn và 11.785 mục CRC sau khi sửa test nhận diện log gate 51. Testing 5172, cặp SQLite r39 chỉ đọc kiểm quick_check OK, 42/30 bảng, không lỗi khóa ngoại. Không đổi server, migration hay host chính.
 - Tiếp tục cây Tướng. Kiểm gate 51 với dữ liệu thực đã tới chương 1005, link 1 từ Mảnh Tướng, nguồn Cường Địch, các tab Thu hồi và dữ liệu nhiều tướng. Còn 131 nhóm model và nền nam 64. Không tự cấp vật phẩm hoặc đánh dấu UI_READY toàn bộ.
+
+<a id="qa54-handoff"></a>
+
+## Checkpoint bàn giao · 17/12/2026 · QA54 · PARTIAL
+
+**Đã dừng thực thi theo yêu cầu chủ dự án.** Không có Goal đang chạy. G01–G15 chưa được nghiệm thu trong lần bàn giao này. Không mở việc mới theo danh sách cũ.
+
+| Phạm vi | Kết quả và giới hạn |
+|---|---|
+| Phân tích | Dùng lại snapshot 放开那三国2 2.2.8 (7775), script đóng gói 1.4.4199 so với Dev 49. Analyzer đã đối chiếu 305 module. LoginDownloadScene, Application và Updater có kiểm phiên bản, tải theo dung lượng và thanh tiến độ. Chưa xác minh Hot Update riêng của BASE. |
+| Triển khai trong working tree | Phiên theo thiết bị, migration tài khoản 003 trên DB thử, bỏ tự bật truyện và chọn ải khi trở lại sảnh. Bootstrap kiểm gói ký trước đăng nhập, chỉ tải phần thiếu của Lua và tài nguyên hỗ trợ. Java, thư viện và bootstrap cần cập nhật APK. Thanh tải và thanh vào sảnh dùng chung loading_bar.lua. Có đường Mảnh Tướng → Phó Bản Chính và tiến cấp tự động cho bước thường. |
+| Nghiệm thu MSI | QA52 kiểm khôi phục phiên và Đổi tài khoản. QA54 trên MSI, host thử 127.0.0.1:5196. Gói 1 tải 13.574 byte, gói 2 tải 23.199 trong 36.773 byte, mở lại tải 0 byte. Tự đăng nhập, thanh chạy, vào thẳng sảnh. Gói 2 kiểm Mảnh Tướng trống → chương 1001 → Back đúng tab. Gói 3 tải 32.222 byte, mã 5b5491b424d0, khôi phục phiên và dừng ở màn chọn máy chủ. Chưa xem lại nhãn LC đề nghị trên bản đồ gói 3. |
+| Kiểm thử riêng | Server 155/155, gồm Battle 31, Unit 42, Integration 3, Regression 79. Công cụ gói dữ liệu 4/4. APK QA54 qua LuaJIT, 141 layout, 115 hợp đồng widget, 209 module và 11.789 mục CRC. Tự tiến cấp kiểm thiếu vật phẩm và fixture +2 có thử lại biên nhận, chưa nghiệm thu giao dịch trên MSI. |
+| Chưa nghiệm thu | Trận đầu 100101 còn thiếu dữ liệu lưới và kỹ năng đã xác minh, chưa chứng minh chiến thắng, rơi thưởng hay tăng cấp tự nhiên. Gate 51 cần vượt 100510. Còn thiếu UI_recruit_goodHero cho màn tải đầy đủ, 131 nhóm chuyển động và nền nam 64. Không suy ra hoàn tất gameplay từ UI, fixture hoặc CRC. |
+
+**Bằng chứng cục bộ** trong `Build/MSI/qa51/` gồm `native52.log`, `regression54.log`, `packaged54-lua.log`, `verification54.log`, `installed54-sha256.txt`, các log phiên 8998, 9214, 9295, 9546 và ảnh 19, 21, 23–33. QA54 `vn.trankyloan.the.localdev.qa` có SHA-256 `e050d1713f0354e1a72752563fcce94aeb956a3787cec815e538f3cc34f891cb`. Gói đang phục vụ `client-data.zip` số 3 có SHA-256 `b34ad69f491ab6a4d5a93c9e2e579c16592735d7ca91c724bcbad2dba20bf332`. Giữ nguyên DB, khóa, nguồn, file chưa theo dõi và bằng chứng tại chỗ. Không đụng BASE hay máy chủ chính.
+
+**Git tại thời điểm bàn giao** trên `main`, HEAD `5d603b8bee0daeb2c06354fae3350c1c99aeed58`, ref cục bộ `origin/main` ở `36f0468a5fdf7d6c2ce0334014578fdef9552085` (trước 1 commit, sau 0). Checkpoint nằm trong working tree, chưa stage, commit hay push. `Docs/Goals/` cũng chưa được Git theo dõi. Ma trận giữ 3.630 ID cũ và thêm một nhánh liên kết chương, tổng 3.631 ID. Không dùng riêng HEAD để thay thế trạng thái này.
+
+`git status --porcelain -uall` ghi nhận 41 tệp đã sửa, 44 tệp chưa theo dõi, 0 tệp staged. Kiểm tra đủ ID cũ, không trùng ID hay thiếu nhánh cha. Các quan sát QA54 được cập nhật trực tiếp trong ma trận gốc. Bản chiếu cục bộ cũ trong Reports chưa có nhánh chương mới và không thay thế ma trận này.
+
+<a id="g01-evidence"></a>
+
+## Checkpoint G01 · 17/12/2026 · Xác minh kỹ thuật
+
+- **Cấu trúc và nguồn.** `main` tại `ed27fe9648378ab3e421a19e44d132c52ec0b5c7` bảo toàn nhóm đang làm ở QA54. [Cây thực tế](Docs/SOURCE_STRUCTURE.md) giải thích Runtime, đường dẫn cấu hình, vị trí nguồn tham chiếu và ranh giới 7 project sản phẩm, 4 project test. Không thay stack, không nhân bản module hay di chuyển DB. Kiểm đường dẫn từ thư mục Tools với TRANKY_ASSET_ROOT tương đối, cả Python và PowerShell tìm đúng kho. Các tệp sinh tự động và khóa cục bộ nằm ngoài Git.
+- **Phân tích và điều phối.** Đối chiếu 126 ID bảng, XV và các mã bổ sung với Goal phụ trách. Giữ 3.631 dòng tính năng cùng toàn bộ dữ liệu 13 cột trước phân công. 512 dòng chờ phân loại sâu hơn có đầu mối G02 (314) hoặc G14 (198). Không có ID vô chủ, không tự nâng nghiệm thu. Checklist có 15 Goal, từng Goal có điều kiện và trạng thái riêng. Chỉ phiên phát triển chính được tích hợp, điều khiển MSI và đẩy Git. Các phần phân công đã bàn giao.
+- **Build và test.** `Build/G01/regression.log`, `Build/Tests/20261217-141802764`. Release .NET 10 sạch, không cảnh báo hoặc lỗi, Host SHA-256 `4b166218247ea89cdaf1c30a46ff62a2b4dbe9630b398527197890b27e71b4b0`. Testing 5197 đạt 155/155 (31 Battle, 42 Unit, 3 Integration, 79 Regression), LuaParity khớp cả fixture, gồm 20 ca công thức. Host mới trả đúng dữ liệu gói 2 qua HTTP 200 và 206 từ byte 101, xem `update-smoke.json`. Host thử này đã dừng. Python Tools và Analyzer kiểm riêng, không thu lại snapshot.
+- **SQLite thử.** `Build/G01/db-proof/run2/proof.json` ghi đủ SHA-256. Hai DB riêng có 41 và 30 bảng người dùng. Account 2 → 3, character 4 và asset 1 giữ nguyên. DB mới và nâng cấp có cùng schema, nội dung player trước và sau cùng mã `9dc59ad6019d`, catalog `db4d517d40ea` với 3 revision thử. Khởi động lại, backup và phục hồi v2/v3 khớp từng byte, integrity OK, 0 lỗi FK. Lỗi tạo index đã hoàn tác cả cột và phiên bản. Không nâng DB chính.
+- **MSI và bằng chứng.** `Build/G01/` có dev-build.log, packaged-lua.log, verification.log, installed-sha256.txt, session-10056.log, session-10332.log và ảnh 01–17. Dev QA `vn.trankyloan.the.localdev.qa`, 0.4.2-localdev, versionCode 3, SHA-256 `5f1f05b1306e9b9952ae78ca5e3d27d5e4e50e77580e432b9b0a967fc74b9fc8` ký v2/v3, khớp sau cài đè. Kiểm LuaJIT 141 layout, 115 hợp đồng widget, 209 module và 11.786 mục CRC trước ký. Còn cảnh báo Java 8, 131 nhóm chuyển động và nền nam 64 đã biết. Trên host QA hiện hữu 5196, gói 1 tải 0 byte, tự vào phiên và về sảnh. Phát hiện nhãn LC đè tên ải (07), khôi phục anchor bố cục gốc, gói 2 `054f2692c294` tải đúng 18.443 byte. Đối chiếu đủ 58 tệp Lua cấp gốc và bản dịch với APK cộng gói đang chạy. Mở lại, vào sảnh, Tướng → Mảnh Tướng → chương 1001, nhãn tách dòng (15), Back về đúng tab rồi sảnh (16–17). Không thực hiện giao dịch, không xác nhận trận hoặc tiến độ mới.
+
+**Chờ chốt Git.** Bước bàn giao sau khi đủ bằng chứng là trình chủ dự án nghiệm thu G01. G02 chỉ được chuẩn bị danh sách gồm khóa snapshot hợp lệ, xác minh 314 route/gate còn thiếu căn cứ và kiểm shell/HUD theo [đặc tả](Docs/Goals/G02_CLIENT_SNAPSHOT_HUD.md). Cần G01 được nghiệm thu, chủ dự án kích hoạt và nguồn truy cập hợp lệ. Không khởi động G02.

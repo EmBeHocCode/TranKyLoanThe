@@ -2,11 +2,12 @@
 
 Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS`, `PARTIAL`, `BLOCKED`, `COMPLETED` áp dụng cho từng yêu cầu. Các trạng thái cấu trúc và regression chỉ mô tả lát cắt được kiểm thử. Tính năng gameplay chưa có đủ dữ liệu hoặc chưa qua client/server/database vẫn để mở.
 
-## Ưu tiên đang áp dụng · UI/UX First
+## Thứ tự triển khai hiện tại · Track A, B và C song song
 
-- IX.5, XII, XV · IN_PROGRESS · Tướng. Bắt đầu từ link 49, BagSoulPanel, hai tab Tướng và Mảnh Tướng, chi tiết, menu thu gọn, các nhánh tiến trình, nguồn nguyên liệu, liên kết và popup. Theo dõi từng nhánh và bằng chứng trong FEATURE_MATRIX.csv. Kiểm từng đường vào, Back, thay đổi trạng thái, hiển thị và hitbox trên DEV. BASE chỉ tham chiếu theo quyền.
-- Tiếp tục lần lượt các cây còn lại, kể cả các route chỉ phát hiện qua Lua và config, không giới hạn ở Đội Hình, Túi, Hoạt động, Shop, Hoàng thành, Bang, Khiêu chiến và Phó bản. Hoàn tất mọi nhánh khả thi của một cây trước khi chuyển. Ghi blocker và điều kiện quay lại từng nhánh. Phân công song song trong cùng cây theo Docs/AGENT_WORKFLOW.md.
-- Giữ mọi mục I–XIV, A1–A7 và XV. Thứ tự ưu tiên này thay thế lộ trình đào sâu từng backend bên dưới trong giai đoạn phủ Client. Giữ backend hoạt động, chỉ thêm dữ liệu và xử lý cần cho giao diện, tương tác và mở khóa có căn cứ. Sau đó tiếp tục nghiệp vụ sâu, regression và nghiệm thu cuối. Các checkpoint cũ là lịch sử.
+- **Track A · vòng lặp chơi được** — Duy trì và mở sớm luồng Account/Character → tân thủ → Campaign/Battle → Reward/EXP/Level → Feature Unlock → Recruitment/Inventory/Equipment/Formation → tiếp tục tiến trình. Ưu tiên nghiệp vụ có thể kiểm chứng qua Client → Server → SQLite và không chờ hoàn tất toàn bộ độ phủ UI.
+- **Track B · khôi phục Full Client** — Tiếp tục IX.5, XII và XV theo cây mẹ → nhánh con. Hiện tập trung cây Tướng với link 49, BagSoulPanel, hai tab Tướng/Mảnh Tướng, chi tiết, menu thu gọn, tiến trình, nguồn nguyên liệu, liên kết và popup. Sau mỗi nhánh, kiểm đường vào, Back, trạng thái, hitbox và bằng chứng trong FEATURE_MATRIX.csv. BASE chỉ tham chiếu theo quyền.
+- **Track C · nền tảng dùng chung** — Phát triển đồng thời Config/SQLite, Asset Manifest, Resource Mapping, Attribute/Combat Power, Progression/Unlock, Battle Engine, Android Bridge, build, migration, regression và release tooling theo dependency. Một blocker của track không được chặn các track độc lập.
+- Giữ mọi mục I–XIV, A1–A7 và XV. Không để Track B biến thành Phase 1 vô thời hạn. Không chuyển cây chỉ vì xong một màn hình, đồng thời cũng không bỏ nhánh UI khi backend đang thiếu. Ghi rõ UI_PACKAGED, UI_READY, LOGIC_READY, INTEGRATED và blocker riêng cho từng nhánh.
 
 ## I–IV · Workspace, checkpoint và solution
 
@@ -744,7 +745,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - 492 trước sửa, 499–502 sau sửa. Dùng duy nhất chữ Hủy từ public_button_quxiao. Sảnh và Hồ sơ cùng đọc Túi, hiển thị 0 đan 22102, giá gốc 20 vàng. Không cho mua khi chưa rõ kỳ. Reader r34 20f9e231 có đủ 38 bảng được yêu cầu. Shop 8 có giá theo lượt và VIP, 2.035 ca đối chiếu LuaJIT. 24 nhóm config, direct_use 295b2bb5 gồm 113 rương chọn, một rương cố định và 4 đan. Tiêu, nhận quyền Thời Trang, chặn trùng, hoàn tác và xử lý vượt trần mới kiểm trên fixture. Túi thử trống.
 - 503–510 kiểm lại tốc độ, Túi, đội hình, Thời Trang, Minh Giám trang đầu, hồ sơ tướng và Bạc. Việt hóa tab và phẩm chất, nguồn Shop thường từ link 11 và nhãn ra trận. Chạm nhân vật vào đội hình đã sửa. Cùng HP 7270, công 727, thủ 244/244. 16.980 là phần riêng đã tính, chưa công bố tổng. 129/129 .NET trong appearance/r34/regression-shop34.log, 21/21 Python, LuaJIT 118 layout, 93 hợp đồng widget, 169 controller và CRC 10.815 entry. Ma trận giữ 3.538 ID, chỉ nhận quan sát đúng hash. Tiếp theo xử lý ECON-4199-01, FC-4199-01 và APPEAR-12/13 trong nghiên cứu chung, mở rộng bản địa hóa theo XV. Chưa mở giao dịch thật hay nghiệm thu toàn bộ UI.
 
-## Checkpoint · UI/UX First · Tướng · Dev 42 · PARTIAL
+## Checkpoint · Full Client · Tướng · Dev 42 · PARTIAL
 
 - Source 9a338a6, server 31184cd. IX.5/XII/XV. Link 49 → panel:bagSoulPanel. FEATURE_MATRIX giữ 3.538 ID cũ và thêm 80 mục con. Với ui_branch, scope là ID cha. 44 PARTIAL, 18 BLOCKED, 18 NOT_STARTED. 12 nhánh có quan sát native một phần trên đúng Dev 42. Chưa nghiệm thu toàn cây. Căn cứ chi tiết trong Reports/FEATURE_MATRIX.csv và appearance/hero-tree.json cục bộ.
 - Dev 37–39 tiếp nối c578728. Đọc giá cơ bản và điều kiện mua, không chi tiền. 24 mốc Quà Cấp, chưa cho nhận vì thiếu thời điểm mở máy chủ. Ảnh 569–570 xác nhận hai hiệu ứng ở cấp 56. Reader r39 e7d572be gồm 7 bảng. Bộ lọc mới chưa được xác nhận qua xuất lại. Tạm hoãn nghiệp vụ sâu của nhiệm vụ, giá theo kỳ, thưởng và phát quảng bá. Giữ các nhánh đó khi quay lại sau Tướng.

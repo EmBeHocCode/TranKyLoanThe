@@ -3142,3 +3142,106 @@ do
     assert(#drops==3)
     tolua,TOUCH_EVENT_MOVED=saveTolua,saveMoved
 end
+
+-- Native wardrobe and Bright Book callbacks, synthetic projections only.
+do
+    local bridge=require("scripts/bright_book")
+    local current,previous=4,0
+    local book={getLineActivateNumByBookId=function(_,page) return page==1 and previous or current end}
+    local env={mainData={fashionBrightBookData=book,userdata={sex=2}},baseJsonUI={new=function(_,key) return layout(key) end}}
+    local modules=require("scripts/controller")(nil,{g=env,CCPoint=ccp,CCSize=CCSizeMake})
+    local proxy=modules("FashionBrightBookProxy")
+    local gift=modules("GiftDTO")
+    function gift:new() return setmetatable({},{__index=self}) end
+    local rows={{id=1,gift_id={{1,91}},gift2_num=0,dresshero_gift={}},
+        {id=2,gift_id={{4,92}},gift2_num=1,dresshero_gift={{6,93},{6,94}}}}
+    function proxy:getTabList() return rows end
+    local session={env=env,proxy=proxy,book=book}
+    assert(#bridge.unlocks(session,2,3)==0)
+    previous=1
+    local notices=bridge.unlocks(session,2,3)
+    assert(#notices==1 and notices[1].gift_id[2]==92)
+    assert(#bridge.unlocks(session,2,4)==0 and #bridge.unlocks(session,2,5)==0)
+    current=6
+    notices=bridge.unlocks(session,2,4)
+    assert(#notices==1 and notices[1].type==2 and notices[1].gift_id[2]==94)
+    env.databaseManager={fashionBrightBookGiftReader={getRowById=function(_,id)
+        assert(id==94)
+        return {name="verified name",des="verified description"}
+    end}}
+    local unlock=modules("FashionBrightUnlockGiftPanel")
+    local view=setmetatable({data=notices[1],addChild=function(self,child) self.root=child.root end},{__index=unlock})
+    view:initLayout()
+    view:setData(view.data)
+    assert(view.label_name.text=="verified name" and view.label_des.text=="verified description")
+    local oldFiles,oldImage=CCFileUtils,ImageView
+    ImageView={create=widget}
+    CCFileUtils={sharedFileUtils=function() return {fullPathForFilename=function(_,p)
+        return p:find("frame_10.",1,true) and "/"..p or p
+    end} end}
+    local originalCalls=0
+    for quality=10,13 do
+        local row={quality=quality,icon={"male","female"}}
+        local cell={image_frame=widget()}
+        bridge.bagRecord(cell,row,2,function() originalCalls=originalCalls+1 end)
+        if quality>10 then
+            assert(cell.icon.portrait=="gameImage/icon/female.png" and not cell.icon.touch)
+            assert(cell.image_frame.portrait=="gameImage/frame/frame_"..quality..".png")
+        end
+    end
+    assert(originalCalls==1)
+    CCFileUtils,ImageView=oldFiles,oldImage
+end
+
+-- The controller creates the stock popup and asks for a hint only on locked rows.
+do
+    local oldLabel,oldTTF,oldRich,oldElement=Label,CCLabelTTF,RichText,RichElementText
+    local hints,names,descriptions={},{},{}
+    Label={create=function()
+        local label=widget()
+        label.getVirtualRenderer=function(self) return self end
+        names[#names+1]=label
+        return label
+    end}
+    CCLabelTTF={create=function()
+        local label=widget()
+        label.setHorizontalAlignment=function() end
+        label.setDimensions=label.setSize
+        label.setString=label.setText
+        descriptions[#descriptions+1]=label
+        return label
+    end}
+    RichElementText={create=function(_,_,_,_,text) hints[#hints+1]=text;return text end}
+    RichText={create=function()
+        local rich=widget()
+        rich.pushBackElement=function(self,value) self.hint=value end
+        rich.formatText=function() end
+        rich.getTextHeight=function(self) assert(self.hint);return 22 end
+        return rich
+    end}
+    local reader={getRowById=function(_,id)
+        return {strength_gift=id==1 and {} or {{1,111},{20,222}}}
+    end}
+    local env={baseJsonUI={new=function(_,name) return layout(name) end},
+        databaseManager={fashionReader=reader,herogiftReader={getRowById=function(_,id)
+            return {name="gift"..id,des="description"..id}
+        end}},colorConst={color_52f91e=1,getRGB=function() return 82,249,30 end}}
+    local modules=require("scripts/controller")(nil,{g=env,CCPoint=ccp,CCSize=CCSizeMake,
+        lang=function(key) assert(key=="hero_fashion_8");return "Unlock %s" end})
+    local parent={root=widget()}
+    local closed,empty=false,false
+    local show=assert(loadstring(giftAdapter))()(modules,reader,parent,
+        function() return true end,function() closed=true end,function() empty=true end,{log=function() end})
+    show({id=1})
+    assert(empty and #parent.root.children==0)
+    show({id=9,level=1})
+    assert(#hints==1 and hints[1]=="Unlock 20" and #names==2)
+    assert(names[1].text=="gift111" and descriptions[2].text=="description222")
+    assert(names[1].color[1]==82 and names[2].color[1]==236)
+    local child=parent.root.children[1]
+    child.click(child,TOUCH_EVENT_ENDED)
+    assert(closed)
+    show({id=9})
+    assert(#hints==3 and hints[2]=="Unlock 1" and hints[3]=="Unlock 20")
+    Label,CCLabelTTF,RichText,RichElementText=oldLabel,oldTTF,oldRich,oldElement
+end

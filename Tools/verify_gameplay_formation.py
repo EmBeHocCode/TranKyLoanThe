@@ -37,7 +37,7 @@ LAYOUTS = (
     "UI_armAndTreasure_strength", "UI_armAtt_cell", "UI_armAndTreasure_mainItem",
     "UI_armAndTreasure_strength_0",
     "UI_Tips_ArmStrengthCell", "UI_Tips_ArmDesCell",
-    "UI_current_introduction", "UI_bright_book_bg", "UI_bright_book_cell", "UI_bright_book_item",
+    "UI_fashion_handbook_gift", "UI_current_introduction", "UI_bright_book_bg", "UI_bright_book_cell", "UI_bright_book_item",
     "UI_bright_book_attr_info_cell", "UI_bright_book_attr_tips", "UI_bright_book_line_cell",
     "UI_bright_book_slot_cell", "UI_bright_book_gift_all", "UI_bright_book_gift_all_cell",
     "UI_bright_book_gift_info_cell", "UI_bright_book_unlock_gift",
@@ -798,7 +798,7 @@ def verify(apk, assets, skill_fixture=None):
         for number in range(1,8):
             path=f"gameImage/icon/bright_book/line_num{number}.png"
             assert archive.read("assets/res/"+path)==(assets/"exported/res"/path).read_bytes(),path
-        for key in ("Util","shaders","IntroductionPanel","FashionBrightBookData","FashionBrightBookProxy","FashionBrightBookPanel",
+        for key in ("Util","shaders","IntroductionPanel","FashionGiftPanel","FashionBrightUnlockGiftPanel","FashionBrightBookData","FashionBrightBookProxy","FashionBrightBookPanel",
                     "FashionBrightBookLineCell","FashionBrightBookSlotItem","SlotDTO","LineDTO","BagItemDTO","GiftDTO"):
             assert "assets/scripts/controllers/"+key+".lua" in entries,key
         links=json.loads(archive.read("assets/layout-frames.json"))
@@ -895,6 +895,10 @@ def verify(apk, assets, skill_fixture=None):
         assert(active==gray)
         CCNode,CCEGLView=savedNode,savedView
     """)
+    fashion=sources["fashion_view"]
+    popup=fashion[fashion.index("    local function openGift(args)"):fashion.index("    env.panelNameConst=")]
+    runtime.globals().giftAdapter=("return function(modules,reader,panel,current,closeGift,message,host)\n"
+        "local giftPanel\n"+popup+"\nreturn openGift end")
     runtime.execute((Path(__file__).with_name("verify_gameplay_formation.lua")).read_text(encoding="utf-8"))
     if opponents:
         reference=Path(__file__).resolve().parents[1]/"Server/tests/GameServer.RegressionTests/Fixtures/opponent-reader.fixture.json"

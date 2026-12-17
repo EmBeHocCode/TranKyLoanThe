@@ -60,6 +60,32 @@ local function instance(class,initial)
     return setmetatable(initial or {},{__index=class})
 end
 
+local frameNames={[9]="frame_9",[10]="frame_10",[11]="frame_11",[12]="frame_12",[13]="xuanjinzhuangbeiTX_kuang"}
+local function frameEffect(quality)
+    local name=frameNames[quality]
+    if not name then return end
+    for _,ext in ipairs({"xmlb","plistb","pvr.ccz"}) do
+        local path="ArmatureRes/common/"..name.."."..ext
+        if CCFileUtils:sharedFileUtils():fullPathForFilename(path)==path then return end
+    end
+    return name
+end
+
+-- The baseline BagCell scales the effect immediately. Missing optional clips
+-- must keep the original quality frame and icon without calling nil:setScale().
+local function bagRecord(self,record,sex,original)
+    if not frameNames[record.quality] or frameEffect(record.quality) then return original(self,record) end
+    self.record=record
+    self.image_frame:loadTexture("gameImage/frame/frame_"..record.quality..".png")
+    self.icon=ImageView:create()
+    self.icon:loadTexture("gameImage/icon/"..record.icon[sex]..".png")
+    self.icon:setAnchorPoint(ccp(0,0))
+    self.icon:ignoreContentAdaptWithSize(false)
+    self.icon:setSize(CCSizeMake(68,68))
+    self.icon:setTouchEnabled(false)
+    self.image_frame:addChild(self.icon)
+end
+
 local function bind(host,layout,user,fashion,placements,gate,uid,effects)
     local db={fashionReader=fashion,fashionBrightBookMapReader=reader("bright_book_map"),
         fashionBrightBookAttrReader=reader("bright_book_attr"),fashionBrightBookGiftReader=reader("bright_book_gift"),
@@ -94,6 +120,9 @@ local function bind(host,layout,user,fashion,placements,gate,uid,effects)
         local class=modules(key)
         function class:new() return instance(self,{proxy=proxy}) end
     end
+    local bag=modules("FashionBrightBookBagCell")
+    local original=bag.setRecord
+    function bag:setRecord(record) return bagRecord(self,record,user.sex,original) end
     local book=instance(modules("FashionBrightBookData"),{slotData={},attrMap={}})
     env.mainData.fashionBrightBookData=book
     local pages,used={},{}
@@ -147,7 +176,27 @@ local function fit(widget,width)
     if size.width>width then widget:setScale(width/size.width) end
 end
 
-local function open(host,layout,user,session,current,close,message,change,startPage,startTab)
+-- Run the stock unlock predicate against the newly verified snapshot. Reads,
+-- selector changes, retries and line losses must never replay an unlock.
+local function unlocks(session,page,before)
+    local result={}
+    local proxy,env=session.proxy,session.env
+    if not before or before>=session.book:getLineActivateNumByBookId(page) then return result end
+    proxy.curActivateLine=before
+    proxy.curUnlockGiftList={}
+    for i,entry in ipairs(proxy:getGiftInfoByTabId(page)) do
+        proxy.curUnlockGiftList[i]={getData=function() return entry end}
+    end
+    env.panelNameConst={fashionBrightUnlockGiftPanel="fashionBrightUnlockGiftPanel"}
+    env.moduleManager={open=function(name,data)
+        assert(name=="fashionBrightUnlockGiftPanel" and data.book_id==page)
+        result[#result+1]=data
+    end}
+    proxy:chackUnLockGift(page)
+    return result
+end
+
+local function open(host,layout,user,session,current,close,message,change,startPage,startTab,before)
     local modules,proxy,placements=session.modules,session.proxy,session.placements
     local panel=layout("UI_bright_book_bg")
     panel.root:setTouchEnabled(true)
@@ -403,9 +452,29 @@ local function open(host,layout,user,session,current,close,message,change,startP
         renderBag()
         host.log("Bright Book show equipped "..tostring(proxy.isShowEquipped))
     end))
+    local notices={}
+    local function nextUnlock()
+        if #notices==0 then return end
+        local view=instance(modules("FashionBrightUnlockGiftPanel"),{data=table.remove(notices,1)})
+        function view:addChild(child) self.root=child.root end
+        view:initLayout()
+        view:setData(view.data)
+        fit(view.label_name,120)
+        view.root:setTouchEnabled(true)
+        view.root:addTouchEventListener(function(_,event)
+            if event==TOUCH_EVENT_ENDED and current(panel) and popup==view then panel.back() end
+        end)
+        panel.root:addChild(view.root,50)
+        popup=view
+    end
     function panel.back()
         if panel.pending or touching then return end
-        if popup then popup.root:removeFromParentAndCleanup(true);popup=nil;return end
+        if popup then
+            popup.root:removeFromParentAndCleanup(true)
+            popup=nil
+            nextUnlock()
+            return
+        end
         close(panel)
     end
     panel:addEvent({Button_back=guard(panel.back),Button_state=guard(function()
@@ -440,7 +509,8 @@ local function open(host,layout,user,session,current,close,message,change,startP
     end
     switch(startTab==2 and 2 or 1)
     selectPage(startPage or 1)
+    if before then notices=unlocks(session,tabIndex,before);nextUnlock() end
     return panel
 end
 
-return {bind=bind,open=open}
+return {bind=bind,open=open,frameEffect=frameEffect,unlocks=unlocks,bagRecord=bagRecord}

@@ -23,6 +23,7 @@ local function catalog(sex)
         local row=data.row("fashion","fashion",id)
         local result={id=id,quality=assert(tonumber(row.quality)),is_infinite=assert(tonumber(row.is_infinite)),
             is_strength=tonumber(row.is_strength),model=data.fields(row.model,","),icon=data.fields(row.icon,","),is_scale=row.is_scale,
+            strength_gift=pairsOfNumbers(row.strength_gift),
             base_attr=pairsOfNumbers(row.base_attr),grow_attr=pairsOfNumbers(row.grow_attr),
             lihui_id=data.fields(row.lihui_id,","),default_sound=data.fields(row.default_sound or "",","),
             name_art=row.name_art and row.name_art:match("^fashion/[%w_-]+$"),name=row.name}
@@ -71,7 +72,7 @@ return function(host,layout,profile,context,current,close,message,refreshAppeara
             " strength limit "..profile.wardrobe.strengthLimit.." revision "..rights.revision:sub(1,8)) end
     end
     local reader=catalog(look.sex)
-    local session,bookPanel,bookChanged
+    local session,bookPanel,bookChanged,giftPanel
     if rights and rights.bookEffects and context.gate(186)==true and type(profile.wardrobe.brightBook)=="table" then
         local ok,value=pcall(function()
             return require("scripts/bright_book").bind(host,layout,user,reader,
@@ -86,7 +87,18 @@ return function(host,layout,profile,context,current,close,message,refreshAppeara
         config={qualityEffectOpen=false},resPathConst={Frame="gameImage/frame/"},
         baseJsonUI={new=function(_,name) return layout(name) end}}
     env.assetManager={loadRes=function(_,path) host.armature(path) end}
-    local modules=require("scripts/controller")({["ui.UIEffectUtil"]=require("scripts/ui/UIEffectUtil")},
+    env.colorConst={color_52f91e=0x52f91e,getRGB=function(value)
+        return math.floor(value/65536)%256,math.floor(value/256)%256,value%256 end}
+    env.databaseManager.herogiftReader={getRowById=function(_,id)
+        local row=data.row("herogift","herogift",id)
+        assert(tonumber(row.id)==id and row.name and row.des)
+        return row
+    end}
+    local effects=require("scripts/ui/UIEffectUtil")
+    local modules=require("scripts/controller")({["ui.UIEffectUtil"]={playArmature=function(_,name,...)
+        host.armature("common/"..name)
+        return effects:playArmature(name,...)
+    end}},
         {g=env,CCSize=CCSizeMake,CCPoint=ccp})
     local base,cell,proxyBase=modules("FashionPanel"),modules("FashionItem"),modules("FashionProxy")
     env.databaseManager.affixReader=attributes.reader(modules)
@@ -124,11 +136,19 @@ return function(host,layout,profile,context,current,close,message,refreshAppeara
         panel.root:setVisible(true)
         state:refreshBrightBookRP()
     end
+    local function closeGift()
+        if not giftPanel then return end
+        local root=giftPanel.root
+        giftPanel=nil
+        root:removeFromParentAndCleanup(true)
+    end
     panel.back=function()
+        if giftPanel then return closeGift() end
         if bookPanel then return bookPanel.back() end
         state:close()
     end
     panel.onDismiss=function()
+        closeGift()
         dismissBook()
         state:removeHeroSound(); state:removeHeroView(); state:removeTime()
     end
@@ -181,8 +201,50 @@ return function(host,layout,profile,context,current,close,message,refreshAppeara
     env.openSwitchConst={NODE_67=67}
     env.mainData.openSwitchData={isAlreadyOpen=function(_,node) return context.gate(node)==true end}
     env.alertSuspend={showAlert=function(_,text) if current(panel) then message(text) end end}
-    env.panelNameConst={fashionStrengthPanel="fashionStrengthPanel"}
-    env.moduleManager={open=function()
+    local function openGift(args)
+        local gifts=reader:getRowById(args.id).strength_gift
+        if #gifts==0 then return message("Bộ này không có thiên phú cường hóa.") end
+        local view=setmetatable({id=args.id,level=args.level or 0},{__index=modules("FashionGiftPanel")})
+        function view:addWidget(child) self.root=child.root end
+        function view:_creatLabelName(color,text)
+            local name=modules("FashionGiftPanel")._creatLabelName(self,color,text)
+            local width=name:getVirtualRenderer():getContentSize().width
+            if width>108 then name:setScale(108/width) end
+            return name
+        end
+        -- Only the controller's level hint uses rich text. Keep its localized
+        -- string and measure it with the same Cocos rich text renderer.
+        function view:_creatLabelDes(markup)
+            local label=RichText:create()
+            if markup~="" then
+                local text=assert(markup:match("^<><tp=1,c=ffc85c,fs=22,>(.*)@|$"))
+                label:pushBackElement(RichElementText:create(0,ccc3(255,200,92),255,text,"FZYHK--GBK1-0.ttf",22))
+            end
+            label:setSize(CCSizeMake(385,0))
+            label:ignoreContentAdaptWithSize(false)
+            label:formatText()
+            label:setAnchorPoint(ccp(0,0))
+            return label
+        end
+        view:initLayout()
+        view.root:setTouchEnabled(true)
+        view.root:addTouchEventListener(function(_,event)
+            if event==TOUCH_EVENT_ENDED and current(panel) and giftPanel==view then closeGift() end
+        end)
+        panel.root:addChild(view.root,50)
+        giftPanel=view
+        host.log("Fashion gifts "..args.id.." rows "..#gifts.." level "..view.level)
+    end
+    env.panelNameConst={fashionStrengthPanel="fashionStrengthPanel",fashionGiftPanel="fashionGiftPanel"}
+    env.moduleManager={open=function(name,args)
+        if name=="fashionGiftPanel" then
+            local ok,err=pcall(openGift,args)
+            if not ok then
+                host.log("Fashion gifts unavailable: "..tostring(err))
+                message("Chưa đọc được thiên phú của bộ này.")
+            end
+            return
+        end
         if current(panel) then message("Chưa đồng bộ chi phí cường hóa. Không trừ vật liệu.") end
     end}
     function state:onButtonStrength()
@@ -203,6 +265,7 @@ return function(host,layout,profile,context,current,close,message,refreshAppeara
         if not bookPanel or not currentBook(bookPanel) or panel.pending or not syncProfile
             or context.gate(186)~=true or context.gate(67)~=true or host.loading.busy() then return end
         local previous=bookPanel
+        local lines=session.book:getLineActivateNumByBookId(page)
         local tab=session.proxy.isShowAttrPanel and 1 or 2
         local show=session.proxy.isShowEquipped
         local revision=assert(tonumber(profile.revision))
@@ -234,16 +297,16 @@ return function(host,layout,profile,context,current,close,message,refreshAppeara
                 end
                 panel.pending=nil
                 dismissBook()
-                state:onBrightBook(page,tab)
+                state:onBrightBook(page,tab,lines)
                 if not bookPanel then refreshAppearance() end
             end,failed)
     end
-    function state:onBrightBook(page,tab)
+    function state:onBrightBook(page,tab,lines)
         if not current(panel) or panel.pending or bookPanel or context.gate(186)~=true then return end
         local function alert(text) message(text,"Minh Giám") end
         if not session then return alert("Chưa đồng bộ các ô Minh Giám. Hãy mở lại Đội Hình.") end
         local ok,child=pcall(require("scripts/bright_book").open,host,layout,user,session,
-            currentBook,closeBook,alert,changeBook,tonumber(page),tab)
+            currentBook,closeBook,alert,changeBook,tonumber(page),tab,lines)
         if not ok then
             if host.log then host.log("Bright Book open failed: "..tostring(child)) end
             return alert("Không thể hiển thị Minh Giám.")
@@ -254,7 +317,11 @@ return function(host,layout,profile,context,current,close,message,refreshAppeara
         panel.root:setVisible(false)
         session.markSeen()
     end
-    state.onPanelTouch=unsupported
+    function state:onPanelTouch()
+        if current(panel) and not panel.pending and not giftPanel and not bookPanel and self.current_id then
+            return base.onPanelTouch(self)
+        end
+    end
     for _,key in ipairs({"equip","equip_attr","equip_looks","huoqu","qiehuan","book","bright_book","strength","reborn"}) do
         state["button_"..key]=field("Button_"..key)
     end
@@ -284,6 +351,11 @@ return function(host,layout,profile,context,current,close,message,refreshAppeara
         end
         function item:onTouch()
             if current(panel) then cell.onTouch(self) end
+        end
+        function item:setRecord(row)
+            env.config.qualityEffectOpen=not CCUserDefault:sharedUserDefault():getBoolForKey("hide_quality_effect")
+                and require("scripts/bright_book").frameEffect(row.quality)~=nil
+            cell.setRecord(self,row)
         end
         item:initLayout()
         return item

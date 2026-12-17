@@ -165,6 +165,7 @@ CONTROLLERS = (
     "game.modules.main.userinfo.MainUserInfo",
     "game.modules.main.town.MainTown",
     "game.modules.fashion.FashionPanel",
+    "game.modules.fashion.FashionGiftPanel",
     "game.modules.fashion.FashionItem",
     "game.modules.fashion.FashionProxy",
     "game.modules.uiModule.IntroductionPanel",
@@ -460,6 +461,12 @@ def asset_files(layouts, hud_paths, layout_frames):
         "gameImage/number/battle.plist",
     ))
     resources.update(RUNTIME_RESOURCES)
+    # Additional quality effects are optional, but an incomplete armature
+    # must never enter the native loader or replace the matching static frame.
+    for name in ("frame_11","frame_12","xuanjinzhuangbeiTX_kuang"):
+        group=[f"ArmatureRes/common/{name}.{ext}" for ext in ("xmlb","plistb","pvr.ccz")]
+        if all((RES_RAW/key).is_file() for key in group):
+            resources.update(group)
     for suffix in ("bg","cheng","hong","jin","anjin","zijin","caijin_down","panjin","liujin","xuanjin","bg_xuanjin"):
         clip="ArmatureRes/common/bright_book_"+suffix
         files=[clip+"."+ext for ext in ("xmlb","plistb","pvr.ccz")]

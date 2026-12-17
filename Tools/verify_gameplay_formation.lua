@@ -694,7 +694,7 @@ assert(one("BagSoulCell").setData and one("BagEmptyPanel").setData)
 
 failure = nil
 host.loading = {switch = function(fn) fn() end}
-local function notify(_, value) notices[#notices+1] = value end
+local function notify(title, value) notices[#notices+1] = value; notices.title=title end
 local frames = require("scripts/profile_frames")
 local profile = {uname = "Fixture", uid = 13, owned_frames = {8}, head_frame = 0, vip = 99}
 assert(not frames.available({id=7, avatar_box_class=1, avatar_box_limit="1"}, profile, true))
@@ -2427,9 +2427,26 @@ do
     detail.events.Button_takeOff()
     assert(not detail.root.removed and levels.root.visible)
     host.request=original
-    complete("ok")
+    local board=payload.formationBoard
+    payload.formationBoard=slots(false,"1",second,first,true)
+    payload.formationBoard.dischargeLevel=30
+    complete("server_unavailable")
     complete("ok")
     assert(detail.root.removed and requests[#requests-1][1]=="beginFormationRead")
+    assert(opened.UI_heroFormation_mainItem:getUIByName("Image_select3").visible)
+    assert(not opened.UI_heroFormation_mainItem:getUIByName("Image_select2").visible)
+    opened.UI_heroFormation_hero3.events.Panel_touch()
+    detail=opened.UI_heroDetail_main
+    assert(detail:getUIByName("Label_levelValue").text=="6")
+    press(detail:getUIByName("Button_levelUp"))
+    payload.formationBoard=slots(false,"1",second,nil,true)
+    payload.formationBoard.dischargeLevel=30
+    opened.UI_heroDetail_levelUpBg.events.Button_levelUp()
+    assert(detail.root.removed and notices[#notices]==require("scripts/vi_VN").heroNoLongerDeployed)
+    for i=1,6 do assert(not opened.UI_heroFormation_mainItem:getUIByName("Image_select"..i).visible) end
+    payload.formationBoard=board
+    lobby.formation()
+    slot(2)
     opened.UI_heroFormation_hero3.events.Panel_touch()
     detail=opened.UI_heroDetail_main
 end
@@ -2516,6 +2533,7 @@ do
     failure="insufficient_copper"
     page.events.Button_progress()
     assert(not detail.root.removed and notices[#notices]:find("bạc",1,true))
+    assert(notices.title=="Tiến cấp")
     failure=nil
     page.events.Button_progress()
     local req=requests[#requests-2]

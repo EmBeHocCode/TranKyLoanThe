@@ -33,6 +33,10 @@ public class DevNetworkTests
         Assert.False(DevNetwork.IsAllowedRoute(route+Guid.Empty));
         Assert.False(DevNetwork.IsAllowedRoute(route+battle+"/events"));
         Assert.False(DevNetwork.IsAllowedRoute(route+battle.ToString("N")));
+        const string deployment="/api/local-dev/v1/campaign/deployment/";
+        Assert.True(DevNetwork.IsAllowedRoute(deployment+"100206"));
+        foreach (var suffix in new[] { "", "0", "-1", "abc", "100206/claim", "2147483648" })
+            Assert.False(DevNetwork.IsAllowedRoute(deployment+suffix));
         Assert.False(DevNetwork.IsAllowedRoute("/api/rooms"));
     }
 }

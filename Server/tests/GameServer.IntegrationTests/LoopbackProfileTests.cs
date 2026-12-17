@@ -50,6 +50,9 @@ public class LoopbackProfileTests
         Assert.Equal(HttpStatusCode.Unauthorized,guestCampaign.StatusCode);
         const string history="api/local-dev/v1/campaign/victories/100206";
         const string opponents="api/local-dev/v1/campaign/opponents/100206";
+        const string deployment="api/local-dev/v1/campaign/deployment/100206";
+        using var guestDeployment=await http.GetAsync(deployment);
+        Assert.Equal(HttpStatusCode.Unauthorized,guestDeployment.StatusCode);
         using var guestTeam=await http.GetAsync(opponents);
         Assert.Equal(HttpStatusCode.Unauthorized,guestTeam.StatusCode);
         string replay="api/local-dev/v1/campaign/replays/"+Guid.NewGuid();
@@ -104,6 +107,10 @@ public class LoopbackProfileTests
         Assert.Empty(source.GetProperty("townHeroes").EnumerateArray());
         var campaign=await http.GetFromJsonAsync<JsonElement>("api/local-dev/v1/campaign");
         Assert.Equal("campaign_unverified",campaign.GetProperty("status").GetString());
+        using var noDeployment=await http.GetAsync(deployment);
+        Assert.Equal(HttpStatusCode.Conflict,noDeployment.StatusCode);
+        using var postDeployment=await http.PostAsync(deployment,null);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed,postDeployment.StatusCode);
         using var noTeam=await http.GetAsync(opponents);
         Assert.Equal(HttpStatusCode.Conflict,noTeam.StatusCode);
         Assert.Equal(JsonValueKind.Null,campaign.GetProperty("completed").ValueKind);

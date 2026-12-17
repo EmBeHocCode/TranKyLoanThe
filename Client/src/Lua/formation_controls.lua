@@ -483,7 +483,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             dismiss()
             -- A POST can commit even if the follow-up profile read was lost.
             -- Refresh from the authoritative snapshot before opening a new quote.
-            if slot then load(slot.slot,false)
+            if slot then load(slot.slot,false,hero.id)
             elseif refreshRoster then refreshRoster(false,hero.id,page) end
         end
         local function submitLevel(mode)
@@ -718,7 +718,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                 local function active() return chooser==panel and request==levelRequest end
                 progressPage=require("scripts/hero_evolution").open(host,layout,panel,hero,record,
                     modules,environment,decode,active,function() refreshDetail(base.PAGE_PROGRESS) end,
-                    message,unavailable,attributes,sources)
+                    function(value) notify(vi.heading,value) end,unavailable,attributes,sources)
             elseif page == base.PAGE_INFO then
                 if not infoPage and attributes then
                     local success,result=pcall(attributes.open,panel)
@@ -836,7 +836,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                     if not active() or chooser~=dialog then return end
                     if status~="ok" then changeFailed(status) end
                     if status=="ok" or status=="stale_profile" or status=="stale_equipment" or status=="formation_changed" then
-                        dismiss(); load(slot.slot,false)
+                        dismiss(); load(slot.slot,false,hero.id)
                     end
                 end,readFailed)
         end
@@ -902,7 +902,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             require("scripts/equipment_detail").bind(host,layout,info,item,metadata(item),inventory,profile,{
                 owner=hero.name,active=function() return active() and chooser==info end,
                 dismiss=dismiss,message=message,unavailable=unavailable,
-                refresh=function() load(slot.slot,false) end,
+                refresh=function() load(slot.slot,false,hero.id) end,
                 takeOff=function() if active() and chooser==info then submit(item,0) end end,
                 change=function() if active() and chooser==info then selectArm(nil,item.position,item) end end})
             parent.root:addChild(info.root,10)
@@ -1252,7 +1252,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         end
     end
 
-    load = function(selected, enterSlot)
+    load = function(selected, enterSlot, selectedHeroId)
         local requested = generation
         host.request("beginFormationRead", {}, "()Z", function(status)
             if requested ~= generation then return end
@@ -1262,7 +1262,18 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             local heroes = configure(snapshot, roster)
             if not heroes then readFailed(); return end
             local function show()
-                if requested == generation then render(snapshot, heroes, selected or 1, enterSlot) end
+                if requested ~= generation then return end
+                -- Another update can move or remove the selected hero while a POST is in flight.
+                if selectedHeroId then
+                    local hero=heroes[selectedHeroId]
+                    selected=hero and hero.slot
+                    if not selected or not snapshot.slots[selected].unlocked then
+                        render(snapshot,heroes,0,false)
+                        message(require("scripts/vi_VN").heroNoLongerDeployed)
+                        return
+                    end
+                end
+                render(snapshot, heroes, selected or 1, enterSlot)
             end
             local function mount()
                 if requested ~= generation then return end

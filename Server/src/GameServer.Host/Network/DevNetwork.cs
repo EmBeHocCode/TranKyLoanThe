@@ -49,6 +49,7 @@ internal static class DevNetwork
                 && Guid.TryParseExact(path.AsSpan(replay.Length),"D",out var battle) && battle!=Guid.Empty)
             || HasPositiveId(path,"/api/local-dev/v1/campaign/victories/")
             || HasPositiveId(path,"/api/local-dev/v1/campaign/opponents/")
+            || HasPositiveId(path,"/api/local-dev/v1/campaign/deployment/")
             || path == slots || HasPositiveId(path, slots + "/") || HasPositiveId(path, unlocks);
     }
 

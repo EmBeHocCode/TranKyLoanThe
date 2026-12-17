@@ -22,7 +22,11 @@ public sealed record WardrobeSnapshot(string Revision,long ServerTime,int Visual
     // Absent means locked or unavailable. An empty array is a verified empty book.
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<BrightBookSlot>? BrightBook { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public BookEffects? BrightBookEffects { get; init; }
 }
+public sealed record BookEffects(string Revision,int[] Lines,int Gifts,double AttackDescription,
+    double AngerDescription,IReadOnlyDictionary<int,long> Affixes);
 public sealed record BrightBookSlot(int BookId,int SlotId,int FashionId);
 public sealed record ChangeFashion(int FashionId,string Slot,long Revision,string CatalogRevision);
 

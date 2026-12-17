@@ -102,6 +102,14 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                 }
                 else if (root.TryGetProperty("defaultFashion",out _))
                     _=ReadWardrobe(db,tx);
+                if (root.TryGetProperty("brightBook",out var book))
+                {
+                    if (!root.TryGetProperty("wardrobe",out _))
+                        throw new InvalidDataException("Bright Book requires a matching wardrobe.");
+                    ImportBrightBook(db,tx,directory,book);
+                }
+                else if (root.TryGetProperty("wardrobe",out _))
+                    _=ReadBrightBook(db,tx);
                 if (root.TryGetProperty("bags",out var bagRules))
                     ImportBags(db,tx,directory,bagRules);
                 if (root.TryGetProperty("recruitment",out var recruitment))

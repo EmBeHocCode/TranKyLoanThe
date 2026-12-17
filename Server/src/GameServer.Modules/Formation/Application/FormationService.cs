@@ -1,13 +1,14 @@
 using TranKyLoanThe.GameServer.Configuration;
 using TranKyLoanThe.GameServer.Core;
 using TranKyLoanThe.GameServer.Modules.Hero;
+using TranKyLoanThe.GameServer.Modules.Character;
 using TranKyLoanThe.GameServer.Persistence;
 using TranKyLoanThe.GameServer.Protocol;
 
 namespace TranKyLoanThe.GameServer.Modules.Formation;
 
 public sealed class FormationService(SqliteCharacterRepository repository, FormationPolicyCatalog? catalog = null,
-    SqliteAssetRepository? assets = null, HeroAttributes? attributes = null)
+    SqliteAssetRepository? assets = null, HeroAttributes? attributes = null, Wardrobe? wardrobe = null)
 {
     public LineupReceipt Arrange(string accountId,SaveBattleLineup request)
     {
@@ -46,7 +47,8 @@ public sealed class FormationService(SqliteCharacterRepository repository, Forma
     {
         var schedule = ReadSchedule();
         var (profile, roster) = repository.ReadFormationSnapshot(accountId);
-        roster=attributes?.Apply(roster) ?? roster;
+        profile=wardrobe?.ForClient(profile) ?? profile;
+        roster=attributes?.Apply(roster,profile) ?? roster;
         var positions = roster.Heroes.Where(hero => hero.Slot.HasValue)
             .ToDictionary(hero => hero.Slot!.Value, hero => hero.Id);
         var board=Board(schedule,new(profile.Revision,profile.Level,positions));

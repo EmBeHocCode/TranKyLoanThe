@@ -47,15 +47,70 @@ def unique(pairs):
 
 # Names in the reviewed gameplay document and their heads in active_config.
 RULE_HEADS = {
-    "defaultFashion":"default_fashion", "wardrobe":"wardrobe", "bags":"bags", "campaign":"campaign", "campaignOpponents":"campaign_opponents",
+    "defaultFashion":"default_fashion", "wardrobe":"wardrobe", "brightBook":"bright_book", "bags":"bags", "campaign":"campaign", "campaignOpponents":"campaign_opponents",
     "battleSkills":"battle_skills", "directUse":"direct_use", "itemSales":"item_sales",
     "growth":"growth", "evolution":"evolution", "attributes":"attributes",
     "equipment":"equipment", "reinforcement":"reinforcement", "refinement":"refinement",
     "levels":"hero_exp", "fragments":"fragments", "recruitment":"recruitment"
 }
-RULE_DEPENDENCIES = {"battleBuffs":"battleSkills", "battleDamage":"battleSkills", "battleGrid":"battleDamage",
+RULE_DEPENDENCIES = {"brightBook":"wardrobe", "battleBuffs":"battleSkills", "battleDamage":"battleSkills", "battleGrid":"battleDamage",
                      "battleHeroes":"battleSkills",
                      "oneClickBoxes":"directUse", "fragmentGroups":"fragments"}
+
+
+def bright_book(index,number,outfits):
+    """Use reader IDs and ordered numeric effects, never display text or packed columns."""
+    tabs=index("bright_book_tab")
+    maps=index("bright_book_map")
+    attrs=index("bright_book_attr")
+    dress=index("bright_book_gift")
+    gifts=index("herogift")
+    def pairs(text):
+        values=[]
+        for encoded in text.split(",") if text else []:
+            fields=encoded.split("|")
+            require(len(fields)==2, "invalid book pair")
+            values.append(list(map(number,fields)))
+        return values
+    def effect(record,key):
+        values=pairs(record.get(key))
+        require(values,"missing book effect")
+        return values
+    pages=[]
+    require(sorted(tabs)==list(range(1,len(tabs)+1)), "book tab sequence")
+    for key,row in sorted(tabs.items()):
+        minimum=row.get("gift2_num","")
+        required=0 if minimum=="0" else number(minimum)
+        talents=[]
+        for need,ref in pairs(row.get("gift_id")):
+            gift=gifts.get(ref)
+            require(gift and gift.get("gift_type") and "attri_ids" in gift,"missing book talent")
+            talents.append(dict(affixes=pairs(gift["attri_ids"]),id=ref,lines=need))
+        special=[]
+        for need,ref in pairs(row.get("dresshero_gift")):
+            require(ref in dress,"missing book skill")
+            special.append(dict(anger=effect(dress[ref],"anger_init"),attack=effect(dress[ref],"attack_init"),
+                                id=ref,lines=need))
+        require(len(special) in (0,2) and talents,"incomplete book talents")
+        pages.append(dict(gifts=talents,id=key,minimumQuality=number(row.get("low_quality")),
+                          requiredGifts=required,special=special))
+    cells=[]
+    for key,row in sorted(maps.items()):
+        page=number(row.get("book_id"))
+        attr=number(row.get("attr"))
+        require(page in tabs and attr in attrs and number(attrs[attr].get("book_id"))==page,
+                "book affix owner mismatch")
+        require(row.get("type") in ("1","2"),"unknown book cell kind")
+        line=row["type"]=="2"
+        links=list(map(number,row.get("line_link_square","").split(","))) if line else []
+        if line:
+            require(len(links)==2 and len(set(links))==2 and
+                    all(maps.get(i,{}).get("type")=="1" and maps[i]["book_id"]==str(page) for i in links),
+                    "invalid book line endpoints")
+        cells.append(dict(affixes=effect(attrs[attr],"attr"),attrId=attr,bookId=page,id=key,
+                          links=links,quality=0 if line else number(row.get("quality"))))
+    return dict(cells=cells,outfits=[dict(id=i,quality=number(x.get("quality"))) for i,x in sorted(outfits.items())],
+                pages=pages)
 
 
 def default_fashion(path, expected_hash):
@@ -130,6 +185,11 @@ def default_fashion(path, expected_hash):
             require(builtin or item.get("is_strength") in ("0","1"),"missing strength flag")
             entries.append(dict(id=key,builtIn=builtin,seconds=seconds,canStrengthen=item.get("is_strength")=="1"))
         result["wardrobe"]=dict(defaults=rows,levelFactor=list(map(int,factor.split(","))),outfits=entries)
+        # Readers before r15 export the map but omit gift_type on every talent.
+        # Never treat a partially populated new reader as an old one.
+        if any(k.startswith("bright_book_") for k in tables) and any(
+                isinstance(row,dict) and "gift_type" in row for row in tables.get("herogift",[])):
+            result["brightBook"]=bright_book(index,number,outfits)
     return result
 
 

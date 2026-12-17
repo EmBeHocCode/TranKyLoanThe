@@ -10,7 +10,7 @@ public sealed class HeroAttributes(AssetCatalog catalog)
     private static readonly int[] PowerKeys =
         [1,2,3,4,5,9,32,33,55,56,94,95,96,97,98,99,100,101,170,171,175,176,177,178,179];
 
-    public RosterView Apply(RosterView roster)
+    public RosterView Apply(RosterView roster,LocalProfile? profile=null)
     {
         var policy=catalog.Attributes();
         if (policy is null) return roster;
@@ -20,12 +20,15 @@ public sealed class HeroAttributes(AssetCatalog catalog)
         // Only deployed positions exist in this server's current formation.
         var deployed=roster.Heroes.Where(h=>h.Slot is >=1 and <=6)
             .SelectMany(h=>new[]{h.TemplateId,h.PrototypeId}).ToHashSet();
+        var book=profile?.Wardrobe?.BrightBookEffects;
+        bool inconsistent=book==null && profile?.FashionRights.Any(r=>r.Placement!=null)==true;
         return roster with { Heroes=roster.Heroes.Select(h=>h with {
-            Attributes=Calculate(h,policy,evolution,refinement,deployed) }).ToArray() };
+            Attributes=inconsistent && h.Slot!=null ? null :
+                Calculate(h,policy,evolution,refinement,deployed,book) }).ToArray() };
     }
 
     public static HeroAttributeView? Calculate(HeroEntry hero, AttributePolicy policy, EvolutionPolicy? evolution,
-        RefinementPolicy? refinement=null,IReadOnlySet<int>? deployed=null)
+        RefinementPolicy? refinement=null,IReadOnlySet<int>? deployed=null,BookEffects? book=null)
     {
         var rules=policy.Rules;
         if (hero.Star!=0 || !rules.Heroes.TryGetValue(hero.TemplateId,out var row) ||
@@ -108,9 +111,12 @@ public sealed class HeroAttributes(AssetCatalog catalog)
                 }
             }
         }
-        // Keep the two percentage additions separate to match LuaJIT at floor boundaries.
-        double Flat(int key) => values.GetValueOrDefault(key)+arms.GetValueOrDefault(key);
-        double Factor(int key) => values.GetValueOrDefault(key)/10000+1+arms.GetValueOrDefault(key)/10000;
+        // AttrCalculateUtil adds this position source after arms, even for an
+        // empty equipment slot. Keep the percentage operations separate until floor.
+        var bonus=hero.Slot is >=1 and <=6 && book?.Affixes.Count>0 ? book : null;
+        double Extra(int key) => bonus?.Affixes.GetValueOrDefault(key) ?? 0;
+        double Flat(int key) => values.GetValueOrDefault(key)+arms.GetValueOrDefault(key)+Extra(key);
+        double Factor(int key) => values.GetValueOrDefault(key)/10000+1+arms.GetValueOrDefault(key)/10000+Extra(key)/10000;
         double Raw(int key)
         {
             var rate=key is >=1 and <=10 ? Factor(key+10) : 1;
@@ -142,6 +148,11 @@ public sealed class HeroAttributes(AssetCatalog catalog)
         var revision=hasRefinement ? $"{policy.Revision}/{refinement!.Revision}" : policy.Revision;
         var scope=hasRefinement ? "hero_and_refined_arm" : hasStrengthGifts ? "hero_arm_and_strength_gifts"
             : arms.Count>0 ? "hero_and_arm_base" : "hero_base";
+        if (bonus!=null)
+        {
+            revision+="/"+bonus.Revision;
+            scope="hero_with_bright_book";
+        }
         return new(revision,hero.OwnerRevision.ToString(System.Globalization.CultureInfo.InvariantCulture),scope,raw,
             row.Display.Concat(rules.Tri).Select(Display).ToArray(),rule?.RuleId,rule==null ? null : evolution!.Revision)
             {ActiveUnionIds=active?.ToArray(),EvaluatedUnionIds=active==null ? null : row.UnionIds};

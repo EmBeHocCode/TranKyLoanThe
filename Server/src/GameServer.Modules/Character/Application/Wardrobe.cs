@@ -11,6 +11,7 @@ public sealed class Wardrobe(SqliteCharacterRepository repository, AssetCatalog 
     ConfigCatalog config,TimeProvider? clock=null)
 {
     private readonly WardrobePolicy? policy=assets.Wardrobe();
+    private readonly BrightBookPolicy? rules=assets.BrightBook();
     private readonly IReadOnlyDictionary<int,DefaultAppearance> defaults=assets.DefaultAppearances();
     private readonly LevelUnlockSchedule? schedule=config.LevelSchedule();
 
@@ -35,12 +36,19 @@ public sealed class Wardrobe(SqliteCharacterRepository repository, AssetCatalog 
         // Read placements in the profile transaction. No grant, activation or combat
         // modifier can originate from a client-side selection or an empty list.
         BrightBookSlot[]? book=null;
-        if (schedule.RequiredLevel(186) is int bookLevel && profile.Level>=bookLevel &&
-            !profile.FashionRights.Any(r=>r.Placement!=null && (r.Attribute || r.ExpiresAt!=null)))
-            book=live.Where(r=>r.Placement!=null).Select(r=>r.Placement!)
+        BookEffects? effects=null;
+        if (rules!=null && rules.WardrobeRevision==policy.Revision &&
+            schedule.RequiredLevel(186) is int bookLevel && profile.Level>=bookLevel &&
+            !profile.FashionRights.Any(r=>r.Placement!=null && (r.Attribute || r.ExpiresAt!=null ||
+                r.Placement.FashionId!=r.FashionId)))
+        {
+            var placed=live.Where(r=>r.Placement!=null).Select(r=>r.Placement!)
                 .OrderBy(x=>x.BookId).ThenBy(x=>x.SlotId).ToArray();
+            effects=BrightBook.Evaluate(rules,builtIn.Sex,placed);
+            if (effects!=null) book=placed;
+        }
         return result with {Wardrobe=new(policy.Revision,now,visual,attr,policy.StrengthLimit(profile.Level),live)
-            {BrightBook=book}};
+            {BrightBook=book,BrightBookEffects=effects}};
     }
 
     public LocalProfile Select(string accountId,ChangeFashion request)

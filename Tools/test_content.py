@@ -59,6 +59,26 @@ class GameplayInputTests(unittest.TestCase):
             rules=project()
             self.assertEqual([0,20],[x["seconds"] for x in rules["wardrobe"]["outfits"]])
             self.assertEqual([True,False],[x["builtIn"] for x in rules["wardrobe"]["outfits"]])
+            for row in tables["fashion"]:
+                row["quality"]="5"
+            tables.update(bright_book_tab=[dict(id=1,low_quality="5",gift2_num="0",gift_id="1|90")],
+                bright_book_map=[dict(id=i,book_id="1",attr=str(i),type="1",quality="5") for i in (1,2)]+[
+                    dict(id=3,book_id="1",attr="3",type="2",line_link_square="1,2")],
+                bright_book_attr=[dict(id=i,book_id="1",attr="11|100,11|5") for i in (1,2,3)],
+                bright_book_gift=[dict(id=1)],herogift=[dict(id=90,attri_ids="")])
+            self.assertEqual(rules,project())  # r12 lacks gift_type
+            tables["herogift"][0]["gift_type"]="2"
+            self.assertEqual([],project()["brightBook"]["pages"][0]["gifts"][0]["affixes"])
+            self.assertEqual([[11,100],[11,5]],project()["brightBook"]["cells"][0]["affixes"])
+            for broken in ("1,1","1,3","1,4","2"):
+                tables["bright_book_map"][2]["line_link_square"]=broken
+                with self.assertRaisesRegex(ValueError,"endpoints"):
+                    project()
+            tables["bright_book_map"][2]["line_link_square"]="1,2"
+            tables["bright_book_attr"][0]["book_id"]="2"
+            with self.assertRaisesRegex(ValueError,"owner"):
+                project()
+            tables["bright_book_attr"][0]["book_id"]="1"
             for seconds in ("0","-1","",None):
                 tables["fashion"][1]["time"]=seconds
                 with self.assertRaises(ValueError):

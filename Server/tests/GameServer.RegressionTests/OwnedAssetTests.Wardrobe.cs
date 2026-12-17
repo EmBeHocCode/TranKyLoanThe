@@ -24,6 +24,7 @@ public sealed partial class OwnedAssetTests
         const string pair="""[{"MaleTemplateId":1,"FemaleTemplateId":2,"InitialQuality":2,"FashionId":7}]""";
         const string policy="""{"Defaults":[{"MaleTemplateId":1,"FemaleTemplateId":2,"InitialQuality":2,"FashionId":7}],"LevelFactor":[20000,0,300],"Outfits":[{"Id":7,"BuiltIn":true,"Seconds":0,"CanStrengthen":false},{"Id":8,"BuiltIn":false,"Seconds":20,"CanStrengthen":false},{"Id":9,"BuiltIn":false,"Seconds":0,"CanStrengthen":true}]}""";
         static string Hash(string json)=>Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
+        const string book="""{"cells":[{"affixes":[[11,1000],[11,200]],"attrId":101,"bookId":1,"id":1004,"links":[],"quality":5},{"affixes":[[1,3]],"attrId":102,"bookId":1,"id":1005,"links":[],"quality":6},{"affixes":[[111,10]],"attrId":103,"bookId":1,"id":1010,"links":[1004,1005],"quality":0}],"outfits":[{"id":7,"quality":5},{"id":8,"quality":6},{"id":9,"quality":5}],"pages":[{"gifts":[{"affixes":[[174,1000]],"id":11,"lines":1}],"id":1,"minimumQuality":5,"requiredGifts":0,"special":[]}]}""";
         var rev=Hash(policy);
         using (var db=store.Open())
         using (var tx=db.BeginTransaction())
@@ -33,7 +34,10 @@ public sealed partial class OwnedAssetTests
                 INSERT INTO protagonist_appearance_rules VALUES($p,$pair);
                 INSERT INTO wardrobe_rules VALUES($r,$rules);
                 INSERT INTO active_config VALUES('default_fashion',$p),('wardrobe',$r);
-                """,("$p",Hash(pair)),("$r",rev),("$pair",pair),("$rules",policy));
+                INSERT INTO catalog_revisions VALUES($b,'synthetic','bright_book');
+                INSERT INTO bright_book_rules VALUES($b,$r,$book);
+                INSERT INTO active_config VALUES('bright_book',$b);
+                """,("$p",Hash(pair)),("$r",rev),("$pair",pair),("$rules",policy),("$b",Hash(book)),("$book",book));
             tx.Commit();
         }
         var clock=new GameClock(10000);
@@ -53,6 +57,8 @@ public sealed partial class OwnedAssetTests
         Assert.Null(empty.BrightBook);
         Change("UPDATE characters SET level=3 WHERE id=$id");
         Assert.Empty(Read().Wardrobe!.BrightBook!);
+        Assert.Equal(Hash(book),Read().Wardrobe!.BrightBookEffects!.Revision);
+        Assert.Empty(Read().Wardrobe!.BrightBookEffects!.Affixes);
         var settlement=new RewardSettlement(new SqliteRewardRepository(database,clock),catalog);
         bool Grant(string source,params int[] ids)=>settlement.Grant(id,new("test",source,"once"),
             new([new("gold",1)],[],FashionIds:ids));
@@ -69,6 +75,12 @@ public sealed partial class OwnedAssetTests
         Reject("fashion_unavailable",()=>wardrobe.Select(other,new(8,"visual",second.Revision,rev)));
         Assert.Equal(second.Revision,repo.Read(other)!.Revision);
         Change("INSERT INTO bright_book_slots VALUES($id,1,1004,9,'test','first','once')");
+        Assert.Equal(1200,Read().Wardrobe!.BrightBookEffects!.Affixes[11]);
+        Change("UPDATE bright_book_slots SET book_id=2 WHERE character_id=$id");
+        Assert.Null(Read().Wardrobe!.BrightBook);
+        Change("UPDATE bright_book_slots SET book_id=1,slot_id=1005 WHERE character_id=$id");
+        Assert.Null(Read().Wardrobe!.BrightBookEffects);
+        Change("UPDATE bright_book_slots SET slot_id=1004 WHERE character_id=$id");
         var placement=new BrightBookSlot(1,1004,9);
         Assert.Equal(placement,Assert.Single(Read().Wardrobe!.BrightBook!));
         Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(()=>

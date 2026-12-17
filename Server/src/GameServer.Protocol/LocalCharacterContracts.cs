@@ -43,6 +43,12 @@ public sealed record LocalProfile(long Uid, [property: JsonPropertyName("uname")
 {
     public string Status => "ok";
     public LevelUnlocks? LevelUnlocks { get; init; }
+    // Only project a reminder from the same profile read. No device clock or
+    // independent fallback when the server clock or unlock catalog is absent.
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public RebelReminderWindow? RebelReminder =>
+        LevelUnlocks is { } gates && gates.Level == Level && ExecutionServerTime is long now
+            ? RebelReminderWindow.For(gates, now) : null;
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public DefaultAppearance? DefaultAppearance { get; init; }
     [JsonIgnore] public IReadOnlyList<FashionRight> FashionRights { get; init; } = Array.Empty<FashionRight>();

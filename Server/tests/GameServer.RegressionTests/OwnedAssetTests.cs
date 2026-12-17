@@ -650,6 +650,7 @@ public sealed partial class OwnedAssetTests
         Assert.Equal(choice.Rewards,view.Items[0].Choices);
         Assert.Null(view.Items[1].Choices);
         Assert.Equal("capacity_unverified",view.Items[1].UseBlock);
+        Assert.Equal(0,view.Items[1].UseMax);
         UseDirectItem request=new(20001,2,view.Revision,Revision,Guid.NewGuid(),0);
         Reject("invalid_choice",()=>Inventory.Use(account,request with {ChoiceIndex=null}));
         Reject("invalid_choice",()=>Inventory.Use(account,request with {ChoiceIndex=-1}));
@@ -660,6 +661,7 @@ public sealed partial class OwnedAssetTests
         Reject("capacity_unverified",()=>Inventory.Use(account,request with {ChoiceIndex=1}));
         Limits();
         Assert.Null(bag.Read(account).Items[1].UseBlock);
+        Assert.Equal(2,bag.Read(account).Items[1].UseMax);
         Reject("bag_full",()=>Inventory.Use(account,request with {ChoiceIndex=1}));
         Assert.Equal(8,bag.Read(account).Items[0].Quantity);
         var posted=await Task.WhenAll(Enumerable.Range(0,4).Select(_=>Task.Run(()=>Inventory.Use(account,request))));
@@ -669,6 +671,7 @@ public sealed partial class OwnedAssetTests
         var arm=request with {RequestId=Guid.NewGuid(),Revision=posted[0].Revision,ChoiceIndex=1,Count=1};
         var equipped=Inventory.Use(account,arm);
         Assert.Equal("bag_full",bag.Read(account).Items.Single(i=>i.TemplateId==20002).UseBlock);
+        Assert.Equal(0,bag.Read(account).Items.Single(i=>i.TemplateId==20002).UseMax);
         Reject("bag_full",()=>Inventory.Use(account,new(20002,1,equipped.Revision,Revision,Guid.NewGuid())));
         Assert.Equal(3,Assert.Single(Inventory.Read(account).Equipment).Level);
         var hero=request with {RequestId=Guid.NewGuid(),Revision=equipped.Revision,ChoiceIndex=2};
@@ -780,7 +783,11 @@ public sealed partial class OwnedAssetTests
         var accepted=Assert.Single(attempts,a=>a!=null)!;
         var next=use with {Revision=use.Revision+1,LotId=lots[1].LotId};
         Reject("item_daily_limit",()=>api.Use(account,next));
-        Assert.All(bag.Read(account).Items.Where(i=>i.LotId!=null),i=>Assert.Equal(0,i.DailyRemaining));
+        Assert.All(bag.Read(account).Items.Where(i=>i.LotId!=null),i=>{
+            Assert.Equal(0,i.DailyRemaining);
+            Assert.Equal(0,i.UseMax);
+            Assert.Equal("item_daily_limit",i.UseBlock);
+        });
         clock.Now++;
         Reject("item_expired",()=>api.Use(account,next with {LotId=use.LotId}));
         clock.Now=midnight+86400;
@@ -924,7 +931,7 @@ public sealed partial class OwnedAssetTests
             tx.Commit();
         }
         ImportGate(4,2);
-        Reject("server_open_time_unverified",()=>Service(null).Read(account));
+        Reject("growth_locked",()=>Service(null).Read(account));
         var service=Service("20260501000001");
         Reject("growth_locked",()=>service.Read(account));
         Change("UPDATE characters SET level=5 WHERE id=$id");

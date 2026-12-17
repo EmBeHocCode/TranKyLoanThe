@@ -9,8 +9,13 @@ public sealed record GrowthTier(int Id, [property:JsonRequired] int OpenLevel, i
 public sealed record ActivityFrame(int Id, int FrameClass, GrowthPrize[]? Recycle);
 public sealed record GrowthRules(int NodeId, string Cutoff, GrowthTier[] Rows,
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] ActivityFrame[]? ActivityFrames=null);
-public sealed record GrowthEntry(int Id, int Level, bool Claimed, bool CanClaim, bool Supported, GrowthPrize[] Reward);
-public sealed record GrowthView(long Revision, string ConfigRevision, bool AllClaimed, IReadOnlyList<GrowthEntry> Entries);
+public sealed record GrowthEntry(int Id, int Level, bool Claimed, bool CanClaim, bool Supported, GrowthPrize[] Reward,
+    string Status,bool RewardUnverified);
+public sealed record GrowthView(long Revision, string ConfigRevision, bool AllClaimed, IReadOnlyList<GrowthEntry> Entries)
+{
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public string? BlockReason { get; init; }
+}
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ClaimGrowth(int Level, long Revision, string ConfigRevision);
 public sealed record GrowthReceipt(long Revision, int Level);

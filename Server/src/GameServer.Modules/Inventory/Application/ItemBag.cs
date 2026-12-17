@@ -19,11 +19,19 @@ public sealed class ItemBag(SqliteInventoryReader reader,AssetCatalog? catalog=n
             {
                 var rule=policy?.Rules.GetValueOrDefault(stack.TemplateId);
                 int used=inventory.DailyUses.GetValueOrDefault(stack.TemplateId);
-                var timing=rule?.TimeBlock(inventory.ServerTime,stack.AcquiredAt,stack.ExpireTime,used);
+                // Keep expired lots visible as owned. Expiry comes from the lot
+                // itself and is known even when the catalog has no payout rule.
+                var block=rule?.TimeBlock(inventory.ServerTime,stack.AcquiredAt,stack.ExpireTime,used)
+                    ?? (rule==null && stack.ExpireTime<inventory.ServerTime ? "item_expired" : null)
+                    ?? rule?.UseBagIds?.Select(b=>inventory.BagBlocks.GetValueOrDefault(b)).FirstOrDefault(s=>s!=null);
+                int? maximum=block==null ? rule?.Limit(inventory.Level,stack.Quantity) : 0;
+                // The fixed outfit dialog and the settlement both grant one right.
+                // Choice panels still validate the reader's selectable quantity first.
+                if (maximum>1 && rule is {Mode:"fixedUnrestricted",WardrobeRevision:not null}) maximum=1;
                 items.Add(new BagStack(stack.TemplateId,stack.Quantity,table,
-                    timing==null ? rule?.Limit(inventory.Level,stack.Quantity) : 0,rule==null ? null : rule.LimitUse==false && stack.Quantity>1,
+                    maximum,rule==null ? null : rule.LimitUse==false && stack.Quantity>1,
                     rule?.Mode=="choice" ? rule.Rewards : null,rule?.UseBagIds,
-                    timing??rule?.UseBagIds?.Select(b=>inventory.BagBlocks.GetValueOrDefault(b)).FirstOrDefault(s=>s!=null),
+                    block,
                     stack.LotId,stack.AcquiredAt,stack.ExpireTime,rule?.DailyLimit,
                     rule?.DailyLimit is int limit ? Math.Max(0,limit-used) : null,rule?.DelayDays,rule?.UnlockAt(stack.AcquiredAt),
                     stack.LotId==null ? sales?.Rules.GetValueOrDefault(stack.TemplateId) : null));

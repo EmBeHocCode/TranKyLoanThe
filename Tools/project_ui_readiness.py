@@ -24,7 +24,42 @@ WARDROBE_READ_APKS = {
     "0676c575ae5e7dc74dc09e750d754468e779c6cb49bd238f069ec4e07b48797d",
     "da9d1a569a95185a98e26ae39d62ab967425ef77c964dc341938e61e4dab602c",
 }
+DEV_GROWTH = "7d8f416e151392fb55ac043f8141a5c5b1f745b958b7cb7b79c2cad954d3d57a"
+DEV_HERO_41 = "69131f1f0b642906f7161f6bcbb4ae268900f166bb63a5e41e279568841c7425"
+DEV_HERO_42 = "9b1afb06f273c740493cff6e6815415ef6dd20431a912723e967069a2857eed6"
 MSI_OBSERVATIONS = {
+    DEV_HERO_42: {
+        "scene:mainScene": "Login and return from roster. Second process after a black launch. No stability acceptance.",
+        "panel:bagSoulPanel": "Roster 1/200, level 230 and fragment sources from bag 5.",
+        "panel:formationHeroDetail": "Skills 103/104 from literal fields. Preview stars. No paid actions.",
+        "panel:bagGuidePanel": "Progression material count zero, three source rows visible.",
+        "panel:bagSoulPanel/list": "One deployed protagonist. No reserve in this test account.",
+        "panel:bagSoulPanel/list/status": "Deployed artwork. No partner or buddy evidence.",
+        "panel:bagSoulPanel/list/capacity": "Green 1/200. Full bag not observed.",
+        "panel:bagSoulPanel/fragments": "Switched tabs in both directions.",
+        "panel:bagSoulPanel/fragments/empty": "Links 1 and 9. Both labels fit, destinations not accepted.",
+        "panel:bagSoulPanel/list/detail": "Roster to details and back on a single owned protagonist.",
+        "panel:bagSoulPanel/list/detail/info": "Read main stats and template descriptions.",
+        "panel:bagSoulPanel/list/detail/info/skill": "Two template values resolved. No active combat bonus.",
+        "panel:bagSoulPanel/list/detail/stars": "Static preview of eight positions. No owned star state.",
+        "panel:bagSoulPanel/list/detail/progression": "First step preview and one material with 0/50.",
+        "panel:bagSoulPanel/list/detail/progression/progressSource": "Open and dismiss source overlay.",
+        "panel:bagSoulPanel/list/detail/back": "Returned via roster to lobby.",
+    },
+    DEV_HERO_41: {
+        "scene:mainScene": "Testing login and relogin. Town and closing the local tutorial.",
+        "panel:bagSoulPanel": "One deployed protagonist, capacity and both tabs.",
+        "panel:formationHeroDetail": "Hero info, stars preview, progression, awake item source. One instance.",
+        "panel:bagGuidePanel": "Evolution pill and awake item source, count zero.",
+        "panel:decomposePanel": "Ten slots and no idle candidates. Other recycling tabs not accepted.",
+        "panel:bagSoulFragmentSweepPanel": "Zero stacks. Outside close and reopen of the empty bag.",
+    },
+    DEV_GROWTH: {
+        "scene:mainScene": "Lobby after login and return from level rewards. No event state inferred.",
+        "panel:activityPanel": "Level gift page, scroll through 56. Both spirit icons visible. No claim.",
+        "panel:bagSoulPanel": "List of one deployed protagonist, capacity and detail open.",
+        "panel:formationHeroDetail": "Read basic stats, skills, awakened weapon and bonds. No progression.",
+    },
     DEV_WALLET: {
         "scene:mainScene": "Testing level 230. Vietnamese deploy artwork, currency read and tap on main hero.",
         "scene:formationScene": "Main hero, additional slots, attribute view and return from wardrobe.",
@@ -346,9 +381,19 @@ def main():
     args = parser.parse_args()
 
     fields, features = read_csv(args.feature_matrix)
+    # Preserve branch-level evidence in the existing matrix. The scope is
+    # the parent ID and the route is the destination, never an acceptance alias.
+    for row in features:
+        if row["record_type"] == "ui_branch":
+            row["milestone2_status"] = row["implementation_state"]
+            row["milestone2_evidence"] = row["evidence"]
     ids = {row["id"] for row in features}
     if not features or len(ids) != len(features) or "layout" not in fields:
         raise ValueError("Expected the local evidence matrix with unique feature IDs and layout column")
+    for row in features:
+        if row["record_type"] == "ui_branch" and (row["scope"] not in ids
+                or not row["id"].startswith(row["scope"] + "/")):
+            raise ValueError("Orphan UI branch " + row["id"])
     packaged = None
     observed = {}
     hud = {}
@@ -494,6 +539,8 @@ def main():
                     "client verdict endpoint, native playback, drops or loss settlement.")
             matches = [layout for key in sorted(names) for layout in by_name[key]]
             axes = mapped_state(row, matches, names, packaged)
+            if row["record_type"] == "ui_branch":
+                axes["UI_READY"] = "RUNTIME_UNVERIFIED" if axes["GAMEPLAY_LAYOUT_COUNT"] else "NOT_VERIFIED"
             if row["record_type"] == "module" and axes["UI_DEPENDENCY_PENDING"]:
                 axes["UI_READY"] = "DEPENDENCY_PENDING"
             if row["id"] in APPEARANCE_RESEARCH:
@@ -529,6 +576,9 @@ def main():
                 else:
                     axes["UI_READY"] = "NATIVE_PARTIAL"
                     axes["INTEGRATED"] = "NATIVE_SAVE_PARTIAL" if row["id"] == "panel:formationPanel" else "NATIVE_READ_PARTIAL"
+                    if row["record_type"]=="ui_branch" or row["id"] in {"panel:decomposePanel","panel:bagSoulFragmentSweepPanel"}:
+                        # Native presentation is independent of transaction acceptance.
+                        axes["INTEGRATED"]="NOT_VERIFIED"
                     if apk_hash == DEV_WALLET and row["id"] in {"panel:quickenPanel","module:main/quicken",
                             "panel:buyItemPopupPanel","panel:userInfoPanel","module:main/userInfo"}:
                         axes["LOGIC_READY"] = "FIXTURE_VERIFIED_PARTIAL"

@@ -15,12 +15,25 @@ from resource_index import packaged_hud
 # Observations are tied to an installed binary. Packaging another APK cannot
 # transfer acceptance to a different build, even when layout names match.
 DEV_BOOK = "bf3c3a926f2729d4ceb775802e44f858d14ac111260349b1a5c6feac4a8fbefd"
+DEV_DISPLAY = "51a36741eb21a1ac56d270e8124aca428fb37cac47453228f98204761403b343"
 WARDROBE_READ_APKS = {
-    DEV_BOOK,
+    DEV_BOOK, DEV_DISPLAY,
     "0676c575ae5e7dc74dc09e750d754468e779c6cb49bd238f069ec4e07b48797d",
     "da9d1a569a95185a98e26ae39d62ab967425ef77c964dc341938e61e4dab602c",
 }
 MSI_OBSERVATIONS = {
+    DEV_DISPLAY: {
+        "scene:mainScene": "Restored standing view, switched both ways, reflected the formation choice. One hero only.",
+        "scene:formationScene": "Main character standing and small model, wardrobe entry and lobby restore.",
+        "module:main/heroFormation": "Level 1 protagonist, shared display choice and return from wardrobe.",
+        "panel:formationHeroDetail": "Opened from Heroes in both modes. No independent switch in this panel.",
+        "module:main/fashion": "Default 1/1, verified empty book from revision 62151811. No earned outfit.",
+        "panel:fashionPanel": "Local standing and small previews. Opened book twice, no ownership change.",
+        "module:main/fashionBrightBook": "Lua and server agreed on twelve empty pages. Placement writes tested with isolated fixtures only.",
+        "panel:fashionBrightBookPanel": "Pages 1 and 2, empty slot tip, tabs and filter after reopening. No native owned drag.",
+        "panel:introductionPanel": "Help 92 opened over the book and dismissed by an outside tap.",
+        "panel:activityPanel": "Growth tab still reports missing reward configuration. No claim.",
+    },
     DEV_BOOK: {
         "scene:mainScene": "Level 1 login, nine More icons expanded then collapsed. Returned from Formation and Activity.",
         "scene:formationScene": "Protagonist, slot locks and return from wardrobe. No multi-hero or skill icon acceptance.",
@@ -459,7 +472,7 @@ def main():
             if row["id"] in {"module:main/fashionBrightBook", "scope:base/fashionBrightBook"}:
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = ("Reader r15. LuaJIT slot, line, gift and stat checks on 10240 masks. "
-                    "No earned outfit, attribute settlement or battle acceptance.")
+                    "C# placement writes and retries tested in isolation. No earned outfit or battle acceptance.")
                 axes["LOGIC_READY"] = "FIXTURE_VERIFIED_PARTIAL"
             if row["id"] in observed and axes["GAMEPLAY_LAYOUT_COUNT"]:
                 row["milestone2_status"] = "PARTIAL"
@@ -470,7 +483,7 @@ def main():
                 else:
                     axes["UI_READY"] = "NATIVE_PARTIAL"
                     axes["INTEGRATED"] = "NATIVE_SAVE_PARTIAL" if row["id"] == "panel:formationPanel" else "NATIVE_READ_PARTIAL"
-                    if apk_hash == DEV_BOOK:
+                    if apk_hash in {DEV_BOOK, DEV_DISPLAY}:
                         if row["id"] == "panel:fashionBrightBookPanel":
                             axes["LOGIC_READY"] = "FIXTURE_VERIFIED_PARTIAL"
                         if row["id"] in {"panel:introductionPanel","panel:activityPanel"}:

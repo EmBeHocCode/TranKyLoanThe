@@ -15,6 +15,10 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
     local mainMenu = controller("MainMenu")
     local bagPopup
     local recruitPopup
+    local outside = menu:getUIByName("Panel_mask")
+    local more = menu:getUIByName("Image_buttonBg")
+    local moreOpen, rotating, displayMore = false, false, nil
+    local menuGeneration = 0
 
     local function closeRecruit(animate)
         local popup = recruitPopup
@@ -46,12 +50,20 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         end
         mainMenu.closeBagSecondaryList(bagPopup)
         bagPopup = nil
+        outside:setTouchEnabled(false)
         return true
+    end
+
+    local function dismissSecondary()
+        if closeRecruit(true) or closeBag() then return true end
+        if moreOpen then displayMore(false); return true end
+        return false
     end
 
     local function close()
         closeRecruit()
         closeBag()
+        if moreOpen then displayMore(false) end
         if assets then assets.dismiss() end
         if formation then formation.reset() end
         if openPanel then
@@ -323,10 +335,11 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
 
     local toggleBag, toggleRecruit
     local function button(entry, destination, x, y, popup)
+        local generation = menuGeneration
         local icon = entry[1]
         local widget
         local click = feature[entry[3]] or unavailable
-        if entry[3] == "bigbeibao" then click = function() toggleBag(destination, widget) end end
+        if entry[3] == "bigbeibao" then click = function() toggleBag(widget) end end
         if entry[3] == "chouka" then
             click = function()
                 if selector.secondary(entry) then toggleRecruit(destination, widget)
@@ -393,17 +406,34 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         widget:setAnchorPoint(ccp(0.5, 0))
         widget:setTouchEnabled(true)
         widget:addTouchEventListener(function(_, event)
-            if popup and (recruitPopup ~= popup or popup.closing or popup.isPalyMotion) then return end
+            -- A queued release can outlive its gate snapshot or its parent menu.
+            if generation ~= menuGeneration then return end
+            if popup and ((recruitPopup ~= popup and bagPopup ~= popup)
+                or popup.closing or popup.isPalyMotion or popup.isPalyBag) then return end
+            if not animated and (event == TOUCH_EVENT_ENDED or event == TOUCH_EVENT_CANCELED) then
+                widget:setScale(0.8)
+            end
+            if destination == more and (not moreOpen or rotating) then return end
+            local parent = widget
+            while parent do
+                if parent:isVisible() == false then return end
+                parent = parent:getParent()
+            end
+            if host.loading and host.loading.busy and host.loading.busy() then return end
+            -- The activity row and left rail can sit above the native mask.
+            if not popup and destination ~= more and (moreOpen or bagPopup or recruitPopup) then
+                if event == TOUCH_EVENT_ENDED then dismissSecondary() end
+                return
+            end
             if event == TOUCH_EVENT_BEGAN then
                 host.playEffect(tonumber(entry[5]))
                 if not animated and not locked then widget:setScale(0.7) end
-            elseif event == TOUCH_EVENT_ENDED or event == TOUCH_EVENT_CANCELED then
-                if not animated then widget:setScale(0.8) end
-                if event == TOUCH_EVENT_ENDED then
-                    if locked then notify("Tính năng", locked) else
-                        if popup then closeRecruit() end
-                        click()
-                    end
+            elseif event == TOUCH_EVENT_ENDED then
+                if locked then notify("Tính năng", locked) else
+                    if popup == bagPopup and popup then closeBag()
+                    elseif popup then closeRecruit()
+                    elseif destination == more then displayMore(false) end
+                    click()
                 end
             end
         end)
@@ -447,52 +477,56 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         controller("FuncMenu").openSecondary(popup)
     end
 
-    toggleBag = function(parent, widget)
+    toggleBag = function(widget)
         closeRecruit()
         if closeBag() then return end
         local choices = entries(7)
         if #choices == 0 then return end
         bagPopup = {
-            duration = 0.1, panel = parent, menuTab = {bigbeibao = widget},
+            -- MainMenu attaches the bubble to UI_main_bottom, above Panel_mask.
+            duration = 0.1, panel = menu.root, menuTab = {bigbeibao = widget},
             initEquipBtns = function(self)
                 local rows = math.ceil(#choices / 9)
                 self.simg_bg:setSize(CCSizeMake(math.min(#choices, 9) * 90 + 30, 20 + 110 * rows))
                 for i, entry in ipairs(choices) do
-                    button(entry, self.simg_bg, 90 * ((i - 1) % 9) + 60, 50 + rows * 90 - math.ceil(i / 9) * 100)
+                    button(entry, self.simg_bg, 90 * ((i - 1) % 9) + 60, 50 + rows * 90 - math.ceil(i / 9) * 100, self)
                 end
             end,
         }
         mainMenu.openBagSecondaryList(bagPopup)
+        outside:setTouchEnabled(true)
     end
 
     local bar = menu:getUIByName("Image_btnBg")
-    local more = menu:getUIByName("Image_buttonBg")
     local plus = menu:getUIByName("Image_plus")
     plus:setScale(0.8)
-    local outside = menu:getUIByName("Panel_mask")
     outside:setSize(design)
     outside:setPositionY(outside:getPositionY() + edgeOffset)
-    local moreOpen = false
-    local function displayMore(visible)
+    displayMore = function(visible)
         moreOpen = visible
+        rotating = true
         outside:setTouchEnabled(visible)
         if visible then more:setVisible(true) end
         plus:stopAllActions()
         more:stopAllActions()
         plus:runAction(CCRotateTo:create(0.1, visible and 45 or 0))
-        if visible then
-            more:setScaleX(0.01)
-            more:runAction(CCScaleTo:create(0.1, 1, 1))
-        else
-            more:runAction(CCSequence:createWithTwoActions(CCScaleTo:create(0.1, 0.01, 1),
-                CCCallFunc:create(function() more:setVisible(false) end)))
-        end
+        if visible then more:setScaleX(0.01) end
+        more:runAction(CCSequence:createWithTwoActions(CCScaleTo:create(0.1, visible and 1 or 0.01, 1),
+            CCCallFunc:create(function()
+                if not visible then more:setVisible(false) end
+                rotating = false
+            end)))
     end
     outside:setTouchEnabled(false)
+    more:setVisible(false)
     menu:addEvent({
-        Panel_more = function() displayMore(not moreOpen) end,
-        Panel_mask = function() displayMore(false) end,
-        Button_chat = unavailable,
+        Panel_more = function()
+            if rotating or closeRecruit(true) or closeBag() then return end
+            host.playEffect(moreOpen and 71 or 70)
+            displayMore(not moreOpen)
+        end,
+        Panel_mask = dismissSecondary,
+        Button_chat = function() if not dismissSecondary() then unavailable() end end,
     })
 
     -- Only replace buttons created by this adapter. Keep the layout, overlays
@@ -506,6 +540,8 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         if menuLevel==profile.level and menuMatched==matched and not changed then return end
         closeRecruit()
         closeBag()
+        if moreOpen then displayMore(false) end
+        menuGeneration = menuGeneration + 1
         campaignFormation=nil
         for _,node in ipairs(buttons) do node:removeFromParentAndCleanup(true) end
         buttons={}

@@ -3,13 +3,29 @@
 local data = require("scripts/client_data")
 local controllers = require("scripts/controller")
 local rewardIcon=require("scripts/reward_icon")
+local vi=require("scripts/vi_VN").growthRewards
+
+-- A blocked read can still include verified, invariant reward rows. A
+-- per-row variant must never be inferred from the client clock or level.
+local function blocked(view,tier,level)
+    if tier.rewardUnverified then return vi.variant end
+    if tier.missing then return vi.missing end
+    if type(view.blockReason)=="string" and view.blockReason~="" then
+        return vi.status[view.blockReason] or vi.unavailable
+    end
+    if tier.status and tier.status~="ready" then
+        return vi.status[tier.status] or vi.status.growth_reward_unsupported
+    end
+    if not tier.supported then return vi.status.growth_reward_unsupported end
+    if not tier.canClaim or tier.level>level then return vi.status.level_locked end
+end
 
 return function(host,open,layout,close,current,sync,notify,profile)
-    local function message(text) notify("Quà cấp độ",text) end
-    local function failure() message("Chưa đọc được trạng thái nhận quà từ máy chủ.") end
+    local function message(text) notify(vi.title,text) end
+    local function failure() message(vi.failure) end
     local show
-    local function render(view)
-        if view and view.allClaimed then close(); message("Đã nhận đủ quà cấp độ."); return end
+    local function render(view,readError)
+        if view and view.allClaimed then close(); message(vi.all); return end
         local factory={}
         local env=setmetatable({
             priceIconFactory=factory, resPathConst={PublicSource="jsonUI/publicSource/",Frame="gameImage/frame/",Icon="gameImage/icon/"},
@@ -17,7 +33,7 @@ return function(host,open,layout,close,current,sync,notify,profile)
             util=setmetatable({shader=host.shade,
                 dealNumToWanStr=tostring},{__index=g.util})
         },{__index=g})
-        local mod=controllers(nil,{g=env,CCSize=CCSizeMake})
+        local mod=controllers(nil,{g=env,CCSize=CCSizeMake,CCPoint=ccp})
         env.priceTypeConst=mod("PriceTypeConst")
         env.headFrameConst=mod("HeadFrameConst")
         local base,tab,cell=mod("ActivityPanel"),mod("ActivityListBtnCell"),mod("ActivityGrowUpCell")
@@ -27,12 +43,11 @@ return function(host,open,layout,close,current,sync,notify,profile)
         panel:addTouchBeginSoundMap(base.createTabSound())
         -- Keep the real activity route and page visible when the reviewed
         -- reward catalog is absent. Only a server tier may create a claim.
-        local red=false
+        local red,pending,stale=false,false,false
         if view then
             view.received={}
             for _,tier in ipairs(view.entries) do
                 if tier.claimed then table.insert(view.received,tier.level) end
-                if tier.canClaim then red=true end
                 tier.isGet=tier.claimed
             end
             mod("ActivityGrowUpItem").sortByGet({},view.entries)
@@ -43,9 +58,10 @@ return function(host,open,layout,close,current,sync,notify,profile)
         title:setText(info.name)
         local icon=choice:getUIByName("Image_19")
         if info.icon and info.icon:match("^activity/[%w_-]+$") then icon:loadTexture("gameImage/icon/"..info.icon..".png") end
-        tab.setRedPointVisible({data=info,image_red=choice:getUIByName("Image_red")},red)
+        local menu={data=info,image_red=choice:getUIByName("Image_red")}
+        tab.setRedPointVisible(menu,false)
         choice:getUIByName("Button_activity"):setBright(false)
-        choice:addEvent(tab.createTabEvent({cellSelectedBySelf=function() if current(panel) then show(panel) end end}))
+        choice:addEvent(tab.createTabEvent({cellSelectedBySelf=function() if not pending and current(panel) then show(panel) end end}))
         choice:addTouchBeginSoundMap(tab.createTabSound())
         panel:getUIByName("ListView_show"):pushBackCustomItem(choice.root)
         local page=layout("UI_activity_levelGift")
@@ -54,31 +70,34 @@ return function(host,open,layout,close,current,sync,notify,profile)
         local list=page:getUIByName("ListView_reward")
         list:setItemsMargin(5)
         if not view then
-            message("Máy chủ chưa có cấu hình quà cấp độ đã xác minh.")
+            message(vi.status[readError] or vi.unavailable)
             return
         end
-        if #view.entries==0 then message("Chưa có mốc quà hiển thị ở cấp hiện tại."); return end
+        if #view.entries==0 then message(vi.empty); return end
         local proxy=setmetatable({getGrowUpData=function() return view.received end},{__index=mod("ActivityGrowUpProxy")})
-        local pending=false
         local function claim(tier)
             if pending or not current(panel) or tier.claimed then return end
-            if not tier.supported or tier.missing then message("Chưa hỗ trợ đầy đủ phần thưởng ở mốc này."); return end
-            if not tier.canClaim then message("Chưa đạt cấp nhận quà."); return end
+            if stale then show(panel); return end
+            local reason=blocked(view,tier,profile.level)
+            if reason then message(reason); return end
             pending=true
             host.request("beginGrowthClaim",{tier.level,view.revision,view.configRevision},
                 "(ILjava/lang/String;Ljava/lang/String;)Z",function(status)
                     if not current(panel) then return end
                     pending=false
                     if status=="ok" then
-                        if not sync() then failure(); return end
+                        -- An accepted claim must not be repeated after a failed refresh.
+                        stale=true
+                        tab.setRedPointVisible(menu,false)
+                        if not sync() then failure() end
                         show(panel)
                     elseif status=="already_claimed" or status=="stale_profile" or status=="catalog_changed" then
-                        message("Dữ liệu đã thay đổi. Đang tải lại danh sách.")
+                        stale=true
+                        tab.setRedPointVisible(menu,false)
+                        message(vi.changed)
                         show(panel)
-                    elseif status=="bag_full" then message("Túi không còn đủ chỗ nhận quà.")
-                    elseif status=="capacity_unverified" then message("Chưa xác minh được sức chứa túi.")
-                    else message("Máy chủ chưa xác nhận giao dịch.") end
-                end,function() pending=false; failure() end)
+                    else message(vi.status[status] or vi.unknown) end
+                end,function() pending=false; if current(panel) then failure() end end)
         end
         local price=mod("PriceIcon")
         function factory:createIconByTable(prize,style)
@@ -119,33 +138,58 @@ return function(host,open,layout,close,current,sync,notify,profile)
                     digits:setScale(0.8)
                     digits:setAnchorPoint(ccp(0.5,0.5))
                     item:getUIByName("Panel_level"):addChild(digits)
-                    require("scripts/hud_status").numberSprites(digits,"bigvip",lv,0,0)
+                    local sprites=assert(require("scripts/hud_status").numberSprites(digits,"bigvip",lv,0,0))
+                    -- BaseNumberImage sizes the container before applying its centre anchor.
+                    local width,height=0,0
+                    for _,sprite in ipairs(sprites) do
+                        local size=sprite:getContentSize()
+                        width,height=width+size.width,math.max(height,size.height)
+                    end
+                    digits:setSize(CCSizeMake(width,height))
                 end},
                 getReward=function() claim(tier) end},{__index=cell})
             state:initIcon()
             item:addEvent(state:createTabEvent())
             item:addTouchBeginSoundMap(state:createTabSound())
-            local ok=pcall(state.setData,state,{lv=tier.level,reward=tier.reward})
+            local rewards=not tier.rewardUnverified and type(tier.reward)=="table" and tier.reward or {}
+            tier.missing=#rewards==0
+            local ok,err=pcall(state.setData,state,{lv=tier.level,reward=rewards})
             if not ok then
                 tier.missing=true
                 state:closeItems()
                 state:setBtnState()
+                if host.log then host.log("Growth level "..tier.level.." display: "..tostring(err)) end
             end
-            if not tier.claimed and (tier.missing or not tier.supported) then
-                button:setBright(false)
-                button:setTouchEnabled(true)
+            -- ui_66 already means “Đạt cấp”. The Chinese suffix is redundant
+            -- in Vietnamese. Reuse this label for status, never the button image.
+            local label=item:getUIByName("Label_4")
+            local reason=blocked(view,tier,profile.level)
+            label:setVisible(reason~=nil and not tier.claimed)
+            if tier.claimed then
+                button:setTouchEnabled(false)
+            elseif reason then
+                label:setText(reason)
+                label:setAnchorPoint(ccp(0,0.5))
+                label:setFontSize(20)
+                label:setPosition(tier.missing and ccp(20,60) or ccp(215,142))
+                if tier.level<=profile.level then env.util:shader(button,1) end
+                button:setTouchEnabled(false)
+            else
+                red=true
             end
             list:pushBackCustomItem(item.root)
         end
+        tab.setRedPointVisible(menu,red)
+        if list.refreshView then list:refreshView() end
         list:jumpToTop()
     end
     show=function(parent)
         host.request("beginGrowthRead",{},"()Z",function(status)
             if parent and not current(parent) then return end
-            if status=="growth_locked" then message("Hoạt động chưa mở."); return end
+            if status=="growth_locked" then message(vi.status.growth_locked); return end
             if status=="growth_unverified" or status=="growth_gate_unverified"
                 or status=="server_open_time_unverified" or status=="route_unavailable" then
-                host.loading.switch(function() if not parent or current(parent) then render(nil) end end,
+                host.loading.switch(function() if not parent or current(parent) then render(nil,status) end end,
                     function() close(); failure() end)
                 return
             end

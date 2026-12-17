@@ -3,6 +3,73 @@ local controllers = require("scripts/controller")
 local models = require("scripts/hero_models")
 local visibility = require("scripts/hero_visibility")
 
+-- Template icons only. Skill replacements from gifts, star soul and joint
+-- skills need the active battle snapshot, not a guess based on player level.
+local function defaultSkills(host,hero,record,state,modules)
+    local data=require("scripts/client_data")
+    local files=CCFileUtils:sharedFileUtils()
+    local function iconPath(name)
+        assert(type(name)=="string" and name:match("^[%w_%-]+/[%w_%-]+$"),"invalid icon "..tostring(name))
+        local path="gameImage/icon/"..name..".png"
+        assert(files:fullPathForFilename(path)~=path,path)
+        return path
+    end
+    local function paint(index,id,draw)
+        if not id then return end
+        local ok,node,path=pcall(draw,id)
+        if ok then
+            -- The localized Image_skill1/2/3 captions stay above the artwork.
+            state["skill_slot"..index]:addChild(node,-1)
+        else
+            path="missing "..tostring(node)
+        end
+        if host.log then host.log("Formation template "..hero.templateId.." icon "..index.." id "..id.." "..path) end
+    end
+    local function skill(id)
+        local row=data.row("skill","skill",id)
+        assert(tonumber(row.id)==id and tonumber(row.type)==(id==tonumber(record.com_atk) and 2 or 1),"skill mismatch")
+        local path=iconPath(row.icon)
+        local reader={getRowById=function(_,key) assert(key==id);return row end}
+        local base=controllers(nil,{CCSize=CCSizeMake,g={databaseManager={skillReader=reader},
+            resPathConst={Icon="gameImage/icon/"}}})("BaseSkillIcon")
+        local node=Layout:create()
+        local icon=setmetatable({addChild=function(_,child) node:addChild(child) end,
+            setSize=function(_,size) node:setSize(size) end},{__index=base})
+        icon:init()
+        icon:setSkillId(id,60)
+        return node,path
+    end
+    local function treasure(id)
+        local kind=id>100000 and id<=180000 and "item_arm" or id>180000 and id<=200000 and "item_treasure"
+            or id>300000 and id<=400000 and "item_jewel"
+        local row=data.row("item",assert(kind,"unknown treasure type"),id)
+        assert(tonumber(row.id)==id,"treasure mismatch")
+        local path=iconPath(row.small_pic)
+        local quality=tonumber(row.quality)
+        local base=modules("BaseItemIcon")
+        assert(base.ColorMap[quality],"unknown treasure quality")
+        local badge=setmetatable({},{__index=base})
+        badge:ctor()
+        badge:setItemInfo({dbItem={quality=quality},small_pic=path,templateId=id,num=1},50)
+        badge.iconQuality:setVisible(false)
+        badge.lblIconNum:setVisible(false)
+        badge.root:setPosition(ccp(-25,-25))
+        -- No confirmed awakened slot 7 in this client. Never light the bonus.
+        badge.icon:setOpacity(150)
+        return badge.root,path
+    end
+    local arm=tonumber((record.awake_arm or ""):match("^(%d+)"))
+    if arm and arm>0 then
+        state.skill_slot1:setPositionX(55)
+        state.skill_slot2:setPositionX(129)
+        paint(3,arm,treasure)
+    end
+    if files:fullPathForFilename("database/skill.db")~="database/skill.db" then
+        paint(1,tonumber(record.com_atk),skill)
+        paint(2,tonumber(record.angry_atk),skill)
+    end
+end
+
 local function bind(host, open, layout, closePanel, profile, avatarPath, notify, unavailable, syncProfile, jump, refreshAppearance)
     local controller = controllers()
     local choice = controller("HeroChoosePanel")
@@ -604,7 +671,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         local group = modules("HeroArmSlotGroup")
         local original = modules("FormationDetailView")
         if hero then
-            local ok=pcall(require("scripts/formation_unions"),view,hero,heroes,snapshot,layout,
+            local ok,right=pcall(require("scripts/formation_unions"),view,hero,heroes,snapshot,layout,
                 function() return active() and not chooser end,
                 function(dialog) chooser=dialog end,dismiss,unavailable,message,
                 function(dialog,make)
@@ -618,7 +685,11 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                     dialog.root:addChild(child.root,30)
                     if start then start() end
                 end)
-            if not ok then message("Chưa đọc được thông tin duyên tướng.") end
+            if not ok then message("Chưa đọc được thông tin duyên tướng.")
+            elseif right and type(record)=="table" then
+                local painted,why=pcall(defaultSkills,host,hero,record,right,modules)
+                if not painted and host.log then host.log("Formation skill icons: "..tostring(why)) end
+            end
         end
         local function metadata(row)
             local ok, record = pcall(require("scripts/client_data").row,"item","item_arm",row.templateId)

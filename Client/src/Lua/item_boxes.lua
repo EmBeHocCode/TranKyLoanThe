@@ -2,6 +2,7 @@ local data=require("scripts/client_data")
 local controllers=require("scripts/controller")
 local rewardIcon=require("scripts/reward_icon")
 local boxes={}
+local vi=require("scripts/vi_VN").bag
 
 -- Numeric observations for review. No drop table is inferred from the UI flag.
 function boxes.project(reader)
@@ -52,6 +53,24 @@ function boxes.open(bag,layout,snapshot,items,session,base,active,closed,submit)
     local function send() submit(table.concat(selection,",")) end
     if session.suppressed then send(); return end
     local panel=layout("UI_Bag_ItemPanel_oneClick_Tips")
+    -- No UILang entry exists for this panel. Use its original text nodes.
+    -- The serialized 100 is an example, not the authenticated stack limit.
+    panel:getUIByName("Label_title"):setText(lang("ui_4001"))
+    panel:getUIByName("Label_qvxiao"):setText(lang("cancel"))
+    panel:getUIByName("Label_queding"):setText(lang("open"))
+    panel:getUIByName("Label_tips1"):setText(vi.openPreview)
+    panel:getUIByName("Label_tips1"):setFontSize(18)
+    local limitLine=panel:getUIByName("Label_tips1_0")
+    limitLine:ignoreContentAdaptWithSize(true)
+    limitLine:setPositionX(0)
+    limitLine:setText(string.format(vi.openLimit,limit))
+    panel:getUIByName("Label_tips2"):setVisible(false)
+    panel:getUIByName("Label_tips4"):setVisible(false)
+    local reminder=panel:getUIByName("Label_tips3")
+    reminder:setAnchorPoint(ccp(0,0.5))
+    reminder:setPositionX(-64)
+    reminder:setText(vi.suppress)
+    reminder:setFontSize(18)
     g.util.addLabelStroke(panel:getUIByName("Label_title"),ccc3(0x2d,0x1a,0x08))
     for _,key in ipairs({"Label_qvxiao","Label_queding"}) do
         g.util.addLabelStroke(panel:getUIByName(key),ccc3(0x9e,0x29,0x1b))
@@ -74,6 +93,7 @@ function boxes.open(bag,layout,snapshot,items,session,base,active,closed,submit)
     for key,callback in pairs(state:_createEvents()) do
         events[key]=function() if not disposed and active() then callback() end end
     end
+    panel.dismiss=function() if not disposed and active() then state:close() end end
     panel:addEvent(events)
     panel:addTouchBeginSoundMap(state:_createSounds())
     list:setItemsMargin(5)

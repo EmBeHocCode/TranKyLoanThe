@@ -3,6 +3,7 @@
 local data=require("scripts/client_data")
 local controllers=require("scripts/controller")
 local rewardIcon=require("scripts/reward_icon")
+local vi=require("scripts/vi_VN").bag
 
 local function choices(record)
     local rows={}
@@ -93,7 +94,7 @@ local function bind(dialog,entry,max,layout,host,submit,notify,blocked,profile,r
         priceIconFactory=factory,resPathConst={Frame="gameImage/frame/",PublicSource="jsonUI/publicSource/"},
         soundConst=setmetatable({SOUND_SELECTED=65,SOUND_BAG_OPEN_GRID_BTN=64},{__index=g.soundConst}),
         util=setmetatable({dealNumToWanStr=tostring},{__index=g.util}),
-        alertSuspend={showAlert=function() notify("Túi","Hãy chọn một phần thưởng.") end}
+        alertSuspend={showAlert=function() notify(vi.title,lang("zyl_bag_26")) end}
     },{__index=g})
     local function signal(event,value)
         if event=="selection" then state:resetMaxNum({data=value})
@@ -154,7 +155,7 @@ local function bind(dialog,entry,max,layout,host,submit,notify,blocked,profile,r
         local ok=pcall(model.setData,model,t,i)
         if not ok then
             allowed=false
-            label:setText("Chưa hỗ trợ")
+            label:setText(vi.notSupported)
         end
         button:setTouchEnabled(ok)
         button:addTouchEventListener(function(sender,event)
@@ -167,18 +168,18 @@ local function bind(dialog,entry,max,layout,host,submit,notify,blocked,profile,r
         function state:chooseItem()
             local index=self.proxy.itemChoose.index
             if index and self:checkHeroTitle(index) then
-                return notify("Túi","Đã sở hữu bộ này. Chưa xác minh mức quy đổi, hãy chọn bộ khác.")
+                return notify(vi.title,vi.chooseOther)
             end
             if self._pageNavigator:getCurrentPage()~=1 then
-                return notify("Túi","Mỗi lần chỉ nhận được một bộ Thời Trang.")
+                return notify(vi.title,vi.single)
             end
             return panel.chooseItem(self)
         end
     end
     if not allowed then
-        state.chooseItem=function() notify("Túi","Chưa xác minh danh sách hoặc điều kiện nhận thưởng.") end
+        state.chooseItem=function() notify(vi.title,vi.chooseBlocked) end
         dialog:getUIByName("Button_confirm"):setBright(false)
-        notify("Túi","Chỉ xem được lựa chọn. Chưa thể xác nhận phần thưởng.")
+        notify(vi.title,vi.preview)
     end
     return state,localMax
 end

@@ -28,7 +28,7 @@ LAYOUTS = (
     "UI_main_name", "UI_main_name2", "UI_main_head", "UI_main_resource", "UI_main_bottom", "UI_main_flex", "UI_main_more",
     "UI_Bag_ArmPanel", "UI_Bag_ArmCell", "UI_Bag_heroFragmentCell", "UI_Bag_hecheng",
     "UI_heroDetail_main", "UI_heroDetail_levelUpBg", "UI_heroDetail_progress",
-    "UI_heroDetail_detailBg", "UI_heroDetail_attr",
+    "UI_heroDetail_detailBg", "UI_heroDetail_attr", "UI_heroDetail_skill",
     "UI_heroFormation_hero3", "UI_heroFormation_armChoose", "UI_heroFormation_armChooseItem",
     "UI_heroFormation_hero3_train_cell", "UI_heroFormation_hero3_equip_cell",
     "UI_heroFormation_hero3_list_cell", "UI_heroFormation_hero_union", "UI_heroFormation_unionPop", "UI_heroFormation_unionItem",
@@ -780,10 +780,10 @@ def verify(apk, assets, skill_fixture=None):
                 assert buttons[key]["normalData"]["path"] == resource and not buttons[key].get("text")
                 assert archive.read("assets/res/jsonUI/" + resource) == (assets / "exported/res/jsonUI" / resource).read_bytes()
                 assert not re.search(r'getUIByName\(["\x27]' + key + r'["\x27]\)\s*:setTitleText\(', source), (script, key)
-        lua_files = ["vi_VN", "quicken_controls", "loading", "formation_controls", "formation_candidates", "formation_unions", "battle_lineup", "union_icons", "hero_view", "hero_portraits", "controller", "lobby_controls", "lobby_menu",
+        lua_files = ["profile_controls", "vi_VN", "quicken_controls", "loading", "formation_controls", "formation_candidates", "formation_unions", "battle_lineup", "union_icons", "hero_view", "hero_portraits", "controller", "lobby_controls", "lobby_menu",
                      "item_bag", "item_sales", "item_boxes", "item_choice", "reward_icon", "profile_frames", "ui/TabButtonList", "client_data",
                      "owned_assets", "feature_catalog_export", "version", "growth_rewards", "hud_status", "recruitment",
-                     "game/dbReader/LevelUpExpReader", "hero_evolution", "hero_attributes", "equipment_detail",
+                     "game/dbReader/LevelUpExpReader", "hero_evolution", "hero_attributes", "hero_info", "equipment_detail",
                      "equipment_refinement", "material_guide", "campaign", "ui/UIEffectUtil"]
         lua_files.extend(["campaign_map","campaign_info"])
         backgrounds = sorted((assets / "assets/res/gameImage/copyBg").glob("*.jpg"))
@@ -860,10 +860,14 @@ def verify(apk, assets, skill_fixture=None):
                 assert archive.read(path)==(assets/path).read_bytes(),path
         print("Hero models:",len(visual["models"]),"exact triplets,",len(visual["pending"]),"pending")
         reader = "assets/scripts/dev/battle_skills.lua" in entries
-        assert reader == ("assets/res/database/skill.db" in entries)
+        assert archive.read("assets/res/database/skill.db") == (assets / "assets/res/database/skill.db").read_bytes()
+        for folder in ("skill", "awakeArmSmall", "TreSmall", "spiritSmall"):
+            icons = list((assets / "exported/res/gameImage/icon" / folder).glob("*.png"))
+            assert icons
+            for icon in icons:
+                assert archive.read(f"assets/res/gameImage/icon/{folder}/" + icon.name) == icon.read_bytes(), icon.name
         assert reader == ("assets/res/database/fightBaseData.db" in entries)
         if reader:
-            assert archive.read("assets/res/database/skill.db") == (assets / "assets/res/database/skill.db").read_bytes()
             assert archive.read("assets/res/database/fightBaseData.db") == (assets / "assets/res/database/fightBaseData.db").read_bytes()
             lua_files.append("dev/battle_skills")
         opponents = "assets/scripts/dev/campaign_opponents.lua" in entries

@@ -136,7 +136,11 @@ public final class LoginActivity extends Cocos2dxActivity {
     }
 
     public static boolean beginBagRead() {
-        return server.refreshBag();
+        return server.refreshBag(false);
+    }
+
+    public static boolean beginStaminaRead() {
+        return server.refreshBag(true);
     }
 
     public static boolean beginAssetsRead() { return server.readAssets(); }

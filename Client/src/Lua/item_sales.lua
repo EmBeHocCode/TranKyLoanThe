@@ -1,5 +1,6 @@
 local controllers=require("scripts/controller")
 local sales={}
+local vi=require("scripts/vi_VN").bag.sale
 
 -- Explicit Dev projection only. Keep unknown currencies, multiple returns and
 -- unsupported rows out of the reviewed price list.
@@ -26,11 +27,11 @@ function sales.project(data)
 end
 
 function sales.open(host,bag,layout,snapshot,items,icon,active,closed,notify,sync,refresh)
-    local function notice(text) notify("Bán vật phẩm",text) end
+    local function notice(text) notify(vi.title,text) end
     local limit=snapshot.saleLimit
     if type(limit)~="number" or limit<1 or type(snapshot.saleRevision)~="string" or
         #snapshot.saleRevision~=64 or type(snapshot.revision)~="string" then
-        notice("Chưa có bảng giá bán đã xác minh.")
+        notice(vi.priceMissing)
         return
     end
     local rows={}
@@ -41,13 +42,13 @@ function sales.open(host,bag,layout,snapshot,items,icon,active,closed,notify,syn
             rule.currencyType==1 and not item.lotId and not item.text.expire_time then
             local n=tonumber(item.quantity)
             total=total+n*rule.unitPrice
-            if total>9007199254740991 then notice("Giá trị vượt giới hạn hiển thị."); return end
+            if total>9007199254740991 then notice(vi.overflow); return end
             local row=setmetatable({id=item.templateId,refinery_reward={{1,0,rule.unitPrice}}},{__index=item.dbItem})
             table.insert(rows,{id=item.templateId,num=n,quantity=item.quantity,dbItem=row,
                 text=item.text,tempItemType=item.tempItemType})
         end
     end
-    if #rows==0 then notice("Không có chồng vật phẩm thường đủ điều kiện bán."); return end
+    if #rows==0 then notice(vi.none); return end
     local panel=layout("UI_Bag_fragmentSellPanel")
     local dialog,pending,disposed
     local function enabled() return not disposed and not pending and active() end
@@ -67,11 +68,23 @@ function sales.open(host,bag,layout,snapshot,items,icon,active,closed,notify,syn
         panel.root:removeFromParentAndCleanup(true)
         closed()
     end
+    function panel.dismiss()
+        if not enabled() then return end
+        if dialog then closeDialog() else close() end
+    end
+    local function bindDialog(current,events)
+        for key,handler in pairs(events) do
+            events[key]=function()
+                if enabled() and dialog==current then handler() end
+            end
+        end
+        current:addEvent(events)
+    end
     local function copper() return "gameImage/priceIcon/coppericon.png" end
     local env={soundConst=setmetatable({SOUND_SELECTED=65},{__index=g.soundConst}),
         priceIconFactory={getPriceIconPath=copper},noteConst={BAG_SELLCELL_SELECTED=1},
         databaseManager={currentConfigReader={getSellItemLimit=function() return limit end}},
-        alertSuspend={showAlert=function() notice("Có thể chọn tối đa "..limit.." chồng.") end},
+        alertSuspend={showAlert=function() notice(vi.limit:format(limit)) end},
         util={getTblLen=function(_,t) local n=0; for _ in pairs(t) do n=n+1 end; return n end}}
     local state
     local module=controllers(nil,{g=setmetatable(env,{__index=g}),
@@ -85,6 +98,17 @@ function sales.open(host,bag,layout,snapshot,items,icon,active,closed,notify,syn
     local function field(key) return panel:getUIByName(key) end
     state=setmetatable({proxy=proxy,lb_num=field("Label_num"),lb_priceNum=field("Label_priceNum"),
         img_icon=field("Image_icon")},{__index=module("BagFragmentSellPanel")})
+    field("Label_price"):setText(vi.credit)
+    field("Label_chooseNum"):setText(vi.selected)
+    field("Button_choose"):setTitleFontSize(19)
+    for _,key in ipairs({"Button_choose","Button_sell"}) do
+        field(key):enableTitleStroke(ccc3(0x5c,0x33,0x20),1,true)
+    end
+    function state:updateLayout()
+        module("BagFragmentSellPanel").updateLayout(self)
+        self.lb_num:setText(string.format("%.0f",self.proxy.currentSelectedNum))
+        self.lb_priceNum:setText(string.format("%.0f",self.proxy.currentPrice))
+    end
     local cells={}
     function state:openChoosePanel()
         if not enabled() or dialog then return end
@@ -100,7 +124,14 @@ function sales.open(host,bag,layout,snapshot,items,icon,active,closed,notify,syn
             end},{__index=module("BagSellChoosePanel")})
         filter.img_choose1:setVisible(false)
         filter.img_choose2:setVisible(false)
-        dialog:addEvent(filter:createTabEvent())
+        -- UILang assigns the same string to both. Restore the two distinct
+        -- labels selected by BagSellChoosePanel._initLayout for normal items.
+        dialog:getUIByName("Label_quality1"):setText(lang("zyl_bag_27"))
+        dialog:getUIByName("Label_quality2"):setText(lang("zyl_bag_28"))
+        for _,key in ipairs({"Button_close","Button_confirm"}) do
+            dialog:getUIByName(key):enableTitleStroke(ccc3(0x5c,0x33,0x20),1,true)
+        end
+        bindDialog(current,filter:createTabEvent())
         dialog:addTouchBeginSoundMap(filter:createTabSound())
         center(panel.root,dialog.root,10)
     end
@@ -108,7 +139,7 @@ function sales.open(host,bag,layout,snapshot,items,icon,active,closed,notify,syn
         if not enabled() or dialog then return end
         local ids,selection={},{}
         for id in pairs(proxy.sellMap) do ids[#ids+1]=id end
-        if #ids==0 then notice("Chọn vật phẩm cần bán."); return end
+        if #ids==0 then notice(vi.select); return end
         table.sort(ids)
         for _,id in ipairs(ids) do selection[#selection+1]=id..":"..proxy.sellMap[id].quantity end
         dialog=layout("UI_current_buy")
@@ -121,22 +152,23 @@ function sales.open(host,bag,layout,snapshot,items,icon,active,closed,notify,syn
                 if not active() or dialog~=current then return end
                 closeDialog()
                 if status=="ok" then
-                    if not sync() then notice("Đã bán. Cần tải lại số dư.") end
-                else notice("Chưa xác nhận giao dịch. Đang tải lại túi.") end
+                    if not sync() then notice(vi.resync) end
+                elseif status=="sale_limit" then notice(vi.limit:format(limit))
+                else notice(vi.errors[status] or vi.unknown) end
                 refresh()
             end
             host.request("beginSellItems",{table.concat(selection,","),snapshot.revision,snapshot.saleRevision},
                 "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z",finished,function() finished("offline") end)
         end
-        dialog:getUIByName("Label_title"):setText("Bán vật phẩm")
-        dialog:getUIByName("Label_content1"):setText(string.format("Bán %.0f vật phẩm để nhận %.0f bạc?",
+        dialog:getUIByName("Label_title"):setText(vi.title)
+        dialog:getUIByName("Label_content1"):setText(string.format(vi.confirm,
             proxy.currentSelectedNum,proxy.currentPrice))
-        dialog:getUIByName("Label_content2"):setText(proxy:checkHasHighQuality() and "Có vật phẩm trên phẩm tím." or "")
+        dialog:getUIByName("Label_content2"):setText(proxy:checkHasHighQuality() and vi.warning or "")
         dialog:getUIByName("Panel_check_0"):setVisible(false)
-        dialog:getUIByName("Button_cancel"):setTitleText("Hủy")
-        dialog:getUIByName("Button_confirm"):setTitleText("Xác nhận")
+        dialog:getUIByName("Button_cancel"):setTitleText(lang("cancel"))
+        dialog:getUIByName("Button_confirm"):setTitleText(lang("ui_1955"))
         local actions=setmetatable({close=closeDialog,_sureBtnHandler=confirm},{__index=module("SpendGoldPanel")})
-        dialog:addEvent(actions:_createEvents())
+        bindDialog(current,actions:_createEvents())
         dialog:addTouchBeginSoundMap(actions:createTabSound())
         center(panel.root,dialog.root,10)
     end
@@ -156,6 +188,7 @@ function sales.open(host,bag,layout,snapshot,items,icon,active,closed,notify,syn
             lb_numEnough=get("Label_numEnough")},{__index=module("BagFragmentSellCell")})
         cell:_initSelectedStatus()
         cell:composeStatus()
+        get("Label_numEnough"):setText(entry.quantity)
         get("Label_name"):setText(entry.dbItem.name)
         get("Label_name"):setColor(ccc3(module("QualityColourConst").getColourByQualityId(entry.dbItem.quality)))
         get("Image_resource"):loadTexture(copper())
@@ -172,7 +205,7 @@ function sales.open(host,bag,layout,snapshot,items,icon,active,closed,notify,syn
     state:updateLayout()
     local events=state:createTabEvent()
     panel:addEvent(events)
-    panel.root:addTouchEventListener(function(_,event) if event==TOUCH_EVENT_ENDED then close() end end)
+    panel.root:addTouchEventListener(function(_,event) if event==TOUCH_EVENT_ENDED then panel.dismiss() end end)
     panel:addTouchBeginSoundMap(state:createTabSound())
     center(bag.root,panel.root,20)
     return panel

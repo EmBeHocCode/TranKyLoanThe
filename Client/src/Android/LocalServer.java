@@ -121,7 +121,7 @@ final class LocalServer {
         return formation;
     }
 
-    synchronized boolean refreshBag() {
+    synchronized boolean refreshBag(boolean includeExecutionOffer) {
         String session = bearer;
         if (session == null) return false;
         return begin(() -> {
@@ -132,6 +132,15 @@ final class LocalServer {
                 JSONObject item = items.getJSONObject(index);
                 item.put("quantity", Long.toString(item.getLong("quantity")));
                 if (!item.isNull("lotId")) item.put("lotId", Long.toString(item.getLong("lotId")));
+            }
+            result.remove("executionOffer");
+            if (includeExecutionOffer) {
+                try {
+                    result.put("executionOffer", request("GET", "/api/local-dev/v1/shop/execution", session, null));
+                } catch (RequestFailure failure) {
+                    // Old hosts and hosts without a verified shop still have authoritative stock.
+                    if (!"route_unavailable".equals(failure.code) && !"shop_unverified".equals(failure.code)) throw failure;
+                }
             }
             return new Result("ok", null, null, null, null, result.toString());
         });

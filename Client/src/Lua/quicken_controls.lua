@@ -100,6 +100,8 @@ local function bind(host,layer,profile,options,subpanel,hasChild,close)
         removeTimer=function(_,timer)
             if timer and timer.action then overlay:stopAction(timer.action); timer.action=nil end
         end}
+    -- QuickWindow intentionally centres the idle badge on the upper edge,
+    -- including after dragging. Preserve the native resting position.
     overlay:addChild(window:createWindow())
     window:addTouchEvent(overlay)
     layer:getParent():addChild(overlay,100)

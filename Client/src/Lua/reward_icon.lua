@@ -1,5 +1,5 @@
 local data=require("scripts/client_data")
-local currencies = {[1]="coppericon",[2]="goldicon",[14]="execution"}
+local currencies = {[1]="coppericon",[2]="goldicon",[14]="execution",[15]="herosoulicon"}
 
 local function display(prize)
     local kind,id=prize.type,prize.templateId
@@ -15,7 +15,9 @@ local function display(prize)
     elseif kind==4 then
         local tableName=id>10000 and id<=20000 and "item_normal" or id>20000 and id<=30000 and "item_direct"
             or id>30000 and id<=40000 and "item_randgift" or id>50000 and id<=60000 and "item_soul"
-            or id>100000 and id<=180000 and "item_arm" or id>1100000 and id<=1200000 and "item_godarm_gem"
+            or id>100000 and id<=180000 and "item_arm" or id>180000 and id<=200000 and "item_treasure"
+            or id>200000 and id<=300000 and "item_spirit" or id>300000 and id<=400000 and "item_jewel"
+            or id>1100000 and id<=1200000 and "item_godarm_gem"
             or id>3100000 and id<=3200000 and "item_fragment"
         if not tableName then return end
         local row=data.row(tableName=="item_normal" and tableName or "item",tableName,id)

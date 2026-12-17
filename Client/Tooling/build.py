@@ -33,6 +33,7 @@ RES_OUTPUT = WORKSPACE / SOURCES["processedResources"]
 LAYOUTS_OUTPUT = WORKSPACE / SOURCES["processedLayouts"]
 LUA_REFERENCE = WORKSPACE / SOURCES["referenceLua"]
 LAYOUTS = (
+    "UI_heroDetail_skill",
     "UI_login_main", "UI_login_login", "UI_login_serverPanel_new",
     "UI_login_serverItem_new", "UI_login_serverListItem_new", "UI_login_loginedServerItem",
     "UI_login_connectHintPanel",
@@ -206,6 +207,13 @@ CONTROLLERS = (
     "game.modules.heroFormation.HeroDetailPanel",
     "game.modules.heroFormation.component.attr.HeroAttrUIAdapter",
     "game.modules.heroFormation.component.attr.AttrItemAttr",
+    "game.modules.heroFormation.component.attr.AttrItemSkill",
+    "game.modules.heroFormation.component.attr.AttrItemAwake",
+    "game.modules.heroFormation.component.attr.AttrItemGift",
+    "game.modules.heroFormation.component.attr.AttrItemUnion",
+    "game.modules.heroFormation.component.attr.AttrItemDes",
+    "game.consts.RichTextConst",
+    "utils.RichTextUtil",
     "game.dbReader.AffixReader",
     "game.modules.heroFormation.FormationDetailView",
     "game.modules.heroFormation.FormationDetailViewTrainPanel",
@@ -217,6 +225,7 @@ CONTROLLERS = (
     "game.modules.heroFormation.component.HeroConditionUnionCell",
     "game.modules.hero.HeroUtil",
     "game.struct.heroIcon.BaseHeroIcon",
+    "game.struct.icon.BaseSkillIcon",
     "game.modules.heroFormation.component.attr.AttrItemUnionItem",
     "game.struct.hero.UnionInfo",
     "game.consts.ColorConst",
@@ -443,6 +452,13 @@ def asset_files(layouts, hud_paths, layout_frames):
         "database/level_limit.db",
         "database/equip_lv_up.db",
         "jsonUI/publicSource/word/public_word_jichushuxing.png",
+        "jsonUI/publicSource/icon/public_icon_nu.png",
+        "jsonUI/publicSource/icon/public_icon_pu.png",
+        "jsonUI/publicSource/word/public_word_jianjie2.png",
+        "jsonUI/publicSource/word/public_word_tianfu.png",
+        "jsonUI/publicSource/word/public_word_zhuanshubaowu.png",
+        "jsonUI/publicSource/word/public_word_jiban.png",
+        "jsonUI/publicSource/bg/public_bg_tianfudi.png",
         "jsonUI/publicSource/word/public_word_jinglianshuxing.png",
         "database/activity.db",
         "database/priceicon.db",
@@ -496,7 +512,7 @@ def asset_files(layouts, hud_paths, layout_frames):
     for image in sorted((RES_OUTPUT/"gameImage/icon/bright_book").glob("*.png")):
         content.png(image.read_bytes())
         yield "res/gameImage/icon/bright_book/"+image.name,image
-    resources.update(f"gameImage/priceIcon/{key}.png" for key in ("coppericon","goldicon","execution"))
+    resources.update(f"gameImage/priceIcon/{key}.png" for key in ("coppericon","goldicon","execution","herosoulicon"))
     resources.update(hud_paths)
     resources.update(GAMEPLAY_SOUNDS)
     avatar_folder = RES_RAW / "jsonUI/publicSource/avatar_box"
@@ -683,16 +699,16 @@ def stage_assets(archive, probe_rules=False, pack=None, revision="", skill_reade
         staged_files["scripts/dev/campaign_opponents.lua"] = LUA / "dev/campaign_opponents.lua"
         for db in ("team.db","monster.db"):
             staged_files["res/database/"+db] = RES_RAW / "database" / db
+    staged_files["res/database/skill.db"] = RES_RAW / "database/skill.db"
     if skill_reader:
         staged_files["scripts/dev/battle_skills.lua"] = LUA / "dev/battle_skills.lua"
-        staged_files["res/database/skill.db"] = RES_RAW / "database/skill.db"
         staged_files["res/database/fightBaseData.db"] = RES_RAW / "database/fightBaseData.db"
     for folder in ("gameImage/copyBuilding","gameImage/copyRoad","gameImage/fresherReward",
                    "gameImage/functionName","jsonUI/publicSource/copy_word"):
         for image in sorted((RES_OUTPUT / folder).glob("*.png")):
             if re.fullmatch(r"[A-Za-z0-9_.-]+",image.stem) and image.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
                 staged_files[f"res/{folder}/{image.name}"]=image
-    for icon in sorted(path for folder in ("item", "ArmSmall", "EquipSmall", "activity", "lead", "shop", "heroLegend", "fashion")
+    for icon in sorted(path for folder in ("item", "ArmSmall", "EquipSmall", "activity", "lead", "shop", "heroLegend", "fashion", "skill", "awakeArmSmall", "TreSmall", "spiritSmall")
                        for path in (RES_OUTPUT / "gameImage/icon" / folder).glob("*.png")):
         if not re.fullmatch(r"[A-Za-z0-9_.-]+", icon.stem):
             continue

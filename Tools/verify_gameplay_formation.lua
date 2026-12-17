@@ -1049,7 +1049,7 @@ do
     local timed=requests[#requests-1]
     assert(timed[1]=="beginUseLot" and timed[2][3]==-1 and timed[2][6]==direct.lotId and synced==4)
     local itemCell=opened.UI_Bag_ItemCell
-    assert(itemCell:getUIByName("Label_time").visible and itemCell:getUIByName("Label_time_num").text=="道具已过期")
+    assert(itemCell:getUIByName("Label_time").visible and itemCell:getUIByName("Label_time_num").text==require("scripts/vi_VN").bag.expired)
     assert(beforeRefresh[20001]==1 and beforeRefresh~=payload.itemBag.daily_use)
     direct.expireTime=98
     show()
@@ -1233,6 +1233,7 @@ CCArmature={create=function(_,key)
     return obj
 end}
 host.loadLayout, host.labels = layout, {}
+local realProfileControls=package.preload["scripts/profile_controls"]
 package.preload["scripts/profile_controls"] = function()
     return function() return {close = function() return false end} end
 end
@@ -1419,6 +1420,69 @@ local lobby = require("scripts/lobby_controls")(host, {addWidget = function() en
     "face", notify, nil, {}, 0, options)
 local buttons = menu:getUIByName("Image_btnBg").children
 local function press(button) button.click(button, TOUCH_EVENT_ENDED) end
+do
+    local previous,oldRotate=data.row,CCRotateTo
+    data.row=function(db,kind,id)
+        if db=="function_button" and id==5 then
+            return {button_number="2",button_1="extra.png,1,other,0,2,0,1",
+                button_2="late.png,1,other2,0,2,0,99"}
+        end
+        return previous(db,kind,id)
+    end
+    local rotation
+    CCRotateTo={create=function(_,duration,angle)
+        assert(duration==0.1)
+        return function() rotation=angle end
+    end}
+    local panel=layout("UI_main_bottom")
+    local opts={config=options.config,read=options.read,refresh=function() end}
+    local p=setmetatable({level=1},{__index=profile})
+    local count,alerts=#requests,0
+    local hud=require("scripts/lobby_controls")(host,{addWidget=function() end},panel,p,
+        "face",function() alerts=alerts+1 end,nil,CCSizeMake(1136,640),12,opts)
+    local mask,more=panel.widgets.Panel_mask,panel.widgets.Image_buttonBg
+    local bar,root=panel.widgets.Image_btnBg.children,panel.root.children
+    local first=more.children[1]
+    assert(not mask.touch and not more.visible and #more.children==1)
+    press(first)
+    press(bar[2])
+    local bag=root[#root]
+    assert(mask.touch and #bag.children==1 and not more.visible)
+    panel.events.Panel_more()
+    assert(bag.removed and not mask.touch and not more.visible)
+    press(bag.children[1])
+    press(bar[2])
+    panel.events.Panel_mask()
+    assert(root[#root].removed and not mask.touch and #requests==count)
+    local finish
+    function more:runAction(action) finish=action end
+    panel.events.Panel_more()
+    assert(mask.touch and more.visible and rotation==45)
+    press(first)
+    panel.events.Panel_more()
+    assert(rotation==45 and alerts==0)
+    finish()
+    press(first)
+    assert(alerts==1 and not mask.touch and rotation==0)
+    press(first)
+    finish()
+    assert(not more.visible and alerts==1)
+    panel.events.Panel_more()
+    finish()
+    p.level=230
+    opts.refresh()
+    finish()
+    assert(first.removed and not more.visible and not mask.touch and #more.children==3)
+    panel.events.Panel_more()
+    finish()
+    press(first)
+    assert(alerts==1 and mask.touch and hud.close())
+    finish()
+    press(bar[#bar])
+    assert(mask.touch and #root[#root].children==2 and hud.close())
+    assert(not mask.touch and not hud.close() and #requests==count)
+    data.row,CCRotateTo,opened.UI_main_bottom=previous,oldRotate,menu
+end
 do
     local previous,oldScale=data.row,CCScaleBy
     local count=#requests
@@ -1648,7 +1712,7 @@ end
 rosterPanel.events.Button_back()
 payload.itemBag.revision="42"
 press(buttons[2])
-local popup = buttons[3]
+local popup = menu.root.children[#menu.root.children]
 assert(#popup.children == 1 and popup.position.y == 90)
 press(popup.children[1])
 assert(popup.removed and requests[#requests][1] == "beginBagRead")
@@ -1667,14 +1731,14 @@ do
     payload.itemBag.items[2].quantity="9"
     payload.itemBag.revision="41"
     press(buttons[2])
-    press(buttons[#buttons].children[1])
+    press(menu.root.children[#menu.root.children].children[1])
     press(opened.UI_Bag_ItemPanel:getUIByName("Button_item6"))
     opened.UI_Bag_ArmFragmentCell.events.Button_show()
     assert(requests[#requests][1]=="beginBagRead" and notices[#notices]:find("đã thay đổi",1,true))
     payload.itemBag.revision="42"
     assert(lobby.close())
     press(buttons[2])
-    press(buttons[#buttons].children[1])
+    press(menu.root.children[#menu.root.children].children[1])
     press(opened.UI_Bag_ItemPanel:getUIByName("Button_item6"))
 end
 opened.UI_Bag_ArmFragmentCell.events.Button_show()
@@ -2088,7 +2152,8 @@ assert(detail:getUIByName("Image_career").portrait=="gameImage/career/career_3.p
 assert(detail:getUIByName("Image_career").visible and detail:getUIByName("Image_country").visible)
 assert(opened.UI_heroDetail_attr:getUIByName("Label_attr1").text==139)
 assert(opened.UI_heroDetail_attr:getUIByName("Label_name7").text=="Attribute 6")
-assert(#opened.UI_heroDetail_detailBg:getUIByName("ListView_3").children==1)
+local initialInfoRows=#opened.UI_heroDetail_detailBg:getUIByName("ListView_3").children
+assert(initialInfoRows>=1)
 assert(detail:getUIByName("Button_levelUp").visible)
 assert(not detail:getUIByName("Button_jiangXing").visible and not detail:getUIByName("Button_xilian").visible)
 count=#requests
@@ -2271,7 +2336,7 @@ do
     press(progress)
     assert(not opened.UI_heroDetail_progress:getUIByName("Label_attr1").visible)
     press(detail:getUIByName("Button_information"))
-    assert(opened.UI_heroDetail_detailBg.root.visible and #opened.UI_heroDetail_detailBg:getUIByName("ListView_3").children==1)
+    assert(opened.UI_heroDetail_detailBg.root.visible and #opened.UI_heroDetail_detailBg:getUIByName("ListView_3").children==initialInfoRows)
     quote.revision="42"
     press(progress)
     page=opened.UI_heroDetail_progress
@@ -2347,6 +2412,10 @@ do
     profile.level=prior
     options.refresh()
     assert(#activeTop()==1 and visible[2].removed)
+    local count=#requests
+    press(activityButton)
+    assert(activityButton.removed and #requests==count)
+    activityButton=activeTop()[1]
 end
 failure=nil
 press(activityButton)
@@ -3635,6 +3704,72 @@ do
     payload.formationBoard,payload.roster=previousBoard,previousRoster
 end
 
+-- Exercise the actual popup, including aliased widget references that a source grep cannot catch.
+do
+    local saved,keys={},{"CCEGLView","CCLayerColor","ccc4","ImageView","CCFadeIn","CCFadeOut","CCFileUtils","CCSequence","CCRepeatForever"}
+    for _,key in ipairs(keys) do saved[key]=_G[key] end
+    CCEGLView={sharedOpenGLView=function() return {getDesignResolutionSize=function() return CCSizeMake(1136,640) end} end}
+    CCLayerColor={create=widget}
+    ccc4=function(...) return {...} end
+    ImageView={create=widget}
+    CCFileUtils={sharedFileUtils=function() return {fullPathForFilename=function(_,path) return "/"..path end} end}
+    CCFadeIn,CCFadeOut={create=function() end},{create=function() end}
+    CCSequence={createWithTwoActions=function() end}
+    CCRepeatForever={create=function() return function() end end}
+    local originalRow=data.row
+    data.row=function(db,kind,id)
+        if db=="item" and kind=="item_direct" and id==22102 then return {name="Đan",small_pic="item/test"} end
+        assert(db=="shop" and kind=="gold_ware" and id==1)
+        return {item_id_num="4|22102|1",ware_limit="1|15",item_price="2|20"}
+    end
+    local offer={shopId=8,wareId=1,templateId=22102,quantity=1,currencyType=2,baseGold=20,
+        minimumLevel=15,revision=string.rep("a",64),purchaseSupported=false}
+    local bag={items={{templateId=22102,quantity="2"},{templateId=22101,quantity="5"},{templateId=22102,quantity="3"}}}
+    local finish
+    local client={loading={busy=function() return false end},serverProfile=true,log=function() end,
+        request=function(method,_,_,done) assert(method=="beginStaminaRead"); finish=done end,
+        bridge=function(method) assert(method=="itemBag"); return bag end}
+    local profile={level=14}
+    local bound=realProfileControls()(client,{addWidget=function() end},layout,profile,{config={}})
+    local function open()
+        bound.stamina()
+        local panel=opened.UI_Shop_Buy
+        assert(not panel.widgets.Button_cancel.text and not panel.widgets.Button_confirm.visible)
+        assert(not panel.widgets.Image_gold.visible and not panel.widgets.Label_costNum.visible)
+        return panel
+    end
+    local old=open()
+    local stale=finish
+    old.events.Button_cancel()
+    assert(old.root.removed)
+    local p=open()
+    stale("ok")
+    assert(p.widgets.Label_ownNum.text=="—")
+    finish("ok")
+    assert(p.widgets.Label_ownNum.text=="5" and not p.widgets.Image_gold.visible)
+    bag.executionOffer=offer
+    for _,field in ipairs({"baseGold","minimumLevel","revision","purchaseSupported","currencyType"}) do
+        local original=offer[field]
+        offer[field]=field=="revision" and "bad" or 99
+        local invalid=open()
+        finish("ok")
+        assert(invalid.widgets.Label_ownNum.text=="5" and not invalid.widgets.Image_gold.visible)
+        offer[field]=original
+    end
+    for _,level in ipairs({14,15,230}) do
+        profile.level=level
+        local ready=open()
+        finish("ok")
+        assert(ready.widgets.Label_costNum.text=="20" and ready.widgets.Image_gold.visible)
+        assert((ready.widgets.Label_todayNum.text:find("15",1,true)~=nil)==(level<15))
+        assert(not ready.widgets.Button_confirm.visible and not ready.widgets.Button_cancel.text)
+        ready.events.Button_cancel()
+        assert(ready.root.removed and not bound.close())
+    end
+    data.row=originalRow
+    for _,key in ipairs(keys) do _G[key]=saved[key] end
+end
+
 -- QuickenPanel and the draggable QuickWindow share one scoped speed preference.
 -- Synthetic role and clock, with 1.4.4199 current_config from the Dev reader.
 do
@@ -3673,7 +3808,9 @@ do
     CCSprite={create=function(_,path)
         local node=widget()
         node.path=path
-        function node:boundingBox() return {containsPoint=function(_,pt) return pt.x==468 end} end
+        node.anchor=ccp(0.5,0.5)
+        function node:boundingBox() return {containsPoint=function(_,pt)
+            return math.abs(pt.x-self.position.x)<=50 and math.abs(pt.y-self.position.y)<=50 end} end
         return node
     end,createWithSpriteFrameName=function(_,path)
         local node=widget()

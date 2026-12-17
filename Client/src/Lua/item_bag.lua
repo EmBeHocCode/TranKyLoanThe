@@ -3,8 +3,7 @@ local data = require("scripts/client_data")
 local controllers = require("scripts/controller")
 local tabMethods = require("scripts/ui/TabButtonList")
 
-local timingErrors={item_expired="Vật phẩm đã hết hạn.",item_daily_limit="Đã hết lượt dùng hôm nay.",
-    item_delayed="Chưa đến ngày sử dụng.",item_time_unverified="Chưa xác minh ngày nhận vật phẩm."}
+local timingErrors=vi.timingErrors
 
 local function positive(value)
     if type(value)=="number" and value>0 then return value end
@@ -211,6 +210,8 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
         resPathConst={PublicSource="jsonUI/publicSource/"},
         soundConst=setmetatable({SOUND_BAG_OPEN_GRID_BTN=64},{__index=g.soundConst}),
         util = {performWithDelay = function(_, node, fn, delay)
+            -- Expiry follows server seconds even with the speed control enabled.
+            if CCDirector then delay=delay*CCDirector:sharedDirector():getScheduler():getTimeScale() end
             node:runAction(CCSequence:createWithTwoActions(CCDelayTime:create(delay), CCCallFunc:create(fn)))
         end},
     }, {__index = g})
@@ -250,6 +251,13 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
     end
     local panel = open("UI_Bag_ItemPanel")
     local popup,pending,state
+    -- The lobby back handler pops one nested dialog per press.
+    function panel.dismissReward()
+        if pending then return true end
+        if not popup then return false end
+        if popup.dismiss then popup.dismiss() end
+        return true
+    end
     local warned=previous and previous.iconWarning or false
     -- A server read rebuilds the widgets. Keep the original panel selection
     -- for that refresh only, never across closing and reopening the bag.
@@ -263,7 +271,14 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
     local proxyMethods=controller("BagItemProxy")
     current.mainData.userdata={level=snapshot.level}
     current.bagConsts=constants
-    current.alertSuspend={showAlert=function(_,message) notify("Túi",message) end}
+    current.alertSuspend={showAlert=function(_,message)
+        local level=message:match("^大于(%d+)级不可使用$")
+        if level then message=vi.maxLevel:format(level)
+        elseif message=="道具已过期，无法使用" then message=timingErrors.item_expired
+        elseif message:find("您今日本物品使用次数已达",1,true) then message=timingErrors.item_daily_limit
+        elseif message:match("可以使用$") then message=timingErrors.item_delayed end
+        notify(vi.title,message)
+    end}
     current.panelNameConst={baseItemBatchUsePanel="UI_Bag_ItemUsePanel",bagItemChoosePanel="UI_Bag_ItemChoose"}
     snapshot.daily_use={}
     local function dispatch(entry,gates,choice,submit,dismiss)
@@ -344,7 +359,7 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
                 if not ok or count~=1 or tostring(profile.revision)~=snapshot.revision then
                     return notify("Túi","Cần đồng bộ Thời Trang trước khi nhận một bộ.")
                 end
-                if rights.levels[outfit] then return notify("Túi","Đã sở hữu bộ này.") end
+                if rights.levels[outfit] then return notify(vi.title,vi.owned) end
             end
             pending=true
             local function failed()
@@ -363,12 +378,10 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
             host.request(method,args,signature,function(status)
                     pending=false
                     if status=="ok" and not sync() then
-                        if outfit and active(panel) then
-                            dismiss()
-                            notify("Túi","Cần tải lại hồ sơ để kiểm tra quyền sở hữu Thời Trang.")
-                            return refresh()
-                        end
-                        return failed()
+                        if not active(panel) then return end
+                        dismiss()
+                        notify(vi.title,outfit and "Cần tải lại hồ sơ để kiểm tra quyền sở hữu Thời Trang." or vi.resync)
+                        return refresh()
                     end
                     if not active(panel) then return end
                     if status=="ok" and outfit then
@@ -387,8 +400,8 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
                         local errors={item_limit="Không đủ vật phẩm.",direct_use_locked="Chưa đủ điều kiện sử dụng.",
                             bag_full="Túi không đủ chỗ.",capacity_unverified="Chưa xác minh sức chứa túi.",
                             invalid_choice="Lựa chọn không hợp lệ.",
-                            fashion_already_owned="Đã sở hữu bộ này. Hãy chọn bộ khác.",
-                            fashion_single_only="Mỗi lần chỉ nhận được một bộ Thời Trang.",
+                            fashion_already_owned=vi.chooseOther,
+                            fashion_single_only=vi.single,
                             stale_profile="Túi đã thay đổi.",catalog_changed="Cấu hình vật phẩm đã thay đổi.",
                             balance_limit="Số dư sau khi dùng vượt giới hạn.",direct_use_unverified="Chưa xác minh phần thưởng."}
                         notify("Túi",timingErrors[status] or errors[status] or "Máy chủ chưa xác nhận giao dịch.")
@@ -462,6 +475,7 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
         dialog.root:addTouchEventListener(function(_,event)
             if event==TOUCH_EVENT_ENDED and not pending and popup==dialog then dismiss() end
         end)
+        dialog.dismiss=dismiss
         popup=dialog
         panel.root:addChild(dialog.root,20)
     end
@@ -495,7 +509,7 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
                     if not active(panel) then return end
                     if status=="ok" then
                         if not sync() then notify("Túi","Đã mở rương. Cần tải lại hồ sơ.") end
-                    else notify("Túi","Chưa xác nhận mở rương. Đang tải lại túi.") end
+                    else notify(vi.title,vi.openErrors[status] or vi.openUnknown) end
                     refresh()
                 end
                 host.request("beginOpenBoxes",{selection,snapshot.revision,snapshot.useRevision},
@@ -563,10 +577,12 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
                     cell:composeStatus()
                     if entry.lotId and tonumber(entry.quantity)>=needed then
                         cell:removeArmature()
-                        cell.bt_show:setTitleText("Chưa hỗ trợ")
+                        cell.bt_show:setTitleText(vi.notSupported)
+                        cell.bt_show:setTitleFontSize(18)
                     end
                 else
-                    field("Button_show"):setTitleText("Chưa hỗ trợ")
+                    field("Button_show"):setTitleText(vi.notSupported)
+                    field("Button_show"):setTitleFontSize(18)
                     field("Label_tips"):setVisible(false)
                 end
                 field("Label_num"):setText(entry.quantity .. (needed and ("/" .. needed) or ""))
@@ -581,7 +597,10 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
                 if entry.text.expire_time then
                     local timer=setmetatable({},{__index=controller("LessTimeLabelAdapter")})
                     timer:ctor()
-                    timer:regInfo(adapter.lb_time_num,cell._lessTimerChangeFunc1,adapter,cell._lessTimerComplete1,adapter)
+                    timer:regInfo(adapter.lb_time_num,function(self,seconds)
+                        if seconds<=0 then return vi.expired end
+                        return cell._lessTimerChangeFunc1(self,seconds)
+                    end,adapter,cell._lessTimerComplete1,adapter)
                     adapter.time_LblAdapter=timer
                 end
                 cell.setData(adapter, entry, index)
@@ -589,6 +608,9 @@ local function render(host, open, layout, close, notify, unsupported, config, sn
                 if entry.text.expire_time then
                     adapter.lb_time:setVisible(true)
                     adapter.lb_time_num:setVisible(true)
+                    if entry.text.expire_time<=current.timeManager:getServerTime() then
+                        adapter.lb_time_num:setText(vi.expired)
+                    end
                 end
                 view:addEvent(cell.createTabEvent(adapter))
                 view:addTouchBeginSoundMap(cell.createTabSound())

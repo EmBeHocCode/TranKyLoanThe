@@ -230,4 +230,5 @@ return function(view,hero,heroes,snapshot,layout,active,attach,close,unavailable
     right:addEvent(cell:createEventTable())
     right:addTouchBeginSoundMap(cell:createTabSound())
     view:getUIByName("ListView_right_attrs"):pushBackCustomItem(right.root)
+    return state
 end

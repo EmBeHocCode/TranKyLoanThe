@@ -157,27 +157,8 @@ local function bind(host, layer, layout, profile, options)
             icon:setScale(math.min(1,box.width/math.max(1,size.width),box.height/math.max(1,size.height)))
             icon:setVisible(true)
         end
-        local found,offer=pcall(data.row,"shop","gold_ware",1)
-        if found and offer and offer.item_id_num=="4|22102|1" then
-            local required=tonumber((offer.ware_limit or ""):match("^1|(%d+)$"))
-            local gold=(offer.item_price or ""):match("^2|(%d+)$")
-            if required and gold then
-                -- Show the base price only. Neither a quote nor a purchase authorization.
-                text(panel,"Label_cost",vi.base)
-                text(panel,"Label_costNum",gold)
-                local label,coin,amount=panel:getUIByName("Label_cost"),panel:getUIByName("Image_gold"),panel:getUIByName("Label_costNum")
-                local half=coin:getSize().width/2
-                label:setAnchorPoint(ccp(1,0.5))
-                label:setPositionX(coin:getPositionX()-half-8)
-                amount:setPositionX(coin:getPositionX()+half+8)
-                for _,key in ipairs({"Label_cost","Label_costNum","Image_gold"}) do
-                    panel:getUIByName(key):setVisible(true)
-                end
-                text(panel,"Label_todayNum",profile.level<required and vi.gate:format(required) or vi.shop)
-            end
-        end
         if not host.serverProfile then return end
-        host.request("beginBagRead",{},"()Z",function(status)
+        host.request("beginStaminaRead",{},"()Z",function(status)
             if child~=panel or status~="ok" then return end
             local raw=host.bridge("itemBag",{},"()Ljava/lang/String;")
             local valid,bag=pcall((cjson or require("cjson")).decode,raw)
@@ -191,6 +172,27 @@ local function bind(host, layer, layout, profile, options)
                 end
             end
             text(panel,"Label_ownNum",string.format("%.0f",count))
+            text(panel,"Label_todayNum",vi.noPrice)
+            local offer=bag.executionOffer
+            if type(offer)~="table" or offer.shopId~=8 or offer.wareId~=1 or offer.templateId~=22102
+                or offer.quantity~=1 or offer.currencyType~=2 or offer.purchaseSupported~=false
+                or type(offer.revision)~="string" or #offer.revision~=64 or not offer.revision:match("^%x+$")
+                or type(offer.minimumLevel)~="number" or type(offer.baseGold)~="number" then return end
+            local found,ware=pcall(data.row,"shop","gold_ware",offer.wareId)
+            if not found or not ware or ware.item_id_num~="4|22102|1"
+                or ware.item_price~="2|"..offer.baseGold or ware.ware_limit~="1|"..offer.minimumLevel then return end
+            -- This verified catalog entry has no purchase state or remaining quota.
+            text(panel,"Label_cost",vi.base)
+            text(panel,"Label_costNum",offer.baseGold)
+            local label,coin,amount=panel:getUIByName("Label_cost"),panel:getUIByName("Image_gold"),panel:getUIByName("Label_costNum")
+            local half=coin:getSize().width/2
+            label:setAnchorPoint(ccp(1,0.5))
+            label:setPositionX(coin:getPositionX()-half-8)
+            amount:setPositionX(coin:getPositionX()+half+8)
+            for _,key in ipairs({"Label_cost","Label_costNum","Image_gold"}) do
+                panel:getUIByName(key):setVisible(true)
+            end
+            text(panel,"Label_todayNum",profile.level<offer.minimumLevel and vi.gate:format(offer.minimumLevel) or vi.shop)
         end,function() end)
     end
 

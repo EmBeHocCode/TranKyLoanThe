@@ -75,6 +75,13 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         for _, hero in ipairs(roster.heroes) do
             if type(hero.id) ~= "string" or type(hero.templateId) ~= "number" or type(hero.level) ~= "number" then return end
             if heroes[hero.id] or (hero.isMain and profile.utid and profile.utid~=hero.templateId) then return end
+            -- The legacy read path obtains the board and roster separately.
+            -- A previous equipment or union calculation cannot describe a new board.
+            if type(hero.attributes)=="table" and hero.attributes.ownerRevision~=snapshot.revision then return end
+            if type(hero.slot)=="number" then
+                local assigned=snapshot.slots[hero.slot]
+                if not assigned or assigned.heroId~=hero.id then return end
+            end
             local name, portrait, prototype, quality, qualification, resourceKey = describeHero(hero, profile, avatarPath)
             heroes[hero.id] = {id = hero.id, name = name, portrait = portrait, prototype = prototype,
                 level = hero.level, isMain = hero.isMain, quality = quality, evolve = hero.evolveStep,
@@ -246,8 +253,15 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         end
         field("Label_levelValue"):setText(tostring(hero.level))
         field("Label_ziZhiValue"):setText(tostring(hero.qualification or ""))
-        field("Button_change"):setVisible(slot ~= nil and not hero.isMain)
-        field("Button_takeOff"):setVisible(slot ~= nil and not hero.isMain)
+        -- HeroDetailPanel.setHid and setStroke reserve room for the icon.
+        for _,key in ipairs({"Button_change","Button_takeOff"}) do
+            local button=field(key)
+            local enabled=slot ~= nil and not hero.isMain
+            button:setVisible(enabled)
+            button:setTouchEnabled(enabled)
+            button:enableTitleStroke(ccc3(0x5c,0x33,0x20),1,true)
+            button:setTitleOffsetPosition(ccp(15,0))
+        end
         for _, key in ipairs({"Image_level_redpoint","Image_jinjie_redpoint","Image_jiangxing_redpoint",
             "Image_bg_star","Image_zhanli","Button_hero"}) do
             local node = host.findWidget(panel.root,key)

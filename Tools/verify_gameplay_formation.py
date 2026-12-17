@@ -12,6 +12,7 @@ from lupa.luajit21 import LuaRuntime
 
 
 LAYOUTS = (
+    "UI_head_quicken",
     "UI_cuplicate_main", "UI_cuplicate_judian",
     "UI_cuplicate_InfoPanel", "UI_cuplicate_InfoPanel_common", "UI_cuplicate_InfoPanel_elite",
     "UI_cuplicate_starReward",
@@ -23,7 +24,7 @@ LAYOUTS = (
     "UI_Bag_fragmentSellPanel","UI_Bag_SellCell","UI_Bag_ChoosePanel",
     "UI_Bag_ItemPanel_oneClick_Tips","UI_Bag_ItemPanel_oneClick_Tips_item",
     "UI_guide_panel", "UI_Guide_Cell",
-    "UI_emptyBag_Bg", "UI_head_avatarBox", "UI_head_avatarBox_item", "UI_Bag_heroPanel", "UI_Bag_heroCell",
+    "UI_emptyBag_Bg", "UI_emptyBag_Cell", "UI_head_avatarBox", "UI_head_avatarBox_item", "UI_Bag_heroPanel", "UI_Bag_heroCell",
     "UI_main_name", "UI_main_name2", "UI_main_head", "UI_main_resource", "UI_main_bottom", "UI_main_flex", "UI_main_more",
     "UI_Bag_ArmPanel", "UI_Bag_ArmCell", "UI_Bag_heroFragmentCell", "UI_Bag_hecheng",
     "UI_heroDetail_main", "UI_heroDetail_levelUpBg", "UI_heroDetail_progress",
@@ -758,7 +759,7 @@ def verify(apk, assets, skill_fixture=None):
             assert "assets/res/" + path in entries
             metadata = json.loads((assets / "exported/ui_layouts" / (path + ".json")).read_bytes())
             layout_names[name] = runtime.table_from({widget: True for widget in names(metadata["widgetTree"])})
-        lua_files = ["formation_controls", "formation_candidates", "formation_unions", "battle_lineup", "union_icons", "hero_view", "hero_portraits", "controller", "lobby_controls", "lobby_menu",
+        lua_files = ["vi_VN", "quicken_controls", "loading", "formation_controls", "formation_candidates", "formation_unions", "battle_lineup", "union_icons", "hero_view", "hero_portraits", "controller", "lobby_controls", "lobby_menu",
                      "item_bag", "item_sales", "item_boxes", "item_choice", "reward_icon", "profile_frames", "ui/TabButtonList", "client_data",
                      "owned_assets", "feature_catalog_export", "version", "growth_rewards", "hud_status", "recruitment",
                      "game/dbReader/LevelUpExpReader", "hero_evolution", "hero_attributes", "equipment_detail",

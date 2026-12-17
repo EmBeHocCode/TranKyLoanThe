@@ -114,6 +114,13 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         profile.wardrobe=value.wardrobe
         profile.defaultAppearance=value.defaultAppearance
         profile.levelUnlocks=value.levelUnlocks
+        -- Snapshots may omit a previously available team total. Never retain it.
+        if value.execution_server_time==profile.execution_server_time and profile.execution_observed_at then
+            value.execution_observed_at=profile.execution_observed_at
+        end
+        profile.execution_revision=value.execution_revision
+        profile.fc=value.fc
+        profile.vip=value.vip
         for key, field in pairs(value) do profile[key] = field end
         profileOptions.refresh()
         return true
@@ -305,13 +312,13 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
 
     local profileMenu = require("scripts/profile_controls")(host, layer, layout, profile, profileOptions)
 
+    local selector=require("scripts/lobby_menu")(profile)
     local items = require("scripts/item_bag")(host, open, layout, close, notify, unavailable, profileOptions.config, assets,
-        function(panel) return panel==openPanel end,sync)
+        function(panel) return panel==openPanel end,sync,profile,jump,selector.gate,selector.entries)
     feature = {beibao = items, zhenrong = formation.open, wujiang = heroes, zhuangbeibeibao = equipment,
         fuben = campaign, youjian = mail}
     feature.huodong = require("scripts/growth_rewards")(host,open,layout,close,
         function(panel) return panel==openPanel end,sync,notify,profile)
-    local selector=require("scripts/lobby_menu")(profile)
     local entries=selector.entries
 
     local toggleBag, toggleRecruit
@@ -543,8 +550,30 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
     layer:addWidget(timedGift.root)
 
     local checkingExpiry,nextExpiryCheck=false,0
+    local hud=require("scripts/hud_status")
+    local checkingExecution,nextRecoveryCheck=false,0
     local function tick()
         profileMenu.tick()
+        if host.serverProfile and not checkingExecution and not checkingExpiry and not host.loading.busy()
+            and os.time()>=nextRecoveryCheck then
+            local _,due=hud.recovery(profile,os.time())
+            if due then
+                checkingExecution=true
+                local function retry()
+                    checkingExecution=false
+                    nextRecoveryCheck=os.time()+5
+                end
+                -- GET profile settles the wallet in the same transaction as the snapshot.
+                host.request("beginProfileRead",{},"()Z",function(status)
+                    if status~="ok" or not sync() then retry(); return end
+                    checkingExecution=false
+                    nextRecoveryCheck=os.time()+1
+                    profileMenu.tick()
+                    host.log("Execution snapshot refreshed from server")
+                end,retry)
+                return
+            end
+        end
         local w=profile.wardrobe
         if checkingExpiry or not w or not w.observedAt or os.time()<nextExpiryCheck or
             not host.serverProfile or host.loading.busy() then return end

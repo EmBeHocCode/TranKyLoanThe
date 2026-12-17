@@ -599,6 +599,9 @@ local function appearance(folder)
                     (db~="current_config" or k:find("dress") or k:find("fashion") or k:find("skin") or
                         k:find("title") or k:find("avatar") or k:find("upgrade_limit") or
                         k=="male_hero_protagonist" or k=="female_hero_protagonist" or
+                        k=="shop_buy_limit" or k=="shop_gold_buy_limit" or k=="shop_multi_refresh" or
+                        k=="shop_multi_refresh_level" or k=="stamia_recover_limit" or k=="stamia_recovertime" or k=="bag_inputlimit" or
+                        k=="quicken_multiple_max" or k=="quicken_gear_num" or k=="quicken_begin_level" or
                         k=="button_show_pre_level" or k=="pill_open_level" or k=="awake_open_lv") and
                     (db~="hero" or k:find("dress") or k:find("skin") or k:find("motion") or
                         k:find("model") or k:find("pic") or k:find("spine") or k:find("effect") or
@@ -617,6 +620,36 @@ local function appearance(folder)
             if ok then result.tables[name]=rows else result.missing[#result.missing+1]=name end
         end
     end
+    -- Capture only the item shop and links used by the empty item bag.
+    local function projection(db,name,id,fields)
+        local value=data.row(db,name,id)
+        local out={id=id}
+        for key in fields:gmatch("%S+") do
+            if value[key] and value[key]~="" then out[key]=value[key] end
+        end
+        return out
+    end
+    local ok=pcall(function()
+        local bag=projection("bag","bag",4,"link")
+        result.tables.bag={bag}
+        local links={}
+        for id in (bag.link or ""):gmatch("%d+") do
+            links[#links+1]=projection("link_config","link_config",tonumber(id),"name link_type link_id icon function_node")
+        end
+        result.tables.link_config=links
+    end)
+    if not ok then table.insert(result.missing,"bag/4/links") end
+    ok=pcall(function()
+        result.tables.shop_config={projection("shop","shop_config",8,"function_node_id refresh_time")}
+        local items={}
+        for _,id in ipairs(data.ids("shop","gold_ware")) do
+            local row=projection("shop","gold_ware",id,
+                "item_id_num item_price need_item ware_type ware_limit ware_buy_limit vip_buy_increase increase_array sale_array")
+            if (row.item_id_num or ""):match("^4|2210[1-4]|%d+$") then items[#items+1]=row end
+        end
+        result.tables.gold_ware=items
+    end)
+    if not ok then table.insert(result.missing,"shop/8/execution") end
     -- HeroEffectSpineSprite resolves effect_id through fightBaseData, not
     -- effect.db. Only the optional skill reader build carries that database.
     local readerAvailable=pcall(require,"scripts/dev/battle_skills")

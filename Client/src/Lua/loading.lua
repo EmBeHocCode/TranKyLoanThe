@@ -41,7 +41,13 @@ local function create(loadArmature, log)
     local function data(read, done, failed)
         local operation = begin("data")
         if not operation then return end
-        after(operation.layer, 0.7, function()
+        -- Cocos actions use scaled time. Network polling, the spinner threshold
+        -- and the timeout belong to elapsed wall time, even at maximum gear.
+        local deadline=os.time()+15
+        local function waitReal(seconds,callback)
+            after(operation.layer, seconds*director:getScheduler():getTimeScale(), callback)
+        end
+        waitReal(0.7, function()
             if active ~= operation then return end
             local ok, visuals = pcall(armature, "shuaxindaiji")
             if not ok then log(tostring(visuals)); return end
@@ -51,13 +57,11 @@ local function create(loadArmature, log)
             visuals:getAnimation():play("shuaxindaiji")
         end)
 
-        local attempts = 0
         local function poll()
             if active ~= operation then return end
-            attempts = attempts + 1
             local ok, value = pcall(read)
-            if ok and value == "pending" and attempts < 300 then
-                after(operation.layer, 0.05, poll)
+            if ok and value == "pending" and os.time()<deadline then
+                waitReal(0.05, poll)
                 return
             end
             finish(operation)
@@ -68,7 +72,7 @@ local function create(loadArmature, log)
                 failed()
             end
         end
-        after(operation.layer, 1 / 60, poll)
+        waitReal(1 / 60, poll)
     end
 
     local function switch(work, failed)

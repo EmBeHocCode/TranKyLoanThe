@@ -2,6 +2,35 @@ local data = require("scripts/client_data")
 
 local models=require("scripts/hero_models")
 
+local function deployHint(item,original,stroke)
+    if item.plusIcon then return end
+    original.plus(item)
+    local icon=item.plusIcon
+    local text=require("scripts/vi_VN").town
+    -- MainTownNpcItem.plus animates this ImageView. UI_main also contains a
+    -- Chinese frame named main_plus2.png, so load the loose PNG as a sprite.
+    local path=text.deployTexture
+    local sprite
+    if path and CCFileUtils:sharedFileUtils():fullPathForFilename(path)~=path then
+        sprite=CCSprite:create(path)
+    end
+    if sprite then
+        sprite:setAnchorPoint(ccp(0.5,0.5))
+        sprite:setPosition(ccp(0,0))
+        icon:addNode(sprite)
+    else
+        local label=Label:create()
+        label:setAnchorPoint(ccp(0.5,0.5))
+        label:setPosition(ccp(0,0))
+        label:setFontSize(22)
+        label:setText((text.deploy:gsub(" +","\n")))
+        label:setTouchEnabled(false)
+        stroke(label,ccc3(0x2f,0xa3,0xda))
+        icon:addChild(label)
+    end
+    icon:getVirtualRenderer():setVisible(false)
+end
+
 local function bindSlots(host,character,slots,original,stroke)
     local function update(state,id)
         local item,visual=state.item,state.visual
@@ -37,7 +66,7 @@ local function bindSlots(host,character,slots,original,stroke)
             original.removePlusIcon(item)
         elseif character.level>=item.openLevel then
             original.unLock(item)
-            original.plus(item)
+            deployHint(item,original,stroke)
         else
             original.removePlusIcon(item)
             original.lock(item)
@@ -99,14 +128,16 @@ local function carousel(host,root,character,hero,levels,original,stroke,enter)
             hit:setTouchEnabled(true)
             root:addChild(hit,20)
             local start,angle,moved
-            hit:addTouchEventListener(function(sender,event)
+            -- The Android binding can deliver a generic CCObject as sender.
+            -- Keep the typed Layout for the actual touch coordinates.
+            hit:addTouchEventListener(function(_,event)
                 if not root:isVisible() then return end
                 if event==TOUCH_EVENT_BEGAN then
                     self:_removeTimer()
-                    start=tolua.cast(sender:getTouchStartPos(),"CCPoint").x
+                    start=tolua.cast(hit:getTouchStartPos(),"CCPoint").x
                     angle,moved=self._baseAngle,false
                 elseif event==TOUCH_EVENT_MOVED and start then
-                    local x=tolua.cast(sender:getTouchMovePos(),"CCPoint").x
+                    local x=tolua.cast(hit:getTouchMovePos(),"CCPoint").x
                     if not moved and math.abs(x-start)<2 then return end
                     if not moved then self:_setCellMoveState();moved=true end
                     self._baseAngle=angle+(x-start)/self._reSpeed
@@ -115,7 +146,7 @@ local function carousel(host,root,character,hero,levels,original,stroke,enter)
                     start=nil
                     self:_fixScrollingAngle(angle)
                     if event~=TOUCH_EVENT_ENDED or moved then return end
-                    local point=tolua.cast(sender:getTouchEndPos(),"CCPoint")
+                    local point=tolua.cast(hit:getTouchEndPos(),"CCPoint")
                     local target
                     for _,cell in ipairs(cells) do
                         local p=cell.root:convertToNodeSpace(point)
@@ -178,7 +209,7 @@ local function carousel(host,root,character,hero,levels,original,stroke,enter)
                     visual:addChild(plate.root,4)
                 else
                     original.initfazhen(item)
-                    if character.level>=assert(levels[index]) then original.plus(item)
+                    if character.level>=assert(levels[index]) then deployHint(item,original,stroke)
                     else original.lock(item);item.openlabel:setText("Mở Lv"..levels[index]) end
                 end
             end

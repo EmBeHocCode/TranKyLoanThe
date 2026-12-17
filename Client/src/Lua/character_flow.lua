@@ -1,3 +1,4 @@
+local vi=require("scripts/vi_VN").wallet
 local data = require("scripts/client_data")
 local serverId = 1
 local creationNames = {
@@ -63,6 +64,7 @@ local function flow(host)
         assert(response, "Could not read the server profile")
         local value = json.decode(response)
         assert(value.status == "ok" or value.status == "missing", value.status)
+        if type(value.execution_server_time)=="number" then value.execution_observed_at=os.time() end
         if type(value.wardrobe)=="table" then value.wardrobe.observedAt=os.time() end
         return value
     end
@@ -192,7 +194,18 @@ local function flow(host)
         head:addEvent({Panel_touch = controls.profile, Button_change = function()
             if not host.loading.busy() then userInfo:onButtonChangeHero() end
         end})
-        resources:addEvent({Image_bg1 = controls.stamina, Image_bg2 = controls.unavailable, Image_bg3 = controls.unavailable})
+        -- MainMoneyInfoItem routes these taps to buyCoinPanel and vipPanel.
+        -- No purchase or recharge endpoint is available on the local server.
+        local function showBalance(title, field, reason)
+            if host.loading.busy() then return end
+            local amount = require("scripts/hud_status").currency(character[field], true)
+            if amount == "" then notify(title, vi.missing); return end
+            notify(title, vi.balance:format(amount,reason))
+        end
+        resources:addEvent({Image_bg1 = controls.stamina,
+            Image_bg2 = function() showBalance(vi.silver, "copper", vi.exchange) end,
+            Image_bg3 = function() showBalance(vi.gold, "gold", vi.recharge) end})
+        resources:addTouchBeginSoundMap({Image_bg1 = 64, Image_bg2 = 64, Image_bg3 = 64})
 
         local back = CCLayer:create()
         back:registerScriptKeypadHandler(function(key)

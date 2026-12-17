@@ -13,24 +13,55 @@ local function experience(profile, hero)
     return earned / required * 100, earned, required
 end
 
+local function digits(value)
+    if type(value) == "string" then
+        if not value:match("^%d+$") or #value > 19 then return end
+        return value:match("^0*(%d+)$")
+    end
+    if type(value) == "number" and value >= 0 and value <= 9007199254740991 and value == math.floor(value) then
+        return string.format("%.0f", value)
+    end
+end
+
 local function numberSprites(panel, prefix, value, x, gap, y)
-    if value == nil then return end
+    local text = digits(value)
+    if not text then return end
+    local sprites = {}
     local asset = "gameImage/number/" .. prefix
     local cache = CCSpriteFrameCache:sharedSpriteFrameCache()
     cache:addSpriteFramesWithFile(asset .. ".plist")
-    for digit in tostring(math.floor(value)):gmatch("%d") do
+    for digit in text:gmatch("%d") do
         local sprite = assert(CCSprite:createWithSpriteFrameName(prefix .. digit .. ".png"))
         sprite:setAnchorPoint(ccp(0, 0))
         sprite:setPosition(ccp(x, y or 0))
         panel:addNode(sprite)
+        sprites[#sprites+1] = sprite
         x = x + sprite:getContentSize().width + gap
+    end
+    return sprites
+end
+
+local function bindDigits(panel, prefix, x, gap)
+    local shown, sprites
+    return function(value)
+        local text = digits(value)
+        if shown == text then return end
+        if sprites then
+            for _, sprite in ipairs(sprites) do sprite:removeFromParentAndCleanup(true) end
+        end
+        shown, sprites = text, numberSprites(panel, prefix, text, x, gap)
     end
 end
 
-local function currency(value)
-    if value >= 100000000 then return math.floor(value / 100000000) .. " Ức" end
-    if value >= 100000 then return math.floor(value / 10000) .. " Vạn" end
-    return tostring(value)
+local function currency(value, full)
+    -- MainMoneyInfoItem localizes Util.convertNumToShortStr. Strip the
+    -- low digits directly so decimal Int64 snapshots never round across a tier.
+    local text = digits(value)
+    if not text then return "" end
+    if full then return text end
+    if #text >= 9 then return text:sub(1, -9) .. " Ức" end
+    if #text >= 6 then return text:sub(1, -5) .. " Vạn" end
+    return text
 end
 
 local function animatedCoin(host, widget, name, delay)
@@ -48,6 +79,17 @@ local function animatedCoin(host, widget, name, delay)
     return model
 end
 
+-- A visual clock only. Balances always come back from the server.
+local function recovery(profile, now)
+    local interval, limit = profile.execution_interval, profile.execution_limit
+    if not profile.execution_revision or not interval or interval <= 0 or not limit or
+        not profile.execution_tick or not profile.execution_server_time or not profile.execution_observed_at or
+        profile.execution >= limit then return end
+    local elapsed = profile.execution_server_time - profile.execution_tick +
+        math.max(0, now - profile.execution_observed_at)
+    return math.max(0, interval * (limit - profile.execution) - elapsed), elapsed >= interval
+end
+
 local function staminaText(profile)
     local limit = profile.execution_limit
     return limit and (profile.execution .. "/" .. limit) or tostring(profile.execution)
@@ -59,11 +101,13 @@ local function bind(host, head, resources, profile, hero, config)
     for _, label in ipairs({"Label_name", "Label_level", "Label_exp_number"}) do
         stroke(head:getUIByName(label), outline)
     end
-    -- Local accounts have no entitlement or computed combat power yet.
-    numberSprites(head:getUIByName("Panel_vip"), "VIP", profile.vip or 0, 2, -3)
-    numberSprites(head:getUIByName("Panel_battle"), "battle", profile.fc, 1, 0)
+    local vip = bindDigits(head:getUIByName("Panel_vip"), "VIP", 2, -3)
+    local battle = bindDigits(head:getUIByName("Panel_battle"), "battle", 1, 0)
 
     local function refresh()
+        vip(profile.vip or 0)
+        -- Only a server team total belongs here. Per-hero components are incomplete.
+        battle(profile.fc)
         local percent = experience(profile, hero)
         head:getUIByName("Label_level"):setText("Lv" .. profile.level)
         head:getUIByName("Label_exp_number"):setText(math.floor(percent) .. "%")
@@ -76,7 +120,7 @@ local function bind(host, head, resources, profile, hero, config)
                 if tonumber(pair[1]) >= profile.level then break end
             end
         end
-        profile.execution_limit = limit
+        if not profile.execution_revision then profile.execution_limit = limit end
         head:getUIByName("Label_name"):setText(profile.uname)
         resources:getUIByName("Label_ti"):setText(staminaText(profile))
         resources:getUIByName("Label_silver"):setText(currency(profile.copper))
@@ -104,4 +148,4 @@ local function bind(host, head, resources, profile, hero, config)
     return refresh, setEffectsHidden
 end
 
-return {bind = bind, experience = experience, numberSprites = numberSprites, staminaText = staminaText}
+return {bind = bind, experience = experience, numberSprites = numberSprites, staminaText = staminaText, currency = currency, recovery = recovery}

@@ -1,3 +1,4 @@
+local vi=require("scripts/vi_VN").wallet
 local data = require("scripts/client_data")
 local hud = require("scripts/hud_status")
 local frames = require("scripts/profile_frames")
@@ -51,19 +52,19 @@ local function bind(host, layer, layout, profile, options)
     local serverId, config = options.serverId, options.config
     local notify, refresh = options.notify, options.refresh
     local defaults = CCUserDefault:sharedUserDefault()
-    local frame, active, child, stats, nameLabel, refreshPortrait
-    local interval = tonumber(config.stamia_recovertime)
-    local limit = profile.execution_limit
+    local frame, active, child, stats, nameLabel, refreshPortrait, quicken
     profile.rename_count = profile.rename_count or 0
     profile.head_frame = profile.head_frame or 0
 
     local function close()
         if child then
+            if child.onClose then child.onClose() end
             child.root:removeFromParentAndCleanup(true)
             child = nil
             return true
         end
         if frame then
+            if quicken then quicken.releaseButton() end
             frame.root:removeFromParentAndCleanup(true)
             frame, active, stats, nameLabel, refreshPortrait = nil, nil, nil, nil, nil
             return true
@@ -100,6 +101,7 @@ local function bind(host, layer, layout, profile, options)
 
     local function tick()
         local now = os.time()
+        local interval,limit = tonumber(config.stamia_recovertime),profile.execution_limit
         local last = profile.execution_tick or 0
         local canRecover = limit and interval and interval > 0 and profile.execution < limit
         if not host.serverProfile and canRecover and (last == 0 or last > now or now - last >= interval) then
@@ -117,22 +119,23 @@ local function bind(host, layer, layout, profile, options)
         end
         if not stats then return end
         local full = limit and profile.execution >= limit
-        local ticking = canRecover and not full and (profile.execution_tick or 0) > 0
+        local remaining = hud.recovery(profile, now)
+        if not host.serverProfile and canRecover and last > 0 then
+            remaining = math.max(0, interval * (limit - profile.execution) - (now - profile.execution_tick))
+        end
+        local ticking = remaining ~= nil
         stats.power:setText(hud.staminaText(profile))
         stats.full:setVisible(full == true)
         stats.timer:setVisible(ticking)
         stats.description:setVisible(ticking)
-        if ticking then
-            local remaining = interval * (limit - profile.execution) - (now - profile.execution_tick)
-            stats.timer:setText(duration(math.max(0, remaining)))
-        end
+        if ticking then stats.timer:setText(duration(remaining)) end
     end
 
     local function stamina()
         local panel = subpanel("UI_Shop_Buy")
         panel:getUIByName("Label_title"):setText("Mua thể lực")
-        text(panel, "Label_name", "Thể Lực Đan")
-        text(panel, "Label_todayNum", "Kho Offline chưa mở bán vật phẩm này.")
+        text(panel, "Label_name", vi.pill)
+        text(panel, "Label_todayNum", vi.shop)
         hide(panel, {"Image_icon", "Image_gold", "Label_own", "Label_ownNum", "Label_cost", "Label_costNum",
             "Label_num", "Image_numBg", "Button_confirm", "Button_add", "Button_add10",
             "Button_reduce", "Button_reduce10", "Button_min", "Button_max"})
@@ -214,6 +217,7 @@ local function bind(host, layer, layout, profile, options)
     end
 
     local function changeTab(name)
+        if quicken then quicken.releaseButton() end
         if active then active.root:removeFromParentAndCleanup(true) end
         stats, nameLabel, refreshPortrait = nil, nil, nil
         active = layout(name)
@@ -307,7 +311,6 @@ local function bind(host, layer, layout, profile, options)
         hide(panel, {"Button_user_center", "Button_user_tieba", "Button_cancel",
             "Button_yonghuxieyi", "Button_yinsixieyi", "Label_push", "Label_ui_effect"})
         for _, button in ipairs({
-            {"Button_quicken", "Trợ thủ tăng tốc", 24},
             {"Button_quanxian", "Thiết lập quyền hạn", 23},
             {"Button_GM", "Liên hệ CSKH", 26},
             {"Button_real", "Xác nhận tên thật", 25},
@@ -316,15 +319,20 @@ local function bind(host, layer, layout, profile, options)
             styleButton(widget, button[3], button[2])
             disableButton(widget)
         end
+        local speed=panel:getUIByName("Button_quicken")
+        styleButton(speed,24,"Trợ thủ tăng tốc")
+        speed:setVisible(false)
+        local openSpeed=quicken and quicken.bindButton(speed)
         styleButton(panel:getUIByName("Button_display"), 26, "Hiển thị")
         styleButton(panel:getUIByName("Button_notice"), 26)
         styleButton(panel:getUIByName("Button_clean"), 26, "Kiểm tra")
         styleButton(panel:getUIByName("Button_out"), 26)
         panel:addEvent({
-            Button_out = host.restart,
+            Button_out = quicken and quicken.logout or host.restart,
+            Button_quicken = openSpeed,
             Button_clean = host.checkAssets,
             Button_display = displaySettings,
-            Button_notice = function() notify("Thông báo", "Đang chơi trên máy chủ Offline. Hồ sơ lưu trên thiết bị.") end,
+            Button_notice = function() notify("Thông báo", "Hồ sơ và số dư được lưu trên máy chủ thử nghiệm.") end,
         })
     end
 
@@ -367,7 +375,15 @@ local function bind(host, layer, layout, profile, options)
         host.log("Original character information opened")
     end
 
-    return {show = show, stamina = stamina, close = close, tick = tick}
+    local ok,bound=pcall(function()
+        return require("scripts/quicken_controls")(host,layer,profile,options,subpanel,
+            function() return child~=nil end,close)
+    end)
+    if ok then quicken=bound else host.log("QuickWindow: "..tostring(bound)) end
+    return {show = show, stamina = stamina, close = close, tick = function()
+        if quicken then quicken.tick() end
+        tick()
+    end}
 end
 
 return bind

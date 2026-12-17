@@ -159,6 +159,7 @@ local function startSound(scene)
 end
 
 local function openLogin()
+    CCDirector:sharedDirector():getScheduler():setTimeScale(1)
     local revision = TRAN_KY_DEV_ROOT and TRAN_KY_DEV_ROOT:match("/rev%-(%x+)$")
     log(revision and ("Starting Lua with DEV " .. revision:sub(1, 8)) or "Lua login entry reached")
     local fileUtils = CCFileUtils:sharedFileUtils()

@@ -38,7 +38,7 @@ LAYOUTS = (
     "UI_login_connectHintPanel",
     "UI_story_special", "UI_createUser", "UI_main_head", "UI_main_resource", "UI_main_bottom",
     "UI_main_name","UI_main_name2", "UI_main_flex", "UI_main_more",
-    "UI_head_bg", "UI_head_formation", "UI_head_settings", "UI_head_setButton",
+    "UI_head_bg", "UI_head_formation", "UI_head_settings", "UI_head_setButton", "UI_head_quicken", "UI_emptyBag_Cell",
     "UI_head_changeName", "UI_head_avatarBox", "UI_head_avatarBox_item", "UI_Shop_Buy",
     "UI_head_display_setting", "UI_head_display_setting_setButton",
     "UI_heroFormation_main", "UI_heroFormation_mainItem", "UI_heroFormation_choose", "UI_heroFormation_chooseItem",
@@ -97,6 +97,8 @@ RUNTIME_RESOURCES = {
     "jsonUI/publicSource/big/big_bg_main2.pvr.ccz",
     "jsonUI/uiSourcePkg/heroFormation.png",
     "gameImage/number/VIP.pvr.ccz",
+    "gameImage/number/quicken.pvr.ccz",
+    "gameImage/number/quicken_window.pvr.ccz",
     "gameImage/number/bigvip.pvr.ccz",
     "jsonUI/publicSource/big/public_big_dengjilibao.pvr.ccz",
     "gameImage/number/battle.pvr.ccz",
@@ -259,6 +261,11 @@ CONTROLLERS = (
     "game.modules.activity.actGrowUp.ActivityGrowUpCell",
     "game.modules.activity.actGrowUp.ActivityGrowUpProxy",
     "ui.PriceIcon",
+    "game.struct.fashionIcon.FashionIcon",
+    "game.modules.quicken.QuickenPanel",
+    "game.modules.quicken.QuickWindow",
+    "game.modules.userInfo.item.UserSetItem",
+    "ui.BaseNumberImage",
     "game.modules.bag.BagConst.BagConsts",
     "game.modules.bag.BaseBagPanel",
     "game.modules.uiModule.spendGold.SpendGoldPanel",
@@ -307,6 +314,7 @@ CONTROLLERS = (
     "game.modules.bag.bagItem.BagItemFragmentCell",
     "game.modules.bag.bagItem.BagItemQualityCell",
     "game.modules.bag.components.bagEmpty.BagEmptyPanel",
+    "game.modules.bag.components.bagEmpty.BagEmptyCell",
     "game.modules.bag.bagSoul.BagSoulPanel",
     "game.modules.bag.bagSoul.BagSoulCell",
     "game.modules.bag.bagSoul.BagSoulFragmentCell",
@@ -347,6 +355,7 @@ def stage_controllers(archive):
 
 
 def asset_files(layouts, hud_paths, layout_frames):
+    yield "scripts/vi_VN.lua", REBUILD / "Config/Localization/vi_VN.lua"
     for script in LUA.glob("*.lua"):
         yield f"scripts/{script.name}", script
     for name in ORIGINAL_SCRIPTS:
@@ -460,6 +469,12 @@ def asset_files(layouts, hud_paths, layout_frames):
         "spineRes/effect/xuanjiangchangjing.atlas",
         "spineRes/effect/xuanjiangchangjing.pvr.ccz",
         "jsonUI/publicSource/bg/public_bg_inputBg.png",
+        "jsonUI/publicSource/word/public_word_yiyongyou.png",
+        "jsonUI/publicSource/bg/public_bg_quickenwindow_bg.png",
+        "gameImage/icon/item/quicken_window_off.png",
+        "jsonUI/uiSource/main/main_plus2.png",
+        "gameImage/number/quicken.plist",
+        "gameImage/number/quicken_window.plist",
         "gameImage/number/VIP.plist",
         "gameImage/number/battle.plist",
     ))

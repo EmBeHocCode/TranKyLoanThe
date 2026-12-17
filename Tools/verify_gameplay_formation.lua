@@ -10,6 +10,7 @@ local function widget()
     function node:setSelectedState(value) self.selected=value end
     function node:getSelectedState() return self.selected end
     function node:setTitleText(value) self.text = value end
+    function node:setTitleOffsetPosition(point) self.titleOffset=point end
     function node:getTitleText() return self.text end
     function node:getPosition() return self:getPositionX(), self:getPositionY() end
     function node:setVisible(value) self.visible = value end
@@ -199,7 +200,12 @@ do
     end
     local profile={level=1,townHeroes={}}
     local original={
-        plus=function(item) item.plusIcon=true end,unLock=function(item) item.lockIcon=nil end,
+        plus=function(item)
+            if item.plusIcon then return end
+            item.plusIcon=widget()
+            item.artwork=widget()
+            function item.plusIcon:getVirtualRenderer() return item.artwork end
+        end,unLock=function(item) item.lockIcon=nil end,
         removePlusIcon=function(item) item.plusIcon=nil end,
         lock=function(item) item.lockIcon=true; item.openlabel=widget() end}
     local slot={item={fazhen=widget(),openLevel=2},visual=widget()}
@@ -676,6 +682,90 @@ failure = "route_unavailable"
 openItems()
 assert(unsupported == 4 and opened.UI_Bag_ItemPanel == bag)
 
+-- Empty bag sources use the original reversed order, icon size and callbacks.
+do
+    local oldRow,oldBag,oldFailure,oldImage,oldSound=data.row,payload.itemBag,failure,ImageView,host.playEffect
+    local oldBegan,oldEnded=TOUCH_EVENT_BEGAN,TOUCH_EVENT_ENDED
+    TOUCH_EVENT_BEGAN,TOUCH_EVENT_ENDED=0,2
+    local allow,visible,jumped=true,true,{}
+    failure=nil
+    ImageView=Layout
+    host.playEffect=function(id) assert(id==2) end
+    payload.itemBag={items={}}
+    data.row=function(db,_,id)
+        if db=="bag" then assert(id==4); return {des="Empty",link="91,92,93"} end
+        if db=="link_config" then
+            if id==91 then return {name="Map",icon="map/one",link_type="3",link_id="1",function_node="4"} end
+            if id==92 then return {name="Shop",icon="shop/two",link_type="2",link_id="7"} end
+            if id==93 then return {name="Team",icon="hero/three",link_type="3",link_id="44"} end
+        end
+        if db=="shop" then assert(id==7); return {function_node_id="6"} end
+        error("unexpected row")
+    end
+    local function gate(id)
+        if id==6 then return false,30 end
+        if id==4 or id==8 then return allow,12 end
+        error("wrong gate")
+    end
+    local function entries(group)
+        return visible and group==1 and {{"x",0,"fuben",0},{"y",0,"zhenrong",8}} or {}
+    end
+    local show=require("scripts/item_bag")(host,layout,layout,function() end,notify,error,
+        {bag_quality_type="All|0"},nil,function(p) return p==opened.UI_Bag_ItemPanel end,nil,{},
+        function(route) jumped[#jumped+1]=route; return true end,gate,entries)
+    show()
+    local rows=opened.UI_emptyBag_Bg:getUIByName("Panel_go").children
+    assert(#rows==3 and rows[1].widgets.Label_label.text=="Team>>" and rows[3].widgets.Label_label.text=="Map>>")
+    assert(rows[2].children[1].portrait=="gameImage/icon/shop/two.png" and rows[2].children[1].size.width==80)
+    assert(rows[1].y==0 and rows[2].y==140 and rows[3].y==280)
+    rows[3].click(rows[3],0); assert(rows[3].widgets.Image_goBg.sx==1.1)
+    rows[3].click(rows[3],2); assert(jumped[1]=="fuben" and rows[3].widgets.Image_goBg.sx==1)
+    rows[1].click(rows[1],2); assert(jumped[2]=="zhenrong")
+    rows[2].click(rows[2],2); assert(notices[#notices]:find("30",1,true))
+    allow=false; rows[3].click(rows[3],2); assert(notices[#notices]:find("12",1,true))
+    allow=nil; rows[1].click(rows[1],2); assert(notices[#notices]:find("xác minh",1,true))
+    allow,visible=true,false; rows[1].click(rows[1],2)
+    visible=true; show(); rows[3].click(rows[3],2)
+    assert(#jumped==2)
+    data.row,payload.itemBag,failure,ImageView,host.playEffect=oldRow,oldBag,oldFailure,oldImage,oldSound
+    TOUCH_EVENT_BEGAN,TOUCH_EVENT_ENDED=oldBegan,oldEnded
+end
+
+-- Original tab/filter text is assigned after UILang. Exercise both the list
+-- and the active caption without translating IDs or changing the item subset.
+do
+    local nativeLang,previousFailure=lang,failure
+    local words={hero_btn_1="Tất cả",bag_button_item="Đạo Cụ",bag_button_fragment="Mảnh",
+        ui_2131="Hoạt động",orange="Cam",red="Đỏ",golden="Kim",darkGold="Ám Kim",purpleGold="Tử Kim",
+        colorGold="Thái Kim",trayGold="Bàn Kim",gildGold="Lưu Kim",ironGold="Huyền Kim"}
+    lang=function(key) return words[key] or nativeLang(key) end
+    failure=nil
+    local config={bag_quality_type="全部|0,≤橙|5|4|3|2|1,红|6,金|7,暗金|8,紫金|9,彩金|10,槃金|11,鎏金|12,玄金|13"}
+    local filters={}
+    local function wrap(name)
+        local view=layout(name)
+        if name=="UI_Bag_ItemPanel_quality" then filters[#filters+1]=view end
+        return view
+    end
+    require("scripts/item_bag")(host,layout,wrap,function() end,notify,error,config)()
+    local panel=opened.UI_Bag_ItemPanel
+    for i,title in ipairs({"Đạo Cụ","Rương","Bồi dưỡng","Hoạt động","Hạn giờ","Mảnh"}) do
+        assert(panel:getUIByName("Button_item"..i).text==title)
+    end
+    local header=panel:getUIByName("Label_quality")
+    assert(header.text=="Tất cả" and #filters==10)
+    for i,title in ipairs({"Tất cả","≤ Cam","Đỏ","Kim","Ám Kim","Tử Kim","Thái Kim","Bàn Kim","Lưu Kim","Huyền Kim"}) do
+        local label=filters[i]:getUIByName("Label_quality")
+        assert(label.text==title)
+        filters[i].events.Panel_touch()
+        assert(header.text==title and header.color[1]==label.color[1] and header.color[2]==label.color[2]
+            and header.color[3]==label.color[3] and filters[i]:getUIByName("Image_xuanzhong").visible)
+        assert(#panel:getUIByName("ListView_show").children==(i<=2 and 1 or 0))
+    end
+    assert(header.fontSize==13 and filters[10]:getUIByName("Label_quality").fontSize==16)
+    lang,failure=nativeLang,previousFailure
+end
+
 do
     failure=nil
     local initial=payload.itemBag
@@ -971,6 +1061,155 @@ do
     payload.itemBag=initial
 end
 
+-- Synthetic widgets and server responses. No ownership exists outside this test.
+do
+    local oldRow,oldView,oldTouch,oldFiles=data.row,ImageView,TOUCH_EVENT_ENDED,CCFileUtils
+    local visuals=require("scripts/hero_visuals")
+    local saved=visuals.wardrobeRevision
+    local profile={revision=77,utid=14,defaultAppearance={templateId=14,initialQuality=6,sex=2,
+        fashionId=6,revision=string.rep("a",64)},wardrobe={revision=string.rep("e",64),serverTime=50,
+        visualId=8,attributeId=6,strengthLimit=4,owned={{fashionId=8,level=1,visual=true,attribute=false}}}}
+    visuals.wardrobeRevision=profile.wardrobe.revision
+    ImageView,TOUCH_EVENT_ENDED=Layout,2
+    local absent
+    CCFileUtils={sharedFileUtils=function() return {fullPathForFilename=function(_,path)
+        return path==absent and path or "/"..path
+    end} end}
+    local options,fixed="26|8|1,26|9|1",nil
+    data.row=function(db,kind,id)
+        if db=="current_config" then return {male_hero_protagonist="1,13",female_hero_protagonist="2,14",
+            default_fashion_map="2|1,6|6",bag_inputLimit="5"} end
+        if db=="hero" then return {init_quality="6",sex=id==14 and "2" or "1"} end
+        if db=="fashion" then return {id=id,model="nanzhu,nvzhu",head_pic="hero/man,hero/woman",
+            icon="fashion/m"..id..",fashion/f"..id,quality="13",name="F"..id} end
+        if id==20001 then return {name="Box",quality="3",bag_type="2|1",choose=options,reward=fixed} end
+        return oldRow(db,kind,id)
+    end
+    local entry={templateId=20001,quantity="3",table="item_direct",useMax=3,batch=true,
+        choices={{type=26,templateId=8,amount=1},{type=26,templateId=9,amount=1}}}
+    local snapshot={revision="77",level=3,useRevision=string.rep("a",64),items={entry}}
+    local cells,sent,notices={}, {}, {}
+    local function wrap(name)
+        local view=layout(name)
+        if name=="UI_Bag_ItemChooseCell" then cells[#cells+1]=view end
+        return view
+    end
+    local response,reload="ok",false
+    local host={bridge=function() return snapshot end,playEffect=function() end,
+        loading={switch=function(cb) cb() end},request=function(method,args,_,done)
+            if method=="beginBagRead" then return done("ok") end
+            assert(method==(fixed and "beginUseDirect" or "beginUseChoice"))
+            sent[#sent+1]=args
+            done(response)
+        end}
+    local function sync()
+        if not reload then return false end
+        profile.revision=profile.revision+1
+        local owned=profile.wardrobe.owned
+        owned[#owned+1]={fashionId=fixed and 10 or 9,level=1,visual=false,attribute=false}
+        snapshot.revision=tostring(profile.revision)
+        entry.useMax=entry.useMax-1
+        entry.quantity,entry.batch=tostring(entry.useMax),entry.useMax>1
+        return true
+    end
+    local show=require("scripts/item_bag")(host,layout,wrap,function() end,
+        function(_,s) notices[#notices+1]=s end,error,{bag_quality_type="All|0,Blue|3"},nil,
+        function(p) return p==opened.UI_Bag_ItemPanel end,sync,profile)
+    local function use()
+        cells={}
+        show()
+        local b=opened.UI_Bag_ItemPanel:getUIByName("Button_item2")
+        b.click(b,2)
+        opened.UI_Bag_ItemPanel_quality.events.Panel_touch()
+        opened.UI_Bag_ItemPanel.events.Image_selection_bg()
+        opened.UI_Bag_ItemCell.events.Button_use()
+    end
+    local function open()
+        use()
+        assert(#cells==2,notices[#notices])
+        return opened.UI_Bag_ItemChoose
+    end
+    local function choose(i)
+        local b=cells[i]:getUIByName("Image_chooseBg")
+        if b.touch then b.click(b,2) end
+        opened.UI_Bag_ItemChoose.events.Button_confirm()
+    end
+    local panel=open()
+    local badge=cells[1].root.children
+    assert(badge[1].children[1].portrait=="gameImage/frame/frame_13.png")
+    assert(badge[1].children[2].portrait=="gameImage/icon/fashion/f8.png" and badge[1].size.width==100)
+    assert(badge[2].visible and not cells[2].root.children[2].visible)
+    assert(cells[2]:getUIByName("Label_item").text=="F9")
+    panel.events.Button_add50()
+    assert(panel:getUIByName("Label_num").text=="1")
+    choose(1)
+    assert(#sent==0 and not panel.root.removed)
+    response="fashion_already_owned"
+    choose(2)
+    assert(#sent==1 and sent[1][1]==20001 and sent[1][2]==1 and sent[1][3]==1 and sent[1][4]=="77")
+    assert(not profile.wardrobe.owned[2] and not panel.root.removed)
+    response="ok"
+    panel.events.Button_confirm()
+    assert(panel.root.removed and #sent==2 and not profile.wardrobe.owned[2])
+    options="26|9|1,26|8|1"
+    open(); choose(1)
+    options="26|8|1,26|9|1"
+    profile.revision=78
+    open(); choose(2)
+    profile.revision=77
+    absent="gameImage/icon/fashion/f9.png"
+    open(); choose(2)
+    absent="gameImage/frame/frame_13.png"
+    open(); choose(2)
+    absent=nil
+    profile.wardrobe.visualId=9
+    open(); choose(2)
+    assert(#sent==2)
+    profile.wardrobe.visualId=8
+    profile.utid,profile.defaultAppearance.templateId,profile.defaultAppearance.sex=13,13,1
+    reload=true
+    panel=open()
+    assert(cells[2].root.children[1].children[2].portrait=="gameImage/icon/fashion/m9.png")
+    choose(2)
+    assert(#sent==3 and panel.root.removed and profile.revision==78)
+    local after=opened.UI_Bag_ItemPanel
+    assert(after:getUIByName("Button_oneClick_enable").visible and not after:getUIByName("Button_item2").touch)
+    assert(after:getUIByName("Label_quality").text=="Blue" and not after:getUIByName("Image_quality_bg").visible)
+    assert(#after:getUIByName("ListView_show").children==1)
+    local models=require("scripts/hero_models")
+    local look=models.defaultFashion(data.row("hero","hero",13),13,profile)
+    local rights=models.wardrobe(profile,look)
+    assert(rights.levels[9]==1 and not rights.expiry[9] and rights.visual==8 and rights.attr==6)
+    open(); choose(2)
+    assert(cells[2].root.children[2].visible and #sent==3)
+    options,entry.choices,fixed=nil,nil,"26|10|1"
+    use()
+    local direct=opened.UI_Bag_ItemUsePanel
+    direct.events.Button_add50()
+    assert(direct:getUIByName("Label_num").text=="1")
+    direct.events.Button_use()
+    assert(#sent==4 and sent[4][2]==1 and sent[4][3]=="78" and direct.root.removed)
+    assert(profile.wardrobe.owned[3].fashionId==10 and profile.revision==79)
+    use()
+    assert(#sent==4 and notices[#notices]:find("Đã sở hữu",1,true))
+    visuals.wardrobeRevision=saved
+    data.row,ImageView,TOUCH_EVENT_ENDED,CCFileUtils=oldRow,oldView,oldTouch,oldFiles
+end
+
+-- MainMoneyInfoItem uses the original short-number converter for both balances.
+do
+    local currency=require("scripts/hud_status").currency
+    local util=require("scripts/controller")(nil,{IS_SERVER=true,g={config={}}})("Util")
+    for _,amount in ipairs({0,9999,10000,99999,100000,109999,110000,99999999,100000000,199999999,200000000}) do
+        local expected=util.convertNumToShortStr(amount):gsub("亿"," Ức"):gsub("万"," Vạn")
+        assert(currency(amount)==expected and currency(tostring(amount))==expected)
+        assert(currency(amount,true)==tostring(amount))
+    end
+    assert(currency("9999999999999999")=="99999999 Ức")
+    assert(currency("9999999999999999",true)=="9999999999999999")
+    assert(currency(nil)=="" and currency(empty)=="" and currency(-1)=="" and currency("1e9")=="")
+end
+
 -- Mount the gameplay lobby with the same config shape and synthetic rows.
 failure = nil
 CCUserDefault = {sharedUserDefault = function() return {} end}
@@ -1146,6 +1385,20 @@ do
     refresh()
     assert(head.widgets.Label_level.text=="Lv2" and head.widgets.Label_exp_number.text=="30%")
     assert(head.widgets.ProgressBar_exp.percent==30 and resources.widgets.Label_ti.text=="95/120")
+    local recovery=require("scripts/hud_status").recovery
+    assert(recovery(p,10)==nil)
+    p.execution_revision,p.execution_interval,p.execution_limit="pinned",360,150
+    p.execution_observed_at,p.execution_tick,p.execution_server_time=90,4000,4300
+    refresh()
+    assert(resources.widgets.Label_ti.text=="95/150")
+    for frame=1,100 do
+        local left,due=recovery(p,149)
+        assert(left==55*360-359 and not due)
+    end
+    local left,due=recovery(p,150)
+    assert(left==54*360 and due and p.execution==95)
+    p.execution=151
+    assert(recovery(p,151)==nil)
     p.exp=19
     refresh()
     assert(head.widgets.Label_exp_number.text=="90%" and #head.widgets.Panel_vip.children==1)
@@ -3318,4 +3571,198 @@ do
     view=open();view.events.Button_strength();view.release()
     assert(view.widgets.Label_max.visible and not view.widgets.Image_itemBg.visible and sends==1 and blocked==3)
     data.row,models.standing,models.releaseStanding,CCFileUtils,manifest.strengthRevision=original,oldStanding,oldRelease,oldFile,oldHash
+end
+
+-- HUD digits belong to a single profile snapshot. Never reuse a removed total,
+-- infer it from incomplete hero components or accumulate sprites on refresh.
+do
+    local oldDefaults,oldCache,oldSprite,oldRow=CCUserDefault,CCSpriteFrameCache,CCSprite,data.row
+    CCUserDefault={sharedUserDefault=function() return {getBoolForKey=function() return false end} end}
+    CCSpriteFrameCache={sharedSpriteFrameCache=function() return {addSpriteFramesWithFile=function(_,path)
+        assert(path=="gameImage/number/battle.plist" or path=="gameImage/number/VIP.plist")
+    end} end}
+    CCSprite={createWithSpriteFrameName=function(_,frame)
+        local node=widget()
+        node.frame=frame
+        return node
+    end}
+    data.row=function(db)
+        assert(db=="level_up_exp")
+        return {exp_0="0",exp_1="10"}
+    end
+    local head,resources=layout("UI_main_head"),layout("UI_main_resource")
+    local p={uname="Fixture",level=1,exp=0,execution=100,gold=5,copper=0,hudComponentRaw=55555}
+    local refresh=require("scripts/hud_status").bind({armature=function() error("no render") end,log=function() end},
+        head,resources,p,{exp_id="1"},{})
+    local battle,vip=head.widgets.Panel_battle.children,head.widgets.Panel_vip.children
+    assert(#battle==0 and #vip==1)
+    p.fc,p.vip=123,7
+    refresh()
+    assert(#battle==3 and battle[3].frame=="battle3.png" and vip[1].removed and vip[2].frame=="VIP7.png")
+    p.fc="123"
+    refresh()
+    assert(#battle==3 and not battle[1].removed and #vip==2)
+    p.fc="0"
+    refresh()
+    assert(#battle==4 and battle[1].removed and battle[2].removed and battle[3].removed and battle[4].frame=="battle0.png")
+    p.fc=nil
+    refresh()
+    assert(battle[4].removed)
+    for _,invalid in ipairs({-1,1.25,"1e9",false,empty,0/0,math.huge}) do
+        p.fc=invalid
+        refresh()
+        assert(#battle==4)
+    end
+    data.row,CCUserDefault,CCSpriteFrameCache,CCSprite=oldRow,oldDefaults,oldCache,oldSprite
+end
+
+-- Formation snapshots must not combine old combat components or positions
+-- with a new board, even when the hero IDs are still valid.
+do
+    for _,key in ipairs({"Button_change","Button_takeOff"}) do
+        local button=opened.UI_heroDetail_main:getUIByName(key)
+        assert(button.titleOffset.x==15 and button.titleOffset.y==0 and button.touch==button.visible)
+    end
+    local previousBoard,previousRoster=payload.formationBoard,payload.roster
+    local hero={id="1",templateId=1,isMain=true,level=1,slot=1,attributes={ownerRevision="41"}}
+    payload.formationBoard,payload.roster=slots(false,"1"),{heroes={hero}}
+    local count,previous=#notices,opened.UI_heroFormation_main
+    controls.open()
+    assert(#notices==count+1 and opened.UI_heroFormation_main==previous)
+    hero.attributes.ownerRevision,hero.slot="42",2
+    controls.open()
+    assert(#notices==count+2 and opened.UI_heroFormation_main==previous)
+    payload.formationBoard,payload.roster=previousBoard,previousRoster
+end
+
+-- QuickenPanel and the draggable QuickWindow share one scoped speed preference.
+-- Synthetic role and clock, with 1.4.4199 current_config from the Dev reader.
+do
+    local old={}; local keys={"CCUserDefault","CCDirector","CCLayer","CCLayerColor","CCSprite","CCSpriteBatchNode",
+        "CCSpriteFrameCache","TouchGroup","CCSequence","CCDelayTime","CCCallFunc","ccc4","CCMoveTo","CCArray"}
+    for _,key in ipairs(keys) do old[key]=_G[key] end
+    local clock=os.time
+    local prefs={}
+    function prefs:getStringForKey(key) return self[key] or "" end
+    function prefs:setStringForKey(key,v) self[key]=v end
+    function prefs:getBoolForKey(key) return self[key]==true end
+    function prefs:setBoolForKey(key,v) self[key]=v end
+    function prefs:flush() end
+    CCUserDefault={sharedUserDefault=function() return prefs end}
+    local scale,scene=1,widget()
+    local scheduler={setTimeScale=function(_,value) scale=value end,getTimeScale=function() return scale end}
+    local function size() return CCSizeMake(1136,640) end
+    local director={getScheduler=function() return scheduler end,getWinSize=size,
+        getRunningScene=function() return scene end,getOpenGLView=function() return {getDesignResolutionSize=size} end}
+    CCDirector={sharedDirector=function() return director end}
+    ccc4=function(...) return {...} end
+    local touch
+    CCLayerColor={create=function()
+        local node=widget()
+        function node:registerScriptTouchHandler(fn,_,priority) assert(priority==-112); touch=fn end
+        function node:setTouchMode() end
+        function node:setTouchPriority() end
+        return node
+    end}
+    CCLayer={create=function()
+        local node=widget()
+        function node:addChild(child) child.parent=self; table.insert(self.children,child) end
+        function node:convertToNodeSpace(pt) return pt end
+        return node
+    end}
+    CCSprite={create=function(_,path)
+        local node=widget()
+        node.path=path
+        function node:boundingBox() return {containsPoint=function(_,pt) return pt.x==468 end} end
+        return node
+    end,createWithSpriteFrameName=function(_,path)
+        local node=widget()
+        node.frame=path
+        return node
+    end}
+    CCSpriteBatchNode=Layout
+    CCSpriteFrameCache={sharedSpriteFrameCache=function() return {addSpriteFramesWithFile=function(_,path)
+        assert(path=="gameImage/number/quicken.plist" or path=="gameImage/number/quicken_window.plist")
+    end} end}
+    local root=widget()
+    root.parent=scene
+    local child,restarted,busy=nil,false,false
+    local function close() child.onClose(); child=nil end
+    local function open(name) child=layout(name); return child end
+    local role={uid="42",level=9}
+    local config={quicken_begin_level="10",quicken_multiple_max="5",quicken_gear_num="10"}
+    local function mount()
+        return require("scripts/quicken_controls")({loading={busy=function() return busy end},
+            restart=function() restarted=true end,log=error},root,role,{config=config,serverId=1,notify=error},
+            open,function() return child~=nil end,close)
+    end
+    local speed=assert(mount())
+    local icon=scene.children[1].children[1]
+    local button=widget()
+    local click=speed.bindButton(button)
+    click()
+    assert(not child and not button.visible and not icon.visible and scale==1)
+    role.level=10; speed.tick()
+    assert(button.visible and icon.visible and icon.position.x==468 and icon.position.y==640)
+    assert(not touch("began",100,640) and touch("began",468,630))
+    touch("ended",468,630)
+    local panel=assert(child)
+    click(); assert(child==panel)
+    local digits=panel:getUIByName("Panel_times").children[1]
+    assert(digits._text=="x1" and digits._container.children[1].frame=="quickenMul.png")
+    local events=panel.events
+    assert(panel:getUIByName("Button_start").visible and not panel:getUIByName("Button_stop").visible)
+    events.Button_start()
+    assert(scale==1.4 and not panel:getUIByName("Button_start").visible and panel:getUIByName("Button_stop").visible)
+    assert(not icon.children[1].visible and icon.children[2].visible)
+    for n=2,10 do
+        events.Button_add()
+        assert(math.abs(scale-(1+n*0.4))<1e-9 and digits._text=="x"..n)
+    end
+    events.Button_add_max(); events.Button_add(); assert(scale==5 and digits._text=="x10")
+    events.Button_reduce(); assert(scale==4.6 and icon.children[2]._text=="9")
+    events.Button_reduce_min(); events.Button_reduce(); assert(scale==1.4)
+    events.Image_choose(); assert(not icon.visible and panel:getUIByName("Image_gou").visible)
+    close(); assert(not icon.visible)
+    speed.logout(); assert(restarted and scale==1)
+    speed=mount(); assert(scale==1.4)
+    busy=true; click=speed.bindButton(button); click(); assert(not child)
+    busy=false; click()
+    assert(child:getUIByName("Image_gou").visible)
+    child.events.Image_choose()
+    child.events.Button_stop()
+    assert(scale==1 and child:getUIByName("Button_start").visible)
+    child.events.Button_start()
+    role.level=9; speed.tick()
+    assert(scale==1 and not child and not button.visible)
+    role.level=10; speed.tick(); assert(scale==1.4)
+    role.uid="43"; speed=mount(); assert(scale==1)
+    config.quicken_gear_num="0"; assert(not mount() and scale==1)
+    -- Polling an HTTP result must not expire after 15/scale real seconds.
+    local queue,now={},100
+    os.time=function() return math.floor(now) end
+    TouchGroup={create=function()
+        local node=widget()
+        function node:setTouchPriority() end
+        function node:addWidget(w) self:addChild(w) end
+        function node:runAction(a) table.insert(queue,a) end
+        return node
+    end}
+    CCSequence={createWithTwoActions=function(_,delay,fn) return {delay,fn} end}
+    CCDelayTime={create=function(_,t) return t end}
+    CCCallFunc={create=function(_,fn) return fn end}
+    scale=3
+    local loading=require("scripts/loading")(error,error)
+    local failed=false
+    loading.data(function() return "pending" end,error,function() failed=true end)
+    assert(math.abs(table.remove(queue,1)[1]-2.1)<0.0001)
+    for i=1,400 do
+        local action=table.remove(queue,1)
+        now=now+action[1]/scale
+        action[2]()
+        if failed then break end
+    end
+    assert(failed and now>=115 and now<115.1 and not loading.busy())
+    os.time=clock
+    for _,key in ipairs(keys) do _G[key]=old[key] end
 end

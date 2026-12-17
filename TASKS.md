@@ -11,6 +11,7 @@ Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS
 - Gói 5 3bdebd4f23b7… đã kiểm chữ ký, 58 tệp Lua kể cả vi_VN, 141 layout, 115 hợp đồng widget. Gói 6 c3602256b6db… thêm khung phẩm chất/chân dung 100 × 100, gói 7 tệp 192.956 byte. Overlay LuaJIT của bộ kiểm trước đạt 141 layout, 115 widget và 209 module. MSI tải gói 6, mở Đội Hình → Bố Trận khi trống → Chọn chủ tướng → Xem chi tiết → Ra trận, kéo tướng sang ô 5, Back, đóng/mở lại. SQLite trước/sau và reopen đều quick_check OK, FK 0. Revision đổi 1 → 3, main slot 1 và battle slot 5. Màn Tướng hiển thị nhãn Đã ra trận. Ô cấp 2 báo khóa đúng. Gói này dùng lại HeroChooseItem, BaseHeroIcon, FormationPanel và resource loader. BASE live chưa được thao tác đổi dữ liệu.
 
 - Checkpoint native cây Tướng, gói 6. Ảnh tại Build/G02/hero/qa6-choose.png, qa6-info.png, qa6-draft.png, qa6-moved.png, qa6-saved.png, qa6-restored-board.png, log reopen.log và DB proof before.json, after.json, reopened.json. Người chơi đã đưa Main vào đội hình và lưu vị trí battle thật. Các tab Tiến cấp, Cách nhận nguyên liệu, Cường hóa trang bị giữ phản hồi trung thực khi backend chưa có dữ liệu hoặc nghiệp vụ. Không gọi thành công giả.
+- Gói 7 E8EA899F9538… đã cập nhật host QA 5196 sau gói 6. Từ Tướng → Tiến cấp → Cách nhận → Phó Bản Chính, nút Đến mở màn Phó bản thường. Ảnh Build/G02/hero/qa7-guide-route.png. Đây là điều hướng UI, chưa mở trận hay cấp thưởng.
 
 ### Lịch sử checkpoint G02 · 17/12/2026
 

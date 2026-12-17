@@ -15,6 +15,13 @@ from resource_index import packaged_hud
 # Observations are tied to an installed binary. Packaging another APK cannot
 # transfer acceptance to a different build, even when layout names match.
 MSI_OBSERVATIONS = {
+    "a39ad735c47badaeca95e4e96e52610dd80b609dd6397675281d5a7c84bf863a": {
+        "scene:mainScene": "Signed in at level 1 and returned to the lobby with the same protagonist.",
+        "scene:formationScene": "Opened the wardrobe from the main hero. Returned with the same model and stats.",
+        "module:main/heroFormation": "Formation, default model, wardrobe navigation and return observed. No hero switch.",
+        "module:main/fashion": "Level 1 built-in look, list scrolling, three previews, title animations and return. No grant.",
+        "panel:fashionPanel": "Default look, three previews and source notice. No purchase, attribute equip or persistence.",
+    },
     "be95a9c474bd5b61b03449d4a26a83df96241193a54b427de0fdf0c3b67b11f9": {
         "scene:mainScene": "Level 1 sign-in, default female avatar, hero and slot locks. No claim for other qualities.",
         "scene:formationScene": "Level 1 main model, slots, equipment controls and return. Multiple heroes pending.",
@@ -132,6 +139,8 @@ GAMEPLAY_SLICES = {
 ARM_DETAIL = ("UI_armAndTreasure_main", "UI_armAndTreasure_mainItem", "UI_Tips_ArmStrengthCell",
               "UI_Tips_ArmDesCell", "UI_armAndTreasure_strength", "UI_armAtt_cell", "UI_armAndTreasure_strength_0")
 LINKS = {
+    "module:main/fashion": ("UI_fashion_main","UI_fashion_item"),
+    "panel:fashionPanel": ("UI_fashion_main","UI_fashion_item"),
     "panel:formationPanel": ("UI_lineUp_main","UI_lineUp_lock"),
     "module:main/formation": ("UI_lineUp_main","UI_lineUp_lock"),
     "scene:formationScene": ("UI_heroFormation_hero3","UI_heroDetail_main",*BOND_LAYOUTS),
@@ -412,6 +421,8 @@ def main():
                 else:
                     axes["UI_READY"] = "NATIVE_PARTIAL"
                     axes["INTEGRATED"] = "NATIVE_SAVE_PARTIAL" if row["id"] == "panel:formationPanel" else "NATIVE_READ_PARTIAL"
+                    if row["id"] in {"panel:fashionPanel","module:main/fashion"}:
+                        axes["INTEGRATED"] = "PREVIEW_ONLY"
             axes["HUD_ASSET"] = hud.get(row["id"], "")
             if not axes["HUD_ASSET"]:
                 states=set().union(*(atlas_states.get(name,set()) for name in names))

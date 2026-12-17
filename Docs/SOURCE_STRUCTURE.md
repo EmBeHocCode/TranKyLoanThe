@@ -62,3 +62,9 @@ AssetCatalog.Campaign nhập một tài liệu chương và ghi hai revision tro
 BuildRelease và backup_database dùng chung hàm băm cấu trúc SQLite. CharacterMigration kiểm cùng định dạng trước khi khởi động Standalone với DB đã tồn tại và sau khi tạo DB mới. Kiểm ba chỉ số phiên bản riêng cho tài khoản, nhân vật và tài sản. Môi trường Development và Testing vẫn dùng migration tăng dần.
 
 Recruitment/Application đọc bộ đếm theo tài khoản qua SqliteRecruitmentReader. AssetCatalog.Recruitment chỉ quản lý quy tắc hiển thị VIP 0. Migration 017 lưu trạng thái theo nhân vật và nhóm, không cấp lượt mặc định. Dữ liệu thử nằm dưới Server/tests, không thuộc gói chạy.
+
+### Thời Trang trong client chính
+
+Từ Đội Hình, hero_visibility kiểm chủ tướng và node 67. fashion_view lấy defaultAppearance đã đối chiếu, dùng FashionProxy.init, FashionPanel và FashionItem cục bộ để xem thử. Cho phép xem danh sách và đối chiếu chỉ số của mẫu. Không gọi giao dịch từ proxy gốc. Backend chưa phát quyền dress_info hoặc xác nhận attr_dress_id. Node 186 điều khiển nút Minh Giám. Không lấy trạng thái xem thử cho hồ sơ, tính thuộc tính hoặc trận đấu.
+
+BuildClient.ps1 nhận cặp tùy chọn -AppearanceReader và -AppearanceSha256. Dùng bản xuất appearance_catalog.request đã duyệt, có đủ bảng fashion, sound và kiểm missing của Dev 12 để dựng lại Dev 13. Android chỉ nhận tài nguyên có sẵn. Bộ dựng kiểm tên, clip và đường dẫn, bỏ qua MP3 thiếu. Không đưa bản xuất, ảnh hay DB vào Git. Giữ SHA của reader và APK trong checkpoint. Khi thêm hàm adapter Lua trả về widget hoặc model, bảo đảm chỉ trả một kết quả vào tham số cuối của API native.

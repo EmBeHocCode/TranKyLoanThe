@@ -3,6 +3,12 @@ using System.Text.Json.Serialization;
 namespace TranKyLoanThe.GameServer.Protocol;
 
 public sealed record WalletView(IReadOnlyDictionary<string, long> Balances);
+// Static reader facts only. No player-specific price, quota or availability.
+public sealed record ExecutionShopInfo(int ShopId,int WareId,int TemplateId,int Quantity,
+    int CurrencyType,int BaseGold,int MinimumLevel,string Revision)
+{
+    public bool PurchaseSupported => false;
+}
 public sealed record InventoryView(IReadOnlyList<ItemStack> Items)
 {
     [System.Text.Json.Serialization.JsonIgnore] public long Revision { get; init; }

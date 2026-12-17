@@ -11,6 +11,8 @@ param(
     [string]$GameplayRulesSha256,
     [string]$ExecutionRules,
     [string]$ExecutionRulesSha256,
+    [string]$ShopRules,
+    [string]$ShopRulesSha256,
     [string]$ProfileRules,
     [string]$ProfileRulesSha256,
     [switch]$ImportBaseline,
@@ -26,6 +28,16 @@ if ($ExecutionRules -or $ExecutionRulesSha256) {
     $executionFile=Get-GamePath $ExecutionRules
     if ((Get-FileHash -LiteralPath $executionFile -Algorithm SHA256).Hash -ne $ExecutionRulesSha256) {
         throw 'Execution reader checksum mismatch.'
+    }
+}
+if ($ShopRules -or $ShopRulesSha256) {
+    if ($Environment -ne 'Testing' -or !$ImportBaseline -or !$ShopRules -or !$CatalogDatabase -or
+        $ShopRulesSha256 -notmatch '^[0-9a-f]{64}$') {
+        throw 'Gold shop requires isolated Testing, an explicit catalog and a pinned baseline reader.'
+    }
+    $shopFile=Get-GamePath $ShopRules
+    if ((Get-FileHash -LiteralPath $shopFile -Algorithm SHA256).Hash -ne $ShopRulesSha256) {
+        throw 'Shop reader checksum mismatch.'
     }
 }
 if ($ProfileRules -or $ProfileRulesSha256) {
@@ -109,6 +121,9 @@ if ($LanIp) {
 $runArgs = @($serverDll,'--SettingsFile',$settings,'--environment',$Environment,'--urls',$url)
 if ($ExecutionRules) {
     $runArgs += @('--Catalog:ExecutionRulesPath',$executionFile,'--Catalog:ExecutionRulesSha256',$ExecutionRulesSha256)
+}
+if ($ShopRules) {
+    $runArgs += @('--Catalog:ShopRulesPath',$shopFile,'--Catalog:ShopRulesSha256',$ShopRulesSha256)
 }
 if ($ProfileRules) { $runArgs += @('--Catalog:ProfileRulesPath',$profileFile) }
 if ($GameplayRules) {

@@ -9,6 +9,7 @@ using TranKyLoanThe.GameServer.Modules.Equipment;
 using TranKyLoanThe.GameServer.Modules.Hero;
 using TranKyLoanThe.GameServer.Modules.Inventory;
 using TranKyLoanThe.GameServer.Modules.Recruitment;
+using TranKyLoanThe.GameServer.Modules.Shop;
 using TranKyLoanThe.GameServer.Persistence;
 
 namespace TranKyLoanThe.GameServer.Host;
@@ -22,6 +23,10 @@ internal static class LocalDevRoutes
         var wardrobe=app.Services.GetRequiredService<Wardrobe>();
         LocalProfile ForClient(LocalProfile profile) => wardrobe.ForClient(profile);
         var api = app.MapGroup("/api/local-dev/v1").RequireAuthorization();
+        var executionOffer=app.Services.GetService<GoldShopPricing>()?.Information;
+        api.MapGet("/shop/execution", () => executionOffer==null
+            ? Results.Json(new {error="shop_unverified"},statusCode:StatusCodes.Status503ServiceUnavailable)
+            : Results.Ok(executionOffer));
         api.MapGet("/recruitment", (ClaimsPrincipal user, RecruitmentService service) =>
             Results.Ok(service.Read(UserId(user))));
         api.MapGet("/campaign", (ClaimsPrincipal user, CampaignService service) =>

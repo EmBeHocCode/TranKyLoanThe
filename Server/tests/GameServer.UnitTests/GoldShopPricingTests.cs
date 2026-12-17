@@ -23,6 +23,20 @@ public sealed class GoldShopPricingTests
     }
 
     [Fact]
+    public void StaticDetailsExposeNoAccountOrCurrentPriceFields()
+    {
+        var rules=Fixture();
+        var info=rules.Information;
+        Assert.Equal((8,1,22102,1,2,8,9),(info.ShopId,info.WareId,info.TemplateId,info.Quantity,
+            info.CurrencyType,info.BaseGold,info.MinimumLevel));
+        Assert.Equal(rules.Revision,info.Revision);
+        Assert.False(info.PurchaseSupported);
+        var json=JsonSerializer.SerializeToElement(info,JsonSerializerOptions.Web);
+        Assert.Equal(9,json.EnumerateObject().Count());
+        Assert.False(json.GetProperty("purchaseSupported").GetBoolean());
+    }
+
+    [Fact]
     public void TieredPriceAndBadgeUsePriorCountWhileVipUsesInclusiveUpperLevel()
     {
         var rules=Fixture();

@@ -26,6 +26,9 @@ public class LoopbackProfileTests
         var book=new {bookId=1,slotId=1004,fashionId=9,sourceSlotId=0,revision=1,catalogRevision=new string('d',64)};
         const string strengthPath="api/local-dev/v1/profile/fashion/strength";
         const string executionPath="api/local-dev/v1/profile/execution";
+        const string shopPath="api/local-dev/v1/shop/execution";
+        using var guestShop=await http.GetAsync(shopPath);
+        Assert.Equal(HttpStatusCode.Unauthorized,guestShop.StatusCode);
         using var guestExecution=await http.PostAsync(executionPath,null);
         Assert.Equal(HttpStatusCode.Unauthorized,guestExecution.StatusCode);
         using var guestPrice=await http.GetAsync(strengthPath+"?fashionId=9");
@@ -63,6 +66,11 @@ public class LoopbackProfileTests
         auth.EnsureSuccessStatusCode();
         var login = await auth.Content.ReadFromJsonAsync<JsonElement>();
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.GetProperty("token").GetString());
+        using var noShop=await http.GetAsync(shopPath);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable,noShop.StatusCode);
+        Assert.Equal("shop_unverified",(await noShop.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+        using var noPurchase=await http.PostAsync(shopPath,null);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed,noPurchase.StatusCode);
 
         using var incomplete=await http.PutAsJsonAsync(bookPath,new {book.bookId,book.slotId,book.revision,book.catalogRevision});
         Assert.Equal(HttpStatusCode.BadRequest,incomplete.StatusCode);

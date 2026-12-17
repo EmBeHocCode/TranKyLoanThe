@@ -8,6 +8,7 @@ using TranKyLoanThe.GameServer.Modules.Formation;
 using TranKyLoanThe.GameServer.Modules.Hero;
 using TranKyLoanThe.GameServer.Modules.Inventory;
 using TranKyLoanThe.GameServer.Modules.Recruitment;
+using TranKyLoanThe.GameServer.Modules.Shop;
 using TranKyLoanThe.GameServer.Persistence;
 
 namespace TranKyLoanThe.GameServer.Host;
@@ -35,6 +36,16 @@ internal static class HostBootstrap
             var execution=ExecutionRules.Load(reader==null ? null : Path.GetFullPath(reader,builder.Environment.ContentRootPath),
                 builder.Configuration["Catalog:ExecutionRulesSha256"]);
             if (execution!=null) builder.Services.AddSingleton(execution);
+            var shopReader=builder.Configuration["Catalog:ShopRulesPath"];
+            var shopHash=builder.Configuration["Catalog:ShopRulesSha256"];
+            if (shopReader!=null || shopHash!=null)
+            {
+                if (!builder.Environment.IsEnvironment("Testing") || string.IsNullOrWhiteSpace(shopReader)
+                    || string.IsNullOrWhiteSpace(shopHash))
+                    throw new InvalidDataException("Gold shop requires Testing and a pinned reader.");
+                var bytes=File.ReadAllBytes(Path.GetFullPath(shopReader,builder.Environment.ContentRootPath));
+                builder.Services.AddSingleton(GoldShopPricing.Load(bytes,shopHash));
+            }
             builder.Services.AddSingleton(TimeProvider.System);
             builder.Services.AddSingleton<SqliteExecutionClock>();
             builder.Services.AddSingleton<ExecutionRecovery>();

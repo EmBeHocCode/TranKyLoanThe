@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using TranKyLoanThe.GameServer.Core;
+using TranKyLoanThe.GameServer.Protocol;
 
 namespace TranKyLoanThe.GameServer.Modules.Shop;
 
@@ -14,6 +15,7 @@ public sealed class GoldShopPricing
     public string Revision { get; }
     public int RequiredLevel { get; }
     public int BatchLimit { get; }
+    public ExecutionShopInfo Information { get; }
     private readonly int baseGold,baseQuota,multiFactor;
     private readonly (int Bound,int Value)[] vipBonus,increase,discount;
 
@@ -43,10 +45,10 @@ public sealed class GoldShopPricing
         var shop=Row("shop_config",8);
         if (shop.TryGetProperty("function_node_id",out _))
             throw new InvalidDataException("Unreviewed shop unlock condition.");
-        return new(revision,Row("gold_ware",1),Row("current_config",1));
+        return new(revision,shop.GetProperty("id").GetInt32(),Row("gold_ware",1),Row("current_config",1));
     }
 
-    private GoldShopPricing(string revision,JsonElement offer,JsonElement config)
+    private GoldShopPricing(string revision,int shopId,JsonElement offer,JsonElement config)
     {
         Revision=revision;
         static int Number(string? text,int minimum=1) =>
@@ -86,6 +88,9 @@ public sealed class GoldShopPricing
         long maxQuota=(long)baseQuota*Math.Max(1,multiFactor)+vipBonus.Max(b=>b.Value);
         if (maxQuota>increase[^1].Bound)
             throw new InvalidDataException("Price schedule does not cover the shop quota.");
+        var item=Field("item_id_num").Split('|');
+        Information=new(shopId,offer.GetProperty("id").GetInt32(),Number(item[1]),Number(item[2]),
+            Number(Field("item_price").Split('|')[0]),baseGold,RequiredLevel,revision);
     }
 
     // BaseShopData.parseData obtains multi_tag and the current buy count from

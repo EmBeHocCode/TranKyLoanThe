@@ -257,20 +257,28 @@ function evolution.open(host,layout,parent,hero,record,modules,environment,decod
     end
     local function submit()
         if not active() or pending or dialog then return end
-        if not ready then notify(vi.missing); return end
+        if not ready then notify(currentStatus or vi.missing); return end
         if busy() then notify(vi.busy); return end
-        pending=true
-        local function failed() pending=false; if active() then notify(vi.retry) end end
+        local ticket={}
+        pending=ticket
+        local function finish(code)
+            if pending~=ticket or not active() then return end
+            pending=nil
+            if code=="ok" then ready=nil; refresh(); return end
+            if not code or code=="server_unavailable" then
+                ready=nil
+                refresh()
+                notify(vi.retry)
+                return
+            end
+            if code=="stale_profile" or code=="catalog_changed" or code=="evolution_changed" then
+                ready=nil
+                status(reasons[code])
+            end
+            notify(reasons[code] or vi.failed)
+        end
         host.request("beginEvolveHero",{hero.id,ready.ruleId,ready.revision,ready.configRevision},
-            "(Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;)Z",function(code)
-                pending=false
-                if not active() then return end
-                if code=="ok" then ready=nil; refresh()
-                else
-                    if code=="stale_profile" or code=="catalog_changed" then ready=nil end
-                    notify(reasons[code] or vi.failed)
-                end
-            end,failed)
+            "(Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;)Z",finish,finish)
     end
     local binding={onButtonProgress=submit,onButtonProgressAuto=automatic,heroInfo={htid=hero.templateId}}
     for i=1,3 do

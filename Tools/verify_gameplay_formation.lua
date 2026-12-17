@@ -1813,6 +1813,52 @@ do
     stack.quantity,stack.required="12",5
 end
 rosterPanel.events.Button_back()
+do
+    -- The roster order may change between a debit and the next snapshot.
+    -- A lost POST response still requires a fresh read, never a second POST.
+    local saved,previous,request=payload.roster,payload.evolutionQuote,host.request
+    for _,outcome in ipairs({"ok","server_unavailable","timeout"}) do
+        payload.roster=saved
+        press(buttons[1])
+        opened.UI_Bag_heroCell.events.Panel_2()
+        opened.UI_heroDetail_main.events.Button_right()
+        opened.UI_heroDetail_main.events.Button_right()
+        local old=opened.UI_heroDetail_main
+        assert(old:getUIByName("Label_levelValue").text=="6")
+        payload.evolutionQuote={revision="42",configRevision=string.rep("e",64),ruleId=701,templateId=795,
+            newTemplateId=795,step=1,copper=10,requiredLevel=5,eligible=true,materials={
+                {slot=1,templateId=10010,table="item_normal",held="4",required=2},
+                {slot=2,templateId=800,table="hero",held="1",owned="5",required=1},
+                {slot=3,templateId=10012,table="item_normal",held="1",required=1}}}
+        press(old:getUIByName("Button_jinJie"))
+        local page=opened.UI_heroDetail_progress
+        local posts,reads=0,0
+        host.request=function(method,args,sig,done,failed)
+            if method=="beginEvolveHero" then
+                assert(args[1]==first and args[2]==701)
+                posts=posts+1
+                if outcome=="timeout" then failed() else done(outcome) end
+                done("ok")
+                return
+            end
+            assert(method=="beginFormationRead",method)
+            reads=reads+1
+            payload.roster={heroes={{id=first,templateId=795,level=6,evolveStep=1,prototypeId=795},
+                saved.heroes[1],{id=second,templateId=795,level=3,prototypeId=795}}}
+            done("ok")
+        end
+        page.events.Button_progress()
+        page.events.Button_progress()
+        host.request=request
+        assert(posts==1 and reads==1 and old.root.removed)
+        local current=opened.UI_heroDetail_main
+        assert(current~=old and current:getUIByName("Label_name").text=="Hero 795 +1")
+        assert(opened.UI_heroDetail_progress~=page and opened.UI_heroDetail_progress:getUIByName("Label_levelBefore").text=="1")
+        assert(lobby.close() and current.root.removed)
+        opened.UI_Bag_heroPanel.events.Button_back()
+    end
+    payload.roster,payload.evolutionQuote=saved,previous
+end
 payload.itemBag.revision="42"
 press(buttons[2])
 local popup = menu.root.children[#menu.root.children]
@@ -2303,13 +2349,17 @@ do
     press(rows[1])
     assert(#requests==before+2 and opened.UI_guide_panel:getUIByName("Label_ownNum").text=="0")
     local refreshed=opened.UI_guide_panel:getUIByName("ListView_show").children
-    assert(refreshed[6].widgets.Label_battleName.text=="Tinh anh  2/3" and not refreshed[6].widgets.Image_go.visible)
+    assert(refreshed[6].widgets.Label_battleName.text=="Tinh anh  2/3" and refreshed[6].widgets.Image_go.visible)
     assert(refreshed[7].widgets.Label_battleName.text=="Thường  0/3" and refreshed[7].widgets.Image_lock.visible)
-    press(refreshed[6]); press(refreshed[7])
-    assert(#requests==before+2)
+    local campaign=require("scripts/campaign")
+    local open,calls=campaign.open,0
+    campaign.open=function() calls=calls+1 end
+    press(refreshed[7])
+    assert(calls==0 and not opened.UI_guide_panel.root.removed)
+    press(refreshed[6]); press(refreshed[6])
+    campaign.open=open
+    assert(calls==1 and #requests==before+2 and opened.UI_guide_panel.root.removed)
     payload.campaignProgress=nil
-    press(opened.UI_guide_panel.root)
-    assert(opened.UI_guide_panel.root.removed)
 end
 local beforeBlockedLevel=#requests
 levels.events.Button_levelUp()
@@ -2372,7 +2422,12 @@ do
     end
     levels.events.Button_levelUp()
     levels.events.Button_levelUpFive()
+    detail.events.Button_back()
+    detail.events.Button_change()
+    detail.events.Button_takeOff()
+    assert(not detail.root.removed and levels.root.visible)
     host.request=original
+    complete("ok")
     complete("ok")
     assert(detail.root.removed and requests[#requests-1][1]=="beginFormationRead")
     opened.UI_heroFormation_hero3.events.Panel_touch()
@@ -2944,8 +2999,36 @@ do
         assert(notices[#notices]:find("Second",1,true))
         previous.events.Button_next()
         assert(not previous.root.removed)
-        page.events.Button_fight()
-        assert(notices[#notices]:find("trận"))
+        do
+            local saved,reply,failed=host.request
+            local calls=0
+            host.request=function(method,args,sig,done,fail)
+                assert(method=="beginCampaignDeployment" and args[1]==102 and sig=="(I)Z")
+                calls=calls+1
+                reply,failed=done,fail
+            end
+            page.events.Button_fight()
+            page.events.Button_fight()
+            assert(calls==1)
+            reply("battle_grid_unverified")
+            assert(notices[#notices]:find("lưới",1,true))
+            local late=reply
+            page.events.Button_fight()
+            late("ok")
+            assert(calls==2 and notices[#notices]:find("lưới",1,true))
+            failed()
+            assert(notices[#notices]:find("kết nối",1,true))
+            payload.campaignDeployment={stageId=103,deploymentRevision=string.rep("a",64),heroes={{}}}
+            page.events.Button_fight()
+            reply("ok")
+            assert(notices[#notices]:find("chưa hợp lệ",1,true))
+            payload.campaignDeployment.stageId=102
+            page.events.Button_fight()
+            reply("ok")
+            assert(notices[#notices]:find("Chưa đủ dữ liệu",1,true))
+            payload.campaignDeployment=nil
+            host.request=saved
+        end
         page.events.Button_sweep()
         assert(notices[#notices]=="unsupported")
         local q=older.stages[1].quote
@@ -4067,7 +4150,8 @@ do
     scale=3
     local loading=require("scripts/loading")(error,error)
     local failed=false
-    loading.data(function() return "pending" end,error,function() failed=true end)
+    local late="pending"
+    loading.data(function() return late end,error,function() failed=true end)
     assert(math.abs(table.remove(queue,1)[1]-2.1)<0.0001)
     for i=1,400 do
         local action=table.remove(queue,1)
@@ -4076,6 +4160,16 @@ do
         if failed then break end
     end
     assert(failed and now>=115 and now<115.1 and not loading.busy())
+    assert(not loading.ready())
+    late="ok"
+    assert(loading.ready())
+    late="pending"
+    assert(loading.ready()) -- old poller was discarded, not reused by the new request
+    local received
+    loading.data(function() return "fresh" end,function(code) received=code end,error)
+    table.remove(queue,1)
+    table.remove(queue,1)[2]()
+    assert(received=="fresh" and loading.ready())
     os.time=clock
     for _,key in ipairs(keys) do _G[key]=old[key] end
 end

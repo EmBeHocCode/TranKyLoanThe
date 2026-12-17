@@ -203,7 +203,7 @@ return function(host,layout,modules,proxy,point,kind,level,visible,dismiss,messa
         elseif reset then message("Đã hết lượt khiêu chiến.")
         elseif not remaining then message("Chưa xác minh số lượt còn lại.")
         else
-            if busy() then return end
+            if host.loading and host.loading.busy and host.loading.busy() then return end
             local function deploymentMessage(code)
                 local messages={
                     invalid_stage="Mã ải không hợp lệ.",
@@ -231,23 +231,31 @@ return function(host,layout,modules,proxy,point,kind,level,visible,dismiss,messa
             -- The formation button remains a separate, real mutation flow.
             -- A challenge must preflight the current server lineup directly,
             -- so a stale local panel can never be treated as a battle start.
-            host.request("beginCampaignDeployment",{point.id},"(I)Z",function(code)
+            local ticket={}
+            busy=ticket
+            local function finish(code)
+                if busy~=ticket then return end
+                busy=false
                 if not active() then return end
+                if code==nil then message("Chưa kết nối được tính năng kiểm tra đội hình."); return end
                 if code~="ok" then
                     message(deploymentMessage(code))
                     return
                 end
                 local raw=host.bridge("campaignDeployment",{},"()Ljava/lang/String;")
                 local ok,view=pcall((cjson or require("cjson")).decode,raw)
-                if not ok or type(view)~="table" or type(view.deploymentRevision)~="string" or
+                if not ok or type(view)~="table" or view.stageId~=point.id or
+                    type(view.deploymentRevision)~="string" or #view.deploymentRevision~=64 or
+                    not view.deploymentRevision:match("^%x+$") or
                     type(view.heroes)~="table" or #view.heroes<1 then
                     message("Dữ liệu đội hình trận chưa hợp lệ.")
                     return
                 end
                 -- This is a real server preflight. Wave stats and result
                 -- settlement are still separate, so do not claim victory.
-                message("Đội hình đã xác minh. Engine trận đấu đang chờ nối dữ liệu wave.")
-            end,function() if active() then message("Không kết nối được máy chủ.") end end)
+                message("Đội hình hợp lệ. Chưa đủ dữ liệu để bắt đầu trận đấu.")
+            end
+            host.request("beginCampaignDeployment",{point.id},"(I)Z",finish,finish)
         end
     end
     local function sweepReason(quick)

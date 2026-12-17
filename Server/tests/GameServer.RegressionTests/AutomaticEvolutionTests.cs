@@ -1,4 +1,5 @@
 using System.Text.Json;
+using TranKyLoanThe.GameServer.Configuration;
 using TranKyLoanThe.GameServer.Modules.Hero;
 using TranKyLoanThe.GameServer.Persistence;
 using TranKyLoanThe.GameServer.Protocol;
@@ -51,6 +52,15 @@ public sealed partial class OwnedAssetTests
         var receipt=service.Evolve(account,command);
         Assert.Equal(1,receipt.NewStep);
         Assert.Equal(receipt.Revision,service.Evolve(account,command).Revision);
+        // No catalog tables after a restart. Only the exact committed request
+        // may succeed, with no second debit or dependency on current prices.
+        var offline=new HeroEvolution(new SqliteAssetRepository(new SqliteDatabase(path)),
+            new AssetCatalog(new SqliteDatabase(":memory:")));
+        var replay=offline.Evolve(account,command);
+        Assert.Equal((receipt.Revision,receipt.NewStep,receipt.CopperSpent),
+            (replay.Revision,replay.NewStep,replay.CopperSpent));
+        Reject("request_conflict",()=>offline.Evolve(account,command with {RuleId=702}));
+        Reject("stale_profile",()=>offline.Evolve(account,command with {RequestId=Guid.NewGuid()}));
         var second=command with {RuleId=702,RequestId=Guid.NewGuid()};
         Reject("stale_profile",()=>service.Evolve(account,second));
         Assert.Equal(11,profiles.Read(account)!.Copper);

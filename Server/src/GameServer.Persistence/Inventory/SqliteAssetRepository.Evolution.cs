@@ -111,11 +111,14 @@ public sealed partial class SqliteAssetRepository
         return quote;
     }
 
-    public EvolutionResult Evolve(string account,EvolveHero request,EvolutionPolicy? policy,
+    public EvolutionResult Evolve(string account,EvolveHero request,Func<EvolutionPolicy?> readPolicy,
         Func<EvolutionInputs,EvolutionQuote> evaluate) =>
         Write<EvolutionResult>(account,request.RequestId,request.Revision,"hero_evolve",JsonSerializer.Serialize(request),
             request.ConfigRevision,(db,tx,id,_) =>
             {
+                // Write has already resolved replays and rejected conflicting or stale requests.
+                // A committed receipt is independent of the current Config DB.
+                var policy=readPolicy();
                 if (request.ConfigRevision!=policy?.Revision) throw new GameFault(409,"catalog_changed");
                 var input=ReadInputs(db,tx,id,request.Revision,request.HeroId,policy);
                 var quote=evaluate(input);

@@ -248,7 +248,7 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
             local kind=c.pageInfo.copyType==2 and "Tinh anh" or "Thường"
             self.lb_copyName:setText(kind..(c.max and c.max>0 and ("  "..(c.current or "?").."/"..c.max) or "  Chưa rõ lượt"))
             self.img_lock:setVisible(not node.unknown and not node.isOpen)
-            self.img_go:setVisible(false)
+            self.img_go:setVisible(not node.unknown and node.isOpen and jump~=nil)
         end
         function obj:setIcon()
             guideIcon(host,node,self,base,env.resPathConst.Icon)

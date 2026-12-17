@@ -55,10 +55,10 @@ public sealed class HeroProgression(SqliteAssetRepository assets, AssetCatalog c
         if (request.HeroId<1 || request.Mode is not ("single" or "auto") || request.ConfigRevision?.Length!=64 ||
             request.CostIndex is <0)
             throw new GameFault(400,"invalid_level_request");
-        var policy=catalog.Levels();
         return assets.LevelUp(account,request,state=>
         {
             if (state.IsMain) throw new GameFault(409,"main_hero");
+            var policy=catalog.Levels();
             if (policy==null || request.ConfigRevision!=policy.Revision) throw new GameFault(409,"catalog_changed");
             var check=Evaluate(state,policy.Rules);
             if (!check.Eligible) throw new GameFault(409,check.Reason!);

@@ -322,22 +322,45 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
         panel:addEvent(actions)
         panel:addTouchBeginSoundMap(soul.createTabSound())
         host.log("Local Dev roster loaded from server, entries " .. #roster.heroes)
+        return panel
     end
 
-    heroes = function(reopenFragments)
+    heroes = function(reopenFragments,heroId,page)
+        local origin,uid=openPanel,profile.uid
+        local function current() return openPanel==origin and profile.uid==uid end
         local function unavailableRoster()
+            if not current() then return end
+            if heroId then close() end
             notify("Võ tướng", "Không đọc được danh sách tướng từ máy chủ.")
         end
-        host.request("beginRosterRead", {}, "()Z", function(status)
-            if status ~= "ok" then unavailableRoster(); return end
+        host.request(heroId and "beginFormationRead" or "beginRosterRead", {}, "()Z", function(status)
+            if not current() then return end
+            if status ~= "ok" or (heroId and not sync()) then unavailableRoster(); return end
             local payload = host.bridge("roster", {}, "()Ljava/lang/String;")
             local ok, roster = pcall((cjson or require("cjson")).decode, payload)
             if not ok or type(roster) ~= "table" or type(roster.heroes) ~= "table" then
                 unavailableRoster()
                 return
             end
-            local function failed() close(); unavailableRoster() end
-            if reopenFragments==true then
+            local function failed()
+                close()
+                notify("Võ tướng", "Không đọc được danh sách tướng từ máy chủ.")
+            end
+            if heroId then
+                -- Refresh both the list and the detail from one server snapshot.
+                -- A changed sort order, duplicate template or missing hero must
+                -- never redirect the player to a different instance.
+                local shown,reason=pcall(function()
+                    local panel=showHeroes(roster,false)
+                    for _,entry in ipairs(roster.heroes) do
+                        if entry.id==heroId then
+                            formation.inspect(panel,entry,heroes,roster.heroes,page)
+                            return
+                        end
+                    end
+                end)
+                if not shown then host.log(tostring(reason)); failed() end
+            elseif reopenFragments==true then
                 -- A compose refresh stays on this screen. Calling beginAssetsRead
                 -- under the scene switch would be dropped by entry.request.
                 local shown,reason=pcall(showHeroes,roster,true)

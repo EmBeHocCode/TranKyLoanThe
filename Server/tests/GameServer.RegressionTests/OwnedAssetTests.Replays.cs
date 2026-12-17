@@ -146,10 +146,13 @@ public sealed partial class OwnedAssetTests
             Execute(db,tx,"""
                 INSERT INTO campaign_rules VALUES($r,$stages);
                 INSERT INTO active_config VALUES('campaign',$r);
+                INSERT INTO campaign_opponents VALUES($r,$r,102,20,$team);
+                INSERT INTO active_config VALUES('campaign_opponents',$r);
                 INSERT INTO catalog_revisions VALUES($skills,'synthetic','test');
                 INSERT INTO battle_skill_rules VALUES($skills,$rules);
                 INSERT INTO active_config VALUES('battle_skills',$skills);
-                """,("$r",Revision),("$stages",JsonSerializer.Serialize(chapters)),("$skills",skills),("$rules",rules));
+                """,("$r",Revision),("$stages",JsonSerializer.Serialize(chapters)),("$skills",skills),("$rules",rules),
+                ("$team",JsonSerializer.Serialize(new[]{new OpponentSlot(1,20,20,12,11)},JsonSerializerOptions.Web)));
             tx.Commit();
         }
         Change($"""
@@ -159,6 +162,27 @@ public sealed partial class OwnedAssetTests
             UPDATE wallet_balances SET balance=100 WHERE character_id=$id AND currency_id='execution';
             """);
         return rules;
+    }
+
+    [Fact]
+    public void MissingOpponentsBlockOnlyAnOtherwiseAccessibleStageWithoutCharging()
+    {
+        SeedWave(false);
+        using (var db=new SqliteDatabase(path+".catalog.sqlite3").Open())
+        using (var tx=db.BeginTransaction())
+        {
+            Execute(db,tx,"DELETE FROM active_config WHERE feature='campaign_opponents'");
+            tx.Commit();
+        }
+        var clock=new GameClock(1000);
+        var service=new CampaignService(new SqliteCampaignReader(database,clock),catalog,
+            new SqliteAssetRepository(database,clock),new ConfigCatalog(path+".catalog.sqlite3"));
+        var starter=formation.PlaceStarter(account,1,1);
+        Reject("stage_locked",()=>service.PrepareDeployment(account,999));
+        Reject("opponents_unverified",()=>service.PrepareDeployment(account,102));
+        Assert.Equal(starter.Revision,profiles.Read(account)!.Revision);
+        Assert.Equal(100,profiles.Read(account)!.Execution);
+        Assert.Empty(service.History(account,102));
     }
 
     [Theory]

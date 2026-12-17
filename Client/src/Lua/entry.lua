@@ -275,6 +275,7 @@ local function openLogin(logout)
             if not register and username=="" and password=="" then retryResume(); return end
             signOut()
         end
+        if not loading.ready() then authResult(self, username, "server_unavailable"); return end
         local ok, started = bridge(activity, "beginAuthentication", {username, password, register},
             "(Ljava/lang/String;Ljava/lang/String;Z)Z")
         if not ok or not started then authResult(self, username, "storage_error"); return end
@@ -299,6 +300,7 @@ local function openLogin(logout)
     if revision then log("Applied development revision " .. revision:sub(1, 12)) end
     local function request(method, arguments, signature, done, failed)
         if loading.busy() then return end
+        if not loading.ready() then failed(); return end
         local ok, started = bridge(activity, method, arguments, signature)
         if not ok or not started then failed(); return end
         loading.data(function()

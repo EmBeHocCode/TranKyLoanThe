@@ -2745,6 +2745,11 @@ public sealed partial class OwnedAssetTests
         empty.Initialize(null);
         var restarted=new HeroProgression(new SqliteAssetRepository(new SqliteDatabase(path)),empty);
         Assert.Equal(4,restarted.LevelUp(account,request).Revision);
+        var offline=new HeroProgression(new SqliteAssetRepository(new SqliteDatabase(path)),
+            new AssetCatalog(new SqliteDatabase(":memory:")));
+        Assert.Equal(4,offline.LevelUp(account,request).Revision);
+        Reject("request_conflict",()=>offline.LevelUp(account,request with {Mode="auto"}));
+        Reject("stale_profile",()=>offline.LevelUp(account,request with {RequestId=Guid.NewGuid()}));
         Change("UPDATE characters SET level=2 WHERE id=$id");
         var second=service.LevelUp(account,request with {Revision=4,RequestId=Guid.NewGuid()});
         Assert.Equal(36,second.Exp);

@@ -477,13 +477,18 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             end,function() failed("inventory unavailable") end)
         end}
         local levelQuote,levelPending
-        local function refreshDetail()
+        local vi=require("scripts/vi_VN").heroEvolution
+        local function refreshDetail(page)
+            if chooser~=panel then return end
             dismiss()
-            if syncProfile and not syncProfile() then readFailed(); return end
-            if slot then load(slot.slot,false) elseif refreshRoster then refreshRoster() end
+            -- A POST can commit even if the follow-up profile read was lost.
+            -- Refresh from the authoritative snapshot before opening a new quote.
+            if slot then load(slot.slot,false)
+            elseif refreshRoster then refreshRoster(false,hero.id,page) end
         end
         local function submitLevel(mode)
-            if levelPending or chooser~=panel then return end
+            if levelPending or chooser~=panel or sourceGuide or not levelPanel or not levelPanel.root:isVisible() then return end
+            if host.loading and host.loading.busy and host.loading.busy() then message(vi.busy); return end
             if not levelQuote then message("Chưa có dữ liệu tăng cấp hợp lệ. Hãy mở lại tab."); return end
             if levelQuote.reason=="level_limit" then message("Tướng đã đạt giới hạn cấp."); return end
             if levelQuote.reason=="item_limit" then message("Chưa đủ vật phẩm EXP."); return end
@@ -491,13 +496,19 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                 message("Chưa có định mức EXP đã xác minh cho thao tác này."); return
             end
             local quote=levelQuote
-            levelPending=true
+            levelPending=quote
             local function finish(code)
-                levelPending=false
+                if levelPending~=quote then return end
+                levelPending=nil
                 if chooser~=panel then return end
-                if code=="ok" then levelQuote=nil; refreshDetail(); return end
+                levelQuote=nil
+                if code=="ok" then refreshDetail(base.PAGE_LEVELUP); return end
+                if not code or code=="server_unavailable" then
+                    refreshDetail(base.PAGE_LEVELUP)
+                    message(vi.levelUncertain)
+                    return
+                end
                 if code=="catalog_changed" or code=="stale_profile" or code=="level_payment_unavailable" then
-                    levelQuote=nil
                     message("Dữ liệu đã thay đổi. Hãy mở lại thông tin tướng.")
                 else message("Chưa xác nhận tăng cấp. Hãy thử lại.") end
             end
@@ -603,7 +614,9 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                 local readOnly=status=="materials_only"
                 if status ~= "ok" and not readOnly then unavailable(); return end
                 local result = decode("levelCheck")
-                if not result or result.level~=hero.level or (not readOnly and type(result.limit) ~= "number") then
+                if not result or result.heroId~=hero.id or result.templateId~=hero.templateId or result.level~=hero.level
+                    or (type(hero.attributes)=="table" and hero.attributes.ownerRevision~=result.revision)
+                    or (not readOnly and type(result.limit) ~= "number") then
                     readFailed(); return
                 end
                 if not levelPanel then
@@ -665,7 +678,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             heroInfo=context.info}
         local progressPage,infoPage,auxPage
         function state:_tabBtnsHandler(page)
-            if progressPage and progressPage.back() then return end
+            if levelPending or (progressPage and progressPage.back()) then return end
             if infoOnly then
                 if sourceGuide~=panel or page~=base.PAGE_INFO then return end
             elseif chooser~=panel then return
@@ -704,7 +717,8 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                 local request=levelRequest
                 local function active() return chooser==panel and request==levelRequest end
                 progressPage=require("scripts/hero_evolution").open(host,layout,panel,hero,record,
-                    modules,environment,decode,active,refreshDetail,message,unavailable,attributes,sources)
+                    modules,environment,decode,active,function() refreshDetail(base.PAGE_PROGRESS) end,
+                    message,unavailable,attributes,sources)
             elseif page == base.PAGE_INFO then
                 if not infoPage and attributes then
                     local success,result=pcall(attributes.open,panel)
@@ -714,9 +728,11 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             else unavailable() end
         end
         function state:onButtonChange()
+            if chooser~=panel or levelPending or (progressPage and progressPage.back()) then return end
             if slot and not hero.isMain then showChooser(snapshot,slot,heroes) end
         end
         function state:onButtonTakeOff()
+            if chooser~=panel or levelPending or (progressPage and progressPage.back()) then return end
             if not slot or hero.isMain then return end
             if type(snapshot.dischargeLevel) ~= "number" or type(profile.level) ~= "number" then unavailable(); return end
             if profile.level < snapshot.dischargeLevel then
@@ -739,7 +755,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
             return chooser==panel or sourceGuide==panel
         end,unavailable)
         actions.Button_back = function()
-            if progressPage and progressPage.back() then return end
+            if levelPending or (progressPage and progressPage.back()) then return end
             if collapse() then return end
             if infoOnly then
                 if sourceGuide==panel then closeGuide() end

@@ -1,7 +1,19 @@
 -- Cocos timings and animation names from DataLoading.lua and SwitchLoading.lua.
 local function create(loadArmature, log)
     local director = CCDirector:sharedDirector()
-    local active
+    local active,lateRead
+
+    -- The Android bridge releases its single request slot only when polled.
+    -- Drain a timed-out operation before starting another one. Its result
+    -- belongs to the old screen and must never reach a new callback.
+    local function ready()
+        if active then return false end
+        if not lateRead then return true end
+        local ok,value=pcall(lateRead)
+        if not ok or value==nil or value=="pending" then return false end
+        lateRead=nil
+        return true
+    end
 
     local function after(node, seconds, callback)
         node:runAction(CCSequence:createWithTwoActions(CCDelayTime:create(seconds), CCCallFunc:create(callback)))
@@ -68,6 +80,7 @@ local function create(loadArmature, log)
             if ok and value ~= "pending" and value ~= nil then
                 done(value)
             else
+                lateRead=read
                 if not ok then log(tostring(value)) end
                 failed()
             end
@@ -182,7 +195,7 @@ local function create(loadArmature, log)
         director:replaceScene(scene)
     end
 
-    return {data = data, switch = switch, main = main, replace = replace, busy = function() return active ~= nil end}
+    return {data = data, ready = ready, switch = switch, main = main, replace = replace, busy = function() return active ~= nil end}
 end
 
 return create

@@ -54,7 +54,7 @@ public sealed class HeroEvolution(SqliteAssetRepository assets, AssetCatalog cat
     {
         if (request.HeroId<1 || request.RuleId<1 || request.ConfigRevision?.Length!=64)
             throw new GameFault(400,"invalid_evolution");
-        return assets.Evolve(account,request,catalog.Evolution(),Evaluate);
+        return assets.Evolve(account,request,catalog.Evolution,Evaluate);
     }
 
     // HeroProxy.isHeroCanProgress, HeroInfo.getProgressId and HeroProgressUIAdapter.

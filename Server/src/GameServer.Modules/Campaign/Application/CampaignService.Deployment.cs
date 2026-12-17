@@ -122,12 +122,13 @@ public sealed partial class CampaignService
         var policy=catalog.Campaign();
         var view=Evaluate(state,policy);
         if (view.Status!="ok") throw new GameFault(409,view.Status);
-        if (catalog.Opponents(stageId,policy!.Value.Revision) is null)
-            throw new GameFault(409,"opponents_unverified");
         var chapter=view.Chapters.SingleOrDefault(c=>c.Stages.Any(s=>s.Id==stageId))
             ?? throw new GameFault(409,"stage_locked");
         var terms=Terms(chapter,stageId,policy!.Value.Rules,state.Level,requireDispatchTerms:true);
         if (terms.Cost>profile.Execution) throw new GameFault(409,"insufficient_execution");
+        // Resolve stage access and cost before requiring the display team.
+        if (catalog.Opponents(stageId,policy.Value.Revision) is null)
+            throw new GameFault(409,"opponents_unverified");
         var (levelRevision,progress)=VictoryProgress(chapter.Kind,terms.Rule,profile.TemplateId,
             profile.Level,profile.Exp,null,preparing:true);
         var battle=catalog.BattleSkills();

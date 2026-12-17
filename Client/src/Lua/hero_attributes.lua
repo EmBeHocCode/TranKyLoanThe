@@ -204,7 +204,7 @@ function attributes.bind(hero,record,modules,environment,layout)
         getShowBaseAttr=function() return display end}
     if owned then
         assert(view.scope=="hero_base" or view.scope=="hero_and_arm_base" or view.scope=="hero_arm_and_strength_gifts"
-            or view.scope=="hero_and_refined_arm")
+            or view.scope=="hero_and_refined_arm" or view.scope=="hero_with_bright_book")
         assert(#view.values==7 and type(view.ownerRevision)=="string")
         for i,entry in ipairs(view.values) do
             local id=display[i] or tri[i-4]
@@ -248,7 +248,8 @@ function attributes.bind(hero,record,modules,environment,layout)
         local title=attr:getUIByName("Label_title")
         attr:getUIByName("Image_title"):setVisible(false)
         title:setVisible(true)
-        title:setText(not owned and "Mẫu" or view.scope=="hero_base" and "Cơ bản" or "Có đồ")
+        title:setText(not owned and "Mẫu" or view.scope=="hero_base" and "Cơ bản" or
+            view.scope=="hero_with_bright_book" and "Đã cộng" or "Có đồ")
         parent.root:addChild(page.root)
         return page
     end

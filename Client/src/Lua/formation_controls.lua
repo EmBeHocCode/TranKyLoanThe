@@ -18,6 +18,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
 
     local function closeGuide()
         if not sourceGuide then return false end
+        if sourceGuide.onDismiss then sourceGuide.onDismiss() end
         sourceGuide.root:removeFromParentAndCleanup(true)
         sourceGuide=nil
         return true
@@ -33,6 +34,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
 
     local function reset()
         dismiss()
+        if board and board.position and board.position.releaseLook then board.position.releaseLook() end
         board = nil
         generation = generation + 1
     end
@@ -220,10 +222,27 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
         local colored,r,green,b=pcall(modules("QualityColourConst").getColourByQualityId,quality)
         if colored then name:setColor(ccc3(r,green,b)) end
         models.badges(base,panel,record)
-        local model=models.create(host,record,hero.isMain and hero.templateId,profile)
-        if model then
-            models.place(model,record,"detail",165,12,1.25)
-            field("Panel_hero"):addNode(model)
+        local portraitId=tonumber(record.lh_id) and profile.uid and
+            models.displayConfig(profile):getConfig("hero_show_lihui") and
+            models.standingId(record,hero.isMain and hero.templateId,profile)
+        local drawn,model,key=false
+        if portraitId then drawn,model,key=pcall(models.standing,portraitId,host.log) end
+        if drawn then
+            field("Panel_hero"):addChild(model)
+            model:setPosition(ccp(177,-48))
+            model:setScale(0.85)
+            panel.onDismiss=function()
+                model:removeFromParentAndCleanup(true)
+                models.releaseStanding(key)
+            end
+            if host.log then host.log("Detail LIHUI "..portraitId) end
+        else
+            model=models.create(host,record,hero.isMain and hero.templateId,profile)
+            if model then
+                models.place(model,record,"detail",165,12,1.25)
+                field("Panel_hero"):addNode(model)
+                if host.log then host.log("Detail STAND "..hero.templateId) end
+            end
         end
         field("Label_levelValue"):setText(tostring(hero.level))
         field("Label_ziZhiValue"):setText(tostring(hero.qualification or ""))
@@ -511,7 +530,10 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
     local function showPosition(parent, snapshot, slot, heroes, slots)
         local hero = heroes[slot.heroId]
         if not slot.unlocked then return end
-        if parent.position then parent.position.root:removeFromParentAndCleanup(true) end
+        if parent.position then
+            if parent.position.releaseLook then parent.position.releaseLook() end
+            parent.position.root:removeFromParentAndCleanup(true)
+        end
         local view = layout("UI_heroFormation_hero3")
         parent.position = view
         parent.root:addChild(view.root,1)
@@ -755,6 +777,59 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                         if allowed(nil,node,true) then unavailable() end
                     else group.onTouchSlot({currentPosition=slot.slot,showArmView=selectArm},i) end
                 end
+            end
+        end
+        -- Bind the stock switch to the same armature that receives the
+        -- formation swipe. Swap only after the next visual is ready.
+        local gesture=view.gesture
+        if gesture and hero and ok and tonumber(record.lh_id) and profile.uid then
+            local id=models.standingId(record,hero.isMain and hero.templateId,profile)
+            local config=models.displayConfig(profile)
+            local mode=config:getConfig("hero_show_lihui")
+            local pref={getConfig=function() return mode end,setConfig=function(_,_,value) mode=value end}
+            env.mainData.configData=pref
+            gesture.heroInfo={record={lh_id=id}}
+            gesture.button_hero=view:getUIByName("Button_hero")
+            gesture.button_lihuiPreview=view:getUIByName("Button_spine")
+            function gesture:removeHeroView() end -- defer removal until a replacement loads
+            function view.releaseLook()
+                if gesture.armature then
+                    gesture.armature:removeFromParentAndCleanup(true)
+                    gesture.armature=nil
+                end
+                models.releaseStanding(gesture.portraitKey)
+                gesture.portraitKey=nil
+            end
+            function gesture:addLihuiSprite()
+                local loaded,root,key=pcall(models.standing,id,host.log)
+                if not loaded then
+                    mode=false
+                    if host.log then host.log("Formation standing unavailable "..tostring(id)) end
+                    return
+                end
+                view.releaseLook()
+                self.armature,self.armature_x,self.portraitKey=root,172,key
+                root:setPosition(ccp(172,-100))
+                touch:addChild(root)
+                if host.log then host.log("Formation LIHUI "..id) end
+            end
+            function gesture:addArmature()
+                local small=models.create(host,record,hero.isMain and hero.templateId,profile)
+                if not small then mode=true;return end
+                view.releaseLook()
+                self.armature,self.armature_x=small,160
+                models.place(small,record,"formation",160,-80,1.38)
+                touch:addNode(small)
+                if host.log then host.log("Formation STAND "..hero.templateId) end
+            end
+            if mode then gesture:addLihuiSprite() end
+            original.updateButtonHero(gesture)
+            actions.Button_hero=function()
+                if not active() or chooser or not gesture.button_hero:isVisible() or gesture.can_touch_panle_hero==false then return end
+                local old=mode
+                original.onButtonHero(gesture)
+                if mode~=old then config:setConfig("hero_show_lihui",mode)
+                else message("Chưa nạp được dạng hiển thị còn lại của tướng này.") end
             end
         end
         view:addEvent(actions)

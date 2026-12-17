@@ -37,7 +37,7 @@ LAYOUTS = (
     "UI_login_serverItem_new", "UI_login_serverListItem_new", "UI_login_loginedServerItem",
     "UI_login_connectHintPanel",
     "UI_story_special", "UI_createUser", "UI_main_head", "UI_main_resource", "UI_main_bottom",
-    "UI_main_name2", "UI_main_flex", "UI_main_more",
+    "UI_main_name","UI_main_name2", "UI_main_flex", "UI_main_more",
     "UI_head_bg", "UI_head_formation", "UI_head_settings", "UI_head_setButton",
     "UI_head_changeName", "UI_head_avatarBox", "UI_head_avatarBox_item", "UI_Shop_Buy",
     "UI_head_display_setting", "UI_head_display_setting_setButton",
@@ -161,6 +161,9 @@ def layout_images(widget):
 # Complete, locally supplied controllers. Only register modules with reviewed
 # entry points. The build never follows arbitrary network/SDK dependencies.
 CONTROLLERS = (
+    "ui.rotateList.BaseRotateList",
+    "game.modules.main.userinfo.MainUserInfo",
+    "game.modules.main.town.MainTown",
     "game.modules.fashion.FashionPanel",
     "game.modules.fashion.FashionItem",
     "game.modules.fashion.FashionProxy",
@@ -509,12 +512,13 @@ def sound_script():
     return "return {" + ",".join(f'["{path}"]=true' for path in GAMEPLAY_SOUNDS) + "}\n"
 
 
-def wardrobe_revision(reader, digest):
-    if not reader:
-        return ""
-    source=content.default_fashion(reader,digest).get("wardrobe")
+def appearance_revisions(reader, digest):
+    projection=content.default_fashion(reader,digest) if reader else {}
+    source=projection.get("wardrobe")
     if not source:
-        return ""
+        return "",""
+    book=projection.get("brightBook")
+    book_hash=hashlib.sha256(content.canonical(book).encode()).hexdigest() if book else ""
     # Match the server's typed property order, independent of JSON key order in the export.
     def fields(row,names):
         return {k[0].upper()+k[1:]:row[k] for k in names}
@@ -522,7 +526,7 @@ def wardrobe_revision(reader, digest):
                          for r in sorted(source["defaults"],key=lambda x:x["maleTemplateId"])],
                LevelFactor=source["levelFactor"],
                Outfits=[fields(r,("id","builtIn","seconds","canStrengthen")) for r in source["outfits"]])
-    return hashlib.sha256(json.dumps(rules,separators=(",",":")).encode()).hexdigest()
+    return hashlib.sha256(json.dumps(rules,separators=(",",":")).encode()).hexdigest(),book_hash
 
 
 def appearance_resources(reader, digest):
@@ -561,6 +565,39 @@ def appearance_resources(reader, digest):
             if source.name not in files or not source.stat().st_size:
                 raise ValueError("Missing fashion title resource: "+path)
             result["res/"+path]=source
+    # Resolve each sex separately. Keep native Spine, atlas and CCZ bytes.
+    tables=doc["tables"]
+    portraits={r["id"]:r for r in tables.get("spine_lh",[])}
+    rigs={r["id"]:r for r in tables.get("spine",[])}
+    selected=set()
+    def include(folder,key,ext,optional=False):
+        if not re.fullmatch(r"[A-Za-z0-9_-]+",key):
+            raise ValueError("Invalid standing portrait key")
+        relative=f"{folder}/{key}.{ext}"
+        path=RES_RAW/relative
+        if optional and not path.is_file():
+            print("Missing optional standing background: "+relative)
+            return
+        if not path.is_file() or not path.stat().st_size:
+            raise ValueError("Missing standing portrait: "+relative)
+        result["res/"+relative]=path
+    for row in tables["fashion"]:
+        ids=row["lihui_id"].split(",")
+        if len(ids)!=2 or not all(v.isdecimal() for v in ids):
+            raise ValueError("Missing gendered portrait references")
+        selected.update(map(int,ids))
+    fashion_count=len(selected)
+    selected.update(int(row["lh_id"]) for row in tables["hero"]
+                    if row.get("lh_id","").isdecimal() and int(row["lh_id"])>0)
+    for key in sorted(selected):
+        portrait=portraits[key]
+        rig=rigs[int(portrait["spine_id"])]
+        include("spineRes/lihui",rig["json"],"json")
+        for ext in ("atlas","pvr.ccz"):
+            include("spineRes/lihui",rig["atlas"],ext)
+        if portrait.get("png_name"):
+            include("gameImage/lihui",portrait["png_name"],"pvr.ccz",optional=True)
+    print(f"Standing portraits: {len(selected)}, including {fashion_count} fashion")
     wanted={int(v) for row in doc["tables"]["fashion"] for v in row.get("default_sound","").split(",") if v}
     sound_files={p.name:p for p in (RES_RAW/"sound").glob("*.mp3")}
     for row in doc["tables"].get("sound",[]):
@@ -579,7 +616,7 @@ def appearance_resources(reader, digest):
 
 
 def stage_assets(archive, probe_rules=False, pack=None, revision="", skill_reader=False, opponent_reader=False,
-                 appearance=None, wardrobe_hash=""):
+                 appearance=None, wardrobe_hash="", book_hash=""):
     main = LUA / "entry.lua"
     for name in ("main.lua", "scripts/main.lua"):
         archive.writestr(f"assets/{name}", main.read_bytes().replace(b"\r\n",b"\n"))
@@ -611,7 +648,7 @@ def stage_assets(archive, probe_rules=False, pack=None, revision="", skill_reade
                 badges[path.stem]=True
     archive.writestr("assets/hero-models.json",content.canonical(
         {"models":models,"pending":pending,"badges":sorted(badges)}),compress_type=zipfile.ZIP_DEFLATED)
-    archive.writestr("assets/scripts/hero_visuals.lua",'return {wardrobeRevision="'+wardrobe_hash+'",models={'+",".join(
+    archive.writestr("assets/scripts/hero_visuals.lua",'return {wardrobeRevision="'+wardrobe_hash+'",brightBookRevision="'+book_hash+'",models={'+",".join(
         f'["{name}"]=true' for name in sorted(models))+"},badges={"+",".join(
         f'["{name}"]=true' for name in sorted(badges))+"}}\n",compress_type=zipfile.ZIP_DEFLATED)
     print(f"Hero motion groups: {len(models)} packaged, {len(pending)} pending, {len(badges)} badges")
@@ -743,7 +780,7 @@ def build(destination, abi, server_url=DEFAULT_ENDPOINT, server_ca=None, probe_r
           ui_preview_report=None, unsigned_only=False, content_pack=None, skill_reader=False, opponent_reader=False,
           appearance_reader=None, appearance_sha256=None):
     appearance=appearance_resources(appearance_reader,appearance_sha256)
-    wardrobe_hash=wardrobe_revision(appearance_reader,appearance_sha256)
+    wardrobe_hash,book_hash=appearance_revisions(appearance_reader,appearance_sha256)
     pack,revision=content.verified(content_pack) if content_pack else (None,"")
     if pack and (ui_preview_report or (pack["origin"]=="fixture" and not unsigned_only)):
         raise ValueError("Use the main client. Fixture builds must remain unsigned.")
@@ -811,7 +848,7 @@ def build(destination, abi, server_url=DEFAULT_ENDPOINT, server_ca=None, probe_r
                 write_archive(apk, entries, files)
                 print(json.dumps(write_report(ui_preview_report, entries, files)))
             else:
-                stage_assets(apk, probe_rules, pack, revision, skill_reader, opponent_reader, appearance, wardrobe_hash)
+                stage_assets(apk, probe_rules, pack, revision, skill_reader, opponent_reader, appearance, wardrobe_hash, book_hash)
         aligned = work / "aligned.apk"
         run(tools / "zipalign.exe", "4", unsigned, aligned)
         artifact = aligned

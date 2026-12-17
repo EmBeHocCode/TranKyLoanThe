@@ -58,6 +58,7 @@ local function bind(host, layer, menu, profile, avatarPath, notify, armature, de
             if openPanel.dismissReward then openPanel.dismissReward() end
             openPanel.root:removeFromParentAndCleanup(true)
             openPanel = nil
+            if profileOptions.refreshTown then profileOptions.refreshTown() end
         end
     end
 

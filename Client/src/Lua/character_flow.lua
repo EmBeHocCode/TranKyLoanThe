@@ -113,7 +113,7 @@ local function flow(host)
         local actor = assert(CCArmature:create(appearance), "Missing default character: " .. appearance)
         local controls
         local function notify(title, status) message(layer, title, status) end
-        local townName,refreshTown = require("scripts/town_formation").bind(host, layer, character, current, actor, hero,
+        local townName,renderTown,displayConfig = require("scripts/town_formation").bind(host, layer, character, current, actor, hero,
             function() return controls end, notify)
         local head = host.loadLayout("UI_main_head")
         head.root:setPosition(ccp(0, 515 + edgeOffset))
@@ -141,6 +141,25 @@ local function flow(host)
             host, head, resources, character, hero, current)
         local frameAssets = require("scripts/profile_frames")
         local appliedFrame, appliedId
+        local large
+        local switch=head:getUIByName("Button_change")
+        local prefs={getConfig=function() return large end,
+            setConfig=function(_,key,value) displayConfig:setConfig(key,value);large=value end}
+        local userInfo,refreshTown
+        local modules=require("scripts/controller")(nil,{g={mainData={configData=prefs},noteConst={NOTE_USER_HERO_CHANGE=true}},
+            sendNotification=function() refreshTown(true) end})
+        userInfo=setmetatable({button_change=switch},{__index=modules("MainUserInfo")})
+        refreshTown=function(tapped)
+            large=renderTown()
+            userInfo:updateButtonChangeHero()
+            if tapped then
+                if large~=displayConfig:getConfig("hero_show_lihui") then
+                    displayConfig:setConfig("hero_show_lihui",large)
+                    notify("Hiển thị","Chưa nạp được tranh đứng của đội hình.")
+                end
+                host.log("Town switch "..(large and "LIHUI" or "STAND"))
+            end
+        end
         local function refreshProfile()
             updateStatus()
             townName:setText(character.uname)
@@ -167,10 +186,12 @@ local function flow(host)
             host, layer, menu, character, iconPath, notify, armature, design, edgeOffset, {
                 serverId = serverId, config = current, hero = hero, musicId = music, avatarPath = iconPath,
                 notify = notify, read = profile, refresh = refreshProfile, names = creationNames[outfit.sex == 1 and 1 or 0],
-                setHudEffectsHidden = setHudEffectsHidden,
+                setHudEffectsHidden = setHudEffectsHidden, refreshTown=refreshTown,
                 refreshAppearance = function(nextProfile,returnToTeam) openLobby(nextProfile,returnToTeam) end,
             })
-        head:addEvent({Panel_touch = controls.profile, Button_change = controls.unavailable})
+        head:addEvent({Panel_touch = controls.profile, Button_change = function()
+            if not host.loading.busy() then userInfo:onButtonChangeHero() end
+        end})
         resources:addEvent({Image_bg1 = controls.stamina, Image_bg2 = controls.unavailable, Image_bg3 = controls.unavailable})
 
         local back = CCLayer:create()

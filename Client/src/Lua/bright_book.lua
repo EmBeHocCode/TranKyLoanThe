@@ -60,7 +60,7 @@ local function instance(class,initial)
     return setmetatable(initial or {},{__index=class})
 end
 
-local function bind(host,layout,user,fashion,placements,gate,uid)
+local function bind(host,layout,user,fashion,placements,gate,uid,effects)
     local db={fashionReader=fashion,fashionBrightBookMapReader=reader("bright_book_map"),
         fashionBrightBookAttrReader=reader("bright_book_attr"),fashionBrightBookGiftReader=reader("bright_book_gift"),
         fashionBrightBookTabReader=reader("bright_book_tab"),herogiftReader=reader("herogift","herogift")}
@@ -120,6 +120,22 @@ local function bind(host,layout,user,fashion,placements,gate,uid)
     end
     book:resetActivateLineNum()
     book:resetAllAttrMap()
+    -- Check the original controller's computed state before exposing the panel.
+    -- A missing or stale projection is never interpreted as an empty book.
+    assert(#effects.lines==#pages and effects.gifts==book.giftActivateNum)
+    assert(effects.attackDescription==book:getBrightBookAttackBuff() and
+        effects.angerDescription==book:getBrightBookAngerBuff())
+    for i=1,#pages do
+        assert(effects.lines[i]==book:getLineActivateNumByBookId(i))
+        for key in pairs(book.attrMap[i]) do
+            assert(book:getAttr(key)==effects.affixes[tostring(key)])
+        end
+    end
+    for key,value in pairs(effects.affixes) do
+        assert(book:getAttr(assert(tonumber(key)))==value)
+    end
+    if host.log then host.log("Bright Book verified "..effects.revision:sub(1,8)..
+        " pages "..#pages.." gifts "..effects.gifts.." placements "..#placements) end
     return {modules=modules,proxy=proxy,book=book,placements=placements,db=db,
         markSeen=function() defaults:setBoolForKey(seen,true);defaults:flush() end}
 end
@@ -299,7 +315,7 @@ local function open(host,layout,user,session,current,close,message)
     selector:setButtons({[info]=guard(function() switch(1) end),[bag]=guard(function() switch(2) end)})
     selector:setDefaultSelect(info)
     local check=field("CheckBox_tips_btn")
-    check:setSelectedState(false)
+    check:setSelectedState(not proxy.isShowEquipped)
     check:addEventListenerCheckBox(guard(function(_,event)
         if proxy.isShowAttrPanel then return end
         proxy.isShowEquipped=event~=CHECKBOX_STATE_EVENT_SELECTED

@@ -72,10 +72,10 @@ return function(host,layout,profile,context,current,close,message,refreshAppeara
     end
     local reader=catalog(look.sex)
     local session,bookPanel
-    if rights and context.gate(186)==true and type(profile.wardrobe.brightBook)=="table" then
+    if rights and rights.bookEffects and context.gate(186)==true and type(profile.wardrobe.brightBook)=="table" then
         local ok,value=pcall(function()
             return require("scripts/bright_book").bind(host,layout,user,reader,
-                profile.wardrobe.brightBook,context.gate,assert(profile.uid))
+                profile.wardrobe.brightBook,context.gate,assert(profile.uid),rights.bookEffects)
         end)
         if ok then session=value
         elseif host.log then host.log("Bright Book sync failed: "..tostring(value)) end
@@ -126,8 +126,16 @@ return function(host,layout,profile,context,current,close,message,refreshAppeara
         dismissBook()
         state:removeHeroSound(); state:removeHeroView(); state:removeTime()
     end
-    for _,key in ipairs({"Card","Qiehuan"}) do
-        state["onButton"..key]=unsupported
+    state.onButtonCard=unsupported
+    -- ConfigData initializes hero_show_lihui to true. FashionPanel's toggle
+    -- is local to this panel and must never equip a preview or change stats.
+    env.mainData.configData=models.displayConfig(profile)
+    function state:onButtonQiehuan()
+        if not current(panel) or panel.pending or bookPanel or not self.current_id then return end
+        if self.hero_isLihui and not require("scripts/hero_visuals").models[reader:getRowById(self.current_id).model[user.sex]] then
+            return message("Bộ này chưa đủ khung hình nhân vật nhỏ.")
+        end
+        base.onButtonQiehuan(self)
     end
     function state:onButtonEquipLooks()
         if not current(panel) or panel.pending or not rights or not refreshAppearance then return end
@@ -215,6 +223,7 @@ return function(host,layout,profile,context,current,close,message,refreshAppeara
     state.panel_location=field("Panel_location")
     if session then state:refreshBrightBookRP() else state.image_red:setVisible(false) end
     show("Button_bright_book",context.gate(186)==true)
+    state:initButtonQiehuan()
     state.button_huoqu:setTitleText("Cách nhận")
     local events=state:createEventTable()
     events.Button_equip=unsupported
@@ -250,11 +259,41 @@ return function(host,layout,profile,context,current,close,message,refreshAppeara
         self.soundId=SimpleAudioEngine:sharedEngine():playEffect(path,false)
         if host.log then host.log("Fashion voice "..id.." handle "..tostring(self.soundId)) end
     end
+    function state:removeHeroView()
+        base.removeHeroView(self)
+        if self.portraitKey then
+            models.releaseStanding(self.portraitKey)
+            self.portraitKey=nil
+        end
+    end
+    function state:addLihuiSprite()
+        local id=tonumber(reader:getRowById(self.current_id).lihui_id[user.sex])
+        local ok,root,key=pcall(models.standing,id,host.log)
+        if not ok then
+            if host.log then host.log("Fashion standing unavailable "..tostring(id).." "..tostring(root)) end
+            self.hero_isLihui=false
+            self.button_qiehuan:loadTextureNormal("jsonUI/publicSource/button/public_button_lihui.png")
+            self.loadingPortrait=true
+            self:addArmature()
+            self.loadingPortrait=nil
+            if current(panel) then message("Chưa nạp được tranh đứng của bộ này.") end
+            return
+        end
+        self.armature,self.portraitKey=root,key
+        self.panel_location:addChild(root)
+        root:setPosition(ccp(0,0))
+        if host.log then host.log("Fashion LIHUI "..self.current_id.." id "..id) end
+    end
     function state:addArmature()
         local outfit=reader:getRowById(self.current_id)
         local motion=outfit.model[look.sex]
         if not require("scripts/hero_visuals").models[motion] then
-            if current(panel) then message("Chưa xác minh khung hình của "..outfit.name..".") end
+            if not self.loadingPortrait then
+                self.hero_isLihui=true
+                self.button_qiehuan:loadTextureNormal("jsonUI/publicSource/button/public_button_xiaoren.png")
+                self:addLihuiSprite()
+            end
+            if current(panel) then message("Chưa xác minh khung hình nhỏ của "..outfit.name..".") end
             return
         end
         host.armature("hero/"..motion)
@@ -262,6 +301,7 @@ return function(host,layout,profile,context,current,close,message,refreshAppeara
         self.armature:setPosition(ccp(0,25))
         self.armature:setScale(1.38)
         self.panel_location:addNode(self.armature)
+        if host.log then host.log("Fashion STAND "..self.current_id.." motion "..motion) end
     end
     -- The scene owns one clock. Closing the panel removes the countdown with
     -- the node. Server time decides expiry even if the device clock is changed.

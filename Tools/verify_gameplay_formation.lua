@@ -242,6 +242,14 @@ do
         owner.wardrobe=w
         local state=assert(models.wardrobe(owner,look))
         assert(state.levels[6]==1 and state.levels[8]==1 and state.visual==8 and state.attr==6)
+        local oldBook=visuals.brightBookRevision
+        visuals.brightBookRevision=string.rep("b",64)
+        assert(not state.bookEffects)
+        w.brightBookEffects={revision=string.rep("c",64)}
+        assert(not models.wardrobe(owner,look).bookEffects)
+        w.brightBookEffects.revision=visuals.brightBookRevision
+        assert(models.wardrobe(owner,look).bookEffects==w.brightBookEffects)
+        visuals.brightBookRevision=oldBook
         w.serverTime=51
         assert(not models.wardrobe(owner,look))
         w.serverTime=49

@@ -23,6 +23,83 @@ end
 
 models.anchoredNpc=anchoredNpc
 
+-- Formation and the wardrobe can display the same skeleton simultaneously.
+local users={}
+function models.releaseStanding(key)
+    if not key or not users[key] then return end
+    users[key]=users[key]-1
+    if users[key]==0 then
+        users[key]=nil
+        spine.SpineLuaAnimation:removeSkeletonData(key)
+    end
+end
+
+-- ConfigData's default is LIHUI. Only the formation callback writes this
+-- character-specific preference. A fashion preview never changes it.
+function models.displayConfig(profile)
+    local key="tranky.local.smallHero."..assert(profile.uid)
+    local defaults=CCUserDefault:sharedUserDefault()
+    return {
+        getConfig=function(_,name)
+            assert(name=="hero_show_lihui")
+            return not defaults:getBoolForKey(key)
+        end,
+        setConfig=function(_,name,value)
+            assert(name=="hero_show_lihui")
+            defaults:setBoolForKey(key,not value)
+            defaults:flush()
+        end
+    }
+end
+
+-- The native Spine cache owns skeletons. Only instantiate the selected look.
+-- Match LihuiSprite.setId, including an independent background and signed X.
+function models.standing(id,log,withoutBackground)
+    local picture=data.row("spine","spine_lh",id)
+    local rig=data.row("spine","spine",assert(tonumber(picture.spine_id)))
+    local function asset(folder,key,ext)
+        assert(key:match("^[%w_-]+$"))
+        local path=folder.."/"..key.."."..ext
+        if CCFileUtils:sharedFileUtils():fullPathForFilename(path)~=path then return path end
+    end
+    local json=assert(asset("spineRes/lihui",rig.json,"json"))
+    local atlas=assert(asset("spineRes/lihui",rig.atlas,"atlas"))
+    assert(asset("spineRes/lihui",rig.atlas,"pvr.ccz"))
+    local cache=spine.SpineLuaAnimation
+    local key=json.."_"..atlas
+    if not cache:hasSkeletonData(key) then cache:setSkeletonDataToCache(key,json,atlas,1) end
+    assert(cache:hasSkeletonData(key))
+    local node=assert(cache:createFromCache(key))
+    local loop=false
+    for i=0,node:getAnimationCount()-1 do
+        if node:getAnimationName(i)=="LIHUI" then loop=true;break end
+    end
+    assert(loop,"Missing LIHUI")
+    local scale=data.fields(rig.scale,",")
+    local mirror=not withoutBackground and tonumber(data.row("spine","spine",id).reversal)==1
+    node:setScaleX(assert(tonumber(scale[1]))*(mirror and -1 or 1))
+    node:setScaleY(assert(tonumber(scale[2])))
+    node:setTimeScale(2)
+    node:setAnimation(0,"LIHUI",true)
+    local root=Layout:create()
+    root:setTouchEnabled(false)
+    if not withoutBackground and picture.png_name and picture.png_name~="" then
+        local file=asset("gameImage/lihui",picture.png_name,"pvr.ccz")
+        if file then
+            local bg=ImageView:create()
+            bg:loadTexture(file)
+            bg:setAnchorPoint(ccp(0.5,0.5))
+            local pos=data.fields(picture.png_pos or "",",")
+            bg:setPosition(ccp(tonumber(pos[1]) or 0,tonumber(pos[2]) or 0))
+            if mirror then bg:setFlipX(true) end
+            root:addChild(bg)
+        elseif log then log("Fashion backdrop unavailable "..id) end
+    end
+    root:addNode(node,1)
+    users[key]=(users[key] or 0)+1
+    return root,key
+end
+
 function models.place(node,record,context,x,y,scale)
     node:setPosition(ccp(x,y))
     node:setScale(scale)
@@ -105,7 +182,11 @@ function models.wardrobe(profile,look)
         levels[id]=right.level
     end
     if visual~=value.visualId or attr~=value.attributeId then return end
-    return {visual=visual,attr=attr,levels=levels,expiry=expiry,revision=value.revision}
+    local effects=value.brightBookEffects
+    local matching=type(effects)=="table" and type(effects.revision)=="string" and
+        #effects.revision==64 and available.brightBookRevision==effects.revision
+    return {visual=visual,attr=attr,levels=levels,expiry=expiry,revision=value.revision,
+        bookEffects=matching and effects or nil}
 end
 
 function models.activeFashion(record,mainId,profile,current)
@@ -119,6 +200,14 @@ function models.activeFashion(record,mainId,profile,current)
     if not name or not available.models[name] or not head or not head:match("^[%w_-]+/[%w_-]+$")
         or not require("scripts/hero_portraits")[head] then return look end
     return {id=rights.visual,model=name,head=head,sex=look.sex,quality=look.quality}
+end
+
+function models.standingId(record,mainId,profile)
+    if not mainId then return tonumber(record.lh_id) end
+    local choice=models.activeFashion(record,mainId,profile)
+    if not choice then return end
+    local row=data.row("fashion","fashion",choice.id)
+    return tonumber(data.fields(row.lihui_id,",")[choice.sex])
 end
 
 function models.create(host,record,mainId,profile)

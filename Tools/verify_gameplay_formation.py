@@ -24,7 +24,7 @@ LAYOUTS = (
     "UI_Bag_ItemPanel_oneClick_Tips","UI_Bag_ItemPanel_oneClick_Tips_item",
     "UI_guide_panel", "UI_Guide_Cell",
     "UI_emptyBag_Bg", "UI_head_avatarBox", "UI_head_avatarBox_item", "UI_Bag_heroPanel", "UI_Bag_heroCell",
-    "UI_main_name2", "UI_main_head", "UI_main_resource", "UI_main_bottom", "UI_main_flex", "UI_main_more",
+    "UI_main_name", "UI_main_name2", "UI_main_head", "UI_main_resource", "UI_main_bottom", "UI_main_flex", "UI_main_more",
     "UI_Bag_ArmPanel", "UI_Bag_ArmCell", "UI_Bag_heroFragmentCell", "UI_Bag_hecheng",
     "UI_heroDetail_main", "UI_heroDetail_levelUpBg", "UI_heroDetail_progress",
     "UI_heroDetail_detailBg", "UI_heroDetail_attr",

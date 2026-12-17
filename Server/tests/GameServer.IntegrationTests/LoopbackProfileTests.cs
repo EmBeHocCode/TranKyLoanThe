@@ -22,6 +22,10 @@ public class LoopbackProfileTests
         string password = Guid.NewGuid().ToString("N");
         const string fashionPath="api/local-dev/v1/profile/fashion";
         var fashion=new {fashionId=8,slot="visual",revision=1,catalogRevision=new string('d',64)};
+        const string bookPath="api/local-dev/v1/profile/bright-book";
+        var book=new {bookId=1,slotId=1004,fashionId=9,sourceSlotId=0,revision=1,catalogRevision=new string('d',64)};
+        using var guestBook=await http.PutAsJsonAsync(bookPath,book);
+        Assert.Equal(HttpStatusCode.Unauthorized,guestBook.StatusCode);
         using var guestLook=await http.PutAsJsonAsync(fashionPath,fashion);
         Assert.Equal(HttpStatusCode.Unauthorized,guestLook.StatusCode);
         using var challenge = await http.GetAsync("api/local-dev/v1/profile");
@@ -52,6 +56,10 @@ public class LoopbackProfileTests
         var login = await auth.Content.ReadFromJsonAsync<JsonElement>();
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.GetProperty("token").GetString());
 
+        using var incomplete=await http.PutAsJsonAsync(bookPath,new {book.bookId,book.slotId,book.revision,book.catalogRevision});
+        Assert.Equal(HttpStatusCode.BadRequest,incomplete.StatusCode);
+        using var noBook=await http.PutAsJsonAsync(bookPath,book);
+        Assert.Equal(HttpStatusCode.Conflict,noBook.StatusCode);
         using var missingConfig=await http.PutAsJsonAsync(fashionPath,fashion);
         Assert.Equal(HttpStatusCode.Conflict,missingConfig.StatusCode);
         using var invalidSlot=await http.PutAsJsonAsync(fashionPath,fashion with {slot="both"});

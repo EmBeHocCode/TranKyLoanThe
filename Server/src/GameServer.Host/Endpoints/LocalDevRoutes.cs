@@ -46,6 +46,8 @@ internal static class LocalDevRoutes
             Results.Ok(ForClient(service.Apply(UserId(user), request.Name, request.Revision))));
         api.MapPut("/profile/fashion", (ChangeFashion request, ClaimsPrincipal user) =>
             Results.Ok(wardrobe.Select(UserId(user),request)));
+        api.MapPut("/profile/bright-book", (ChangeBookSlot request, ClaimsPrincipal user) =>
+            Results.Ok(wardrobe.ChangeBook(UserId(user),request)));
         api.MapPut("/profile/head-frame", (ChangeHeadFrame request, ClaimsPrincipal user, CharacterService service) =>
             Results.Ok(ForClient(service.SetHeadFrame(UserId(user), request))));
         api.MapPut("/formation", (UpdateLocalFormation request, ClaimsPrincipal user, FormationService store) =>

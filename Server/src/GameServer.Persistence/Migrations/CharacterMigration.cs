@@ -87,6 +87,7 @@ public static class CharacterMigration
         Execute(db, tx, SqlMigration.Read("017-recruitment-counters.sql"));
         Execute(db, tx, SqlMigration.Read("018-character-wardrobe.sql"));
         Execute(db, tx, SqlMigration.Read("019-bright-book.sql"));
+        Execute(db, tx, SqlMigration.Read("020-bright-book-changes.sql"));
         tx.Commit();
     }
 }

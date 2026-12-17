@@ -28,6 +28,11 @@ public sealed record WardrobeSnapshot(string Revision,long ServerTime,int Visual
 public sealed record BookEffects(string Revision,int[] Lines,int Gifts,double AttackDescription,
     double AngerDescription,IReadOnlyDictionary<int,long> Affixes);
 public sealed record BrightBookSlot(int BookId,int SlotId,int FashionId);
+// Positive FashionId equips from the bag. A positive SourceSlotId moves
+// or swaps on the same page. Both zero unequip the addressed slot.
+public sealed record ChangeBookSlot(int BookId,int SlotId,
+    [property: JsonRequired] int FashionId,[property: JsonRequired] int SourceSlotId,
+    long Revision,string CatalogRevision);
 public sealed record ChangeFashion(int FashionId,string Slot,long Revision,string CatalogRevision);
 
 public sealed record LocalProfile(long Uid, [property: JsonPropertyName("uname")] string Name,

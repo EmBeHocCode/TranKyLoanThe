@@ -51,6 +51,53 @@ public sealed class Wardrobe(SqliteCharacterRepository repository, AssetCatalog 
             {BrightBook=book,BrightBookEffects=effects}};
     }
 
+    public LocalProfile ChangeBook(string accountId,ChangeBookSlot request)
+    {
+        if (request.BookId<1 || request.SlotId<1 || request.Revision<1 || request.FashionId<0 ||
+            request.SourceSlotId<0 || request.SourceSlotId==request.SlotId ||
+            request.FashionId!=0 && request.SourceSlotId!=0)
+            throw new GameFault(400,"invalid_book_change");
+        if (policy==null || rules==null || schedule?.RequiredLevel(67) is not int wardrobeLevel ||
+            schedule.RequiredLevel(186) is not int bookLevel || rules.WardrobeRevision!=policy.Revision)
+            throw new GameFault(409,"bright_book_unavailable");
+        if (request.CatalogRevision!=rules.Revision) throw new GameFault(409,"stale_bright_book");
+        BookCell Slot(int id)
+        {
+            if (!rules.Cells.TryGetValue(id,out var cell) || cell.BookId!=request.BookId || cell.Links.Length!=0)
+                throw new GameFault(400,"invalid_book_slot");
+            return cell;
+        }
+        var target=Slot(request.SlotId);
+        if (request.SourceSlotId!=0 && Slot(request.SourceSlotId).Quality!=target.Quality)
+            throw new GameFault(409,"book_quality_mismatch");
+
+        BrightBookSlot[] Change(LocalProfile current)
+        {
+            var wardrobe=current.Wardrobe!;
+            var slots=wardrobe.BrightBook!;
+            var old=slots.SingleOrDefault(x=>x.SlotId==target.Id);
+            if (request.SourceSlotId!=0)
+            {
+                var source=slots.SingleOrDefault(x=>x.SlotId==request.SourceSlotId)
+                    ?? throw new GameFault(409,"book_slot_empty");
+                var moved=source with {SlotId=target.Id};
+                return old==null ? [moved] : [moved,old with {SlotId=request.SourceSlotId}];
+            }
+            if (request.FashionId==0)
+            {
+                if (old==null) throw new GameFault(409,"book_slot_empty");
+                return [];
+            }
+            var right=wardrobe.Owned.SingleOrDefault(x=>x.FashionId==request.FashionId);
+            if (right==null || right.ExpiresAt!=null || right.Attribute || right.FashionId==wardrobe.AttributeId)
+                throw new GameFault(409,"fashion_unavailable");
+            if (right.Placement!=null) throw new GameFault(409,"fashion_already_placed");
+            if (rules.Qualities[right.FashionId]!=target.Quality) throw new GameFault(409,"book_quality_mismatch");
+            return [new(target.BookId,target.Id,right.FashionId)];
+        }
+        return repository.ChangeBookSlot(accountId,request,Math.Max(wardrobeLevel,bookLevel),ForClient,Change);
+    }
+
     public LocalProfile Select(string accountId,ChangeFashion request)
     {
         if (request.FashionId<1 || request.Revision<1 || request.Slot is not ("visual" or "attribute"))

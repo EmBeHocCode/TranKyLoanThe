@@ -753,7 +753,7 @@ local function bind(host, open, layout, closePanel, profile, avatarPath, notify,
                 local function close(child) if current(child) then dismiss() end end
                 local ok,child=pcall(function()
                     return require("scripts/fashion_view")(host,layout,profile,context,current,close,
-                        function(text,title) notify(title or "Thời Trang",text) end,refreshAppearance,parent.root)
+                        function(text,title) notify(title or "Thời Trang",text) end,refreshAppearance,parent.root,syncProfile)
                 end)
                 if not ok or not child then
                     if host.log then host.log("Fashion panel unavailable: "..tostring(child)) end

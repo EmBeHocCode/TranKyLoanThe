@@ -1,5 +1,5 @@
--- Read the player's actual placements. No client-side grants, drag settlement or
--- projected combat power. The original DTOs and readers drive the page and tabs.
+-- Native drag callbacks select a change. Only the verified server profile supplies
+-- placements, lines and talents. No local grants or speculative settlement.
 local data=require("scripts/client_data")
 local attributes=require("scripts/hero_attributes")
 local function list(raw,separator)
@@ -83,8 +83,10 @@ local function bind(host,layout,user,fashion,placements,gate,uid,effects)
     end}
     local modules=require("scripts/controller")({["ui.UIEffectUtil"]=clips,["core.BaseProxy"]={ctor=function() end},
         ["ui.BaseListViewCell"]={setData=function(self,value,index) self.data,self.index=value,index end}},
-        {g=env,CCSize=CCSizeMake,CCPoint=ccp})
+        {g=env,CCSize=CCSizeMake,CCPoint=ccp,AudioEngine={playEffectByID=host.playEffect}})
     db.affixReader=attributes.reader(modules)
+    env.qualityColourConst={getQualityNameById=tostring}
+    env.alertSuspend={showAlert=function(_,text) env.alert(text) end}
     local proxy=instance(modules("FashionBrightBookProxy"))
     proxy:ctor()
     modules("FashionBrightBookProxy").ins=function() return proxy end
@@ -136,7 +138,7 @@ local function bind(host,layout,user,fashion,placements,gate,uid,effects)
     end
     if host.log then host.log("Bright Book verified "..effects.revision:sub(1,8)..
         " pages "..#pages.." gifts "..effects.gifts.." placements "..#placements) end
-    return {modules=modules,proxy=proxy,book=book,placements=placements,db=db,
+    return {modules=modules,proxy=proxy,book=book,placements=placements,db=db,env=env,
         markSeen=function() defaults:setBoolForKey(seen,true);defaults:flush() end}
 end
 
@@ -145,7 +147,7 @@ local function fit(widget,width)
     if size.width>width then widget:setScale(width/size.width) end
 end
 
-local function open(host,layout,user,session,current,close,message)
+local function open(host,layout,user,session,current,close,message,change,startPage,startTab)
     local modules,proxy,placements=session.modules,session.proxy,session.placements
     local panel=layout("UI_bright_book_bg")
     panel.root:setTouchEnabled(true)
@@ -154,7 +156,7 @@ local function open(host,layout,user,session,current,close,message)
         panel_attr=field("Panel_att"),panel_bag=field("Panel_bag"),panel_page=field("Panel_page"),
         panel_bg_effect=field("Panel_bg_effect"),image_page_bg=field("Image_page_bg")})
     local popup,tabIndex,tabItems=nil,1,{}
-    local function active() return current(panel) and not popup end
+    local function active() return current(panel) and not popup and not panel.pending end
     local function guard(fn)
         return function(...)
             if not active() then return end
@@ -231,6 +233,65 @@ local function open(host,layout,user,session,current,close,message)
         local icon="gameImage/icon/"..path..".png"
         assert(CCFileUtils:sharedFileUtils():fullPathForFilename(icon)~=icon,"Missing outfit icon")
     end
+    -- Keep the stock bag/slot gestures and drop policy. Transform both corners
+    -- through the panel so scaling, offsets and the letterbox are accounted for.
+    local drag=modules("DragManager")
+    drag:ctor()
+    function drag:ins() return self end
+    local bagList=field("ListView_bag_show")
+    state.bag_listViewAdapter={setTouchMovedEnabled=function(_,enabled)
+        bagList:setTouchEnabled(enabled and not proxy.isShowAttrPanel)
+    end}
+    session.env.alert=function() message("Bộ này đang được dùng. Hãy tháo trước khi đổi ô.") end
+    function proxy:equipDress(page,target,id) change(page,target,id,0) end
+    function proxy:unloadDress(page,target) change(page,target,0,0) end
+    function proxy:exchangeDress(page,target,source) change(page,target,0,source) end
+    local function register(ui,widget,id)
+        local slot=instance(modules("FashionBrightBookDragSlot"),{ui=ui,widget=widget,proxy=proxy})
+        slot:setIndex(tabIndex,id)
+        drag:regSlot(slot)
+    end
+    function state:creatDragTemp(dto)
+        local temp=cell("DragSlotItem")
+        temp:setData(dto)
+        temp.root:setSize(CCSizeMake(142,142))
+        temp.root:setAnchorPoint(ccp(0,0))
+        temp.root:setScale(0.9)
+        function temp:getPosition() return self.root:getPosition() end
+        function temp:removeFromParentAndCleanup(value) self.root:removeFromParentAndCleanup(value) end
+        return temp
+    end
+    function drag:addItem(item)
+        self:removeItem()
+        self._item,self._itemW,self._itemH=item,142,142
+        panel.root:addChild(item.root,100)
+        for _,slot in ipairs(self._slotList) do
+            local w=slot.widget
+            local size=w:getSize()
+            local a=panel.root:convertToNodeSpace(w:convertToWorldSpace(ccp(0,0)))
+            local b=panel.root:convertToNodeSpace(w:convertToWorldSpace(ccp(size.width,size.height)))
+            slot.rect={a.x,a.y,b.x,b.y}
+        end
+    end
+    function drag:moveItem(pos)
+        if self._item then self._item.root:setPosition(panel.root:convertToNodeSpace(pos)) end
+    end
+    function state:showAttrTips(dto) tips(dto) end
+    local touching
+    local function listen(ui,widget,handler)
+        widget:setTouchEnabled(true)
+        widget:addTouchEventListener(guard(function(sender,event)
+            if event==TOUCH_EVENT_BEGAN and not touching then touching=ui end
+            if touching~=ui then return end
+            handler(sender,event)
+            if event==TOUCH_EVENT_ENDED or event==TOUCH_EVENT_CANCELED then
+                touching=nil
+                drag:removeItem()
+                drag:setSourceUI(nil)
+                state.bag_listViewAdapter:setTouchMovedEnabled(true)
+            end
+        end))
+    end
     local function renderBag()
         local bag=field("ListView_bag_show")
         bag:removeAllItems()
@@ -244,14 +305,21 @@ local function open(host,layout,user,session,current,close,message)
             local item=cell("BagCell")
             checkIcon(dto.fashionRecord.icon[user.sex])
             item:setData(dto,i)
-            item.Panel_touch:setTouchEnabled(true)
-            item.panel:addEvent({Panel_touch=guard(function() message("Chưa hỗ trợ đổi ô Minh Giám.") end)})
+            function item:convertToNodeSpace(p) return self.Panel_touch:convertToNodeSpace(p) end
+            function item:convertToWorldSpace(p) return self.Panel_touch:convertToWorldSpace(p) end
+            function item:getTouchStartPos() return self.Panel_touch:getTouchStartPos() end
+            function item:getTouchMovePos() return self.Panel_touch:getTouchMovePos() end
+            listen(item,item.Panel_touch,function(_,event)
+                if not proxy.isShowAttrPanel then state:bagCellTouchCallBack(item,event) end
+            end)
             item.root:setPosition(ccp((i-1)%4*87,0))
             row:addChild(item.root)
         end
     end
     local function selectPage(index)
         local tab=assert(proxy:getTabList()[index])
+        if touching then return end
+        drag:clearSlotList()
         state.tabId,tabIndex=index,index
         for j,c in ipairs(tabItems) do c.img_choose:setVisible(index==j) end
         tip.root:setVisible(false)
@@ -281,10 +349,22 @@ local function open(host,layout,user,session,current,close,message)
             c:setData(slot)
             c.root:setScale(slot.scale or 1)
             c.root:setPosition(ccp(slot.grid[1],slot.grid[2]))
-            c.panel:addEvent({Panel_touch=guard(function() tips(slot) end)})
+            function c:convertToWorldSpace(point) return self.root:convertToWorldSpace(point) end
+            local check=c.chackQualityByData
+            function c:chackQualityByData(dto)
+                if check(self,dto,false) then return true end
+                message("Ô này cần Thời Trang phẩm "..self.data.quality..".")
+                return false
+            end
+            local touch=c.panel_touch
+            c.panel_touch={addTouchEventListener=function(_,fn) listen(c,touch,fn) end}
+            state:_addSlotEventFunc(c)
+            c.panel_touch=touch
+            register(c,touch,slot.id)
             state.panel_page:addChild(c.root)
             count=count+1
         end
+        register(state.panel_bag,state.panel_bag,99999)
         renderInfo()
         renderBag()
         host.log("Bright Book page "..index.." slots "..count.." lines "..#lines.." placed "..#placements)
@@ -310,10 +390,11 @@ local function open(host,layout,user,session,current,close,message)
         state:tabCallback(index)
         state.panel_attr:setTouchEnabled(index==1)
         state.panel_bag:setTouchEnabled(index==2)
+        bagList:setTouchEnabled(index==2)
         host.log("Bright Book tab "..index)
     end
     selector:setButtons({[info]=guard(function() switch(1) end),[bag]=guard(function() switch(2) end)})
-    selector:setDefaultSelect(info)
+    selector:setDefaultSelect(startTab==2 and bag or info)
     local check=field("CheckBox_tips_btn")
     check:setSelectedState(not proxy.isShowEquipped)
     check:addEventListenerCheckBox(guard(function(_,event)
@@ -323,6 +404,7 @@ local function open(host,layout,user,session,current,close,message)
         host.log("Bright Book show equipped "..tostring(proxy.isShowEquipped))
     end))
     function panel.back()
+        if panel.pending or touching then return end
         if popup then popup.root:removeFromParentAndCleanup(true);popup=nil;return end
         close(panel)
     end
@@ -356,8 +438,8 @@ local function open(host,layout,user,session,current,close,message)
         label:ignoreContentAdaptWithSize(true)
         fit(label,info:getSize().width-8)
     end
-    switch(1)
-    selectPage(1)
+    switch(startTab==2 and 2 or 1)
+    selectPage(startPage or 1)
     return panel
 end
 

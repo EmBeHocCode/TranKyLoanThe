@@ -161,7 +161,16 @@ local function carousel(host,root,character,hero,levels,original,stroke,enter)
                     end
                     local plate=host.loadLayout("UI_main_name")
                     local label=plate:getUIByName("Label_name")
-                    label:setText(index==1 and character.uname or record.name)
+                    -- The stock plate is one glyph wide. Automatic wrapping
+                    -- breaks short Latin names mid-syllable on the last line.
+                    local glyphs={}
+                    for glyph in (index==1 and character.uname or record.name):gmatch("[^\128-\191][\128-\191]*") do
+                        glyphs[#glyphs+1]=glyph
+                    end
+                    label:ignoreContentAdaptWithSize(true)
+                    label:setText(table.concat(glyphs,"\n"))
+                    local measured=label:getVirtualRenderer():getContentSize()
+                    label:setScale(math.min(1,30/math.max(1,measured.width),145/math.max(1,measured.height)))
                     stroke(label,ccc3(0,0,0))
                     plate:getUIByName("Image_bg"):setSize(CCSizeMake(34,160))
                     plate.root:setAnchorPoint(ccp(0.5,0))

@@ -3055,3 +3055,90 @@ do
     end
 end
 io.open,os.rename=originalOpen,originalRename
+-- Isolated widget contract. No grant, network request or player save.
+do
+    local saveTolua,saveMoved=tolua,TOUCH_EVENT_MOVED
+    tolua={cast=function(p) return p end}
+    TOUCH_EVENT_MOVED=1
+    local function noop() end
+    local function identity(_,p) return p end
+    local function at(w,x)
+        function w:convertToWorldSpace(p) return ccp(x+p.x,p.y) end
+        w.convertToNodeSpace=identity
+        function w:getTouchStartPos() return ccp(0,0) end
+        function w:getTouchMovePos() return ccp(self.destination,5) end
+        return w
+    end
+    local function view(name)
+        local p=layout(name)
+        p.root.convertToNodeSpace=identity
+        p:getUIByName("CheckBox_tips_btn").addEventListenerCheckBox=noop
+        at(p:getUIByName("Panel_bag"),600)
+        for _,key in ipairs({"Label_info_tex","Label_gift_tex"}) do
+            p:getUIByName(key).getVirtualRenderer=function(self) return self end
+        end
+        return p
+    end
+    local drops,widgets={},{}
+    local function record(id) return {id=id,quality=5,icon={"test"},bright_book_icon={}} end
+    local placed={id=11,slot_id=88,quality=5,grid={0,0},fashionRecord=record(88)}
+    local vacant={id=12,slot_id=0,quality=5,grid={200,0}}
+    local bag={fashionRecord=record(89),isEquipped=function(self) return self.used end}
+    local proxy={getTabList=function() return {{id=1}} end,
+        getSlotById=function() return {placed,vacant} end,getPageSlotData=noop,
+        bagListByTabId=function() return {bag} end,isShowEquipped=true}
+    local function empty() return {} end
+    proxy.getGiftInfoByTabId,proxy.getLineById,proxy.getAttrInfoByTabId=empty,empty,empty
+    local env={}
+    local original=require("scripts/controller")(nil,{g=env,AudioEngine={playEffectByID=noop}})
+    local function modules(key)
+        local class=original(key)
+        if key=="FashionBrightBookPanel" then
+            class.addArmature,class.removeArmature=noop,noop
+        elseif key=="FashionBrightBookListItem" then
+            class.initLayout=function(self)
+                self.root,self.img_choose,self.label_name=widget(),widget(),widget()
+                self.label_name.getVirtualRenderer=function(w) return w end
+                self.panel={getUIByName=widget}
+            end
+            class.setData=noop
+        elseif key:find("FashionBrightBook",1,true) and key~="FashionBrightBookDragSlot" then
+            class.initLayout=function(self)
+                self.root,self.panel_icon=widget(),widget()
+            end
+            class.setData=function(self,dto)
+                self.data=dto
+                if key=="FashionBrightBookSlotItem" then
+                    self.panel_touch=at(widget(),dto.grid[1])
+                    widgets[dto.id]=self.panel_touch
+                elseif key=="FashionBrightBookBagCell" then
+                    self.Panel_touch=at(widget(),600)
+                    widgets.bag=self.Panel_touch
+                end
+            end
+        end
+        return class
+    end
+    local session={modules=modules,env=env,proxy=proxy,placements={}}
+    local panel=require("scripts/bright_book").open({log=noop,playEffect=noop},view,{sex=1},session,
+        function() return true end,function() error("drag callback failed") end,noop,
+        function(...) drops[#drops+1]=table.concat({...},",") end,1,2)
+    local function drag(key,x)
+        local w=widgets[key]
+        w.destination=x
+        w.click(w,0); w.click(w,1); w.click(w,3)
+    end
+    drag("bag",180)
+    drag(11,180)
+    drag(11,570)
+    assert(table.concat(drops,"/")=="1,12,89,0/1,12,0,11/1,11,0,0")
+    panel.pending=true
+    drag("bag",180)
+    panel.pending=nil
+    vacant.quality=6
+    drag("bag",180)
+    proxy.isShowAttrPanel=true
+    drag(11,570)
+    assert(#drops==3)
+    tolua,TOUCH_EVENT_MOVED=saveTolua,saveMoved
+end

@@ -50,7 +50,7 @@ local function catalog(sex)
     return reader
 end
 
-return function(host,layout,profile,context,current,close,message,refreshAppearance,parent)
+return function(host,layout,profile,context,current,close,message,refreshAppearance,parent,syncProfile)
     if not profile.defaultAppearance or not context.info or not context.info.isProtagonist
         or context.gate(67)~=true then return end
     local cfg=data.row("current_config","current_config",1)
@@ -71,7 +71,7 @@ return function(host,layout,profile,context,current,close,message,refreshAppeara
             " strength limit "..profile.wardrobe.strengthLimit.." revision "..rights.revision:sub(1,8)) end
     end
     local reader=catalog(look.sex)
-    local session,bookPanel
+    local session,bookPanel,bookChanged
     if rights and rights.bookEffects and context.gate(186)==true and type(profile.wardrobe.brightBook)=="table" then
         local ok,value=pcall(function()
             return require("scripts/bright_book").bind(host,layout,user,reader,
@@ -115,6 +115,12 @@ return function(host,layout,profile,context,current,close,message,refreshAppeara
     local function closeBook(child)
         if not currentBook(child) then return end
         dismissBook()
+        if bookChanged then
+            -- The underlying team and its attribute panels use the previous revision.
+            if refreshAppearance() then return end
+            close(panel)
+            return message("Hãy mở lại Đội Hình để đồng bộ Minh Giám.")
+        end
         panel.root:setVisible(true)
         state:refreshBrightBookRP()
     end
@@ -193,12 +199,51 @@ return function(host,layout,profile,context,current,close,message,refreshAppeara
         end
         message("Chưa xác minh hoàn trả khi trùng sinh. Không trừ vật liệu.")
     end
-    function state:onBrightBook()
+    local function changeBook(page,target,outfit,source)
+        if not bookPanel or not currentBook(bookPanel) or panel.pending or not syncProfile
+            or context.gate(186)~=true or context.gate(67)~=true or host.loading.busy() then return end
+        local previous=bookPanel
+        local tab=session.proxy.isShowAttrPanel and 1 or 2
+        local show=session.proxy.isShowEquipped
+        local revision=assert(tonumber(profile.revision))
+        panel.pending=true
+        previous.pending=true
+        local function failed()
+            if not currentBook(previous) then return end
+            panel.pending,previous.pending=nil,nil
+            message("Chưa xác nhận đổi ô. Hãy mở lại Đội Hình để đồng bộ.","Minh Giám")
+        end
+        host.request("beginBookChange",{page,target,outfit,source,tostring(revision),rights.bookEffects.revision},
+            "(IIIILjava/lang/String;Ljava/lang/String;)Z",function(status)
+                if not currentBook(previous) then return end
+                if status~="ok" then return failed() end
+                bookChanged=true
+                local ok,problem=pcall(function()
+                    assert(syncProfile() and tonumber(profile.revision)==revision+1)
+                    rights=assert(models.wardrobe(profile,look))
+                    user.dress_info,user.dress_expire=rights.levels,rights.expiry
+                    session=require("scripts/bright_book").bind(host,layout,user,reader,
+                        profile.wardrobe.brightBook,context.gate,profile.uid,assert(rights.bookEffects))
+                    session.proxy.isShowEquipped=show
+                    env.mainData.fashionBrightBookData=session.book
+                end)
+                if not ok then
+                    host.log("Bright Book refresh failed: "..tostring(problem))
+                    failed()
+                    return closeBook(previous)
+                end
+                panel.pending=nil
+                dismissBook()
+                state:onBrightBook(page,tab)
+                if not bookPanel then refreshAppearance() end
+            end,failed)
+    end
+    function state:onBrightBook(page,tab)
         if not current(panel) or panel.pending or bookPanel or context.gate(186)~=true then return end
         local function alert(text) message(text,"Minh Giám") end
         if not session then return alert("Chưa đồng bộ các ô Minh Giám. Hãy mở lại Đội Hình.") end
         local ok,child=pcall(require("scripts/bright_book").open,host,layout,user,session,
-            currentBook,closeBook,alert)
+            currentBook,closeBook,alert,changeBook,tonumber(page),tab)
         if not ok then
             if host.log then host.log("Bright Book open failed: "..tostring(child)) end
             return alert("Không thể hiển thị Minh Giám.")

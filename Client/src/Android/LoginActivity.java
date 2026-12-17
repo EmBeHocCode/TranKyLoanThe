@@ -177,6 +177,10 @@ public final class LoginActivity extends Cocos2dxActivity {
         return server.itemBag();
     }
 
+    public static boolean beginBookChange(int page, int target, int fashion, int source, String revision, String catalog) {
+        return server.changeBook(page,target,fashion,source,revision,catalog);
+    }
+
     public static boolean beginSetFashionVisual(int fashionId, String revision) {
         return server.setFashionVisual(fashionId, revision);
     }

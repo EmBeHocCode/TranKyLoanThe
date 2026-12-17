@@ -442,6 +442,42 @@ final class LocalServer {
         return new Result("ok",null,readProfile(session));
     }
 
+    private static int bookOutfit(JSONArray slots, int page, int slot) throws JSONException {
+        for (int i=0; i<slots.length(); i++) {
+            JSONObject row=slots.getJSONObject(i);
+            if (row.getInt("bookId")==page && row.getInt("slotId")==slot) return row.getInt("fashionId");
+        }
+        return 0;
+    }
+
+    synchronized boolean changeBook(int page, int target, int fashion, int source, String revision, String catalog) {
+        String session=bearer, snapshot=profile;
+        if (session==null || snapshot==null || page<1 || target<1 || source<0 || fashion<0 || source==target
+                || (source!=0 && fashion!=0) || catalog==null || revision==null) return false;
+        return begin(() -> {
+            JSONObject owner=new JSONObject(snapshot), before=owner.getJSONObject("wardrobe");
+            long version=owner.getLong("revision");
+            if (!revision.equals(Long.toString(version)) ||
+                    !catalog.equals(before.getJSONObject("brightBookEffects").getString("revision")))
+                throw new RequestFailure("stale_profile");
+            JSONArray slots=before.getJSONArray("brightBook");
+            int old=bookOutfit(slots,page,target);
+            int next=source==0 ? fashion : bookOutfit(slots,page,source);
+            if ((source!=0 && next==0) || (next==0 && old==0)) throw new RequestFailure("book_slot_empty");
+            JSONObject input=new JSONObject().put("bookId",page).put("slotId",target)
+                    .put("fashionId",fashion).put("sourceSlotId",source)
+                    .put("revision",version).put("catalogRevision",catalog);
+            JSONObject updated=request("PUT",PROFILE+"/bright-book",session,input);
+            JSONObject after=updated.getJSONObject("wardrobe");
+            JSONArray result=after.getJSONArray("brightBook");
+            if (updated.getLong("uid")!=owner.getLong("uid") || updated.getLong("revision")!=version+1 ||
+                    !catalog.equals(after.getJSONObject("brightBookEffects").getString("revision")) ||
+                    bookOutfit(result,page,target)!=next || (source!=0 && bookOutfit(result,page,source)!=old))
+                throw new RequestFailure("stale_profile");
+            return new Result("ok",null,checkedProfile(updated));
+        });
+    }
+
     synchronized boolean setFashionVisual(int fashionId, String catalogRevision) {
         String session=bearer;
         String snapshot=profile;

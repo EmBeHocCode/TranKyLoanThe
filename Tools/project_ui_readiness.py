@@ -16,12 +16,27 @@ from resource_index import packaged_hud
 # transfer acceptance to a different build, even when layout names match.
 DEV_BOOK = "bf3c3a926f2729d4ceb775802e44f858d14ac111260349b1a5c6feac4a8fbefd"
 DEV_DISPLAY = "51a36741eb21a1ac56d270e8124aca428fb37cac47453228f98204761403b343"
+DEV_TALENTS = "97ac158e8209247307dade605376ec57fb2b997ab30b8963eddfc85904cd25dd"
 WARDROBE_READ_APKS = {
-    DEV_BOOK, DEV_DISPLAY,
+    DEV_BOOK, DEV_DISPLAY, DEV_TALENTS,
     "0676c575ae5e7dc74dc09e750d754468e779c6cb49bd238f069ec4e07b48797d",
     "da9d1a569a95185a98e26ae39d62ab967425ef77c964dc341938e61e4dab602c",
 }
 MSI_OBSERVATIONS = {
+    DEV_TALENTS: {
+        "scene:mainScene": "Standing to compact, restored standing via formation. One protagonist only.",
+        "scene:formationScene": "Compact to standing, then wardrobe and return.",
+        "module:main/heroFormation": "Shared display preference, level 1 protagonist and wardrobe.",
+        "panel:formationHeroDetail": "Opened from Heroes in both modes. No independent toggle.",
+        "module:main/fashion": "Confirmed default 1/1. Outfit 122 preview stayed local. No extra grant.",
+        "panel:fashionPanel": "Both preview modes, talent popup, book and default strength refusal.",
+        "panel:fashionGiftPanel": "Outfit 122 preview with 15 talents, scrolling and dismissal. Mixed language.",
+        "module:main/fashionBrightBook": "All 12 pages opened empty. Server revision 62151811 matched. No device write.",
+        "panel:fashionBrightBookPanel": "12 pages, tooltip, long text, bag, filter and reopen. No owned drag.",
+        "panel:fashionBrightBookPreviewPanel": "Empty activated gift list. Interior tap retained panel, outside tap dismissed.",
+        "panel:introductionPanel": "Book help 92 opened and dismissed.",
+        "panel:activityPanel": "Unverified level reward configuration rejected. No claim.",
+    },
     DEV_DISPLAY: {
         "scene:mainScene": "Restored standing view, switched both ways, reflected the formation choice. One hero only.",
         "scene:formationScene": "Main character standing and small model, wardrobe entry and lobby restore.",
@@ -474,6 +489,15 @@ def main():
                 row["milestone2_evidence"] = ("Reader r15. LuaJIT slot, line, gift and stat checks on 10240 masks. "
                     "C# placement writes and retries tested in isolation. No earned outfit or battle acceptance.")
                 axes["LOGIC_READY"] = "FIXTURE_VERIFIED_PARTIAL"
+            if row["id"] == "panel:fashionStrengthPanel":
+                row["milestone2_status"] = "PARTIAL"
+                row["milestone2_evidence"] = ("123 eligible templates. 299 transitions. C# single step, rollback, "
+                    "retry and LuaJIT widget checks with fixtures. Default blocked on Dev 30. No native paid flow.")
+                axes["LOGIC_READY"] = "FIXTURE_VERIFIED_PARTIAL"
+            if row["id"] == "panel:fashionBrightUnlockGiftPanel":
+                row["milestone2_status"] = "PARTIAL"
+                row["milestone2_evidence"] = "LuaJIT line gain and gift callback only. No native activation."
+                axes["LOGIC_READY"] = "FIXTURE_VERIFIED_PARTIAL"
             if row["id"] in observed and axes["GAMEPLAY_LAYOUT_COUNT"]:
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = f"MSI V4 {apk_hash[:8]}. " + observed[row["id"]]
@@ -483,10 +507,10 @@ def main():
                 else:
                     axes["UI_READY"] = "NATIVE_PARTIAL"
                     axes["INTEGRATED"] = "NATIVE_SAVE_PARTIAL" if row["id"] == "panel:formationPanel" else "NATIVE_READ_PARTIAL"
-                    if apk_hash in {DEV_BOOK, DEV_DISPLAY}:
+                    if apk_hash in {DEV_BOOK, DEV_DISPLAY, DEV_TALENTS}:
                         if row["id"] == "panel:fashionBrightBookPanel":
                             axes["LOGIC_READY"] = "FIXTURE_VERIFIED_PARTIAL"
-                        if row["id"] in {"panel:introductionPanel","panel:activityPanel"}:
+                        if row["id"] in {"panel:introductionPanel","panel:activityPanel","panel:fashionGiftPanel"}:
                             # Local instructions and a missing-config response are not player reads.
                             axes["INTEGRATED"] = "NOT_VERIFIED"
                     if row["id"] in {"panel:fashionPanel","module:main/fashion"}:

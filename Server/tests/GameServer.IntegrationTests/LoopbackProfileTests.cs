@@ -20,6 +20,10 @@ public class LoopbackProfileTests
             { BaseAddress = uri!, Timeout = TimeSpan.FromSeconds(5) };
         string username = "test_" + Guid.NewGuid().ToString("N")[..12];
         string password = Guid.NewGuid().ToString("N");
+        const string fashionPath="api/local-dev/v1/profile/fashion";
+        var fashion=new {fashionId=8,slot="visual",revision=1,catalogRevision=new string('d',64)};
+        using var guestLook=await http.PutAsJsonAsync(fashionPath,fashion);
+        Assert.Equal(HttpStatusCode.Unauthorized,guestLook.StatusCode);
         using var challenge = await http.GetAsync("api/local-dev/v1/profile");
         Assert.Equal(HttpStatusCode.Unauthorized, challenge.StatusCode);
         using var guestGrowth = await http.GetAsync("api/local-dev/v1/growth");
@@ -48,6 +52,10 @@ public class LoopbackProfileTests
         var login = await auth.Content.ReadFromJsonAsync<JsonElement>();
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.GetProperty("token").GetString());
 
+        using var missingConfig=await http.PutAsJsonAsync(fashionPath,fashion);
+        Assert.Equal(HttpStatusCode.Conflict,missingConfig.StatusCode);
+        using var invalidSlot=await http.PutAsJsonAsync(fashionPath,fashion with {slot="both"});
+        Assert.Equal(HttpStatusCode.BadRequest,invalidSlot.StatusCode);
         var empty = await http.GetFromJsonAsync<JsonElement>("api/local-dev/v1/profile");
         Assert.Equal("missing", empty.GetProperty("status").GetString());
         using var noBag = await http.GetAsync("api/local-dev/v1/inventory/bag");

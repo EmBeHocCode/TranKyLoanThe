@@ -1,10 +1,12 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using TranKyLoanThe.GameServer.Persistence;
+using TranKyLoanThe.GameServer.Configuration;
+using TranKyLoanThe.GameServer.Core;
 
 namespace TranKyLoanThe.GameServer.Modules.Economy;
 
-public sealed class RewardSettlement(SqliteRewardRepository repository)
+public sealed class RewardSettlement(SqliteRewardRepository repository,AssetCatalog? catalog=null)
 {
     // Internal settlement for gameplay handlers with validated catalog data.
     // New grants and all ledger/balance updates commit together.
@@ -17,7 +19,18 @@ public sealed class RewardSettlement(SqliteRewardRepository repository)
         var balances = reward.Currencies.OrderBy(x => x.Currency, StringComparer.Ordinal).ToArray();
         var items = reward.Items.OrderBy(x => x.TemplateId).ToArray();
         var assets = (reward.Assets ?? []).OrderBy(a => a.Kind,StringComparer.Ordinal).ThenBy(a => a.TemplateId).ToArray();
-        if (balances.Length + items.Length + assets.Length == 0
+        var wardrobe=new List<WardrobeCredit>();
+        if (reward.FashionIds is {Count:>0} ids)
+        {
+            var policy=catalog?.Wardrobe()??throw new GameFault(409,"wardrobe_unavailable");
+            foreach (var id in ids.Order())
+            {
+                if (!policy.Outfits.TryGetValue(id,out var rule) || rule.BuiltIn || wardrobe.Any(w=>w.FashionId==id))
+                    throw new GameFault(409,"invalid_fashion_reward");
+                wardrobe.Add(new(id,rule.Seconds,policy.Revision));
+            }
+        }
+        if (balances.Length + items.Length + assets.Length + wardrobe.Count == 0
             || assets.Any(a => a.Kind is not ("hero" or "equipment" or "frame") || a.TemplateId <= 0
                 || a.Count is < 1 or > 1000 || (a.Kind == "frame" && a.Count != 1)
                 || (a.InitialLevel!=null && (a.Kind!="equipment" || a.InitialLevel<0))
@@ -31,9 +44,10 @@ public sealed class RewardSettlement(SqliteRewardRepository repository)
             throw new ArgumentException("Invalid reward bundle.", nameof(reward));
 
         // Preserve all pre-existing grant hashes across the additive V4 migration.
-        var bytes = assets.Length == 0 ? JsonSerializer.SerializeToUtf8Bytes(new { balances, items })
+        var bytes = wardrobe.Count>0 ? JsonSerializer.SerializeToUtf8Bytes(new { balances,items,assets,wardrobe })
+            : assets.Length == 0 ? JsonSerializer.SerializeToUtf8Bytes(new { balances, items })
             : JsonSerializer.SerializeToUtf8Bytes(new { balances, items, assets });
         var hash = Convert.ToHexStringLower(SHA256.HashData(bytes));
-        return repository.Commit(characterId, origin, balances, items, hash, assets,condition);
+        return repository.Commit(characterId, origin, balances, items, hash, assets,condition,wardrobe);
     }
 }

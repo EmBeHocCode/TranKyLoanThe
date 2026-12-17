@@ -33,7 +33,7 @@ public sealed class SqliteRewardRepository(SqliteDatabase database, TimeProvider
 
     public bool Commit(long characterId, RewardOrigin origin, IReadOnlyList<CurrencyCredit> balances,
         IReadOnlyList<ItemStack> items, string hash, IReadOnlyList<OwnedCredit>? assets = null,
-        RewardCondition? condition = null)
+        RewardCondition? condition = null, IReadOnlyList<WardrobeCredit>? wardrobe = null)
     {
         (string, object?)[] key =
             [("$id", characterId), ("$kind", origin.Kind), ("$key", origin.Key), ("$period", origin.Period)];
@@ -60,7 +60,23 @@ public sealed class SqliteRewardRepository(SqliteDatabase database, TimeProvider
             return false;
         }
 
-        Credit(db,tx,characterId,key,hash,balances,items,(clock??TimeProvider.System).GetUtcNow().ToUnixTimeSeconds());
+        var now=(clock??TimeProvider.System).GetUtcNow().ToUnixTimeSeconds();
+        Credit(db,tx,characterId,key,hash,balances,items,now);
+        foreach (var right in wardrobe??[])
+        {
+            // Never convert a duplicate without a verified conversion rule.
+            using var prior=Command(db,tx,"""
+                SELECT 1 FROM wardrobe_grants WHERE character_id=$id AND fashion_id=$fid
+                    AND (expires_at IS NULL OR expires_at>=$now)
+                """,("$id",characterId),("$fid",right.FashionId),("$now",now));
+            if (prior.ExecuteScalar()!=null) throw new GameFault(409,"fashion_already_owned");
+            Execute(db,tx,"""
+                INSERT INTO wardrobe_grants(character_id,fashion_id,source_kind,source_key,period_key,
+                    catalog_revision,acquired_at,expires_at)
+                VALUES($id,$fid,$kind,$key,$period,$catalog,$now,$expiry)
+                """,[..key,("$fid",right.FashionId),("$catalog",right.CatalogRevision),("$now",now),
+                    ("$expiry",right.Seconds==0 ? null : checked(now+right.Seconds))]);
+        }
 
         if (assets is { Count: > 0 })
         {
@@ -87,7 +103,7 @@ public sealed class SqliteRewardRepository(SqliteDatabase database, TimeProvider
                     ("$id",characterId), ("$key",request), ("$kind",asset.Kind), ("$tid",asset.TemplateId), ("$instance",instance));
             }
         }
-        if (condition!=null || assets is {Count:>0} || items.Any(i=>i.TrackAcquisition || i.ExpireTime!=null))
+        if (condition!=null || wardrobe is {Count:>0} || assets is {Count:>0} || items.Any(i=>i.TrackAcquisition || i.ExpireTime!=null))
             Execute(db,tx,"UPDATE characters SET revision=revision+1 WHERE id=$id", ("$id",characterId));
         tx.Commit();
         return true;
@@ -151,10 +167,11 @@ public sealed class SqliteRewardRepository(SqliteDatabase database, TimeProvider
 }
 
 
+public sealed record WardrobeCredit(int FashionId,int Seconds,string CatalogRevision);
 public sealed record CurrencyCredit(string Currency, long Amount);
 public sealed record OwnedCredit(string Kind, int TemplateId, int Count, int? PrototypeId = null,
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? InitialLevel=null);
 public sealed record RewardBundle(IReadOnlyList<CurrencyCredit> Currencies, IReadOnlyList<ItemStack> Items,
-    IReadOnlyList<OwnedCredit>? Assets = null);
+    IReadOnlyList<OwnedCredit>? Assets = null, IReadOnlyList<int>? FashionIds=null);
 public sealed record RewardOrigin(string Kind, string Key, string Period);
 public sealed record RewardCondition(string Account, long Revision, int MinimumLevel);

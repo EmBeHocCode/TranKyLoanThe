@@ -19,13 +19,8 @@ internal static class LocalDevRoutes
     {
         // The deployed catalog is immutable for the lifetime of this host. Never
         // introduce a second database read after a successful player mutation.
-        var schedule = app.Services.GetRequiredService<ConfigCatalog>().LevelSchedule();
-        var appearances = app.Services.GetRequiredService<AssetCatalog>().DefaultAppearances();
-        LocalProfile ForClient(LocalProfile profile) => profile with
-        {
-            LevelUnlocks = schedule?.ForLevel(profile.Level),
-            DefaultAppearance = appearances.GetValueOrDefault(profile.TemplateId)
-        };
+        var wardrobe=app.Services.GetRequiredService<Wardrobe>();
+        LocalProfile ForClient(LocalProfile profile) => wardrobe.ForClient(profile);
         var api = app.MapGroup("/api/local-dev/v1").RequireAuthorization();
         api.MapGet("/recruitment", (ClaimsPrincipal user, RecruitmentService service) =>
             Results.Ok(service.Read(UserId(user))));
@@ -49,6 +44,8 @@ internal static class LocalDevRoutes
             Results.Ok(ForClient(store.Create(UserId(user), request.TemplateId, request.Name))));
         api.MapPut("/profile/name", (RenameLocalCharacter request, ClaimsPrincipal user, CharacterRename service) =>
             Results.Ok(ForClient(service.Apply(UserId(user), request.Name, request.Revision))));
+        api.MapPut("/profile/fashion", (ChangeFashion request, ClaimsPrincipal user) =>
+            Results.Ok(wardrobe.Select(UserId(user),request)));
         api.MapPut("/profile/head-frame", (ChangeHeadFrame request, ClaimsPrincipal user, CharacterService service) =>
             Results.Ok(ForClient(service.SetHeadFrame(UserId(user), request))));
         api.MapPut("/formation", (UpdateLocalFormation request, ClaimsPrincipal user, FormationService store) =>

@@ -47,7 +47,7 @@ def unique(pairs):
 
 # Names in the reviewed gameplay document and their heads in active_config.
 RULE_HEADS = {
-    "defaultFashion":"default_fashion", "bags":"bags", "campaign":"campaign", "campaignOpponents":"campaign_opponents",
+    "defaultFashion":"default_fashion", "wardrobe":"wardrobe", "bags":"bags", "campaign":"campaign", "campaignOpponents":"campaign_opponents",
     "battleSkills":"battle_skills", "directUse":"direct_use", "itemSales":"item_sales",
     "growth":"growth", "evolution":"evolution", "attributes":"attributes",
     "equipment":"equipment", "reinforcement":"reinforcement", "refinement":"refinement",
@@ -114,7 +114,23 @@ def default_fashion(path, expected_hash):
             require(isinstance(value,str) and len(value.split(","))==2 and
                     all(re.fullmatch(pattern,v) for v in value.split(",")), "invalid paired "+field)
         rows.append(dict(maleTemplateId=m,femaleTemplateId=f,initialQuality=q,fashionId=by_quality[q]))
-    return dict(version=doc["version"],origin="baseline",defaultFashion=rows)
+    result=dict(version=doc["version"],origin="baseline",defaultFashion=rows)
+    # Older reader snapshots can still project the default appearance alone.
+    if "level_limit" in tables:
+        factor=index("level_limit").get(1,{}).get("fashion_enhance_lv_factor","")
+        require(re.fullmatch(r"[1-9][0-9]*,-?[0-9]+,[1-9][0-9]*",factor),"invalid wardrobe level factor")
+        entries=[]
+        for key,item in sorted(outfits.items()):
+            permanent=item.get("is_infinite")
+            require(permanent in ("1","0"), "missing wardrobe lifetime")
+            seconds=number(item.get("time")) if permanent=="0" else 0
+            require(permanent=="0" or not item.get("time"),"conflicting wardrobe lifetime")
+            builtin=key in defaults
+            require(not builtin or not seconds,"timed protagonist default")
+            require(builtin or item.get("is_strength") in ("0","1"),"missing strength flag")
+            entries.append(dict(id=key,builtIn=builtin,seconds=seconds,canStrengthen=item.get("is_strength")=="1"))
+        result["wardrobe"]=dict(defaults=rows,levelFactor=list(map(int,factor.split(","))),outfits=entries)
+    return result
 
 
 def release_rules(path, expected_hash):
@@ -144,6 +160,9 @@ def release_rules(path, expected_hash):
     require(groups and not groups.difference(RULE_HEADS, RULE_DEPENDENCIES), "unknown gameplay group")
     for child, parent in RULE_DEPENDENCIES.items():
         require(child not in groups or parent in groups, "missing gameplay dependency " + parent)
+    if "wardrobe" in groups:
+        require("defaultFashion" in groups and isinstance(doc["wardrobe"],dict)
+                and doc["wardrobe"].get("defaults")==doc["defaultFashion"],"wardrobe default mismatch")
     if "battleGrid" in groups:
         grid=doc["battleGrid"]
         require(isinstance(grid,list) and len(grid)==6 and all(type(p) is int and 0<=p<=24 for p in grid)

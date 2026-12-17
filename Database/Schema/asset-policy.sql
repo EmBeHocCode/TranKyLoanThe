@@ -91,3 +91,8 @@ CREATE TABLE IF NOT EXISTS campaign_opponents (
     members_json TEXT NOT NULL CHECK(json_valid(members_json)),
     PRIMARY KEY(revision_id,stage_id)
 ) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS wardrobe_rules (
+    revision_id TEXT PRIMARY KEY REFERENCES catalog_revisions(id),
+    rules_json TEXT NOT NULL CHECK(json_valid(rules_json))
+) WITHOUT ROWID;

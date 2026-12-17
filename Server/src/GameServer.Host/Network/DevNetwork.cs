@@ -20,7 +20,8 @@ internal static class DevNetwork
         const string replay = "/api/local-dev/v1/campaign/replays/";
         return path is "/health" or "/api/accounts" or "/api/sessions" or "/api/sessions/current"
             or "/api/local-dev/v1/profile" or "/api/local-dev/v1/profile/name"
-            or "/api/local-dev/v1/profile/head-frame" or "/api/local-dev/v1/inventory/bag"
+            or "/api/local-dev/v1/profile/head-frame" or "/api/local-dev/v1/profile/fashion"
+            or "/api/local-dev/v1/inventory/bag"
             or "/api/local-dev/v1/formation/snapshot"
             or "/api/local-dev/v1/campaign" or "/api/local-dev/v1/campaign/claim"
             or "/api/local-dev/v1/formation/remove" or "/api/local-dev/v1/inventory/owned"

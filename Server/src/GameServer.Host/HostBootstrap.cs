@@ -90,6 +90,7 @@ internal static class HostBootstrap
             builder.Services.AddSingleton(formationPolicies);
             builder.Services.AddSingleton<SqliteCharacterRepository>();
             builder.Services.AddSingleton<CharacterService>();
+            builder.Services.AddSingleton<Wardrobe>();
             builder.Services.AddSingleton<CharacterRename>();
             builder.Services.AddSingleton<HeroRoster>();
             builder.Services.AddSingleton<HeroAttributes>();

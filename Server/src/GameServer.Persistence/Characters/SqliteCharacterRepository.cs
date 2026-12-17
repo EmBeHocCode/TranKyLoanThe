@@ -170,7 +170,9 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database,Ti
                     (SELECT s.slot,t.template_id FROM formation_slots s
                      JOIN hero_instances t ON t.character_id=s.character_id AND t.id=s.hero_instance_id
                      WHERE s.character_id=c.id AND s.mode='main' AND s.slot BETWEEN 2 AND 6 AND t.is_main=0
-                     ORDER BY s.slot))
+                     ORDER BY s.slot)),
+                (SELECT json_group_array(json_array(fashion_id,level,expires_at,equipped_visual,equipped_attribute,catalog_revision,acquired_at))
+                    FROM wardrobe_grants WHERE character_id=c.id ORDER BY fashion_id)
             FROM characters c
             LEFT JOIN hero_instances h ON h.character_id=c.id AND h.is_main=1
             LEFT JOIN formation_slots f ON f.character_id=c.id AND f.hero_instance_id=h.id AND f.mode='main'
@@ -181,6 +183,7 @@ public sealed partial class SqliteCharacterRepository(SqliteDatabase database,Ti
             row.GetInt64(3), row.IsDBNull(4) ? null : row.GetInt32(4), row.GetInt64(5), row.GetInt32(6),
             row.GetInt32(7), row.GetInt64(8), row.GetInt64(9), row.GetInt64(10), row.GetInt64(11))
             {
+                FashionRights = ReadRights(row.GetString(16)),
                 RenameCount = row.GetInt32(12),
                 HeadFrame = row.GetInt32(13),
                 TownHeroes = row.GetString(15) == "[]" ? Array.Empty<TownHero>() :

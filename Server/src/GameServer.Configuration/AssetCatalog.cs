@@ -94,6 +94,14 @@ public sealed partial class AssetCatalog(SqliteDatabase catalog)
                 }
                 if (root.TryGetProperty("defaultFashion",out var fashion))
                     ImportDefaultFashion(db,tx,directory,hero,fashion);
+                if (root.TryGetProperty("wardrobe",out var wardrobe))
+                {
+                    if (!root.TryGetProperty("defaultFashion",out _))
+                        throw new InvalidDataException("Wardrobe requires matching protagonist defaults.");
+                    ImportWardrobe(db,tx,directory,wardrobe);
+                }
+                else if (root.TryGetProperty("defaultFashion",out _))
+                    _=ReadWardrobe(db,tx);
                 if (root.TryGetProperty("bags",out var bagRules))
                     ImportBags(db,tx,directory,bagRules);
                 if (root.TryGetProperty("recruitment",out var recruitment))

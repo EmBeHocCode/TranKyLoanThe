@@ -10,6 +10,15 @@ public sealed record DefaultAppearance(int TemplateId, int InitialQuality, int S
 
 public sealed record TownHero(int Slot, int TemplateId);
 
+public sealed record FashionRight(int FashionId,int Level,long? ExpiresAt,bool Visual,bool Attribute)
+{
+    [JsonIgnore] public string? GrantRevision { get; init; }
+    [JsonIgnore] public long AcquiredAt { get; init; }
+}
+public sealed record WardrobeSnapshot(string Revision,long ServerTime,int VisualId,int AttributeId,
+    int StrengthLimit,IReadOnlyList<FashionRight> Owned);
+public sealed record ChangeFashion(int FashionId,string Slot,long Revision,string CatalogRevision);
+
 public sealed record LocalProfile(long Uid, [property: JsonPropertyName("uname")] string Name,
     [property: JsonPropertyName("utid")] int TemplateId,
     [property: JsonPropertyName("create_time")] long CreatedAt,
@@ -20,6 +29,9 @@ public sealed record LocalProfile(long Uid, [property: JsonPropertyName("uname")
     public LevelUnlocks? LevelUnlocks { get; init; }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public DefaultAppearance? DefaultAppearance { get; init; }
+    [JsonIgnore] public IReadOnlyList<FashionRight> FashionRights { get; init; } = Array.Empty<FashionRight>();
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public WardrobeSnapshot? Wardrobe { get; init; }
     public IReadOnlyList<TownHero> TownHeroes { get; init; } = Array.Empty<TownHero>();
     [JsonPropertyName("rename_count")] public int RenameCount { get; init; }
     [JsonPropertyName("head_frame")] public int HeadFrame { get; init; }

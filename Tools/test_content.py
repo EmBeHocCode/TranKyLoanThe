@@ -43,6 +43,27 @@ class GameplayInputTests(unittest.TestCase):
                 with self.subTest(field=field),self.assertRaises(ValueError):
                     read(bad)
 
+    def test_wardrobe_excludes_defaults_and_requires_explicit_lifetime(self):
+        cfg=dict(id=1,male_hero_protagonist="1",female_hero_protagonist="2",
+                 default_fashion_map="2|7",default_fashion_ids="7")
+        tables=dict(current_config=[cfg],hero=[dict(id=i,sex=str(i),init_quality="2") for i in (1,2)],
+                    level_limit=[dict(id=1,fashion_enhance_lv_factor="20000,0,300")],
+                    fashion=[dict(id=7,model="m,f",head_pic="hero/m,hero/f",is_infinite="1"),
+                             dict(id=9,is_infinite="0",time="20",is_strength="0")])
+        with tempfile.TemporaryDirectory() as folder:
+            file=Path(folder)/"reader.json"
+            def project():
+                raw=json.dumps(dict(version="1.4.4199",missing=[],tables=tables)).encode()
+                file.write_bytes(raw)
+                return content.default_fashion(file,hashlib.sha256(raw).hexdigest())
+            rules=project()
+            self.assertEqual([0,20],[x["seconds"] for x in rules["wardrobe"]["outfits"]])
+            self.assertEqual([True,False],[x["builtIn"] for x in rules["wardrobe"]["outfits"]])
+            for seconds in ("0","-1","",None):
+                tables["fashion"][1]["time"]=seconds
+                with self.assertRaises(ValueError):
+                    project()
+
     def test_review_requires_exact_bytes_origin_and_linked_groups(self):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/"rules.json"

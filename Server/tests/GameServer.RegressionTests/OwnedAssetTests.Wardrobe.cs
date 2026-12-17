@@ -1,0 +1,111 @@
+using System.Security.Cryptography;
+using System.Text;
+using TranKyLoanThe.GameServer.Configuration;
+using TranKyLoanThe.GameServer.Modules.Character;
+using TranKyLoanThe.GameServer.Modules.Economy;
+using TranKyLoanThe.GameServer.Persistence;
+using TranKyLoanThe.GameServer.Protocol;
+using Xunit;
+using static TranKyLoanThe.GameServer.Persistence.SqliteDatabase;
+
+namespace TranKyLoanThe.GameServer.Tests.RegressionTests;
+
+public sealed partial class OwnedAssetTests
+{
+    // Synthetic rules and internal reward origins only, never a player seed or an HTTP grant.
+    [Fact]
+    public void WardrobeIsOwnerBoundAndExpirationDoesNotRestoreAnOldChoice()
+    {
+        ImportGate(67,2);
+        var config=new ConfigCatalog(path+".catalog.sqlite3");
+        var store=new SqliteDatabase(path+".catalog.sqlite3");
+        const string pair="""[{"MaleTemplateId":1,"FemaleTemplateId":2,"InitialQuality":2,"FashionId":7}]""";
+        const string policy="""{"Defaults":[{"MaleTemplateId":1,"FemaleTemplateId":2,"InitialQuality":2,"FashionId":7}],"LevelFactor":[20000,0,300],"Outfits":[{"Id":7,"BuiltIn":true,"Seconds":0,"CanStrengthen":false},{"Id":8,"BuiltIn":false,"Seconds":20,"CanStrengthen":false},{"Id":9,"BuiltIn":false,"Seconds":0,"CanStrengthen":true}]}""";
+        static string Hash(string json)=>Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
+        var rev=Hash(policy);
+        using (var db=store.Open())
+        using (var tx=db.BeginTransaction())
+        {
+            Execute(db,tx,"""
+                INSERT INTO catalog_revisions VALUES($p,'synthetic','pair'),($r,'synthetic','wardrobe');
+                INSERT INTO protagonist_appearance_rules VALUES($p,$pair);
+                INSERT INTO wardrobe_rules VALUES($r,$rules);
+                INSERT INTO active_config VALUES('default_fashion',$p),('wardrobe',$r);
+                """,("$p",Hash(pair)),("$r",rev),("$pair",pair),("$rules",policy));
+            tx.Commit();
+        }
+        var clock=new GameClock(10000);
+        var repo=new SqliteCharacterRepository(database,clock);
+        Wardrobe Start()=>new(new SqliteCharacterRepository(database,clock),new AssetCatalog(store),config,clock);
+        var wardrobe=Start();
+        LocalProfile Read()=>wardrobe.ForClient(repo.Read(account)!);
+        ChangeFashion Choose(int outfit)=>new(outfit,"visual",Read().Revision,rev);
+        Assert.Null(Read().Wardrobe);
+        Reject("level_locked",()=>wardrobe.Select(account,Choose(7)));
+        Change("UPDATE characters SET level=2 WHERE id=$id");
+        var empty=Read().Wardrobe!;
+        Assert.Empty(empty.Owned);
+        Assert.Equal(7,empty.VisualId);
+        Assert.Equal(7,empty.AttributeId);
+        Assert.Equal(4,empty.StrengthLimit);
+        var settlement=new RewardSettlement(new SqliteRewardRepository(database,clock),catalog);
+        bool Grant(string source,params int[] ids)=>settlement.Grant(id,new("test",source,"once"),
+            new([new("gold",1)],[],FashionIds:ids));
+        Reject("invalid_fashion_reward",()=>Grant("builtin",7));
+        Reject("invalid_fashion_reward",()=>Grant("foreign",100));
+        Assert.True(Grant("first",8,9));
+        Assert.False(Grant("first",9,8));
+        Reject("reward_payload_conflict",()=>Grant("first",9));
+        Reject("fashion_already_owned",()=>Grant("duplicate",8));
+        Assert.Equal(1,Read().Gold);
+        Change("UPDATE characters SET level=2 WHERE id<>$id");
+        var second=wardrobe.ForClient(repo.Read(other)!);
+        Assert.Empty(second.Wardrobe!.Owned);
+        Reject("fashion_unavailable",()=>wardrobe.Select(other,new(8,"visual",second.Revision,rev)));
+        Assert.Equal(second.Revision,repo.Read(other)!.Revision);
+        var json=System.Text.Json.JsonSerializer.Serialize(Read().Wardrobe);
+        Assert.DoesNotContain("GrantRevision",json);
+        Assert.DoesNotContain("AcquiredAt",json);
+        var before=Read().Revision;
+        Change("UPDATE wardrobe_grants SET expires_at=expires_at+1 WHERE character_id=$id AND fashion_id=8");
+        Assert.Null(Read().Wardrobe);
+        Reject("wardrobe_unavailable",()=>wardrobe.Select(account,Choose(9)));
+        Assert.Equal(before,Read().Revision);
+        Change("UPDATE wardrobe_grants SET expires_at=expires_at-1 WHERE character_id=$id AND fashion_id=8");
+        Assert.Equal(2,Read().Wardrobe!.Owned.Count);
+        Reject("stale_wardrobe",()=>wardrobe.Select(account,Choose(8) with {CatalogRevision=Revision}));
+        Reject("fashion_attributes_unavailable",()=>wardrobe.Select(account,Choose(9) with {Slot="attribute"}));
+        Reject("invalid_fashion_selection",()=>wardrobe.Select(account,Choose(9) with {Slot="both"}));
+        var wear=Choose(8);
+        var worn=wardrobe.Select(account,wear);
+        Assert.Equal(8,worn.Wardrobe!.VisualId);
+        Assert.Equal(7,worn.Wardrobe.AttributeId);
+        Assert.Equal(wear.Revision+1,worn.Revision);
+        Assert.Equal(worn.Revision,wardrobe.Select(account,wear).Revision);
+        Reject("stale_profile",()=>wardrobe.Select(account,wear with {FashionId=9}));
+        CharacterMigration.Apply(database);
+        wardrobe=Start();
+        clock.Now+=20;
+        Assert.Equal(8,Read().Wardrobe!.VisualId);
+        Assert.Equal(10020,Read().Wardrobe!.Owned.Single(x=>x.FashionId==8).ExpiresAt);
+        clock.Now++;
+        Assert.Equal(7,Read().Wardrobe!.VisualId);
+        Assert.Equal(9,Assert.Single(Read().Wardrobe!.Owned).FashionId);
+        Reject("fashion_unavailable",()=>wardrobe.Select(account,Choose(8)));
+        Assert.False(Grant("first",8,9));
+        Assert.True(Grant("second",8));
+        Assert.Equal(7,Read().Wardrobe!.VisualId);
+        Assert.Equal(10041,Read().Wardrobe!.Owned.Single(x=>x.FashionId==8).ExpiresAt);
+        Assert.Equal(9,wardrobe.Select(account,Choose(9)).Wardrobe!.VisualId);
+        Assert.Equal(7,wardrobe.Select(account,Choose(7)).Wardrobe!.VisualId);
+        Assert.Equal(2,Read().Gold);
+        Change("UPDATE wardrobe_grants SET catalog_revision=lower(hex(zeroblob(32))) WHERE character_id=$id");
+        Assert.Null(Read().Wardrobe);
+        Reject("wardrobe_unavailable",()=>wardrobe.Select(account,Choose(9)));
+        using var connection=store.Open();
+        using var change=connection.BeginTransaction();
+        Execute(connection,change,"UPDATE wardrobe_rules SET rules_json='{}'");
+        change.Commit();
+        Assert.Throws<InvalidDataException>(()=>Start());
+    }
+}

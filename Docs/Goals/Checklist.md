@@ -138,9 +138,9 @@ Chỉ đánh dấu mục có bằng chứng đúng phiên bản. Theo dõi riên
 | Trạng thái | `PARTIAL` · Bắt đầu 18/12/2026 · Hoàn thành — |
 | TASKS | VI.1d–f, IX.5, XII.3–4, XII.15, A3.2 |
 | Đã làm trước Goal | QA54 gói 2 đã mở Mảnh Tướng trống, tới chương 1001 và quay về đúng tab. |
-| Còn lại | Tự kiếm đủ mảnh, kiểm popup nhận, thay/rút đầy đủ và đối chiếu LC hoàn chỉnh. |
+| Còn lại | Tự kiếm đủ mảnh, kiểm popup nhận, thay tướng và đối chiếu LC hoàn chỉnh. |
 | Giới hạn | Cần nguồn mảnh/receipt thật. Fixture 5197 chỉ chứng minh ghép và persistence, không chứng minh drop. |
-| Kiểm chứng | MSI QA 13, host thử 5197 và DB sao. Ghép 1 rồi ghép nhanh 2 lần với 10/20 mảnh, Hủy và timeout không gửi lặp, restart giữ Main + 3 Đinh Nguyên và revision 11. Bằng chứng trong TASKS.md, multi-before.json, multi-after.json và qa13. |
+| Kiểm chứng | MSI QA 13, host thử 5197 và DB sao. Đã ghép 1, ghép nhanh 2 lần, Hủy, timeout, restart và Gỡ Đinh Nguyên ở cấp 30. Rút xóa main slot 2/battle slot 6, revision 11 → 12, biên nhận formation_remove. Bằng chứng trong TASKS.md, multi-after.json và qa12-remove-*.png. |
 | Git và GitHub | Source trước kiểm `3c2a3a1` đã đối chiếu origin/main; tài liệu QA 13 đã commit và push. Chưa nghiệm thu toàn nhánh. |
 | Chủ dự án | Chưa nghiệm thu. |
 | Kế tiếp | G07 cần G06 được nghiệm thu, tài khoản có tướng và nguồn tài nguyên. |
@@ -150,7 +150,7 @@ Chỉ đánh dấu mục có bằng chứng đúng phiên bản. Theo dõi riên
 - [ ] Chọn tướng ngoài Main và nguồn mảnh mở sớm. Tự kiếm đủ mảnh, kiểm số đếm, liên kết và càn quét nếu đủ sao, lượt, vé, thể lực.
 - [x] Ghép theo công thức 10 mảnh, tạo đúng một tướng mỗi giao dịch, kiểm sức chứa, phiên bản, ghép nhanh 2 lần, Hủy, timeout và restart trên DB sao.
 - [ ] Chưa có biên nhận trực tiếp từ APK QA cho trường hợp mất kết nối; cần bridge trả receipt hoặc đối chiếu server log.
-- [ ] Kiểm danh sách, kỹ năng, thuộc tính, đặt, thay, đổi và rút ở ô đã mở. Đã kiểm danh sách, kỹ năng, đặt và bảo toàn Main; thay/rút, trang bị và LC đầy đủ còn lại.
+- [ ] Kiểm danh sách, kỹ năng, thuộc tính, đặt, thay, đổi và rút ở ô đã mở. Đã kiểm danh sách, kỹ năng, đặt và Gỡ native, bảo toàn Main và xóa ô chiến đấu; thay tướng, trang bị và LC đầy đủ còn lại.
 - [ ] Đối chiếu LC cùng trạng thái sảnh, đội hình và DB trên MSI sau mở lại và khởi động lại.
 - [ ] Đối chiếu nguồn mảnh và ghép tướng tại G06, nâng sao và tiến cấp tự động tại G07, càn quét và thưởng tại G09, thu hồi và đánh giá tại G12.
 

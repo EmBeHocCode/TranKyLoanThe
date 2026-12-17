@@ -26,6 +26,8 @@ public sealed partial class OwnedAssetTests
         static string Hash(string json)=>Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
         const string book="""{"cells":[{"affixes":[[11,1000],[11,200]],"attrId":101,"bookId":1,"id":1004,"links":[],"quality":5},{"affixes":[[1,3]],"attrId":102,"bookId":1,"id":1005,"links":[],"quality":6},{"affixes":[[11,50]],"attrId":104,"bookId":1,"id":1006,"links":[],"quality":5},{"affixes":[[111,10]],"attrId":103,"bookId":1,"id":1010,"links":[1004,1005],"quality":0}],"outfits":[{"id":7,"quality":5},{"id":8,"quality":6},{"id":9,"quality":5},{"id":10,"quality":5}],"pages":[{"gifts":[{"affixes":[[174,1000]],"id":11,"lines":1}],"id":1,"minimumQuality":5,"requiredGifts":0,"special":[]}]}""";
         var rev=Hash(policy);
+        var prices=System.Text.Json.JsonSerializer.Serialize(new {
+            steps=Enumerable.Range(1,299).Select(i=>new[]{10015,2,5*i}),templates=new[]{9,10}});
         using (var db=store.Open())
         using (var tx=db.BeginTransaction())
         {
@@ -37,7 +39,10 @@ public sealed partial class OwnedAssetTests
                 INSERT INTO catalog_revisions VALUES($b,'synthetic','bright_book');
                 INSERT INTO bright_book_rules VALUES($b,$r,$book);
                 INSERT INTO active_config VALUES('bright_book',$b);
-                """,("$p",Hash(pair)),("$r",rev),("$pair",pair),("$rules",policy),("$b",Hash(book)),("$book",book));
+                INSERT INTO catalog_revisions VALUES($s,'synthetic','fashion_strength');
+                INSERT INTO fashion_strength_rules VALUES($s,$r,$prices);
+                INSERT INTO active_config VALUES('fashion_strength',$s);
+                """,("$p",Hash(pair)),("$r",rev),("$pair",pair),("$rules",policy),("$b",Hash(book)),("$book",book),("$s",Hash(prices)),("$prices",prices));
             tx.Commit();
         }
         var clock=new GameClock(10000);
@@ -168,6 +173,46 @@ public sealed partial class OwnedAssetTests
         Apply(Put(1006));
         Assert.Equal(9,Assert.Single(Apply(Put(1004,9)).Wardrobe!.BrightBook!).FashionId);
         Assert.Contains(Read().Wardrobe!.Owned,r=>r.FashionId==10 && r.Placement==null);
+        FashionStrength Upgrade()=>new(new SqliteAssetRepository(database,clock),new AssetCatalog(store),config);
+        var strength=Upgrade();
+        FashionStrengthQuote Price()=>strength.Quote(account,9);
+        Reject("fashion_unavailable",()=>strength.Quote(other,9));
+        Reject("fashion_unavailable",()=>strength.Quote(account,8));
+        Reject("fashion_unavailable",()=>strength.Quote(account,7));
+        Assert.Equal("insufficient_copper",Price().Reason);
+        rewards.Grant(id,new("test","cost","once"),new([new("copper",20)],[]));
+        Assert.Equal("insufficient_materials",Price().Reason);
+        rewards.Grant(id,new("test","stones","once"),new([],[new(10015,4)]));
+        var quote=Price();
+        Assert.Null(quote.Reason);
+        Assert.Equal(6,quote.Limit);
+        Assert.Equal(5,quote.Cost);
+        var step=new StrengthenFashion(9,1,quote.Revision,quote.ConfigRevision,Guid.NewGuid());
+        Reject("stale_fashion",()=>strength.Apply(account,step with {Level=2}));
+        Reject("catalog_changed",()=>strength.Apply(account,step with {ConfigRevision=rev}));
+        Change("UPDATE characters SET level=1 WHERE id=$id");
+        Reject("level_locked",()=>strength.Apply(account,step));
+        Change("UPDATE characters SET level=3 WHERE id=$id");
+        Change("CREATE TRIGGER stop_raise BEFORE UPDATE OF level ON wardrobe_grants BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+        Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(()=>strength.Apply(account,step));
+        Assert.Equal(quote,Price());
+        Change("DROP TRIGGER stop_raise");
+        var receipt=strength.Apply(account,step);
+        Assert.Equal(new FashionStrengthResult(9,2,step.Revision+1,10015,2,2,5,15),receipt);
+        strength=Upgrade();
+        Assert.Equal(receipt,strength.Apply(account,step));
+        Reject("request_conflict",()=>strength.Apply(account,step with {FashionId=10}));
+        Reject("stale_profile",()=>strength.Apply(account,step with {RequestId=Guid.NewGuid()}));
+        Assert.Equal(2,Read().Wardrobe!.Owned.Single(r=>r.FashionId==9).Level);
+        Assert.Equal(10,Price().Cost);
+        Assert.Equal(2,Price().Held);
+        var next=step with {Revision=receipt.Revision,RequestId=Guid.NewGuid(),Level=2};
+        Assert.Equal(0,strength.Apply(account,next).Remaining);
+        Assert.Equal(5,Read().Copper);
+        Assert.Equal(0,Price().Held);
+        Change("UPDATE wardrobe_grants SET level=6 WHERE character_id=$id AND fashion_id=9");
+        Assert.Equal("strength_limit",Price().Reason);
+        Reject("strength_limit",()=>strength.Apply(account,next with {RequestId=Guid.NewGuid(),Level=6,Revision=Price().Revision}));
         Change("UPDATE wardrobe_grants SET catalog_revision=lower(hex(zeroblob(32))) WHERE character_id=$id");
         Assert.Null(Read().Wardrobe);
         Reject("wardrobe_unavailable",()=>wardrobe.Select(account,Choose(9)));

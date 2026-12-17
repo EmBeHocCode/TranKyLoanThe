@@ -47,13 +47,13 @@ def unique(pairs):
 
 # Names in the reviewed gameplay document and their heads in active_config.
 RULE_HEADS = {
-    "defaultFashion":"default_fashion", "wardrobe":"wardrobe", "brightBook":"bright_book", "bags":"bags", "campaign":"campaign", "campaignOpponents":"campaign_opponents",
+    "defaultFashion":"default_fashion", "wardrobe":"wardrobe", "fashionStrength":"fashion_strength", "brightBook":"bright_book", "bags":"bags", "campaign":"campaign", "campaignOpponents":"campaign_opponents",
     "battleSkills":"battle_skills", "directUse":"direct_use", "itemSales":"item_sales",
     "growth":"growth", "evolution":"evolution", "attributes":"attributes",
     "equipment":"equipment", "reinforcement":"reinforcement", "refinement":"refinement",
     "levels":"hero_exp", "fragments":"fragments", "recruitment":"recruitment"
 }
-RULE_DEPENDENCIES = {"brightBook":"wardrobe", "battleBuffs":"battleSkills", "battleDamage":"battleSkills", "battleGrid":"battleDamage",
+RULE_DEPENDENCIES = {"fashionStrength":"wardrobe", "brightBook":"wardrobe", "battleBuffs":"battleSkills", "battleDamage":"battleSkills", "battleGrid":"battleDamage",
                      "battleHeroes":"battleSkills",
                      "oneClickBoxes":"directUse", "fragmentGroups":"fragments"}
 
@@ -185,6 +185,31 @@ def default_fashion(path, expected_hash):
             require(builtin or item.get("is_strength") in ("0","1"),"missing strength flag")
             entries.append(dict(id=key,builtIn=builtin,seconds=seconds,canStrengthen=item.get("is_strength")=="1"))
         result["wardrobe"]=dict(defaults=rows,levelFactor=list(map(int,factor.split(","))),outfits=entries)
+        enabled=[row for row in entries if row["canStrengthen"]]
+        if enabled:
+            # FashionStrengthPanel indexes the current level. A second payment
+            # slot, timed outfit or differing curve needs a separately reviewed policy.
+            cap=result["wardrobe"]["levelFactor"][2]
+            require(1<cap<=10000,"invalid strength cap")
+            items=index("item_normal")
+            curve=None
+            for entry in enabled:
+                row=outfits[entry["id"]]
+                require(not entry["builtIn"] and not entry["seconds"],"invalid strength entitlement")
+                raw=[row.get(k) for k in ("strength_item_use","strength_item_num","strength_copper_num")]
+                require(all(isinstance(value,str) and value for value in raw),"missing strength costs")
+                columns=[value.split(",") for value in raw]
+                require(len({len(c) for c in columns})==1 and len(columns[0])>=cap-1,"incomplete strength costs")
+                payment=[]
+                for i in range(cap-1):
+                    item,count=(col[i].split("|") for col in columns[:2])
+                    require(len(item)==len(count)==2 and item[1]==count[1]=="0","unsupported second payment")
+                    tid=number(item[0])
+                    require(tid in items,"unknown strength material")
+                    payment.append([tid,number(count[0]),number(columns[2][i])])
+                require(curve is None or curve==payment,"nonuniform strength costs")
+                curve=payment
+            result["fashionStrength"]=dict(steps=curve,templates=[e["id"] for e in enabled])
         # Readers before r15 export the map but omit gift_type on every talent.
         # Never treat a partially populated new reader as an old one.
         if any(k.startswith("bright_book_") for k in tables) and any(

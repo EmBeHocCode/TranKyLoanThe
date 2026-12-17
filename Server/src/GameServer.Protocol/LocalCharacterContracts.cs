@@ -85,3 +85,9 @@ public sealed record CreateLocalProfile(int TemplateId, string? Name);
 public sealed record UpdateLocalFormation(int Slot, long Revision, long? HeroId = null);
 public sealed record RenameLocalCharacter(string? Name, long Revision);
 public sealed record ChangeHeadFrame(int? FrameId, long Revision);
+
+public sealed record StrengthenFashion(int FashionId,int Level,long Revision,string ConfigRevision,Guid RequestId);
+public sealed record FashionStrengthQuote(int FashionId,int Level,int Limit,long Revision,string ConfigRevision,
+    int MaterialId,int Required,long Held,long Cost,long Copper,string? Reason);
+public sealed record FashionStrengthResult(int FashionId,int Level,long Revision,int MaterialId,int Spent,
+    long Remaining,long CopperSpent,long CopperRemaining);

@@ -84,6 +84,37 @@ class GameplayInputTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     project()
 
+    def test_fashion_strength_requires_verified_curve_and_permanent_grants(self):
+        cfg=dict(id=1,male_hero_protagonist="1",female_hero_protagonist="2",
+                 default_fashion_map="2|7",default_fashion_ids="7")
+        row=dict(is_infinite="1",is_strength="1",strength_item_use="41|0,41|0",
+                 strength_item_num="1|0,3|0",strength_copper_num="25,75")
+        tables=dict(current_config=[cfg],hero=[dict(id=i,sex=str(i),init_quality="2") for i in (1,2)],
+            level_limit=[dict(id=1,fashion_enhance_lv_factor="20000,0,3")],item_normal=[dict(id=41)],
+            fashion=[dict(id=7,model="m,f",head_pic="hero/m,hero/f",is_infinite="1"),
+                     dict(id=8,is_infinite="1",is_strength="0"),dict(id=9,**row),dict(id=12,**row)])
+        with tempfile.TemporaryDirectory() as folder:
+            file=Path(folder)/"reader.json"
+            def project(change=None,index=3,cap=3):
+                doc=json.loads(json.dumps(tables))
+                doc["fashion"][index].update(change or {})
+                doc["level_limit"][0]["fashion_enhance_lv_factor"]="20000,0,"+str(cap)
+                raw=json.dumps(dict(version="1.4.4199",missing=[],tables=doc)).encode()
+                file.write_bytes(raw)
+                return content.default_fashion(file,hashlib.sha256(raw).hexdigest())
+            self.assertEqual(dict(steps=[[41,1,25],[41,3,75]],templates=[9,12]),project()["fashionStrength"])
+            for change in (dict(is_infinite="0",time="5"),dict(strength_item_use="40|0,41|0"),
+                           dict(strength_item_num="1|0"),dict(strength_item_num="1|0,2|0"),
+                           dict(strength_item_use="41|1,41|0"),dict(strength_copper_num=None),
+                           dict(strength_copper_num="0,75")):
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    project(change)
+            with self.assertRaisesRegex(ValueError,"entitlement"):
+                project(row,index=0)
+            for cap in (1,4,10001):
+                with self.subTest(cap=cap), self.assertRaises(ValueError):
+                    project(cap=cap)
+
     def test_review_requires_exact_bytes_origin_and_linked_groups(self):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/"rules.json"

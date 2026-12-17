@@ -102,3 +102,9 @@ CREATE TABLE IF NOT EXISTS bright_book_rules (
     wardrobe_revision TEXT NOT NULL REFERENCES wardrobe_rules(revision_id),
     rules_json TEXT NOT NULL CHECK(json_valid(rules_json))
 ) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS fashion_strength_rules (
+    revision_id TEXT PRIMARY KEY REFERENCES catalog_revisions(id),
+    wardrobe_revision TEXT NOT NULL REFERENCES wardrobe_rules(revision_id),
+    rules_json TEXT NOT NULL CHECK(json_valid(rules_json))
+) WITHOUT ROWID;

@@ -24,6 +24,11 @@ public class LoopbackProfileTests
         var fashion=new {fashionId=8,slot="visual",revision=1,catalogRevision=new string('d',64)};
         const string bookPath="api/local-dev/v1/profile/bright-book";
         var book=new {bookId=1,slotId=1004,fashionId=9,sourceSlotId=0,revision=1,catalogRevision=new string('d',64)};
+        const string strengthPath="api/local-dev/v1/profile/fashion/strength";
+        using var guestPrice=await http.GetAsync(strengthPath+"?fashionId=9");
+        Assert.Equal(HttpStatusCode.Unauthorized,guestPrice.StatusCode);
+        using var guestRaise=await http.PostAsJsonAsync(strengthPath,new {});
+        Assert.Equal(HttpStatusCode.Unauthorized,guestRaise.StatusCode);
         using var guestBook=await http.PutAsJsonAsync(bookPath,book);
         Assert.Equal(HttpStatusCode.Unauthorized,guestBook.StatusCode);
         using var guestLook=await http.PutAsJsonAsync(fashionPath,fashion);
@@ -75,6 +80,10 @@ public class LoopbackProfileTests
         using var create = await http.PostAsJsonAsync("api/local-dev/v1/profile", new { templateId = 1, name = username[5..11] });
         create.EnsureSuccessStatusCode();
         var source = await create.Content.ReadFromJsonAsync<JsonElement>();
+        using var noOutfit=await http.GetAsync(strengthPath+"?fashionId=9");
+        Assert.Equal(HttpStatusCode.Conflict,noOutfit.StatusCode);
+        using var badRaise=await http.PostAsJsonAsync(strengthPath,new {fashionId=9,level=1});
+        Assert.Equal(HttpStatusCode.BadRequest,badRaise.StatusCode);
         Assert.Equal(JsonValueKind.Null, source.GetProperty("formation_slot").ValueKind);
         Assert.Empty(source.GetProperty("owned_frames").EnumerateArray());
         Assert.Empty(source.GetProperty("townHeroes").EnumerateArray());

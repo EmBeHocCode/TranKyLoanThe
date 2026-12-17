@@ -98,6 +98,10 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
         if target==targets.TARGET_TYPE_EQUIP_BAG then return "zhuangbeibeibao" end
         if target==targets.TARGET_TYPE_ACTIVITY then return "huodong" end
         if target==targets.TARGET_TYPE_FORMATION then return "zhenrong" end
+        if target==targets.TARGET_TYPE_COPY or target==targets.TARGET_TYPE_COPY_CHAPTER
+            or target==targets.TARGET_TYPE_COPY_ID or target==targets.TARGET_TYPE_COPY_FIRST_NOT_FULL_STAR then
+            return "fuben"
+        end
         if target==targets.TARGET_TYPE_BAG then
             return ({[bags.DB_BAG_ITEM]="beibao",[bags.DB_BAG_HERO]="wujiang",
                 [bags.DB_BAG_ARM]="zhuangbeibeibao"})[link[2]]
@@ -229,7 +233,8 @@ local function guide(host,layout,modules,profile,args,stock,active,close,jump,me
             if node.copyData then
                 if node.unknown then unsupported()
                 elseif not node.isOpen then message("Ải chưa mở.")
-                else message("Chưa hỗ trợ vào trận từ nguồn nguyên liệu.") end
+                elseif jump and jump("fuben") then close()
+                else unsupported() end
                 return
             end
             if node.unknown or (node.isOpen and node.linkDb.link_type==const.LINK_FUNCTION and not node.route) then

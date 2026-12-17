@@ -2,9 +2,11 @@
 
 Checklist này theo phạm vi I–XIV. Trạng thái `NOT_STARTED`, `IN_PROGRESS`, `PARTIAL`, `BLOCKED`, `COMPLETED` áp dụng cho từng yêu cầu. Các trạng thái cấu trúc và regression chỉ mô tả lát cắt được kiểm thử. Tính năng gameplay chưa có đủ dữ liệu hoặc chưa qua client/server/database vẫn để mở.
 
-## Active Goal · G01 · READY_FOR_REVIEW · 17/12/2026
+## Active Goal · Không có Goal đang chạy · 17/12/2026
 
-Chỉ thực thi [G01](Docs/Goals/G01_SOURCE_STRUCTURE_GIT.md) theo [quy tắc tuần tự](Docs/Goals/README.md) và [Checklist](Docs/Goals/Checklist.md). [Master Goal cũ](Docs/Goals/Reference/MASTER_GOAL_ORIGINAL.txt) chỉ để tra cứu phạm vi. Những chỉ dẫn chạy song song hay tự tiếp tục trong lịch sử không kích hoạt công việc. Phiên phát triển G01 giữ quyền tích hợp và Git trên main, các phiên khác chỉ đọc trừ phần được giao.
+**[G01 — Source Structure & Git](Docs/Goals/G01_SOURCE_STRUCTURE_GIT.md) · `COMPLETED`.** Chủ dự án đã [nghiệm thu](#g01-acceptance) ngày 17/12/2026 tại checkpoint [`96a7e0766dca0a8925ad802586aa89ca12416066`](https://github.com/EmBeHocCode/TranKyLoanThe/commit/96a7e0766dca0a8925ad802586aa89ca12416066) trên `main`. [Checklist](Docs/Goals/Checklist.md) ghi đủ 6/6 tiêu chí kỹ thuật đã đạt.
+
+Theo [quy tắc tuần tự](Docs/Goals/README.md), chỉ bắt đầu Goal mới khi chủ dự án kích hoạt riêng. [Master Goal cũ](Docs/Goals/Reference/MASTER_GOAL_ORIGINAL.txt) chỉ để tra cứu phạm vi. Những chỉ dẫn chạy song song hay tự tiếp tục trong lịch sử không kích hoạt công việc.
 
 | ID hiện có | Công việc G01 và bằng chứng cần có | Trạng thái |
 |---|---|---|
@@ -14,7 +16,7 @@ Chỉ thực thi [G01](Docs/Goals/G01_SOURCE_STRUCTURE_GIT.md) theo [quy tắc t
 | X.1–4, XI.1–3, XI.6–13, XIII.5 | Release, LuaJIT, HTTP, Dev QA, MSI và quay lại màn trước. Chỉ kiểm hồi quy theo phạm vi G01. | Đạt |
 | XII.11–13, XIV.1–4, A7 | Đã phân công ID, thống nhất một Goal, giữ lịch sử và điều kiện nghiệm thu. Đã đối chiếu GitHub main 76a9a2f sau khi rà diff. | Đạt |
 
-Đã đạt 6/6 tiêu chí kỹ thuật và dừng chờ chủ dự án nghiệm thu. Không còn việc triển khai hay blocker bắt buộc trong G01. HOST-01 và các phần gameplay chưa đạt nằm ngoài G01. Chưa khởi động G02.
+Không còn việc triển khai hay blocker bắt buộc trong G01. HOST-01 và các phần gameplay chưa đạt nằm ngoài G01. G02–G15 giữ `NOT_STARTED`.
 
 ## Phân công ID · I–XIV, A1–A7 và XV
 
@@ -819,3 +821,15 @@ Cột Goal trong các bảng dưới đây chỉ nơi chịu trách nhiệm chí
 **Git · READY_FOR_REVIEW.** Đã đẩy fast-forward từ 36f0468 lên [76a9a2f](https://github.com/EmBeHocCode/TranKyLoanThe/commit/76a9a2f7b13835b62558403a1ee2cd15c0f0db5f), gồm source [ed27fe9](https://github.com/EmBeHocCode/TranKyLoanThe/commit/ed27fe9648378ab3e421a19e44d132c52ec0b5c7), ma trận, tài liệu và checklist. Kiểm git diff --check, không xóa tệp, git ls-remote xác nhận main trùng HEAD, working tree sạch sau push. Commit ghi kết quả nghiệm thu kỹ thuật chỉ cập nhật TASKS và Checklist, SHA cuối báo trong bàn giao. Bản cài, gói dữ liệu, DB, khóa, log và ảnh kiểm chứng chỉ giữ tại máy.
 
 **Bước tiếp theo** là chủ dự án xem xét G01. G02 chỉ được chuẩn bị danh sách gồm khóa snapshot hợp lệ, xác minh 314 route/gate còn thiếu căn cứ và kiểm shell/HUD theo [đặc tả](Docs/Goals/G02_CLIENT_SNAPSHOT_HUD.md). Cần G01 được nghiệm thu, chủ dự án kích hoạt và nguồn truy cập hợp lệ. Không khởi động G02.
+
+<a id="g01-acceptance"></a>
+
+## Nghiệm thu G01 · 17/12/2026 · COMPLETED
+
+Chủ dự án xác nhận nghiệm thu **G01 — Source Structure & Git** tại [`96a7e0766dca0a8925ad802586aa89ca12416066`](https://github.com/EmBeHocCode/TranKyLoanThe/commit/96a7e0766dca0a8925ad802586aa89ca12416066). Trước khi ghi quyết định này, HEAD cục bộ và GitHub `main` cùng trỏ tới checkpoint được duyệt. Mốc `READY_FOR_REVIEW` ở trên lưu lại giai đoạn bàn giao kỹ thuật.
+
+Đã đạt **6/6 tiêu chí kỹ thuật** gồm cấu trúc và đường dẫn, bảo toàn kiến trúc và dữ liệu, build và hồi quy trên Server và Dev, kiểm tra SQLite và phục hồi, phân công ID theo Goal, đối chiếu Git và bàn giao. [Bằng chứng kỹ thuật](#g01-evidence) và [sáu ô kiểm](Docs/Goals/Checklist.md) giữ nguyên theo phiên bản đã duyệt.
+
+**Giới hạn nghiệm thu.** MSI Dev QA xác nhận các luồng hồi quy đã ghi ở trên. Hot Update của BASE, trận đấu trọn vẹn, giao dịch, nhận thưởng thật và tiến độ nhân vật mới chưa được xác minh. Còn cảnh báo Java 8, 131 nhóm chuyển động và nền nhân vật nam 64. Giữ nguyên trạng thái tính năng, lịch sử kiểm thử và các việc thuộc Goal sau.
+
+**Dừng tại G01.** G02 chưa được kích hoạt. Chờ lệnh riêng của chủ dự án.

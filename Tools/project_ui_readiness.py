@@ -14,8 +14,18 @@ from resource_index import packaged_hud
 
 # Observations are tied to an installed binary. Packaging another APK cannot
 # transfer acceptance to a different build, even when layout names match.
-WARDROBE_READ_APKS = {"0676c575ae5e7dc74dc09e750d754468e779c6cb49bd238f069ec4e07b48797d"}
+WARDROBE_READ_APKS = {
+    "0676c575ae5e7dc74dc09e750d754468e779c6cb49bd238f069ec4e07b48797d",
+    "da9d1a569a95185a98e26ae39d62ab967425ef77c964dc341938e61e4dab602c",
+}
 MSI_OBSERVATIONS = {
+    "da9d1a569a95185a98e26ae39d62ab967425ef77c964dc341938e61e4dab602c": {
+        "scene:mainScene": "Level 1 sign-in, More expanded to nine icons and collapsed on second tap.",
+        "scene:formationScene": "Level 1 main hero, slot locks, wardrobe and return. Skill icons still missing.",
+        "module:main/heroFormation": "Main hero restored after preview 122. No multi-hero acceptance.",
+        "module:main/fashion": "Read slots 1/1. Original strength and rebirth guards shown. No earned visual or paid operation.",
+        "panel:fashionPanel": "Both default badges, two guard messages, preview 122 and hidden rebirth hit area checked.",
+    },
     "0676c575ae5e7dc74dc09e750d754468e779c6cb49bd238f069ec4e07b48797d": {
         "scene:mainScene": "Level 1 sign-in, default protagonist and slot locks. Returned after preview.",
         "scene:formationScene": "Default model, original stats and wardrobe navigation observed again after test host restart.",
@@ -297,6 +307,10 @@ def main():
                 raise ValueError("HUD keys missing from feature matrix")
             packaged = {Path(path).stem for path in apk.namelist()
                         if path.startswith("assets/res/jsonUI/") and path.endswith(".pb")}
+    # Match only a baseline directory and its own indexed Lua sources. A
+    # panel-specific slice is not the complete layout set for its module.
+    scopes = {row["scope"]: row for row in features if row["record_type"] == "source_scope"
+              and row["id"] == "scope:" + row["scope"] and row["scope"].startswith("base/")}
     _, layouts = read_csv(args.preview_layouts)
     by_name = defaultdict(list)
     for item in layouts:
@@ -312,6 +326,13 @@ def main():
             if row["id"] in GAMEPLAY_FORMATION and row["id"] not in {"panel:formationPanel","module:main/formation"}:
                 names = set(FORMATION_LAYOUTS)
             names.update(LINKS.get(row["id"], ()))
+            scope = scopes.get(row["scope"])
+            if scope and row["record_type"] == "module":
+                name = row["scope"].removeprefix("base/")
+                directory = "assets/scripts/game/modules/" + name
+                if (row["id"] == "module:main/" + name and row["source"] == directory
+                        and all(path.startswith(directory + "/") for path in scope["source"].split("|"))):
+                    names.update(re.findall(r"(?i)\bui_[\w-]+", scope["layout"]))
             if row["id"] in GAMEPLAY_SLICES:
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = GAMEPLAY_SLICES[row["id"]]
@@ -414,12 +435,19 @@ def main():
                     "client verdict endpoint, native playback, drops or loss settlement.")
             matches = [layout for key in sorted(names) for layout in by_name[key]]
             axes = mapped_state(row, matches, names, packaged)
+            if row["record_type"] == "module" and axes["UI_DEPENDENCY_PENDING"]:
+                axes["UI_READY"] = "DEPENDENCY_PENDING"
             if row["id"] in APPEARANCE_RESEARCH:
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = "Baseline reader and Lua references checked. Ownership, effects and persistence not accepted."
                 if row["id"] == "module:main/fashion":
                     row["milestone2_evidence"] = ("Default protagonist visual by template, sex and initial quality. "
                         "Server projection verified separately from wardrobe ownership and attribute assignment.")
+            if row["id"] in {"module:main/fashionBrightBook", "scope:base/fashionBrightBook"}:
+                row["milestone2_status"] = "PARTIAL"
+                row["milestone2_evidence"] = ("Reader r15. LuaJIT slot, line, gift and stat checks on 10240 masks. "
+                    "No ownership, native screen, attribute settlement or battle acceptance.")
+                axes["LOGIC_READY"] = "FIXTURE_VERIFIED_PARTIAL"
             if row["id"] in observed and axes["GAMEPLAY_LAYOUT_COUNT"]:
                 row["milestone2_status"] = "PARTIAL"
                 row["milestone2_evidence"] = f"MSI V4 {apk_hash[:8]}. " + observed[row["id"]]

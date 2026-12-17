@@ -22,7 +22,7 @@ local function catalog(sex)
         if rows[id] then return rows[id] end
         local row=data.row("fashion","fashion",id)
         local result={id=id,quality=assert(tonumber(row.quality)),is_infinite=assert(tonumber(row.is_infinite)),
-            model=data.fields(row.model,","),icon=data.fields(row.icon,","),is_scale=row.is_scale,
+            is_strength=tonumber(row.is_strength),model=data.fields(row.model,","),icon=data.fields(row.icon,","),is_scale=row.is_scale,
             base_attr=pairsOfNumbers(row.base_attr),grow_attr=pairsOfNumbers(row.grow_attr),
             lihui_id=data.fields(row.lihui_id,","),default_sound=data.fields(row.default_sound or "",","),
             name_art=row.name_art and row.name_art:match("^fashion/[%w_-]+$"),name=row.name}
@@ -88,7 +88,7 @@ return function(host,layout,profile,context,current,close,message,refreshAppeara
     function state:close() close(panel) end
     panel.back=function() state:close() end
     panel.onDismiss=function() state:removeHeroSound(); state:removeHeroView(); state:removeTime() end
-    for _,key in ipairs({"EquipLooks","EquipAttr","Strength","Reborn","Huoqu","Card","Qiehuan"}) do
+    for _,key in ipairs({"Card","Qiehuan"}) do
         state["onButton"..key]=unsupported
     end
     function state:onButtonEquipLooks()
@@ -116,13 +116,36 @@ return function(host,layout,profile,context,current,close,message,refreshAppeara
         end,failed)
     end
     function state:onButtonEquipAttr()
-        if current(panel) then message("Chưa đồng bộ Minh Giám và thuộc tính chiến đấu. Chưa đổi bộ thuộc tính.") end
+        if current(panel) and rights and user.dress_info[self.current_id] and self.current_id~=user.attr_dress_id then message("Chưa đồng bộ Minh Giám và thuộc tính chiến đấu. Chưa đổi bộ thuộc tính.") end
     end
     function state:onButtonHuoqu()
-        if not current(panel) then return end
+        if not current(panel) or user.dress_info[self.current_id] then return end
         local outfit=reader:getRowById(self.current_id)
         local route=outfit.is_infinite==0 and "Cỗ Máy Thời Gian" or "Hoạt Động"
         message(outfit.name.." · Chỉ xem thử. Chưa đồng bộ "..route..".")
+    end
+    -- Run the original level, ownership and worn-slot checks first. The
+    -- enhancement panel and paid rebirth still need verified settlement.
+    env.openSwitchConst={NODE_67=67}
+    env.mainData.openSwitchData={isAlreadyOpen=function(_,node) return context.gate(node)==true end}
+    env.alertSuspend={showAlert=function(_,text) if current(panel) then message(text) end end}
+    env.panelNameConst={fashionStrengthPanel="fashionStrengthPanel"}
+    env.moduleManager={open=function()
+        if current(panel) then message("Chưa đồng bộ chi phí cường hóa. Không trừ vật liệu.") end
+    end}
+    function state:onButtonStrength()
+        if not current(panel) or panel.pending or not user.dress_info[self.current_id] then return end
+        if not rights then return unsupported() end
+        return base.onButtonStrength(self)
+    end
+    function state:onButtonReborn()
+        local id=self.current_id
+        if not current(panel) or panel.pending or not user.dress_info[id] then return end
+        if not rights then return unsupported() end
+        if id==user.dress_id or id==user.attr_dress_id or user.dress_info[id]<=1 then
+            return base.onButtonReborn(self)
+        end
+        message("Chưa xác minh hoàn trả khi trùng sinh. Không trừ vật liệu.")
     end
     state.onBrightBook=unsupported
     state.onPanelTouch=unsupported

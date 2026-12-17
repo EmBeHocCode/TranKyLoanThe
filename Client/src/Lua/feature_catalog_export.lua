@@ -575,6 +575,7 @@ local function appearance(folder)
         avatar_box={"avatar_box"},skin={"heroSkin_config"},hero_model={"hero_model"},
         spine={"spine","spine_lh","spine_effect"},
         brightBook={"bright_book_attr","bright_book_gift","bright_book_map","bright_book_tab"},
+        activity_yuanxiao={"activity_yuanxiao_big"},
         hero={"hero"},item_normal={"item_normal"},item={"item_direct","item_fragment","item_virtual"},
         current_config={"current_config"}
     }
@@ -594,6 +595,7 @@ local function appearance(folder)
                     not k:find("url") and not k:find("token") and not k:find("password") and
                     not k:find("secret") and not k:find("private") and not k:find("babeltime") and
                     (db~="spine" or spineFields[k]) and
+                    (db~="activity_yuanxiao" or k=="item_id" or k=="quality" or k=="name" or k=="pic") and
                     (db~="current_config" or k:find("dress") or k:find("fashion") or k:find("skin") or
                         k:find("title") or k:find("avatar") or k:find("upgrade_limit") or
                         k=="male_hero_protagonist" or k=="female_hero_protagonist" or
@@ -678,12 +680,16 @@ local function appearance(folder)
             for id in (entry.strength_gift or ""):gmatch("%d+|(%d+)") do add(id) end
         end
     end
+    -- gift_id references herogift. dresshero_gift uses the separate bright_book_gift table.
+    for _,tab in ipairs(result.tables.bright_book_tab or {}) do
+        for id in (tab.gift_id or ""):gmatch("%d+|(%d+)") do add(id) end
+    end
     table.sort(ids)
     result.tables.herogift={}
     for _,id in ipairs(ids) do
         local ok,gift=pcall(data.row,"herogift","herogift",id)
         if ok and gift and tonumber(gift.id)==id then
-            table.insert(result.tables.herogift,{id=id,attri_ids=gift.attri_ids,
+            table.insert(result.tables.herogift,{id=id,gift_type=gift.gift_type,attri_ids=gift.attri_ids,
                 add_all_attri_type=gift.add_all_attri_type,add_all_attri=gift.add_all_attri})
         else
             table.insert(result.missing,"herogift/"..id)

@@ -378,6 +378,7 @@ def asset_files(layouts, hud_paths, layout_frames):
         "database/dress_hero.db",
         "database/player_title.db",
         "database/brightBook.db",
+        "database/activity_yuanxiao.db",
         "database/hero.db",
         "database/hero_progress.db",
         "database/hero_interface.db",

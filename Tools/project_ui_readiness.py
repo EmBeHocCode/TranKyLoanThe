@@ -27,7 +27,53 @@ WARDROBE_READ_APKS = {
 DEV_GROWTH = "7d8f416e151392fb55ac043f8141a5c5b1f745b958b7cb7b79c2cad954d3d57a"
 DEV_HERO_41 = "69131f1f0b642906f7161f6bcbb4ae268900f166bb63a5e41e279568841c7425"
 DEV_HERO_42 = "9b1afb06f273c740493cff6e6815415ef6dd20431a912723e967069a2857eed6"
+DEV_HERO_46 = "2f8d65d31c77d853a2bc6bc0d48bd0a0ebefa5f3bc25b3143b1f9c7ffbc7323f"
+DEV_HERO_47 = "15fc0c4744445b4e5cdf66f4d44d57249bab26231957f45b9092f4323a09a281"
+DEV_HERO_48 = "4819ca209a0cf9b40c3916d462e245d60c250f37b67df0146d1ace65c758dde3"
+DEV_HERO_49 = "ca59dae9f3549c8cbf7a4a8c2759a9ab303d3e6be22e0770454968eefee382ce"
 MSI_OBSERVATIONS = {
+    DEV_HERO_49: {
+        "scene:mainScene": "Login, warm launcher reuse, roster, refinery, return to lobby.",
+        "panel:bagSoulPanel": "List 1/200. Refinery and return.",
+        "panel:bagSoulPanel/list": "One deployed protagonist at level 230.",
+        "panel:bagSoulPanel/list/capacity": "1/200 only.",
+        "panel:bagSoulPanel/list/refinery": "Ten slots. Menu, empty guard, shop and Back.",
+        "panel:bagSoulPanel/list/refinery/recycleMore": "21 entries, open and select hero. Two embedded Chinese labels.",
+        "panel:bagSoulPanel/list/refinery/recycleShop": "Entered shop 3 from refinery. No offers.",
+        "panel:bagSoulPanel/list/refinery/recycleBack": "Returned to the roster.",
+        "panel:decomposePanel": "Hero tab only. Node 51 not proven, kept hidden.",
+        "panel:refineryCollectPanel": "21 entries. No other destinations accepted.",
+        "panel:soulShopPanel": "Refinery route, local maximum toggle and quick selector. No offer or charge.",
+        "panel:shopQuickPanel": "All three tabs read. 77/77 heroes, 89/89 fragments, 5/27 items. No purchase.",
+    },
+    DEV_HERO_48: {
+        "scene:mainScene": "Login and roster entry from lobby.",
+        "panel:bagSoulPanel": "Roster 1/200 and fragments tab.",
+        "panel:bagSoulPanel/list": "One deployed protagonist, no reserve.",
+        "panel:bagSoulPanel/fragments": "Opened from roster, no owned hero fragments.",
+        "panel:bagSoulPanel/fragments/empty": "Visible links 1 and 9. Only 9 opened.",
+        "panel:soulShopPanel": "Shop 3 via bag link 9. Stock unavailable. Help and quick selection.",
+        "panel:shopQuickPanel": "77 heroes, 89 fragments, 27 items. Verified counts 77/89/5 respectively. No purchase.",
+        "panel:introductionPanel": "Local help 45, open and dismiss.",
+        "panel:bagSoulPanel/fragments/empty/soulShop": "Bag 5 link 9 and return. No live stock.",
+        "panel:bagSoulPanel/fragments/empty/soulShop/help": "Page 45 above the shop and Back.",
+        "panel:bagSoulPanel/fragments/empty/soulShop/quickBuy": "All three tabs, dismiss and reopen.",
+        "panel:bagSoulPanel/fragments/empty/soulShop/quickBuy/heroes": "77 counts from materials and roster.",
+        "panel:bagSoulPanel/fragments/empty/soulShop/quickBuy/fragments": "89 counts with recipe denominators.",
+        "panel:bagSoulPanel/fragments/empty/soulShop/quickBuy/items": "16 new shard templates. Only 5 of 27 balances verified.",
+    },
+    DEV_HERO_47: {
+        "scene:mainScene": "Login, two launcher intents including return from Home. One Cocos activity in task 61.",
+    },
+    DEV_HERO_46: {
+        "scene:mainScene": "Server profile and back from the hero list.",
+        "panel:bagSoulPanel": "Roster opened, detail and return. One deployed character.",
+        "panel:bagSoulPanel/list": "Displayed one deployed protagonist in the roster.",
+        "panel:bagSoulPanel/list/detail": "Opened from roster and returned.",
+        "panel:bagSoulPanel/list/detail/info/heroTreasure": "Opened treasure section for the protagonist.",
+        "panel:bagSoulPanel/list/detail/info/heroTreasure/heroTreasureSource": "Guide with three icons and unknown balance after roster resync.",
+        "panel:bagGuidePanel": "Treasure sources 18, 22, 23 after resync. No destination claims.",
+    },
     DEV_HERO_42: {
         "scene:mainScene": "Login and return from roster. Second process after a black launch. No stability acceptance.",
         "panel:bagSoulPanel": "Roster 1/200, level 230 and fragment sources from bag 5.",
@@ -251,6 +297,9 @@ GAMEPLAY_SLICES = {
 ARM_DETAIL = ("UI_armAndTreasure_main", "UI_armAndTreasure_mainItem", "UI_Tips_ArmStrengthCell",
               "UI_Tips_ArmDesCell", "UI_armAndTreasure_strength", "UI_armAtt_cell", "UI_armAndTreasure_strength_0")
 LINKS = {
+    "panel:soulShopPanel": ("UI_Shop_Panel",),
+    "panel:shopQuickPanel": ("UI_Shop_shortcutBuy_choose", "UI_Shop_shortcutBuy_choose_cell"),
+    "panel:refineryCollectPanel": ("UI_Decompose_more", "UI_Decompose_more_cell"),
     "module:main/fashion": ("UI_fashion_main","UI_fashion_item"),
     "panel:fashionPanel": ("UI_fashion_main","UI_fashion_item"),
     "panel:formationPanel": ("UI_lineUp_main","UI_lineUp_lock"),
@@ -576,7 +625,8 @@ def main():
                 else:
                     axes["UI_READY"] = "NATIVE_PARTIAL"
                     axes["INTEGRATED"] = "NATIVE_SAVE_PARTIAL" if row["id"] == "panel:formationPanel" else "NATIVE_READ_PARTIAL"
-                    if row["record_type"]=="ui_branch" or row["id"] in {"panel:decomposePanel","panel:bagSoulFragmentSweepPanel"}:
+                    if row["record_type"]=="ui_branch" or row["id"] in {"panel:decomposePanel","panel:bagSoulFragmentSweepPanel",
+                            "panel:soulShopPanel","panel:refineryCollectPanel","panel:introductionPanel"}:
                         # Native presentation is independent of transaction acceptance.
                         axes["INTEGRATED"]="NOT_VERIFIED"
                     if apk_hash == DEV_WALLET and row["id"] in {"panel:quickenPanel","module:main/quicken",
@@ -587,7 +637,7 @@ def main():
                     if apk_hash in {DEV_BOOK, DEV_DISPLAY, DEV_TALENTS, DEV_WALLET}:
                         if row["id"] == "panel:fashionBrightBookPanel":
                             axes["LOGIC_READY"] = "FIXTURE_VERIFIED_PARTIAL"
-                        if row["id"] in {"panel:introductionPanel","panel:activityPanel","panel:fashionGiftPanel"}:
+                        if row["id"] in {"panel:activityPanel","panel:fashionGiftPanel"}:
                             # Local instructions and a missing-config response are not player reads.
                             axes["INTEGRATED"] = "NOT_VERIFIED"
                     if row["id"] in {"panel:fashionPanel","module:main/fashion"}:

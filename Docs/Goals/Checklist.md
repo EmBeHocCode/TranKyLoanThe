@@ -141,7 +141,7 @@ Chỉ đánh dấu mục có bằng chứng đúng phiên bản. Theo dõi riên
 | Còn lại | Tự kiếm đủ mảnh, kiểm popup nhận, kiểm `beginSwapHeroes` thuần, rút kèm trang bị và đối chiếu LC hoàn chỉnh. |
 | Giới hạn | Cần nguồn mảnh/receipt thật. Fixture 5197 chỉ chứng minh ghép và persistence, không chứng minh drop. |
 | Kiểm chứng | MSI QA 13, host thử 5197 và DB sao. Đã ghép 1, ghép nhanh 2 lần, Hủy, timeout, restart và Gỡ Đinh Nguyên ở cấp 30. Rút xóa main slot 2/battle slot 6, revision 11 → 12, biên nhận formation_remove. Native replacement đã chạy qua `beginPlaceHero`, sau force-stop/mở lại app vẫn khôi phục phiên, sảnh và màn Đội Hình. Bằng chứng trong TASKS.md, multi-after.json, qa12-remove-*.png, qa12-swap-*.png và logcat MSI của checkpoint này. |
-| Git và GitHub | Source checkpoint `6e86bbe` đã có trên origin/main; tài liệu checkpoint replacement đang được tích hợp. Chưa nghiệm thu toàn nhánh. |
+| Git và GitHub | Source checkpoint `6e86bbe` và tài liệu replacement `865c5da` đã có trên origin/main. Chưa nghiệm thu toàn nhánh. |
 | Chủ dự án | Chưa nghiệm thu. |
 | Kế tiếp | G07 cần G06 được nghiệm thu, tài khoản có tướng và nguồn tài nguyên. |
 

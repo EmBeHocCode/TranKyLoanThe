@@ -908,3 +908,10 @@ Chủ dự án xác nhận nghiệm thu **G01 — Source Structure & Git** tại
 - Dùng DB sao riêng Build/G02/hero/qa-progression/remove.sqlite3, hash SHA-256 5912EC47F8DDD2999D3CC07AD534C12EEE99DA5B13799BFD43FB7B89C33C87E8, không đổi DB QA 5196. Fixture character 6 được đặt level 30 để vượt discharge minimum level 30; roster giữ Main và ba Đinh Nguyên.
 - MSI QA gói Lua 13 trên host 5197 đã mở Đội Hình → chọn Đinh Nguyên ở ô 2 → chi tiết → Gỡ. Thao tác thật xóa hero 7 khỏi main slot 2 và battle slot 6, đóng chi tiết và về sảnh. Sau kiểm SQLite revision 11 → 12, formation_remove có 1 biên nhận, Main slot 1 còn nguyên, quick_check ok và foreign_key_check rỗng. Ảnh Build/G02/hero/qa-progression/qa12-remove-{town,formation,hero-detail2,confirm,restored}.png.
 - Đây là bằng chứng fixture ở cấp đủ điều kiện. Chưa đánh dấu toàn G06 vì chưa kiểm thay tướng, rút kèm trang bị, nguồn mảnh tự kiếm, popup nhận và LC đầy đủ. Host 5197 đã dừng, MSI đã trả về host 5196 với reverse tcp:5196 tcp:5196.
+
+## Checkpoint · 18/12/2026 · G06 formation replacement persistence · QA 13 · PARTIAL
+
+- Dùng lại fixture swap.sqlite3 trên host thử 5197 và gói Lua 13. Native đã mở Đội Hình, chọn tướng thay và hoàn tất thay qua luồng `beginPlaceHero`; đây là replacement qua endpoint đặt tướng, chưa phải kiểm endpoint `beginSwapHeroes` thuần.
+- Sau force-stop rồi mở lại package `vn.trankyloan.the.localdev.qa`, app tự khôi phục phiên, vào sảnh cấp 30 và mở lại màn Đội Hình. Danh sách, bố cục và chi tiết tướng vẫn render được. Bằng chứng live gồm logcat `Device session: signed_in`, `Local authentication result: signed_in`, `Local Dev lobby loaded from server profile` và ảnh MSI formation sau restart tại `C:/GameAssets/msi-formation-after-restart.png`, được giữ ngoài repo để tránh nhân bản artifact.
+- Host thử 5197 đã dừng. Reverse hiện tại là `tcp:5196 tcp:5196`; health host 5196 trả `ready`. Không thay đổi BASE hoặc DB QA 5196.
+- Cập nhật này chỉ nâng lát cắt native replacement/persistence. G06 vẫn `PARTIAL`: chưa chứng minh `beginSwapHeroes` thuần, rút kèm trang bị, nguồn mảnh tự kiếm/drop, popup nhận tướng và lực chiến đầy đủ. G04 battle source vẫn bị chặn bởi payload opaque.

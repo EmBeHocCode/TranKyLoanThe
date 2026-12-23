@@ -1,4 +1,5 @@
 # Trận Ký Loạn Thế
+!!!Src game dựng lại chưa hoàn thiện !!!
 
 Tiếp tục từ [TASKS.md](TASKS.md), [quy trình Goal](Docs/Goals/README.md), [Checklist](Docs/Goals/Checklist.md), [AGENTS.md](AGENTS.md) và [ma trận](FEATURE_MATRIX.csv). [Solution](Server/TranKyLoanThe.sln) dùng .NET SDK 10.0.405 và PowerShell 7. Chạy lệnh từ thư mục gốc repo. Xem [đường dẫn và phân quyền](Docs/SOURCE_STRUCTURE.md).
 
